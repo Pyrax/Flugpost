@@ -130,14 +130,14 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
   const now = context.now()
   let isReached = false
   const tell = async (told?: Told): Promise<Told> => {
-    const recent = sinceMet(place, await takeSnapshot(db, userId, now, newHere(context, told)))
+    const recent = sinceArrival(place, await takeSnapshot(db, userId, now, newHere(context, told)))
     const names = new Set([...(told?.names ?? []), ...namesOf(recent)])
     const ask = async (input: Sent) => {
       const text = read(await askServer(context, place, input))
       round.met = undefined
       const answer: Answer = check(text)
       const { wanted, more = [], names: known = [] } = text as Partial<Answer>
-      if (await isWanted()) await bringIn(context, sinceMet(place, answer))
+      if (await isWanted()) await bringIn(context, sinceArrival(place, answer))
       isReached = true
       // An older server always answers with everything.
       for (const name of answer.isPart ? namesOf(answer) : known) names.add(name)
@@ -163,7 +163,7 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
     if (told) await sendPart(without(recent, told.names))
     else {
       const span = { days: sentDays, bookmarks: 'none' } as const
-      const data = sinceMet(place, await takeSnapshot(db, userId, now, span))
+      const data = sinceArrival(place, await takeSnapshot(db, userId, now, span))
       const kept = await keptTexts(context)
       const { wanted, bookmarks } = await send({ data, kept })
       const there = bookmarks.map(({ id }): Kept => [id, 2])
@@ -189,11 +189,11 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
   return { told, failed, isReached, ...failed?.problem }
 }
 
-/** Leaves out which feeds were removed before this device came to the place, see `metAt`. */
-const sinceMet = <Data extends Snapshot>({ metAt = 0 }: Place, data: Data): Data => ({
+/** Leaves out which feeds were removed before this device came to the place, see `arrivedAt`. */
+const sinceArrival = <Data extends Snapshot>({ arrivedAt = 0 }: Place, data: Data): Data => ({
   ...data,
   feeds: data.feeds.map((feed) =>
-    (feed.removedAt ?? 0) > metAt ? feed : { ...feed, removedAt: undefined },
+    (feed.removedAt ?? 0) > arrivedAt ? feed : { ...feed, removedAt: undefined },
   ),
 })
 
@@ -221,7 +221,7 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   let { problem } = arrived
   const { told } = state
   const now = context.now()
-  const recent = sinceMet(place, await takeSnapshot(db, userId, now, newHere(context, told)))
+  const recent = sinceArrival(place, await takeSnapshot(db, userId, now, newHere(context, told)))
   // What came from the file of another device does not have to be in this one as well.
   const elsewhere = new Set([...(told?.names ?? []), ...names])
   for (const name of told?.own ?? []) elsewhere.delete(name)
@@ -286,7 +286,7 @@ async function writeAll(
   write: Write,
 ): Promise<void> {
   const span = { days: sentDays, bookmarks: 'brief' } as const
-  const whole = sinceMet(place, await takeSnapshot(context.db, context.userId, now, span))
+  const whole = sinceArrival(place, await takeSnapshot(context.db, context.userId, now, span))
   const old = files.flatMap(({ name }) => own.monthIn(name) ?? [])
   for (const month of await monthsOf(context, whole, old)) {
     const name = own.month(month.name)
@@ -357,7 +357,7 @@ async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: S
       else if (name === own.small && state.told) state.told.own = namesOf(snapshot)
       return
     }
-    await bringIn(context, sinceMet(place, snapshot))
+    await bringIn(context, sinceArrival(place, snapshot))
     // This database is a copy of another one, or an old one that came back. From now on, it has files of its own. The large
     // file shows that first. The print of a month may also differ because another version of the app made it.
     const isCopy = prints && !own.monthIn(name)

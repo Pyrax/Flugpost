@@ -14,7 +14,7 @@ export type Place = {
    * When this device came there for the first time. Until then, it and the others may have followed the same feeds
    * without knowing of each other, so that nobody there has to know which of them were removed before.
    */
-  metAt?: number
+  arrivedAt?: number
 } & (
   | { kind: 'server'; url: string; token: string }
   | { kind: 'folder'; folder: string }
@@ -92,15 +92,18 @@ export async function readStatus({ db, userId }: Context) {
   return row && (JSON.parse(row.value) as Status | null)
 }
 
-const readMet = ({ db, userId }: Context) =>
-  readValue<Record<string, number>>(db, userId, 'device:met')
+const readArrivals = ({ db, userId }: Context) =>
+  readValue<Record<string, number>>(db, userId, 'device:arrivals')
 
 /** Someone may only sign in again, or come back to a place where this device was before. */
-export async function meet(context: Context, place: Place): Promise<Place> {
-  const [old, met] = [await readPlace(context), await readMet(context)]
+export async function arrive(context: Context, place: Place): Promise<Place> {
+  const [old, arrivals] = [await readPlace(context), await readArrivals(context)]
   const name = accountOf(place)
   const isThere = old && accountOf(old) === name
-  return { ...place, metAt: met?.[name] ?? (isThere ? (old.metAt ?? 0) : context.now()) }
+  return {
+    ...place,
+    arrivedAt: arrivals?.[name] ?? (isThere ? (old.arrivedAt ?? 0) : context.now()),
+  }
 }
 
 /** Counts at once. A round that is on its way to the old place gives up. */
@@ -110,9 +113,12 @@ export async function writePlace(
   progress: Progress | null = null,
 ): Promise<void> {
   const time = context.now()
-  const met = place && { ...(await readMet(context)), [accountOf(place)]: place.metAt ?? 0 }
+  const arrivals = place && {
+    ...(await readArrivals(context)),
+    [accountOf(place)]: place.arrivedAt ?? 0,
+  }
   await context.db.batch([
-    ...(met ? [writeValue(context.userId, 'device:met', met, time)] : []),
+    ...(arrivals ? [writeValue(context.userId, 'device:arrivals', arrivals, time)] : []),
     writeValue(context.userId, placeKey, place && { ...place, id: newId(time) }, time),
     writeValue(context.userId, stateKey, progress, time),
   ])

@@ -7,8 +7,8 @@ import { exchange, keepProgress, noServer } from './exchange.ts'
 import { isUntrusted, noTrust } from './http.ts'
 import { isHeldUp, isWebPage, signInFirst } from './online.ts'
 import {
+  arrive,
   isCurrent,
-  meet,
   type Place,
   readPlace,
   readProgress,
@@ -28,7 +28,7 @@ const openKey = 'secret:sync-open'
  * requests, and what got lost on the way comes with the next one. Settings say so until then.
  */
 export async function connect(context: Context, chosen: Place): Promise<SyncState> {
-  const place = await meet(context, chosen)
+  const place = await arrive(context, chosen)
   const progress = await exchange({ context, place, before: { at: 0 }, isWanted: async () => true })
   const { error, signedOut, isReached } = progress
   if (error && (signedOut || !isReached)) throw new (signedOut ? SignedOutError : UserError)(error)
@@ -211,7 +211,7 @@ export const finishCloud = (
       throw problem
     }
     if (typeof tokens === 'string') return tokens
-    await writePlace(context, await meet(context, { kind, tokens }))
+    await writePlace(context, await arrive(context, { kind, tokens }))
     await writeOpen(context, null)
     return 'done'
   })
