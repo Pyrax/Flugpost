@@ -1,3 +1,4 @@
+import { isFree } from '@flugpost/app/pictures'
 import type { Notice } from '@flugpost/core'
 import { followTimeZone } from '../app/zone.ts'
 import { startWorker } from './engine.ts'
@@ -60,7 +61,7 @@ startWorker('background', invoke)
     await followTimeZone(client).catch(() => {})
     await workAndTell(() => inTurn(30_000, tick), client, note)
     // So the next start of the app begins with what is new now.
-    await keepFront(client, load)
+    await keepFront(client, load, isFree())
   })
   .catch((error) => console.error('Flugpost:', error))
   .finally(() => page.FlugpostWork.end())

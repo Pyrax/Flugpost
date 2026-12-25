@@ -154,6 +154,19 @@ test('takes no title from another device that is from before an edit here', asyn
   expect(await title()).toBe('All are well')
 })
 
+test('lets the screens rest when the AI keeps all titles', async () => {
+  const { client, engine, bodies } = await withAi(() => '[]')
+  await client.call('settings.update', { digests: { daily: false } })
+  await engine.tick()
+  const before = bodies.length
+  const topics: string[][] = []
+  client.subscribe((event) => event.type === 'changed' && topics.push(event.topics))
+  await engine.system.db.run('DELETE FROM ai_texts')
+  await engine.tick()
+  expect(bodies.length).toBeGreaterThan(before)
+  expect(topics).toEqual([])
+})
+
 test('applies rules to what the AI wrote, once', async () => {
   const items = [{ title: 'Alt' }]
   const { client, engine, pages, pass } = await withAi(({ messages }) => {

@@ -50,7 +50,7 @@ export const providers: Provider[] = [
     keyUrl: 'https://openrouter.ai/settings/keys',
     checkUrl: 'https://openrouter.ai/api/v1/key',
     privacy: 'training',
-    hint: 'A good start: free to use, works everywhere, and one key opens hundreds of models. Free models may learn from what you send.',
+    hint: 'A good start: free to use, and one key opens hundreds of AI models. The free ones may learn from what you send.',
     // The second one takes a random free model, and many of those spend the whole answer on thinking.
     prefer: { texts: [/^nvidia\/nemotron-3-ultra-.*:free$/, /^openrouter\/free$/] },
     decisions: {
@@ -114,7 +114,7 @@ export const providers: Provider[] = [
     keySteps:
       'Choose “Create key”. Under “Scope”, pick one workspace, not the whole organization. Copy the key here.',
     privacy: 'cloud',
-    hint: 'Claude through a paid API key.',
+    hint: 'Claude. You pay for what you use, also with a subscription to Claude.',
     prefer: {
       texts: [/^claude-haiku-5-5/, /^claude-haiku/],
       chat: [/^claude-opus-5-6/, /^claude-opus/, /^claude-sonnet/],
@@ -127,7 +127,7 @@ export const providers: Provider[] = [
     baseUrl: 'https://api.openai.com/v1',
     keyUrl: 'https://platform.openai.com/api-keys',
     privacy: 'cloud',
-    hint: 'GPT through a paid API key.',
+    hint: 'The AI behind ChatGPT. You pay for what you use, also with a subscription to ChatGPT.',
     prefer: { texts: [/^gpt-6-luna$/, /luna|mini|nano/], chat: [/^gpt-6-luna$/, /^gpt-6/, /^gpt/] },
     decisions: { style: 'openai', models: ['gpt-6-luna'] },
   },
@@ -138,7 +138,7 @@ export const providers: Provider[] = [
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     keyUrl: 'https://aistudio.google.com/apikey',
     privacy: 'training',
-    hint: 'Has a free tier. On the free tier Google may learn from what you send.',
+    hint: 'Has a free plan. On the free plan Google may learn from what you send.',
     prefer: {
       texts: [/gemini-flash-lite-latest$/, /flash-lite/, /flash/],
       chat: [/gemini-flash-latest$/, /flash(?!-lite)/, /gemini/],

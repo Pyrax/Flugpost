@@ -6,7 +6,9 @@ import { httpClient, meet } from '../src/client/http.ts'
 vi.hoisted(() => vi.stubGlobal('window', {}))
 
 let sources: {
+  readyState?: number
   close(): void
+  onerror?: () => void
   onopen?: () => void
   onmessage?: (message: { data: string }) => void
 }[]
@@ -142,4 +144,20 @@ test('gives nothing of one person to the next one who signs in on this browser',
   await expect(note(old, 'more')).rejects.toThrow('Please sign in again.')
   expect(taken).toEqual(['Anna: one', 'Ben: two'])
   expect(waiting()).toEqual([])
+})
+
+test('loads the alerts and filters of another device again after the connection was gone', () => {
+  const topics: string[] = []
+  httpClient('./api', () => {}).subscribe(
+    (event) => event.type === 'changed' && topics.push(...event.topics),
+  )
+  const source = sources[0] as (typeof sources)[number]
+  source.onopen?.()
+  expect(topics).toEqual([])
+  source.readyState = 0
+  source.onerror?.()
+  source.onopen?.()
+  expect(topics).toContain('rules')
+  // Someone may be reading in an open list.
+  expect(topics).not.toContain('lists')
 })

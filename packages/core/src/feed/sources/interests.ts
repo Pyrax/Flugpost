@@ -126,7 +126,7 @@ export const leisure = inGroup('Leisure', [
     id: 'letterboxd',
     name: 'Letterboxd',
     about: 'Films someone watched and reviewed',
-    label: 'Username or link',
+    label: 'User name or link',
     example: 'davidehrlich',
     host: /^letterboxd\.com$/,
     rules: [

@@ -359,13 +359,14 @@ async function borrow(
   return jobs.filter(({ id }) => !texts.has(id))
 }
 
-/** Files and lists show the new words. */
+/** Files and lists show the new words. Most titles stay as they are, and then nothing has to be loaded again. */
 async function retell(
   context: Context,
   texts: { id: string; title: string | null; summary: string | null }[],
 ): Promise<void> {
   const better = texts.filter(({ title, summary }) => title || summary)
-  if (better.length > 0) await judgeRewritten(context, better)
+  if (better.length === 0) return
+  await judgeRewritten(context, better)
   context.changed('articles')
 }
 

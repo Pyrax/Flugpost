@@ -91,7 +91,7 @@ flugpost.on('articlePanel', ({ article }) => {
     <h2>Dates in this article</h2>
     ${found.map(
       ([time, words], index) => html`<div class="row">
-        <div><strong>${new Date(time).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</strong>
+        <div><strong>${new Date(time).toLocaleDateString(flugpost.locale, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</strong>
           <div class="muted">${words}</div></div>
         <button class="quiet" data-index="${index}">Save</button>
       </div>`,
