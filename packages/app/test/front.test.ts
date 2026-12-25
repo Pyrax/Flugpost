@@ -1,3 +1,4 @@
+import { QueryObserver } from '@tanstack/react-query'
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { ArticleRow, Client, Output } from '../../core/src/index.ts'
 import { openNodeDb } from '../../core/src/sqlite-node.ts'
@@ -16,6 +17,7 @@ import {
   prepareHome,
   renewHome,
 } from '../src/home.ts'
+import { seenIn } from '../src/lists.ts'
 
 const feed = 'https://alpha.example/feed'
 const rowsIn = (input: object = homeInput) =>
@@ -442,4 +444,16 @@ test('questions wait for the engine, and whoever left before hears nothing', asy
   expect((await answer).feeds).toHaveLength(1)
   await early.call('settings.update', { sounds: false })
   expect(new Set(heard)).toEqual(new Set(['stayed']))
+})
+
+test('marks what came after a list was loaded only where nobody looks at that list', () => {
+  const list = { view: 'unread', feedId: 'a' } as const
+  const queryKey = ['articles.list', list]
+  queries.setQueryData(queryKey, { pages: [{ articles: [], loadedAt: start }], pageParams: [] })
+  expect(seenIn({ feedId: 'a' }).before).toBeUndefined()
+  const stop = new QueryObserver(queries, { queryKey, staleTime: Infinity }).subscribe(() => {})
+  expect(seenIn({ feedId: 'a' }).before).toBe(start)
+  expect(seenIn({ feedId: 'b' }).before).toBeUndefined()
+  stop()
+  expect(seenIn({ feedId: 'a' }).before).toBeUndefined()
 })

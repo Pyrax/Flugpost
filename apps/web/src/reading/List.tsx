@@ -6,7 +6,7 @@ import { shown } from '@flugpost/app/shown'
 import type { ArticleRow } from '@flugpost/core'
 import { Fragment, Suspense, useEffect, useMemo, useRef } from 'react'
 import { StoppedFeed } from '../app/parts.tsx'
-import { cameBack, forgetListPlace, isIncoming, type Route } from '../app/router.ts'
+import { cameBack, forgetListPlace, isIncoming, isToReturn, type Route } from '../app/router.ts'
 import { Pointed } from '../mouse/late.tsx'
 import { Loading, Problem, Spinner } from '../ui/index.tsx'
 import { ListHead } from './ListHead.tsx'
@@ -177,7 +177,7 @@ function useReturnToRow(
         ? scroller.current?.querySelector<HTMLElement>(`.row[data-id="${CSS.escape(last)}"]`)
         : undefined
     row?.focus({ preventScroll: true })
-    row?.scrollIntoView({ block: 'nearest' })
+    if (!isToReturn('list')) row?.scrollIntoView({ block: 'nearest' })
   }, [article, scroller])
 }
 

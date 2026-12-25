@@ -4,8 +4,8 @@ import { chunk } from './db.ts'
 import { copyId, realId } from './id.ts'
 import { isNoMail } from './mail/privacy.ts'
 import { about } from './months.ts'
+import { isAlone } from './readers.ts'
 import { readBookmarks, type Snapshot } from './snapshot.ts'
-import { isAlone } from './sync.ts'
 
 /**
  * The texts of bookmarks are nearly all of what a person has, see months.ts. A device and its server first tell each
@@ -16,7 +16,7 @@ export type Kept = [id: string, worth: number]
 /** 2 is a whole text, 0 a teaser that a whole one would replace, and 1 is something between that stays. */
 export async function keptTexts(context: Context): Promise<Kept[]> {
   const { db, userId } = context
-  const least = (await isAlone(context)) ? 0 : 1
+  const least = (await isAlone(db)) ? 0 : 1
   // What is not in the index yet comes once more, because the app was closed before it was there.
   const rows = await db.all<{ id: string; worth: number }>(
     `SELECT a.id, CASE WHEN a.words >= ${teaserWords} THEN 2 WHEN a.full_content IS NOT NULL OR a.id LIKE '%~%' THEN 1

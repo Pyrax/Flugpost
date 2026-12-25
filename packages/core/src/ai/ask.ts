@@ -81,6 +81,7 @@ export async function askFor(
 ): Promise<Answer & { model: string; shared: boolean }> {
   const target = await modelFor(system, userId, role)
   if (!target) throw inSettings(noAi)
+  if (question.signal?.aborted) throw stopped()
   await needBudget(system, userId, target)
   const count = (usage: Usage) =>
     system.db.batch([usageStatement(userId, target, purpose, usage, system.now())])
@@ -96,8 +97,8 @@ export async function askFor(
       }),
   }
   const answer = await ask(system, target, listening).catch(async (error) => {
-    // What it wrote before it broke off costs the same.
-    if (heard) await count(estimate(question, heard))
+    // What it wrote before it broke off costs the same, and so does the question.
+    if (heard || question.signal?.aborted) await count(estimate(question, heard))
     throw error
   })
   await count(answer.usage)

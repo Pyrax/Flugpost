@@ -1,15 +1,16 @@
+import { isForgotten } from './ai/forgotten.ts'
 import { breathe } from './breathe.ts'
 import { htmlToText } from './content/text.ts'
 import { teaserWords } from './content/whole.ts'
 import type { Context } from './context.ts'
-import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
+import { chunk, type Db, marks, runAll, type Statement } from './db.ts'
 import { feedId } from './feed/parse.ts'
 import { mayOpen } from './http.ts'
 import { copyId, realId } from './id.ts'
 import { isMail } from './mail/privacy.ts'
 import { rulesToTake } from './mail/rules.ts'
 import { withoutKnown } from './parts.ts'
-import { isReachable } from './readers.ts'
+import { isAlone, isReachable } from './readers.ts'
 import { ruleSpec } from './rules.ts'
 import { indexAgainStatement, indexMissingStatement } from './search.ts'
 import { settingRows } from './settings.ts'
@@ -17,13 +18,6 @@ import { addedTime, isLeftAlone, isPrivate, type Snapshot } from './snapshot.ts'
 import { rememberKnown, sameTextAt, settleEdits, versionStatements } from './versions.ts'
 
 const day = 86_400_000
-
-/** Nobody else reads what one person says about a feed or an article. */
-export async function isAlone({ db, host }: Pick<Context, 'db' | 'host'>): Promise<boolean> {
-  if (host.kind !== 'server') return true
-  const people = await first<{ count: number }>(db, 'SELECT count(*) AS count FROM users')
-  return (people?.count ?? 0) < 2
-}
 
 /**
  * Returns false when the snapshot held nothing new, so that open windows are not reloaded for nothing.
@@ -38,7 +32,7 @@ export async function mergeSnapshot(
   const { db, userId, host } = context
   const now = context.now()
   const isShared = host.kind === 'server'
-  const isOnly = await isAlone(context)
+  const isOnly = await isAlone(db)
   const sent = isShared ? await withCopies(db, userId, snapshot) : snapshot
   const news = snapshot.isPart ? sent : await withoutKnown(db, userId, sent, now)
   const before = await newest(db, userId, news)
@@ -411,26 +405,39 @@ async function articlesHere(db: Db, ids: string[]) {
   return new Map(rows.map((row) => [row.id, row]))
 }
 
+type SentText = Snapshot['aiTexts'][number]
+
 /**
  * What an AI wrote on its own stays when it is here already. A whole text was asked for, so the latest one counts, and
  * its title with it.
  */
-async function aiTextStatements(
-  db: Db,
-  userId: string,
-  texts: Snapshot['aiTexts'],
-): Promise<Statement[]> {
-  const rows = await db.all<{ id: string; time: number; isWhole: number }>(
-    `SELECT article_id AS id, created_at AS time, content IS NOT NULL AND content_model IS NOT NULL AND content_prompt IS NOT NULL AS isWhole
-      FROM ai_texts WHERE user_id = ? AND article_id IN (SELECT value FROM json_each(?)) AND NOT ${isLeftAlone}`,
-    [userId, JSON.stringify(texts.map(({ id }) => id))],
-  )
+async function aiTextStatements(db: Db, userId: string, texts: SentText[]): Promise<Statement[]> {
+  const ids = JSON.stringify(texts.map(({ id }) => id))
+  const [rows, edits] = await Promise.all([
+    db.all<{ id: string; time: number; isWhole: number }>(
+      `SELECT article_id AS id, created_at AS time, content IS NOT NULL AND content_model IS NOT NULL AND content_prompt IS NOT NULL AS isWhole
+        FROM ai_texts WHERE user_id = ? AND article_id IN (SELECT value FROM json_each(?)) AND NOT ${isLeftAlone}`,
+      [userId, ids],
+    ),
+    db.all<{ id: string; at: number }>(
+      `SELECT id, iif(EXISTS (SELECT 1 FROM ai_texts t WHERE t.user_id = ? AND t.article_id = a.id AND t.hidden = 1
+        AND ${isForgotten('t')}), ${Number.MAX_SAFE_INTEGER}, edited_at) AS at
+        FROM articles a WHERE edited_at IS NOT NULL AND id IN (SELECT value FROM json_each(?))`,
+      [userId, ids],
+    ),
+  ])
   const here = new Map(rows.map((row) => [row.id, row]))
-  const news = texts.filter(({ id, content, contentModel, contentPrompt, createdAt }) => {
+  const editedAt = new Map(edits.map(({ id, at }) => [id, at]))
+  const adds = ({ id, content, contentModel, contentPrompt, createdAt }: SentText) => {
     const known = here.get(id)
     if (!known) return true
     if (known.isWhole) return content !== null && createdAt > known.time
     return (content ?? contentModel ?? contentPrompt) !== null
+  }
+  const news = texts.filter(adds).flatMap((text) => {
+    if (text.createdAt >= (editedAt.get(text.id) ?? 0)) return [text]
+    // The other device may have read another title and other words than those that are here by now.
+    return text.content === null ? [] : [{ ...text, title: null, excerpt: null, reason: null }]
   })
   const isWanted = `excluded.content IS NOT NULL
     AND (ai_texts.content IS NULL OR excluded.created_at > ai_texts.created_at)`

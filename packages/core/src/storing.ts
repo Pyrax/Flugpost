@@ -1,8 +1,9 @@
+import { forgetStatement } from './ai/forgotten.ts'
 import { breathe } from './breathe.ts'
-import { isOtherText, isOtherTitle } from './content/edits.ts'
-import { parseContent } from './content/nodes.ts'
+import { isOtherStart, isOtherText, isOtherTitle } from './content/edits.ts'
+import { type Node, parseContent } from './content/nodes.ts'
 import { beginning, htmlToText } from './content/text.ts'
-import { teaserWords, textOf as textThatCounts } from './content/whole.ts'
+import { lacksWords, teaserWords, textOf as textThatCounts } from './content/whole.ts'
 import type { System } from './context.ts'
 import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
 import { isPage } from './feed/page.ts'
@@ -12,6 +13,7 @@ import { hashId, realId } from './id.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
 import { bothNotes } from './moving.ts'
 import { longestKeep } from './prune.ts'
+import { isAlone } from './readers.ts'
 import { type Rule, ruleStatements, rulesFor } from './rulings.ts'
 import { indexAgainStatement, indexStatement } from './search.ts'
 import { readTerms, Stories, type StoryItem, termsOf, writeTerms } from './stories.ts'
@@ -42,6 +44,8 @@ interface Changed {
   article: Incoming
   /** Someone changed the words of the title or of the text. Else it is only another date, counter or link. */
   isEdit: boolean
+  /** What else than the text far below is edited. An AI wrote its title and summary from that, and may be wrong now. */
+  retold?: 'title' | 'start'
   /** The whole text that was loaded from the website belongs to the text before. */
   isOutdated: boolean
   /** From now on the feed sends only the beginning, and what is here becomes the whole text. */
@@ -152,6 +156,7 @@ export async function storeArticles(
       ...adopted,
     ])
     if (versions.length + redated.length > 0) emit({ type: 'changed', topics: ['articles'] })
+    else if (changed.length > 0) emit({ type: 'changed', topics: ['texts'] })
     return fresh.length
   }
   const stored = store()
@@ -303,10 +308,20 @@ const wholeOf = (db: Db, id: string) =>
     [id],
   )
 
+/** Whether the website has brought these words already. Then the feed may only have begun to send them. */
+function hasBrought(whole: Whole | undefined, { words }: Incoming, text: Node[]): boolean {
+  if (!whole || whole.isOutdated) return false
+  const page = parseContent(whole.html)
+  // A corrected teaser still begins like the article.
+  return !isOtherText(page, text) && !(words < teaserWords && lacksWords(page, text))
+}
+
 /** What is other than before, still without the knowledge of what happened to the other articles. */
 interface Difference extends Changed {
   isTitle: boolean
   isText: boolean
+  /** The other words are among the first ones. */
+  isStart: boolean
   /** What the feed sent before. */
   before: string
   whole: Whole | undefined
@@ -327,16 +342,15 @@ async function differenceOf(
   const isOwn = !isMoved && !old.isCopy
   const whole = old.hasWhole ? await wholeOf(db, article.id) : undefined
   const isTitle = isOtherTitle(old.title, article.title)
-  const isText =
-    isOtherText(textOf(old.content), textOf(content)) &&
-    // The feed may only have begun to send what the website already brought.
-    !(whole && !whole.isOutdated && !isOtherText(parseContent(whole.html), textOf(content)))
+  const [before, after] = [textOf(old.content), textOf(content)]
+  const isText = isOtherText(before, after) && !hasBrought(whole, article, after)
   const isShort = !old.hasWhole && old.words >= teaserWords && article.words < teaserWords
   return {
     // A teaser from the website stays where the feed has none.
     article: { ...article, excerpt: article.excerpt || (isMoved ? '' : old.excerpt) },
     isTitle: isOwn && isTitle,
     isText: isOwn && isText,
+    isStart: isText && isOtherStart(before, after),
     isEdit: false,
     isOutdated: isMoved || (old.isCopy === 1 && !isSame && !isShort),
     isCut: isShort,
@@ -368,11 +382,18 @@ async function changesOf(
   // What only a better parser makes of the same words is no edit. Unless the feed says itself that there was one.
   const mayBeEdit = ({ changedAt = 0 }: Incoming) =>
     !feed.isParserNew || changedAt > (feed.fetched_at ?? Infinity)
-  return found.map(({ isTitle, isText, before, whole, ...change }) => {
-    const isEdit =
-      mayBeEdit(change.article) && ((isTitle && counts.isTitle) || (isText && counts.isText))
+  return found.map(({ isTitle, isText, isStart, before, whole, ...change }) => {
+    const mayBe = mayBeEdit(change.article)
+    const isNewTitle = mayBe && isTitle && counts.isTitle
+    const isNewText = mayBe && isText && counts.isText
+    const isEdit = isNewTitle || isNewText
+    const retold: Changed['retold'] = isNewTitle
+      ? 'title'
+      : isNewText && isStart
+        ? 'start'
+        : undefined
     // The text from before is among the versions now, and may say what the website took back.
-    const settled = isEdit ? { ...change, isEdit, isOutdated: true, isCut: false } : change
+    const settled = isEdit ? { ...change, isEdit, retold, isOutdated: true, isCut: false } : change
     const longer = textThatCounts({
       content: '',
       full: settled.isCut ? before : (whole?.html ?? null),
@@ -455,7 +476,7 @@ function insertion(
 }
 
 function correction(
-  { article, isEdit, isOutdated, isCut, isNew }: Changed,
+  { article, isEdit, retold, isOutdated, isCut, isNew }: Changed,
   feedId: string,
   now: number,
 ): Statement[] {
@@ -504,6 +525,7 @@ function correction(
         article.id,
       ],
     },
+    ...(retold ? [forgetStatement(feedId, article.id, retold === 'title')] : []),
     indexStatement(article.id, article.title, article.excerpt, article.text),
   ]
 }
@@ -521,11 +543,10 @@ async function adoptCopies(db: Db, feed: Target): Promise<string[]> {
     [`${feed.url}#only-`, `${feed.url}#only.`, feed.id],
   )
   if (copies.length === 0) return []
-  const [people] = await db.all<{ count: number }>('SELECT count(*) AS count FROM users')
-  const isAlone = (people?.count ?? 0) < 2
+  const isOnly = await isAlone(db)
   for (const { id, content, isLonger } of copies) {
     // The website may no longer have the whole text. But what one person brought is not for the others to read.
-    if (isLonger && !isAlone) continue
+    if (isLonger && !isOnly) continue
     const article = realId(id)
     await db.batch([
       ...(isLonger

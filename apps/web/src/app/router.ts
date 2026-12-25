@@ -1,4 +1,5 @@
 import { parseRoute, pathOf, type Route } from '@flugpost/app/route'
+import { visitGap } from '@flugpost/core'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { smooth } from './platform.ts'
 
@@ -32,6 +33,15 @@ let seen = { route: current, place: placeOf(entry) }
 /** Whether the person came here with the back or forward button, and not to something new. */
 let isReturn = false
 
+const isFrontPage = ({ view, article }: Route) => view === 'home' && !article
+/** Someone fell asleep over an article, for example. In the morning, the page behind it is the one of yesterday. */
+let isHomeOld = false
+let leftAt = Date.now()
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) leftAt = Date.now()
+  else if (Date.now() - leftAt > visitGap) isHomeOld = !isFrontPage(current)
+})
+
 function readEntry(): Entry | undefined {
   const state = history.state as Partial<Entry> | null
   return typeof state?.step === 'number' ? (state as Entry) : undefined
@@ -56,6 +66,10 @@ const update = (hasMoved = false) => {
   address = location.hash
   const before = current
   current = parseRoute(address)
+  if (isFrontPage(current)) {
+    if (isHomeOld) isReturn = false
+    isHomeOld = false
+  }
   if (!isReturn) startPlaces(before, current)
   if (mover && !hasMoved) mover(seen.route, current, show)
   else show()
@@ -109,6 +123,8 @@ addEventListener('click', (event) => {
   const link = target instanceof Element && target.closest('a')
   if (!link || defaultPrevented || link.getAttribute('href') !== pathOf(current)) return
   if (!ctrlKey && !metaKey && !shiftKey) event.preventDefault()
+  // From the assistant, it leads back to the line that someone was reading.
+  if (current.article && link.closest('.chat-panel')) return
   for (const box of document.querySelectorAll('.home, .page, .pane-scroll')) {
     if (box.contains(link) || !box.checkVisibility()) continue
     // From far below, only the end of the way is a movement, or it would take more than a second.
@@ -260,6 +276,9 @@ export const pageBox = () =>
 const rows = new Map<number, { id?: string; top: number }>()
 const topOf = (element: Element) => element.getBoundingClientRect().top
 
+const rowOf = (id = '') =>
+  boxOf('list')?.querySelector<HTMLElement>(`.row[data-id="${CSS.escape(id)}"]`)
+
 function keepRow(): void {
   const box = boxOf('list')
   if (!box) return
@@ -348,6 +367,10 @@ export function returnTo(part: keyof typeof parts, goal: Element | null | undefi
   places.set(seen.place, known.set(part, box.scrollTop))
 }
 
+/** Whether a part was made anew behind an article, and gets its old place from useReturnToPlace. */
+export const isToReturn = (part: keyof typeof parts): boolean =>
+  isReturn && boxOf(part)?.scrollTop === 0 && Boolean(places.get(seen.place)?.get(part))
+
 /** Whoever goes back or loads the page again finds it the way they left it, as soon as it is long enough again. */
 export function useReturnToPlace(route: Route): void {
   const before = useRef(route)
@@ -369,7 +392,12 @@ export function useReturnToPlace(route: Route): void {
         // What comes late can still move the page, so it has to be there for a moment.
         const times = bringBack(part, top) ? (still.get(part) ?? 0) + 1 : 0
         if (times < 4) still.set(part, times)
-        else wanted.delete(part)
+        else {
+          wanted.delete(part)
+          // Someone may have gone on to an article further down before they went to another page.
+          if (part === 'list' && isSameList && !route.article)
+            rowOf(last.article)?.scrollIntoView({ block: 'nearest' })
+        }
       }
       if (wanted.size > 0 && ++frames < most) frame = requestAnimationFrame(restore)
     }

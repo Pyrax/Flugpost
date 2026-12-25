@@ -11,6 +11,7 @@ import { type Choices, choicesFor } from './choices.ts'
 import { type Model, modelFor } from './connections.ts'
 import { decide, decideOneByOne, unsure } from './decide.ts'
 import { isAboutText, isAsleep, isFromPhone, isResting, isSmall } from './device.ts'
+import { isForgotten } from './forgotten.ts'
 import { languageOf, speaks } from './language.ts'
 import { hasBudget, nameOf } from './usage.ts'
 
@@ -24,6 +25,8 @@ interface Job {
   excerpt: string
   content: string
   lang: string | null
+  /** When the outlet last changed it. */
+  editedAt: number | null
   choices: Choices
 }
 
@@ -148,6 +151,13 @@ const instructionsFor = ({ titles, summaries, language, instructions }: Choices)
 /** How many articles an AI improves in one go. */
 const portion = 24
 
+/** Of an article that changes all day long, an AI writes no more titles after this many edits. */
+const mostEdits = 5
+
+/** SQL for that. Some outlets try out two titles in turn, so a text that keeps coming back ends it as well. */
+const isSettling = `(SELECT count(*) + ${mostEdits} * count(v.back_at) FROM versions v
+  WHERE v.article_id = a.id AND v.user_id = '') <= ${mostEdits}`
+
 async function improveTexts(context: Context): Promise<void> {
   const { db, userId, now } = context
   const model = await modelFor(context, userId, 'texts')
@@ -155,13 +165,13 @@ async function improveTexts(context: Context): Promise<void> {
   if (!model || (await isResting(context, model))) return
   const { ai } = await readSettings(db, userId)
   const rows = await db.all<Omit<Job, 'choices'> & { feed: string; folder: string | null }>(
-    `SELECT a.id, a.title, a.excerpt, substr(a.content, 1, 12000) AS content, coalesce(a.lang, f.lang) AS lang, s.options AS feed,
+    `SELECT a.id, a.title, a.excerpt, substr(a.content, 1, 12000) AS content, coalesce(a.lang, f.lang) AS lang, a.edited_at AS editedAt, s.options AS feed,
       d.options AS folder, CASE WHEN EXISTS (SELECT 1 FROM subscriptions o WHERE o.feed_id = a.feed_id AND o.user_id <> s.user_id
         AND o.deleted = 0) THEN a.feed_id ELSE '' END AS feedId FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
       JOIN feeds f ON f.id = a.feed_id LEFT JOIN folders d ON d.user_id = s.user_id AND d.id = s.folder_id AND d.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN ai_texts t ON t.user_id = s.user_id AND t.article_id = a.id
-      WHERE t.article_id IS NULL AND ${mayLeave('a', 's.user_id')} AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0 AND a.fetched_at > ? AND a.published_at > ?
+      WHERE (t.article_id IS NULL OR (${isForgotten('t')} AND t.hidden = 0 AND ${isSettling})) AND ${mayLeave('a', 's.user_id')} AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0 AND a.fetched_at > ? AND a.published_at > ?
       ORDER BY a.published_at DESC LIMIT ?`,
     [userId, now() - 2 * day, now() - 3 * day, portion * 4],
   )
@@ -211,7 +221,7 @@ async function settleTitles(context: Context, jobs: Job[], model: Model): Promis
     choices.titles === 'never' && !choices.summaries && !choices.language
   await runAll(
     db,
-    settled.filter(isFine).map(({ id }) => untouched(userId, id, nameOf(model), now())),
+    settled.filter(isFine).map((job) => untouched(userId, job, nameOf(model), now())),
   )
   return settled.filter((job) => !isFine(job))
 }
@@ -254,15 +264,10 @@ async function improveGroup(
     const fine = rest.filter(({ id }) => (answers.get(id) ?? 1) < 0.5)
     await runAll(
       db,
-      fine.map(({ id }) =>
+      fine.map((job) =>
         isForAll && decider.shared
-          ? improved(
-              userId,
-              { id, ...nothing },
-              { model: nameOf(model), prompt, shared: true },
-              now(),
-            )
-          : untouched(userId, id, nameOf(decider), now()),
+          ? improved(userId, job, nothing, { model: nameOf(model), prompt, shared: true }, now())
+          : untouched(userId, job, nameOf(decider), now()),
       ),
     )
     rest = rest.filter((job) => !fine.includes(job))
@@ -271,7 +276,7 @@ async function improveGroup(
   const giveUp = (jobs: Job[], by: string) =>
     runAll(
       db,
-      jobs.map(({ id }) => untouched(userId, id, by, now())),
+      jobs.map((job) => untouched(userId, job, by, now())),
     )
   for (const batch of chunk(rest, isSmall(model) ? 1 : 8)) {
     const answer = await askFor(context, userId, 'texts', 'articles', {
@@ -317,11 +322,12 @@ async function improveGroup(
     })
     await runAll(
       db,
-      written.map((text) =>
-        text.title || text.summary || origin.shared
-          ? improved(userId, text, origin, now())
-          : untouched(userId, text.id, origin.model, now()),
-      ),
+      written.map((text, index) => {
+        const job = batch[index] as Job
+        return text.title || text.summary || origin.shared
+          ? improved(userId, job, text, origin, now())
+          : untouched(userId, job, origin.model, now())
+      }),
     )
     await retell(context, written)
   }
@@ -341,13 +347,16 @@ async function borrow(
     [...jobs.map(({ id }) => id), prompt, model, userId],
   )
   if (found.length === 0) return jobs
+  const texts = new Map(found.map((text) => [text.id, text]))
   await runAll(
     db,
-    found.map((text) => improved(userId, text, { model, prompt, shared: true }, now())),
+    jobs.flatMap((job) => {
+      const text = texts.get(job.id)
+      return text ? [improved(userId, job, text, { model, prompt, shared: true }, now())] : []
+    }),
   )
   await retell(context, found)
-  const ids = new Set(found.map(({ id }) => id))
-  return jobs.filter(({ id }) => !ids.has(id))
+  return jobs.filter(({ id }) => !texts.has(id))
 }
 
 /** Files and lists show the new words. */
@@ -363,24 +372,29 @@ async function retell(
 const clickbait =
   'Is the title clickbait? Yes if it holds back the point of the article, exaggerates or teases, so that a reader cannot tell what happened.'
 
+type Told = Pick<Job, 'id' | 'editedAt'>
+
 /** Remembers that an article was read, so it is never paid for twice. */
-const untouched = (userId: string, id: string, model: string, now: number): Statement => ({
-  sql: "INSERT OR IGNORE INTO ai_texts (user_id, article_id, model, prompt, created_at) VALUES (?, ?, ?, '', ?)",
-  params: [userId, id, model, now],
-})
+const untouched = (userId: string, job: Told, model: string, now: number): Statement =>
+  improved(userId, job, nothing, { model, prompt: '', shared: false }, now)
 
 /** The answer for an article that is fine as it is. */
 const nothing = { title: null, summary: null, reason: null }
 
 const improved = (
   userId: string,
-  { id, title, summary, reason }: TextAnswer & { id: string },
+  { id, editedAt }: Told,
+  { title, summary, reason }: TextAnswer,
   { model, prompt, shared }: { model: string; prompt: string; shared: boolean },
   now: number,
 ): Statement => ({
-  sql: `INSERT OR IGNORE INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, shared, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  params: [userId, id, title, summary, reason, model, prompt, Number(shared), now],
+  // What the outlet has edited while the AI was writing is read again.
+  sql: `INSERT INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, shared, created_at)
+    SELECT ?, id, ?, ?, ?, ?, ?, ?, ? FROM articles WHERE id = ? AND edited_at IS ?
+    ON CONFLICT (user_id, article_id) DO UPDATE SET title = excluded.title, excerpt = excluded.excerpt, reason = excluded.reason,
+    model = excluded.model, prompt = excluded.prompt, shared = excluded.shared, created_at = excluded.created_at
+    WHERE ${isForgotten('ai_texts')}`,
+  params: [userId, title, summary, reason, model, prompt, Number(shared), now, id, editedAt],
 })
 
 interface TextAnswer {
