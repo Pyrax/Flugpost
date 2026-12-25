@@ -52,8 +52,9 @@ const counter = new RegExp(
     /curtidas|compartilha|respostas|reações|gedeeld|antwoorden|weergaven|volgers|polubie|udostępnie|odpowiedzi|wyświetle/,
     /いいね|閲覧|返信|点赞|阅读|转发|浏览|回复/,
     /reading time|lesezeit|lesedauer|temps de lecture|tiempo de lectura|tempo di lettura|leestijd|tempo de leitura|czas czytania|読了/,
-    // On Hacker News, that is all there is in the line. In a table of a league it is not.
-    /^\P{L}*points?\P{L}*$/u,
+    // On Hacker News, or in "4.5/5 - (23 votes)" below a blog, that is all there is in the line. In a table of a league
+    // or of an election it is not.
+    /^\P{L}*(?:points?|votes?|stimmen?)\P{L}*$/u,
   ]
     .map(({ source }) => source)
     .join('|'),
@@ -65,8 +66,8 @@ const clock = new RegExp(
   `(?<!\\d)(?:${[
     /\d{4}([./-])\d{1,2}\1\d{1,2}|\d{1,2}([./-])\d{1,2}\2(?:\d{4}|\d\d)|\d{1,2}\.\d{1,2}\.(?=,? \S)/,
     /\d{1,2}\.? \p{L}{3,} (?:19|20)\d\d/u,
-    /(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?|\d{1,2}[時时]\d{1,2}分/,
-    /\d{1,2}(?:[.h]\d\d)? ?(?:uhr|h|[ap]\.?m)(?!\p{L})|(?<=kl\.? )\d{1,2}\.\d\d/u,
+    /(?:[01]?\d|2[0-3])[:h][0-5]\d(?::[0-5]\d)?|\d{1,2}[時时]\d{1,2}分/,
+    /\d{1,2}(?:[.h]\d\d)? ?(?:uhr|h|[ap]\.?m)(?!\p{L})|(?<=(?:kl\.?|ore|godz\.?) )\d{1,2}\.\d\d/u,
   ]
     .map(({ source }) => source)
     .join('|')})(?!\\d)`,
