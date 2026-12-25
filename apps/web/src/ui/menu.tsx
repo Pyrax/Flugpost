@@ -165,19 +165,19 @@ export function ActionList({
         )}
         {entries.current.map((item, index) => {
           if (!item) return null
-          if (item === 'line')
-            // biome-ignore lint/suspicious/noArrayIndexKey: a line has nothing else
-            return <hr key={index} className="my-1.5 border-line" />
+          // Two entries can have the same words, such as chats that began with the same question.
+          const key = index
+          if (item === 'line') return <hr key={key} className="my-1.5 border-line" />
           if ('heading' in item)
             return (
-              <div key={item.heading} className="px-3 pt-2 pb-1 text-muted text-xs">
+              <div key={key} className="px-3 pt-2 pb-1 text-muted text-xs">
                 {item.heading}
               </div>
             )
-          if ('steps' in item) return <Steps key={item.steps} {...item} />
+          if ('steps' in item) return <Steps key={key} {...item} />
           return (
             <button
-              key={item.label}
+              key={key}
               type="button"
               {...(item.checked === undefined
                 ? { role: 'menuitem' }
