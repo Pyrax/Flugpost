@@ -1,5 +1,6 @@
 import { useData, useRun } from '@flugpost/app/data'
 import { longTime, t } from '@flugpost/app/language'
+import { useVisit } from '@flugpost/app/lists'
 import {
   aboutMissing,
   aboutSync,
@@ -131,6 +132,7 @@ function ConnectPlace({
   onClose: () => void
 }) {
   const run = useRun()
+  const visit = useVisit()
   // Someone who has to sign in again only types the new password.
   const { url = '', user = '' } = state.kind === kind ? state : {}
   const [offer] = useState(kind === 'server' ? serverOffer.get() : undefined)
@@ -167,7 +169,10 @@ function ConnectPlace({
           setBusy(true)
           const isConnected = await connect()
           setBusy(false)
-          if (isConnected) onClose()
+          if (!isConnected) return
+          onClose()
+          // The feeds of the other devices came without their articles.
+          void visit()
         }}
       >
         {kind === 'webdav' && (
