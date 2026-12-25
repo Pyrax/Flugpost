@@ -13,6 +13,7 @@ export function Toasts() {
   const latest = useRef(list)
   latest.current = list
   const newest = list.at(-1)?.id
+  const heard = useRef(0)
   // As a popover the messages also show above an open dialog, but only above those that were open before.
   useLayoutEffect(() => {
     const popover = box.current
@@ -20,8 +21,11 @@ export function Toasts() {
     if (popover.matches(':popover-open')) popover.hidePopover()
     if (newest === undefined) return
     popover.showPopover()
-    // Whoever only hears the page is inside of the window, and this is not.
-    if (document.querySelector('dialog[open]')) say(latest.current.at(-1)?.text ?? '')
+    // Whoever only hears the page is inside of the window, and this is not. When a message leaves, the one before it is
+    // the newest again, and was heard already.
+    if (newest > heard.current && document.querySelector('dialog[open]'))
+      say(latest.current.at(-1)?.text ?? '')
+    heard.current = Math.max(heard.current, newest)
     // All of their animations start again with that, so those of older messages go on from where they were.
     latest.current.forEach(({ at }, index) => {
       for (const animation of popover.children[index]?.getAnimations({ subtree: true }) ?? [])

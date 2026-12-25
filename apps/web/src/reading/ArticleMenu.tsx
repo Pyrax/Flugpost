@@ -90,8 +90,9 @@ function useHold(): void {
       event.stopPropagation()
     }
     const onMenu = (event: MouseEvent) => {
-      // TalkBack and the menu key ask for a menu without a finger or a button.
-      const isFinger = event.button >= 0 && from && from.pointerType !== 'mouse'
+      // TalkBack and the menu key count as a mouse, also right after a finger. WebKit does not tell what it was.
+      const { pointerType = from?.pointerType } = event as PointerEvent
+      const isFinger = pointerType === 'touch' || pointerType === 'pen'
       // In a browser, the right button offers to open the article in a new tab.
       if (!isFinger && !isTouch() && platform().kind !== 'desktop') return
       const article = articleAt(event.target)

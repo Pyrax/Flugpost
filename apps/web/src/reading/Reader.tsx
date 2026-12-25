@@ -131,7 +131,7 @@ export function Reader({
           wait
         )}
       </section>
-      {article && <LargePicture photo={article.imageUrl} />}
+      {article && <LargePicture key={article.id} photo={article.imageUrl} />}
     </article>
   )
 }

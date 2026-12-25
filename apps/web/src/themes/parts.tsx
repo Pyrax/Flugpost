@@ -59,7 +59,11 @@ export function Story({
         <span className="story-title" dir="auto">
           {article.title || article.excerpt || t('Untitled')}
         </span>
-        {article.read && <span className="sr-only">{t('Already read')}</span>}
+        {article.read && (
+          <span className="sr-only" lang={language}>
+            {t('Already read')}
+          </span>
+        )}
         {excerpt && wordsBelow(article) && (
           <span className="story-excerpt" dir="auto" lang={langOf(article, 'excerpt')}>
             {wordsBelow(article)}
@@ -178,7 +182,11 @@ export function SummaryTeaser({
       <span className="story-title" dir="auto">
         {title}
       </span>
-      {read && <span className="sr-only">{t('Already read')}</span>}
+      {read && (
+        <span className="sr-only" lang={language}>
+          {t('Already read')}
+        </span>
+      )}
       <span className="teaser-text" dir="auto">
         {text}
       </span>
