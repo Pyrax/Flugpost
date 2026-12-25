@@ -64,8 +64,12 @@ export async function rewriteArticle(
   if (!model) throw inSettings(noAi)
   if (isSmall(model))
     return onScreen(context, () => rewriteInParts(context, wish, nameOf(model), follower))
+  const lengthWith = (divider: number) =>
+    Math.max(0, ...partsFor(wish.text, wish.style, divider).map((part) => part.length))
+  const divider = dividerFor(model)
   return rewriteWhole(context, wish, model, follower).catch((error) => {
-    if (wantsLess(model, error)) return rewriteArticle(context, wish, follower)
+    if (wantsLess(model, error, lengthWith(divider), lengthWith))
+      return rewriteArticle(context, wish, follower)
     throw error
   })
 }
@@ -446,7 +450,9 @@ export function splitText(text: string, size: number): string[] {
       part = ''
     }
     while (rest.length > size) {
-      const end = rest.lastIndexOf('. ', size - 1) + 1 || size
+      // Where no sentence ends, it breaks off anywhere, but not in the middle of an emoji.
+      const isHalf = /[\ud800-\udbff]/.test(rest.charAt(size - 1))
+      const end = rest.lastIndexOf('. ', size - 1) + 1 || size - Number(isHalf)
       parts.push(rest.slice(0, end))
       rest = rest.slice(end).trimStart()
     }

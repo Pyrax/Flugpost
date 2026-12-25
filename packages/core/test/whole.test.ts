@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest'
+import { problemOf } from '../src/ai/answer.ts'
 import type { Model } from '../src/ai/connections.ts'
 import type { DeviceAi } from '../src/ai/device.ts'
-import { wantsLess } from '../src/ai/room.ts'
+import { dividerFor, wantsLess } from '../src/ai/room.ts'
 import { UserError } from '../src/context.ts'
 import type { Host } from '../src/index.ts'
 import { fakeAi, type Item, rss, setup } from './setup.ts'
@@ -38,6 +39,7 @@ async function withArticles(items: Item[], host: Partial<Host>, provider: object
 }
 const service = { provider: 'custom', baseUrl: 'https://ai.example/v1', key: 'k' }
 const ollama = { provider: 'ollama', baseUrl: 'http://192.168.1.20:11434' }
+const lmStudio = { provider: 'lm-studio', baseUrl: 'http://192.168.1.20:1234/v1' }
 
 const read = (id: string, from?: number) => [
   { name: 'run', input: { command: 'articles.get', input: from ? { id, from } : { id } } },
@@ -49,7 +51,7 @@ test('the assistant reads an article of any length to its end', async () => {
   const { fetch, bodies } = fakeAi(({ messages, tools }) => {
     if (!tools) return 'ready'
     const last = messages.at(-1)
-    if (last.role === 'user') return read(idOf(last.content))
+    if (last.role === 'user') return idOf(last.content) ? read(idOf(last.content)) : 'Noted.'
     const next = onward(last.content)
     return next ? read(JSON.parse(last.content).id, Number(next)) : 'All read.'
   })
@@ -61,17 +63,19 @@ test('the assistant reads an article of any length to its end', async () => {
     ],
     { fetch },
   )
-  const partsOf = async (text: string) => {
+  const { chatId } = await client.call('chat.send', { text: 'I only care about fish.' })
+  const partsOf = async (text: string, chatId?: string) => {
     const before = bodies.length + 1
-    await client.call('chat.send', { text })
+    await client.call('chat.send', { text, chatId })
     return bodies
       .slice(before)
       .map(({ messages }) => JSON.parse(messages.at(-1).content).text as string)
   }
-  const parts = await partsOf('Report')
+  const parts = await partsOf('Report', chatId)
   expect(parts.length).toBe(5)
-  // When it answers, it still has all of them.
+  // When it answers, it still has all of them, and what was said before.
   const { messages } = bodies.at(-1)
+  expect(messages[1].content).toBe('I only care about fish.')
   expect(
     isWhole(
       messages.flatMap(({ content }: any) => numbersIn(content ?? '')),
@@ -392,11 +396,30 @@ test('a phone finds the main points of a long article, and goes on after a break
   await expect(rewrite('Essay', 'simplify')).rejects.toThrow('too long for the AI of this phone')
 })
 
+test('never breaks a text off in the middle of an emoji', async () => {
+  const { fetch, bodies } = fakeAi(({ messages, tools }) =>
+    !tools ? '{"text": "Waves."}' : messages.at(-1).role === 'user' ? read(idOf('Waves')) : 'Read.',
+  )
+  const text = `<p>a${'🌊'.repeat(40_000)}</p>`
+  const { client, idOf } = await withArticles([{ title: 'Waves', text }], { fetch })
+  await client.call('chat.send', { text: 'What is it about?' })
+  await client.call('articles.rewrite', { id: idOf('Waves'), style: 'shorten' })
+  const sent = bodies.flatMap(({ messages }) => messages.map(({ content }: any) => content ?? ''))
+  // What a tool says is JSON.
+  const texts = sent.map((one: string) => (one.startsWith('{') ? JSON.parse(one).text : one))
+  expect(texts.filter((one: string) => one?.includes('🌊'))).toHaveLength(4)
+  expect(texts.every((one?: string) => one === undefined || one.isWellFormed())).toBe(true)
+})
+
 test('knows what a service says when a text is too long for its model', () => {
+  const target = (model: string, id = 'mine') =>
+    ({ model, provider: { privacy: 'cloud' }, connection: { id } }) as Model
   const refuses = (words: string, model: string) =>
     wantsLess(
-      { model, provider: { privacy: 'cloud' } } as Model,
+      target(model),
       new UserError(`The AI service refused the request: ${words}`),
+      1000,
+      (divider) => 1000 / divider,
     )
   for (const words of [
     "This model's maximum context length is 128000 tokens. However, you requested 140000 tokens",
@@ -408,6 +431,7 @@ test('knows what a service says when a text is too long for its model', () => {
     'The number of tokens to keep from the initial prompt is greater than the context length.',
     'Your request exceeded model token limit: 262144',
     'Request too large for model `small` on tokens per minute (TPM): Limit 12000',
+    problemOf(429, 'Request too large for gpt-4o on tokens per min (TPM): Limit 30000').message,
   ])
     expect([words, refuses(words, words)]).toEqual([words, true])
   for (const words of ['The maximum number of requests is reached.', 'Unknown field: context'])
@@ -415,9 +439,91 @@ test('knows what a service says when a text is too long for its model', () => {
   // It gets less three times, and then the problem is another one.
   const again = [1, 2, 3, 4].map(() => refuses('prompt is too long', 'one'))
   expect(again).toEqual([true, true, true, false])
+  // With the account of someone else, the same model may have more room.
+  expect(dividerFor(target('one'))).toBe(8)
+  expect(dividerFor(target('one', 'other'))).toBe(1)
 })
 
-// The last one, because Flugpost remembers how much a model takes.
+test('does not ask the same again when a model refuses it as too long', async () => {
+  let count = -1
+  const { fetch } = fakeAi(() => {
+    // An end, in case it would go on forever.
+    if (count < 0 || ++count > 20) return 'ready'
+    return { error: { message: 'The context length is too small for this request.' } }
+  })
+  for (const provider of [service, lmStudio]) {
+    count = -1
+    const news = { title: 'News', text: numbered(5000) }
+    const { client, idOf } = await withArticles([news], { fetch }, provider)
+    const refused = async (work: () => Promise<unknown>) => {
+      count = 0
+      await expect(work()).rejects.toThrow('context length is too small')
+      return count
+    }
+    for (const style of [...styles, 'translate'] as const) {
+      const wish = { id: idOf('News'), style, language: 'German' }
+      expect(await refused(() => client.call('articles.rewrite', wish))).toBe(1)
+    }
+    expect(await refused(() => client.call('chat.send', { text: 'Hello' }))).toBe(1)
+  }
+})
+
+test('shows nothing twice when a model runs out of room in the middle of its answer', async () => {
+  const line = (part: object) => `data: ${JSON.stringify(part)}\n\n`
+  const { fetch } = fakeAi(() => 'ready')
+  const half = [
+    line({ choices: [{ delta: { content: 'The port is closed. ' } }] }),
+    line({ error: { message: 'Reached context length of 4096 tokens.' } }),
+  ]
+  const headers = { 'Content-Type': 'text/event-stream' }
+  const { client, idOf } = await withArticles([{ title: 'Report', text: numbered(50_000) }], {
+    fetch: async (url, init) =>
+      `${init?.body}`.includes('"tools"')
+        ? new Response(half.join(''), { headers })
+        : fetch(url, init),
+  })
+  let shown = ''
+  client.subscribe((event) => {
+    if (event.type === 'chat') shown += event.text
+  })
+  const question = { text: 'What does it say?', articleId: idOf('Report') }
+  await expect(client.call('chat.send', question)).rejects.toThrow('Reached context length')
+  expect(shown).toBe('The port is closed. ')
+})
+
+test('whoever stops the assistant also stops what it rewrites', async () => {
+  let isWriting = () => {}
+  const writes = new Promise<void>((done) => {
+    isWriting = done
+  })
+  let parts = 0
+  const { fetch } = fakeAi(({ messages, tools }) => {
+    if (!tools) return JSON.stringify({ text: 'Short.' })
+    const input = { command: 'articles.rewrite', input: { id: idOf('Report'), style: 'simplify' } }
+    return messages.length === 2 ? [{ name: 'run', input }] : 'Done.'
+  })
+  const { client, idOf } = await withArticles([{ title: 'Report', text: numbered(300_000) }], {
+    fetch: async (url, init) => {
+      if (!`${init?.body}`.includes('one part of the article') || ++parts < 3)
+        return fetch(url, init)
+      isWriting()
+      return new Promise(() => {})
+    },
+  })
+  const { chatId } = await client.call('chat.send', { text: 'Rewrite the report' })
+  const last = async () => (await client.call('chat.get', { id: chatId })).messages.at(-1)
+  const callIds = (await last())?.pending?.map(({ callId }) => callId) ?? []
+  const answer = client.call('chat.confirm', { chatId, callIds })
+  await writes
+  await client.call('chat.stop', { chatId })
+  await answer
+  expect(parts).toBe(3)
+  expect((await client.call('articles.get', { id: idOf('Report') })).change).toBeUndefined()
+  // Whoever asks once more gets a new answer.
+  await client.call('chat.send', { chatId, text: 'What now?' })
+  expect((await last())?.text).toBe('Done.')
+})
+
 test('a model with less room than most gets smaller parts after it has refused a chat', async () => {
   const most = 80_000
   const heard: number[] = []

@@ -1,9 +1,7 @@
 import { z } from 'zod'
 import { wholeArticle } from '../commands/whole.ts'
 import type { Command } from '../context.ts'
-import type { Model } from './connections.ts'
 import { sizeFor, splitText } from './rewrite.ts'
-import { dividerFor } from './room.ts'
 
 /** How much the assistant gets at once. */
 export interface Room {
@@ -20,15 +18,12 @@ export interface Room {
  * Nearly every article fits as a whole, three of the longest into a chat, and all parts of one with 300,000 characters
  * into the work on one answer. A quarter of it keeps Ollama below 65,536 tokens, see ollama.ts.
  */
-export function roomOf(target: Model | undefined): Room {
-  const divider = target ? dividerFor(target) : 1
-  return {
-    words: 12_000 / divider,
-    characters: 60_000 / divider,
-    chat: 200_000 / divider,
-    round: 320_000 / divider,
-  }
-}
+export const roomOf = (divider: number): Room => ({
+  words: 12_000 / divider,
+  characters: 60_000 / divider,
+  chat: 200_000 / divider,
+  round: 320_000 / divider,
+})
 
 /** Where the assistant reads, and with how much room. */
 export interface Reading {
@@ -44,7 +39,11 @@ export const sizeIn = ({ words, characters }: Room, text: string, share = 1): nu
  * As much of a text as there is room for. Without a word about the rest, the assistant would take it for the whole one.
  * It ends with a paragraph or a sentence, and the next part begins right behind it.
  */
-export function partOf(text: string, { room, from = 0 }: Reading, name = 'articles.get'): string {
+export function partOf(
+  text: string,
+  { room, from = 0 }: Reading,
+  command = 'articles.get, the same id',
+): string {
   const size = sizeIn(room, text)
   if (from === 0 && text.length <= size) return text
   const rest = text.slice(from).trimStart()
@@ -52,7 +51,7 @@ export function partOf(text: string, { room, from = 0 }: Reading, name = 'articl
   const end = text.length - rest.length + part.length
   if (end >= text.length) return `${part}\n\n(This is the end of it.)`
   const percent = Math.floor((end / text.length) * 100)
-  return `${part.trimEnd()}\n\n(It goes on: up to here, this is ${percent} % of its ${text.length} characters. Read on with ${name}, the same id and from: ${end}. Do that by yourself, before you answer, when the question is about all of it or the answer is not here.)`
+  return `${part.trimEnd()}\n\n(It goes on: up to here, this is ${percent} % of its ${text.length} characters. Read on with ${command} and from: ${end}. Do that by yourself, before you answer, when the question is about all of it or the answer is not here.)`
 }
 
 const from = z

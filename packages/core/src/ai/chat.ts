@@ -10,7 +10,7 @@ import { readSettings, type Settings } from '../settings.ts'
 import { guide } from './about.ts'
 import { type Message, noUse, parseJson, stopped, type Tool, type ToolCall } from './answer.ts'
 import { askFor } from './ask.ts'
-import { modelFor } from './connections.ts'
+import { type Model, modelFor } from './connections.ts'
 import {
   chatCommands,
   commandOf,
@@ -24,7 +24,7 @@ import {
 } from './permission.ts'
 import { type Room, roomOf } from './reading.ts'
 import { clockOf, shorten } from './results.ts'
-import { wantsLess } from './room.ts'
+import { dividerFor, wantsLess } from './room.ts'
 
 type Stored = Message & { pending?: Pending[]; isCut?: boolean }
 
@@ -313,7 +313,7 @@ export async function confirm(
   callIds: string[],
 ): Promise<void> {
   await answerIn(context, chatId, async (signal) => {
-    if (await settle(context, registry, chatId, callIds))
+    if (await settle(context, registry, chatId, callIds, signal))
       await think(context, registry, chatId, signal)
   })
 }
@@ -323,6 +323,7 @@ async function settle(
   registry: Registry,
   chatId: string,
   allowed: string[],
+  signal?: AbortSignal,
 ): Promise<boolean> {
   const stored = await readStored(context, chatId)
   const last = stored.at(-1)
@@ -332,11 +333,18 @@ async function settle(
   await change(context, id, message)
   const typed = typedIn(stored)
   for (const call of message.calls ?? []) {
-    const isAsked = pending.some(({ callId }) => callId === call.id)
+    const asked = pending.find(({ callId }) => callId === call.id)
+    const run = () => execute(context, registry, call, typed, Boolean(asked))
     const answer =
-      isAsked && !allowed.includes(call.id)
+      asked && !allowed.includes(call.id)
         ? refuse(call, saidNo)
-        : await execute(context, registry, call, typed, isAsked)
+        : signal && asked?.name === 'articles.rewrite'
+          ? await unlessStopped(signal, run()).catch(async (error) => {
+              // A long article would take minutes more, and each part of it costs.
+              await registry['articles.stopRewrite']?.run(context, asked.input)
+              throw error
+            })
+          : await run()
     await append(context, chatId, answer)
   }
   context.changed('chats')
@@ -369,20 +377,31 @@ async function think(
     }
     say('')
     const ask = async (): Promise<Awaited<ReturnType<typeof askFor>>> => {
-      const room = await roomFor(context)
+      const target = await modelFor(context, context.userId, 'chat')
       const messages = withResults(await withoutHidden(context, await readStored(context, chatId)))
       typed = typedIn(messages)
-      const article = open(room)
+      const fitInto = (room: Room, messages: Stored[]) => {
+        const article = open(room)
+        const kept = trim(messages, room, article.length)
+        return { article, messages: kept, length: article.length + lengthOf(kept) }
+      }
+      const { article, length, ...question } = fitInto(roomFor(target), messages)
       return askFor(context, context.userId, 'chat', 'chat', {
+        ...question,
         system: instructions + article,
-        messages: trim(messages, room, article.length),
         tools,
         maxTokens: 4000,
         onText: say,
         signal,
       }).catch(async (error) => {
-        if (await makesRoom(context, chatId, error)) return ask()
-        throw error
+        const lengthWith = (divider: number) => {
+          const room = roomOf(divider)
+          return fitInto(room, withoutLongest(messages, room)).length
+        }
+        // Someone has read what is written already, and would read it twice.
+        if (written || !target || !wantsLess(target, error, length, lengthWith)) throw error
+        await makeRoom(context, chatId, roomFor(target))
+        return ask()
       })
     }
     const answer = await ask().catch(async (error) => {
@@ -420,22 +439,28 @@ async function think(
   context.changed('chats')
 }
 
-const roomFor = async (context: Context): Promise<Room> =>
-  roomOf(await modelFor(context, context.userId, 'chat'))
+const roomFor = (target: Model | undefined): Room => roomOf(target ? dividerFor(target) : 1)
 
 /**
  * Leaves out the longest results of a chat that a model has refused as too long. When the assistant looks there again,
- * it gets smaller parts. Whether that is of any use for this problem.
+ * it gets smaller parts.
  */
-async function makesRoom(context: Context, chatId: string, problem: unknown): Promise<boolean> {
-  const target = await modelFor(context, context.userId, 'chat')
-  if (!target || !wantsLess(target, problem)) return false
+function withoutLongest<T extends Stored>(messages: T[], { characters }: Room): T[] {
   // Some lists have as many as 24,000 characters for every model, and would come back as they were.
-  const most = Math.max(25_000, roomOf(target).characters * 1.2)
-  for (const { id, createdAt: _, ...message } of await readStored(context, chatId))
-    if (message.role === 'tool' && message.text.length > most)
-      await change(context, id, { ...message, text: leftOut })
-  return true
+  const most = Math.max(25_000, characters * 1.2)
+  return messages.map((message) =>
+    message.role === 'tool' && message.text.length > most ? { ...message, text: leftOut } : message,
+  )
+}
+
+/** For good, because the next question would be too long as well. */
+async function makeRoom(context: Context, chatId: string, room: Room): Promise<void> {
+  const stored = await readStored(context, chatId)
+  for (const [index, message] of withoutLongest(stored, room).entries()) {
+    if (message === stored[index]) continue
+    const { id, createdAt: _, ...rest } = message
+    await change(context, id, rest)
+  }
 }
 
 /** The changes among these calls. None if one of them is wrong: the person sees a task as a whole or not yet. */
@@ -507,7 +532,8 @@ async function execute(
     const fields = command.input.parse(input)
     const { from } = fieldsOf(fields)
     const result = await runForOthers(context, command, fields)
-    const reading = { room: await roomFor(context), from: Number(from ?? 0) }
+    const room = roomFor(await modelFor(context, context.userId, 'chat'))
+    const reading = { room, from: Number(from ?? 0) }
     return reply(call, shorten(name, result, await clockOf(context), reading))
   } catch (error) {
     return refuse(
@@ -528,19 +554,24 @@ function trim(messages: Stored[], { chat, round }: Room, taken: number): Message
     most,
     round - taken,
   )
+  // Also when a very long article takes all of the room, the assistant still knows what was said before.
+  const question = clean.findLastIndex(({ role }) => role === 'user')
+  const room = Math.max(most, lengthOf(clean.slice(question)) + most / 10)
   let size = 0
   let start = clean.length
   for (let index = clean.length - 1; index >= 0; index--) {
     const message = clean[index] as Message
     size += message.text.length
-    if (size > most && start < clean.length) break
+    if (size > room && start < clean.length) break
     if (message.role === 'user') start = index
   }
   return clean.slice(start)
 }
 
+const lengthOf = (messages: Message[]) => messages.reduce((sum, { text }) => sum + text.length, 0)
+
 function withoutOldResults(messages: Message[], chat: number, round: number): Message[] {
-  const size = messages.reduce((sum, { text }) => sum + text.length, 0)
+  const size = lengthOf(messages)
   // Several short ones leave at once, and not one with every answer. Services take less for a chat that still begins
   // like the last time.
   const step = chat / 10

@@ -1,10 +1,11 @@
 import { UserError } from '../context.ts'
 import type { Model } from './connections.ts'
-import { nameOf } from './usage.ts'
 
 /** Of the models that refused a question as too long: into how many parts the usual amount goes since then. */
 const narrow = new Map<string, number>()
 const most = 8
+/** The same model may take less with the account of another person on this server. */
+const keyOf = ({ connection, model }: Model) => `${connection.id} ${model}`
 
 /**
  * Models differ in how much they can read at once, and no service says it before. What most of them can read is divided
@@ -12,7 +13,7 @@ const most = 8
  * without a word.
  */
 export const dividerFor = (target: Model): number =>
-  ['device', 'local'].includes(target.provider.privacy) ? 4 : (narrow.get(nameOf(target)) ?? 1)
+  narrow.get(keyOf(target)) ?? (['device', 'local'].includes(target.provider.privacy) ? 4 : 1)
 
 /** Every service has its own words for it. */
 const tooLong = new RegExp(
@@ -26,10 +27,21 @@ const tooLong = new RegExp(
   'i',
 )
 
-/** Whether a model refused a question as too long and may take a shorter one. From then on, it gets half as much. */
-export function wantsLess(target: Model, error: unknown): boolean {
-  const divider = dividerFor(target)
-  if (divider >= most || !(error instanceof UserError) || !tooLong.test(error.message)) return false
-  narrow.set(nameOf(target), divider * 2)
-  return true
+/**
+ * Whether a model refused a question as too long and can get a shorter one. `lengthWith` tells how long it would be with
+ * another divider. What stays as long as it was, such as a short article, would only be refused once more.
+ */
+export function wantsLess(
+  target: Model,
+  error: unknown,
+  length: number,
+  lengthWith: (divider: number) => number,
+): boolean {
+  if (!(error instanceof UserError) || !tooLong.test(error.message)) return false
+  for (let divider = dividerFor(target) * 2; divider <= most; divider *= 2) {
+    if (lengthWith(divider) >= length) continue
+    narrow.set(keyOf(target), divider)
+    return true
+  }
+  return false
 }

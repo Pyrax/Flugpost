@@ -557,6 +557,7 @@ test('tells what a refusal means', () => {
     [404, 'No such model', 'does not know this model'],
     [429, 'Quota exceeded for metric: x, limit: 0, model: y', 'needs a paid plan'],
     [429, 'Quota exceeded for metric: x, limit: 20', 'Try again later'],
+    [429, 'Request too large for gpt-4o on tokens per min (TPM): Limit 30000', 'too large'],
     [429, 'You have no credits remaining', 'no credit'],
     [429, 'Your account balance is insufficient', 'no credit'],
     [400, 'Function tools with reasoning_effort are not supported', 'cannot be the assistant'],

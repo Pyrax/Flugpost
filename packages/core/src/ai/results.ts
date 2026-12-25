@@ -51,7 +51,10 @@ export function shorten(name: string, result: unknown, clock: Clock, reading: Re
   if (name === 'articles.versions') return versionsText(result as Versions, clock, reading)
   if (name === 'markdown.get') {
     const file = result as MarkdownFile
-    return JSON.stringify({ ...file, content: partOf(file.content, reading, name) })
+    return JSON.stringify({
+      ...file,
+      content: partOf(file.content, reading, 'markdown.get, the same fields'),
+    })
   }
   if (name === 'articles.markAllRead') {
     // One time undoes it. Thousands of ids would not fit into an answer.
