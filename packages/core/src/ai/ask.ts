@@ -79,7 +79,7 @@ export async function askFor(
   role: AiRole,
   purpose: string,
   question: Question,
-): Promise<Answer & { model: string; shared: boolean }> {
+): Promise<Answer & { model: string; shared: boolean; isShortened: boolean }> {
   const target = await modelFor(system, userId, role)
   if (!target) throw inSettings(noAi)
   if (question.signal?.aborted) throw stopped()
@@ -107,9 +107,11 @@ export async function askFor(
   })
   await count(answer.usage)
   await endTrouble(system, userId, role)
+  const text = withoutEndless(answer.text)
   return {
     ...answer,
-    text: withoutEndless(answer.text),
+    text,
+    isShortened: text !== answer.text,
     model: nameOf(target),
     shared: Boolean(target.shared),
   }

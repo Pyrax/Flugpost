@@ -280,7 +280,11 @@ test('keeps only the beginning when a model repeats itself, also while it writes
   const { chatId } = await client.call('chat.send', { text: 'Hi' })
   const text = `Well. ${'- '.repeat(1000)}\n\nThe end.`
   expect(told).toBe(text)
-  expect((await client.call('chat.get', { id: chatId })).messages.at(-1)?.text).toBe(text)
+  // Who asked for a thousand of them reads that this is not all.
+  expect((await client.call('chat.get', { id: chatId })).messages.at(-1)).toMatchObject({
+    text,
+    isCut: true,
+  })
   // All of it was paid for.
   expect((await client.call('ai.state', {})).usage).toMatchObject([{ output: 2004 }])
 })

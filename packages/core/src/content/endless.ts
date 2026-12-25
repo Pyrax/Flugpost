@@ -12,11 +12,14 @@ export function withoutEndless(text: string): string {
   let kept = ''
   let from = 0
   for (let at = 0; at + part < text.length; at += part) {
-    /** After how many signs the text says the same again. */
-    const step = text.slice(at + 1, at + 2 * part).indexOf(text.slice(at, at + part)) + 1
-    if (step === 0) continue
+    const next = text.slice(at + 1, at + 2 * part).indexOf(text.slice(at, at + part))
+    if (next < 0) continue
+    /** After how many signs the text says the same again. In JSON, two backslashes belong together. */
+    const step = Math.max(2, next + 1)
     let start = at
     while (start > from && text[start - 1] === text[start - 1 + step]) start--
+    // Another emoji may end like the one that repeats.
+    if (/[\udc00-\udfff]/.test(text.charAt(start))) start++
     let end = at + part
     while (end < text.length && text[end] === text[end - step]) end++
     const most = Math.ceil(longest / step) * step

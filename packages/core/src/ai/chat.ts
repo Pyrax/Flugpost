@@ -375,13 +375,14 @@ async function think(
       throw error
     })
     const pending = await questionsIn(context, registry, answer.calls, typed)
+    const isCut = answer.isCut || answer.isShortened
     const message: Stored = {
       role: 'assistant',
       text: answer.text.trim() || answer.calls.length > 0 ? answer.text : noUse,
       calls: answer.calls,
       raw: answer.raw,
       // A call that broke off comes back to the assistant as a mistake.
-      ...(answer.isCut && answer.text.trim() && answer.calls.length === 0 ? { isCut: true } : {}),
+      ...(isCut && answer.text.trim() && answer.calls.length === 0 ? { isCut } : {}),
       ...(pending.length > 0 ? { pending } : {}),
     }
     await append(context, chatId, message, messageId)

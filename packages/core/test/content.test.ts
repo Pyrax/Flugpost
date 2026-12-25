@@ -306,6 +306,12 @@ test('keeps only the beginning of an endless row of the same signs', () => {
   const said = `One. ${'😀😁 '.repeat(5000)}😀 Two. ${'| a |\n'.repeat(5000)}Three.`
   const short = `One. ${'😀😁 '.repeat(400)}😀 Two. ${'| a |\n'.repeat(334)}Three.`
   expect(withoutEndless(said)).toBe(short)
+  // These two emoji end alike, and in JSON an odd backslash would take the end of the text away.
+  expect(withoutEndless(`🤥${'🔥'.repeat(5000)}`)).toBe(`🤥${'🔥'.repeat(1000)}`)
+  for (const count of [3000, 3001]) {
+    const json = JSON.stringify([`${'\\'.repeat(count)}" and on`])
+    expect(JSON.parse(withoutEndless(json))[0]).toMatch(/^\\{1000,1001}" and on$/)
+  }
   // While it is written, nothing goes away again.
   let before = ''
   for (let length = 0; length <= said.length; length += 97) {
