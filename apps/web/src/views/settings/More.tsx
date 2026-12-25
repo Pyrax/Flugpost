@@ -51,9 +51,12 @@ function Words({
     return isSaved
   }
   const field = useDraft('', async (text) => {
-    const words = new Set([...latest.current, ...text.split(',').map((word) => word.trim())])
-    words.delete('')
-    return words.size === latest.current.length || change([...words])
+    const words = [...latest.current]
+    // "coffee" is there already with "Coffee".
+    const isNew = (word: string) =>
+      word && !words.some((one) => one.toLowerCase() === word.toLowerCase())
+    for (const word of text.split(',').map((word) => word.trim())) if (isNew(word)) words.push(word)
+    return words.length === latest.current.length || change(words)
   })
   return (
     <div className="field py-3">
@@ -377,6 +380,7 @@ export function Data() {
                   'It is added to what is here, and what you removed since then comes back. Where both know the same thing, the newer one wins.',
                 ),
                 action: t('Import'),
+                isSafe: true,
               })
               if (yes) await importAll(data)
             }}

@@ -255,6 +255,8 @@ interface Question {
   title: string
   text?: string
   action: string
+  /** Nothing is lost, so the button does not warn. */
+  isSafe?: boolean
 }
 
 /** Asks before something is lost. The question names what happens; the button repeats the verb. */
@@ -279,7 +281,7 @@ export function useConfirm(): [ReactNode, (question: Question) => Promise<boolea
       {question?.text && <p className="text-muted">{question.text}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         <Button onClick={() => finish(false)}>{t('Cancel')}</Button>
-        <Button look="danger" onClick={() => finish(true)}>
+        <Button look={question?.isSafe ? 'solid' : 'danger'} onClick={() => finish(true)}>
           {question?.action}
         </Button>
       </div>
