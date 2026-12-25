@@ -252,6 +252,29 @@ test('works with a mouse: buttons at an article, a feed into another folder, a l
   expect((await row.boundingBox())?.width).toBeGreaterThan(before + 50)
 })
 
+test('marks a list as read with a key, also behind an article that covers it', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 900 })
+  await page.goto('/#/unread')
+  await page.locator('.list .row').first().click()
+  await expect(page.locator('.reader-text')).toBeVisible()
+  await page.keyboard.press('Shift+A')
+  await expect(page.getByText(/marked as read/).first()).toBeVisible()
+})
+
+test('stays in the settings when the AI goes away beside the assistant', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 })
+  await page.goto('/#/settings/ai')
+  await page.getByRole('button', { name: 'Options for Demo AI' }).waitFor()
+  await page.keyboard.press('a')
+  await expect(page.locator('.chat-panel').getByRole('textbox')).toBeFocused()
+  await page.getByRole('button', { name: 'Options for Demo AI' }).press('Enter')
+  await page.getByRole('menuitem', { name: 'Disconnect' }).press('Enter')
+  await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).press('Enter')
+  const connect = { name: 'Connect an AI', exact: true }
+  await expect(page.locator('.chat-panel').getByRole('button', connect)).toBeVisible()
+  await expect(page.locator('#main').getByRole('button', connect)).toBeFocused()
+})
+
 test('a screen reader goes on in the page that was opened', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   // The line of a feed that goes takes the focus with it, so the next one gets it.

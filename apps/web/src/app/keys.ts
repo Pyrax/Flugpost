@@ -345,7 +345,8 @@ export function useShortcuts(help: () => void) {
     '.': openMenu,
     '+': () => textSize.more?.(),
     '-': () => textSize.less?.(),
-    A: () => press('[data-mark-all]'),
+    // Also behind an article. The button itself only asks how much where someone can see that.
+    A: () => document.querySelector<HTMLElement>('[data-mark-all]:enabled')?.click(),
     r: check,
     z: () => {
       if (undoLast()) say(t('Undone'))
