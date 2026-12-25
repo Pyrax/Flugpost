@@ -77,11 +77,21 @@ function Talk({ page }: { page?: boolean }) {
     talk.current?.scrollTo({ top, behavior: isNew ? smooth() : 'instant' })
   }, [chatId, turns.length])
 
-  // Whoever has a keyboard writes on, also after a button took the focus with it, or a key asked for the assistant.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: every new chat, question and answer to one
+  // biome-ignore lint/correctness/useExhaustiveDependencies: someone has asked for the assistant
   useEffect(() => {
     if (!isTouch()) field.current?.focus()
-  }, [chatId, about, turns.length, ready, isBusy, open])
+  }, [about, open])
+
+  // Whoever has a keyboard writes on, also after a button took the focus with it. Someone who types or reads elsewhere in
+  // the meantime, or has selected a part of the answer, stays there.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: every new chat, question and answer to one
+  useEffect(() => {
+    const now = document.activeElement
+    const place = field.current?.closest('.chat-panel, .page-fill')
+    // What contains the field is only the page around it.
+    const isHere = place?.contains(now) || now?.contains(field.current)
+    if (!isTouch() && isHere && getSelection()?.isCollapsed !== false) field.current?.focus()
+  }, [chatId, turns.length, ready, isBusy])
 
   if (ai && !ready) return <WithoutAi />
   return (
@@ -358,7 +368,9 @@ export function ChatPanel() {
       // On a phone the page is still hidden behind the assistant. A focus in there now would leave it hidden for good.
       void drawn().then(() => {
         const isGone = !document.querySelector('.chat-panel')
-        if (isGone && before.current instanceof HTMLElement) before.current.focus()
+        // The page that it opens has the focus already.
+        const isLost = document.activeElement === document.body
+        if (isGone && isLost && before.current instanceof HTMLElement) before.current.focus()
       })
     }
   }, [])

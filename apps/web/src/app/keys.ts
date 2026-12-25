@@ -305,6 +305,8 @@ export function useShortcuts(help: () => void) {
     },
     '.': openMenu,
     '+': () => textSize.more?.(),
+      // It may be open already beside what someone reads.
+      document.querySelector<HTMLElement>('.chat-panel textarea')?.focus()
     '-': () => textSize.less?.(),
     A: () => press('[data-mark-all]'),
     r: check,
