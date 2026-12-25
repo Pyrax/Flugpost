@@ -63,6 +63,9 @@ test('writes Markdown that reads back the same', () => {
   // Letters that are only text have rows of signs between their parts. One was a heading, another the start of code.
   const letter = parseContent('<p>News<br>====<br>One</p><p>~~~~</p><p>Two<br>----<br>Three</p>')
   expect(fromMarkdown(toMarkdown(letter))).toEqual(letter)
+  // A number alone was an empty list, and a second underscore broke the address.
+  const places = parseContent('<p>1.</p><p>https://a.example/a_b_c</p>')
+  expect(toText(fromMarkdown(toMarkdown(places)))).toBe(toText(places))
 })
 
 test('escapes numbers only where they would begin a list, and so that nobody sees it', () => {

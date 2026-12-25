@@ -252,7 +252,8 @@ export const escapeText = (text: string) => escapeStart(escapeSigns(text))
 export const escapeSigns = (text: string) =>
   text
     .replace(/([\\`*_[\]])/g, '\\$1')
-    .replace(/(\w)\\_(\w)/g, '$1_$2')
+    // Within a word it means nothing, and an address would lead nowhere.
+    .replace(/(?<=\w)\\_(?=\w)/g, '_')
     .replace(/</g, '&lt;')
 
 /**
@@ -261,6 +262,6 @@ export const escapeSigns = (text: string) =>
  */
 const escapeStart = (text: string) =>
   text
-    .replace(/^( *)(#{1,6}|[-+])(?=\s)/gm, '$1\\$2')
-    .replace(/^( *\d+)([.)])(?=\s)/gm, '$1\\$2')
+    .replace(/^( *)(#{1,6}|[-+])(?=\s|$)/gm, '$1\\$2')
+    .replace(/^( *\d+)([.)])(?=\s|$)/gm, '$1\\$2')
     .replace(/^( *)(?=~~~|(?:=+|-+) *$)/gm, '$1\\')
