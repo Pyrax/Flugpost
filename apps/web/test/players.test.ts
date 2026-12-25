@@ -6,6 +6,7 @@ interface News {
   at: number
   isPaused: boolean
   isWaiting: boolean
+  isHeard: boolean
 }
 const told = vi.hoisted(() => [] as News[])
 vi.mock('../src/client/phone-native.ts', () => ({
@@ -133,6 +134,8 @@ test('a podcast that was started without a connection plays as soon as there is 
   // The web view would switch off its button.
   expect(player.networkState).not.toBe(3)
   expect(toasts.get().at(-1)?.text).toBe('It plays as soon as there is a connection.')
+  // It gives way to a voice while it waits, also as a film.
+  expect(told.at(-1)).toMatchObject({ isWaiting: true, isHeard: true })
   // Whoever taps again after the message has left gets an answer, too.
   vi.advanceTimersByTime(9000)
   expect(toasts.get()).toEqual([])

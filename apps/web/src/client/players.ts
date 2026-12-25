@@ -57,7 +57,8 @@ function follow(player: HTMLMediaElement, title: string, report: (error: unknown
       isWaiting: isWanted && tries > 0,
       // An article that was closed takes its player along.
       isOver: ended || !isConnected || isFilm(player),
-      isHeard: !paused && isConnected,
+      // A film that waits for a connection would go on beside a voice, too.
+      isHeard: isWanted && isConnected,
       at: Math.round((place ?? currentTime) * 1000),
       length: Number.isFinite(duration) ? Math.round(duration * 1000) : 0,
       rate: playbackRate,
