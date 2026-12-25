@@ -299,7 +299,7 @@ test('someone who has to sign in to the network first hears that, also when no w
 })
 
 test('tells what is in a file from another app, and follows nothing by that', async () => {
-  const { client } = await setup()
+  const { client, pages } = await setup()
   const opml = `<opml version="2.0"><body><outline text="News">
     <outline text="A" xmlUrl="https://a.example/feed"/><outline text="B" xmlUrl="https://b.example/feed"/></outline>
     <outline text="Empty"/><outline text="news"><outline text="C" xmlUrl="https://c.example/feed"/></outline>
@@ -310,14 +310,19 @@ test('tells what is in a file from another app, and follows nothing by that', as
   expect((await client.call('feeds.list', {})).folders).toHaveLength(1)
 
   // The file of a feed, which knows where it comes from.
-  const own = '<atom:link rel="self" href="https://delta.example/feed"/>'
-  const feed = rss('Delta', [{ title: 'One' }], own)
-  expect(await client.call('feeds.count', { opml: feed })).toEqual({ feeds: 1, folders: 0 })
-  await client.call('feeds.import', { opml: feed })
+  const from = (self: string) =>
+    rss('Delta', [{ title: 'One' }], `<atom:link rel="self" href="${self}"/>`)
+  const url = 'https://delta.example/feed'
+  pages[url] = from(url)
+  expect(await client.call('feeds.count', { opml: from(url) })).toEqual({ feeds: 1, folders: 0 })
+  await client.call('feeds.import', { opml: from(url) })
+  await client.call('feeds.refresh', {})
   const { feeds } = await client.call('feeds.list', {})
-  expect(feeds.find(({ title }) => title === 'Delta')?.url).toBe('https://delta.example/feed')
+  expect(feeds.find((feed) => feed.url === url)?.title).toBe('Delta')
 
-  const wrong = ['', 'Dear Ada', '<html></html>', opml.slice(0, 150), rss('Delta', [])]
+  // "/feed.xml" is no website of that name.
+  const nowhere = [rss('Delta', []), from('/feed.xml'), from('feed.xml')]
+  const wrong = ['', 'Dear Ada', '<html></html>', opml.slice(0, 150), ...nowhere]
   for (const text of wrong)
     await expect(client.call('feeds.count', { opml: text })).rejects.toThrow('no list of feeds')
   const large = client.call('feeds.count', { opml: ' '.repeat(5_000_001) })

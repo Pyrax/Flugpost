@@ -31,11 +31,14 @@ export function readOpml(source: string): OpmlFeed[] {
   return [...feeds.values()]
 }
 
-/** The file of a feed itself, such as one that a browser has saved. Many name the address that they come from. */
+/**
+ * The file of a feed itself, such as one that a browser has saved. Many name the address that they come from. One like
+ * "/feed.xml" does not say on which website.
+ */
 export function readOwnFeed(source: string): OpmlFeed[] {
-  const { title, siteUrl, links } = openFeed(source, 'https://file.invalid/')
-  const url = links?.self && completeUrl(links.self)
-  return url ? [{ url, title, siteUrl }] : []
+  const self = openFeed(source, 'https://file.invalid/').links?.self
+  const url = self && /^https?:/i.test(self) && completeUrl(self)
+  return url ? [{ url }] : []
 }
 
 export function writeOpml(feeds: OpmlFeed[], now: Date): string {
