@@ -1,4 +1,4 @@
-import type { Node } from '../content/nodes.ts'
+import type { Element, Node } from '../content/nodes.ts'
 import { beginning, excerpt, toText } from '../content/text.ts'
 
 /** What programs write around a text. In a list, it would stand where the first words of the article belong. */
@@ -7,8 +7,8 @@ const added = [
   /^submitted by \/?u\/\S+(?: to \/?r\/\S+)?/,
   /^\[link\] \[comments\]$/,
   /^(?:Article URL|Comments URL|Points|# Comments): \S+$/,
-  // WordPress and Medium
-  /^The post .+ (?:appeared first|first appeared) on .{1,60}$/,
+  // WordPress, always at the end, and Medium
+  /^The post .+ (?:appeared first|first appeared) on .{1,60}$(?![\s\S]{200})/,
   /^.+ was originally published in .+ on Medium\b.*$/,
   /^arXiv:\S+ Announce Type: \S+ Abstract: /,
   /^(?:© \d{4}|Learn more about your ad choices|Hosted on Acast)\b.{0,90}$/,
@@ -36,10 +36,17 @@ const clean = (nodes: Node[]) => {
 const aside = new Set<string>(['h2', 'h3', 'h4', 'pre', 'figure', 'table'])
 
 /** The first sentences of an article, for lists. Headings, code, tables and what is below a photo tell little on their own. */
-export const teaserFrom = (nodes: Node[]): string =>
-  clean(nodes.filter((node) => typeof node === 'string' || !aside.has(node.tag) || isPage(node))) ||
-  clean(nodes)
+export function teaserFrom(nodes: Node[]): string {
+  // A letter may have two cells beside each other, and only the line about unsubscribing below its table.
+  const isLetter = toText(nodes.filter(isTable)).length > toText(nodes.filter(isWords)).length
+  const isText = (node: Node) => (isTable(node) ? isLetter || isPage(node) : isWords(node))
+  return clean(nodes.filter(isText)) || clean(nodes)
+}
 
-/** Newsletters and old websites hold all of their text in a table. */
-const isPage = (node: Node) =>
-  typeof node === 'object' && node.tag === 'table' && toText([node]).length > 1000
+const isWords = (node: Node) => typeof node === 'string' || !aside.has(node.tag)
+const isTable = (node: Node): node is Element => typeof node === 'object' && node.tag === 'table'
+/** Newsletters and old websites hold all of their text in one large table, or each part of it in a small one. */
+const isPage = (table: Element) => toText([table]).length > 1000 || table.children.every(isOneCell)
+const isOneCell = (row: Node) =>
+  typeof row === 'string' ? !row.trim() : row.children.filter(isElement).length === 1
+const isElement = (node: Node) => typeof node === 'object'

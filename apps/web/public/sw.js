@@ -21,7 +21,9 @@ async function fromCache(request) {
 async function fromNetwork(request) {
   const cache = await caches.open(cacheName)
   try {
-    return await keep(cache, request)
+    const response = await keep(cache, request)
+    // While the server starts again, whatever stands in front of it answers with a page of its own.
+    return (response.status >= 500 && (await cache.match(request))) || response
   } catch (error) {
     const old = await cache.match(request)
     if (old) return old

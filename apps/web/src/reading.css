@@ -91,6 +91,12 @@
   contain-intrinsic-size: auto calc(var(--count) * 7.9rem);
   /* The frame around the row with the focus reaches out of the first and the last one. */
   overflow-clip-margin: 4px;
+  @media screen {
+    /* See useFarRows in List.tsx. */
+    &[data-far] {
+      visibility: hidden;
+    }
+  }
 }
 .row + .row::before,
 .rows + .rows > .row:first-child::before {

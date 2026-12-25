@@ -249,11 +249,13 @@ const Steps = ({ steps, icon, value, less, more }: MenuSteps) => (
 /** A button with a list of actions. */
 export function Menu({
   label,
+  shortcut,
   trigger,
   className = 'icon-button',
   items,
 }: {
   label: string
+  shortcut?: string
   trigger: ReactNode
   className?: string
   items: MenuEntry[]
@@ -284,7 +286,7 @@ export function Menu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={label}
-        title={label}
+        title={shortcut ? `${label} (${shortcut})` : label}
         className={className}
         onClick={() => {
           setMouse(undefined)

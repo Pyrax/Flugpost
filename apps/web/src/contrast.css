@@ -1,5 +1,14 @@
 /* Someone chose the colors of their system. It replaces every background, also those that tell a state. */
 @media (forced-colors: active) {
+  /* Words get a ground of their own on a picture, but the signs beside them do not. */
+  .scene > *,
+  .scene::after {
+    display: none;
+  }
+  /* A sign keeps a color of its own there, such as the yellow of Night Market on white. */
+  svg {
+    color: inherit;
+  }
   .switch::after {
     background: ButtonText;
   }
@@ -17,7 +26,8 @@
     color: HighlightText;
   }
   .row[aria-current] {
-    --read: HighlightText;
+    /* In a read one, the rule in read.css is more precise than this. */
+    --read: HighlightText !important;
     --ai: HighlightText;
   }
   .menu-item:focus-visible,

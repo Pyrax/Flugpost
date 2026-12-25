@@ -174,6 +174,7 @@ function Talk({ page }: { page?: boolean }) {
             <Button
               look="solid"
               aria-label={t('Stop')}
+              title={t('Stop')}
               className="!px-2.5"
               // The second half of a double click on Send does not mean this.
               onClick={({ detail }) => detail < 2 && void run('chat.stop', { chatId })}
@@ -185,6 +186,7 @@ function Talk({ page }: { page?: boolean }) {
               look="solid"
               type="submit"
               aria-label={t('Send')}
+              title={t('Send')}
               disabled={!text.trim() || isBusy}
               className="!px-2.5"
             >
