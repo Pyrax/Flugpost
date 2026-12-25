@@ -404,5 +404,9 @@ describe('private emails', () => {
     ])
     expect(await send(phone, laptop)).toMatchObject({ rules: [{}, { spec: { feeds: [news] } }] })
     expect(await rulesOf(laptop)).toEqual([['Alpha', ['trains'], [news]]])
+
+    // Then the feed of emails is gone, and only the rule still has its name.
+    await phone.client.call('mail.disconnect', { id: phone.mailbox })
+    expect(JSON.stringify(await send(phone, laptop))).not.toMatch(/mail-|Paper/)
   })
 })
