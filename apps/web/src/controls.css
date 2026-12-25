@@ -95,20 +95,20 @@ form[aria-busy] [type="submit"] {
   text-decoration: underline;
 }
 
-/* A line that opens its link wherever it is touched. A button at its end lies above the link. */
+/* A line that opens its link wherever it is touched. What looks like a button at its end lies above the link. */
 .whole-line,
 .whole-line > button {
   position: relative;
 }
-.whole-line a::after {
+.whole-line a:not(.button)::after {
   content: "";
   position: absolute;
   inset: 0;
 }
-.whole-line a:focus-visible {
+.whole-line a:not(.button):focus-visible {
   outline: none;
 }
-.whole-line a:focus-visible::after {
+.whole-line a:not(.button):focus-visible::after {
   outline: 2px solid var(--focus, var(--accent));
 }
 

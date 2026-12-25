@@ -45,7 +45,7 @@ const mainPages: Page[] = [
   [
     'feeds',
     'Feeds',
-    '**Your feeds**: add a website or feed by its address or name, **New folder**, and behind the three dots **Follow emails**, **Import feeds** and **Export feeds** (without any feed yet, the button **Import from another reader**). The three dots of a feed or folder have **Edit** (name, folder, own choices for AI and notifications) and **Mark all as read**, those of a folder also **Show on Home**, and those of a feed also **Unsubscribe** and **Set aside**, which pauses it until **Bring back**. One that stopped working also has **Look for a new address**.',
+    '**Your feeds**: add a website or feed by its address or name, **New folder**, and behind the three dots **Follow emails**, **Import feeds** and **Export feeds** (**Import from another reader** while there is no feed). A tap on a folder hides or shows its feeds, and the button beside it opens its articles. The three dots of a feed or folder have **Edit** (name, folder, own choices for AI and notifications) and **Mark all as read**, a folder also **Show on Home**, a feed also **Unsubscribe** and **Set aside**, which pauses it until **Bring back**. One that stopped working also has **Look for a new address**.',
   ],
   [
     'feeds/discover',
@@ -53,12 +53,12 @@ const mainPages: Page[] = [
     `well-known feeds by topic and language. Under **Follow by name**, a button for each of these services: ${sources
       .filter(({ gone }) => !gone)
       .map(({ name }) => name)
-      .join(', ')}. YouTube takes the @name or a link.`,
+      .join(', ')}.`,
   ],
   [
     'feeds/statistics',
     'Statistics',
-    'how much each feed sends and how much of it the person opens. After two weeks it names feeds that fill the lists and are opened less than once a week, with **Keep** and **Unsubscribe**, and small ones that are mostly opened, with **Alert me**.',
+    'how much each feed sends and how much of it the person opens. After two weeks it names feeds that send much and are hardly opened, with **Keep** and **Unsubscribe**, and small ones that are mostly opened, with **Alert me**.',
   ],
   ['search', 'Search', `titles, texts and outlets. ${searchHelp}`],
 ]
