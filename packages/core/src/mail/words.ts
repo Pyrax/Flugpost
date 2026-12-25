@@ -7,12 +7,24 @@ import { lettersOf, type Token } from './wire.ts'
 export const bytesOf = (raw: string | Uint8Array): Uint8Array =>
   typeof raw === 'string' ? Uint8Array.from(raw, (sign) => sign.charCodeAt(0) & 255) : raw
 
+/** Names that only some mail programs use. */
+const otherNames: Record<string, string> = {
+  cp932: 'shift_jis',
+  'iso-2022-jp-ms': 'iso-2022-jp',
+  cp936: 'gbk',
+  cp949: 'euc-kr',
+  cp950: 'big5',
+}
+
+/** Many programs write one of these names without looking at the letters. */
+const usual = /^((us-)?ascii|iso-8859-1|latin-?1|windows-1252)$/
+
 /** Without a word about the letters, new emails have UTF-8, and old ones what Windows used. */
 export function decode(bytes: Uint8Array, charset = ''): string {
-  const name = (charset.split('*')[0] as string).trim()
-  if (name && !/^(us-)?ascii$/i.test(name))
+  const name = (charset.split('*')[0] as string).trim().toLowerCase()
+  if (name && !usual.test(name))
     try {
-      return new TextDecoder(name).decode(bytes)
+      return new TextDecoder(otherNames[name] ?? name).decode(bytes)
     } catch {
       // Nobody knows this name.
     }
@@ -22,6 +34,10 @@ export function decode(bytes: Uint8Array, charset = ''): string {
     return new TextDecoder('windows-1252').decode(bytes)
   }
 }
+
+/** What a page says about its own letters. It was read before it was known, so it cannot be UTF-16. */
+export const charsetIn = (page: Uint8Array): string | undefined =>
+  /<meta[^>]*charset=["']?(?!utf-?16|unicode)([\w-]+)/i.exec(lettersOf(page.subarray(0, 4096)))?.[1]
 
 function fromBase64(text: string): Uint8Array {
   const clean = text.replace(/[^A-Za-z0-9+/]/g, '')
@@ -44,6 +60,12 @@ export function unpack(bytes: Uint8Array, encoding: string): Uint8Array {
 /** Nobody writes a longer header, but some try what happens then. */
 const longest = 10_000
 
+/**
+ * Some programs leave a question mark as it is, as in =?utf-8?Q?What's_=C3=BCp??=. So a ?= only ends the word when no
+ * code such as =C3 begins there. When no such end comes before the next word, the first ?= was the end.
+ */
+const encoded = /=\?([^?]+)\?([bq])\?((?:(?!=\?).)*?(?=\?=(?![0-9a-f]{2}))|[^?]*)\?=/gi
+
 /** Reads a header such as =?utf-8?Q?Gr=C3=BC=C3=9Fe?=. Words next to each other can share a letter. */
 export function readHeader(token: Token | undefined): string {
   if (token === null || token === undefined || Array.isArray(token)) return ''
@@ -57,7 +79,7 @@ export function readHeader(token: Token | undefined): string {
     letters = ''
   }
   let at = 0
-  for (const word of raw.matchAll(/=\?([^?]+)\?([bq])\?([^?]*)\?=/gi)) {
+  for (const word of raw.matchAll(encoded)) {
     const [whole, name = '', way = '', packed = ''] = word
     const between = raw.slice(at, word.index)
     if (between.trim() || (between && at === 0)) {

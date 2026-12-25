@@ -19,6 +19,8 @@ export interface Mailbox {
   structures(uids: number[]): Promise<Map<number, Part | undefined>>
   /** The part with this path of several emails, or at least its beginning. */
   parts(uids: number[], path: string, size: number): Promise<Map<number, Uint8Array>>
+  /** Emails of the open folder that the server did not hand out, and what it said. */
+  refused: Map<number, UserError>
   close(): void
 }
 
@@ -56,7 +58,10 @@ export async function openMailbox(wire: Wire, user: string, password: string): P
     wire.close()
     throw error
   }
+  const refused: Mailbox['refused'] = new Map()
+  const fetchEach = (uids: number[], wanted: string) => fetchAll(run, refused, uids, wanted)
   return {
+    refused,
     async folders() {
       const answers = await run('LIST "" "*"')
       return answers.flatMap(({ name, tokens }): MailFolder[] => {
@@ -69,6 +74,7 @@ export async function openMailbox(wire: Wire, user: string, password: string): P
       })
     },
     async open(folder) {
+      refused.clear()
       const answers = await run('EXAMINE ', quoted(folder)).catch((error) => {
         if (error instanceof Refusal)
           throw new UserError('The mailbox no longer has this folder. Choose another one.')
@@ -92,17 +98,21 @@ export async function openMailbox(wire: Wire, user: string, password: string): P
     },
     async heads(emails) {
       const wanted = '(UID INTERNALDATE RFC822.SIZE ENVELOPE)'
-      if ('uids' in emails) {
-        if (emails.uids.length === 0) return []
-        return headsIn(await run(`UID FETCH ${rangesOf(emails.uids)} ${wanted}`))
-      }
+      if ('uids' in emails) return headsIn(await fetchEach(emails.uids, wanted))
       const { newest, count } = emails
       if (count === 0) return []
-      return headsIn(await run(`FETCH ${Math.max(1, count - newest + 1)}:* ${wanted}`))
+      const places = `${Math.max(1, count - newest + 1)}:*`
+      try {
+        return headsIn(await run(`FETCH ${places} ${wanted}`))
+      } catch (error) {
+        if (!(error instanceof Refusal)) throw error
+        const heads = headsIn(await fetchEach(numbersIn(await run(`UID SEARCH ${places}`)), wanted))
+        if (heads.length === 0) throw error
+        return heads
+      }
     },
     async structures(uids) {
-      if (uids.length === 0) return new Map()
-      const answers = await run(`UID FETCH ${rangesOf(uids)} (UID BODYSTRUCTURE)`)
+      const answers = await fetchEach(uids, '(UID BODYSTRUCTURE)')
       return new Map(
         factsIn(answers).map((facts) => [
           Number(facts.get('UID')),
@@ -111,7 +121,7 @@ export async function openMailbox(wire: Wire, user: string, password: string): P
       )
     },
     async parts(uids, path, size) {
-      const answers = await run(`UID FETCH ${rangesOf(uids)} (UID BODY.PEEK[${path}]<0.${size}>)`)
+      const answers = await fetchEach(uids, `(UID BODY.PEEK[${path}]<0.${size}>)`)
       return new Map(
         factsIn(answers).flatMap((facts) => {
           const [, content = null] = [...facts].find(([name]) => name.startsWith('BODY[')) ?? []
@@ -258,10 +268,47 @@ const anyOf = (field: string, texts: string[]) =>
     ' ',
   ])
 
+/** Some servers end the list with a space. No email has the number 0. */
 const numbersIn = (answers: Answer[]): number[] =>
   answers.flatMap(({ name, line }) =>
-    name === 'SEARCH' ? line.split(' ').slice(2).map(Number).filter(Number.isInteger) : [],
+    name === 'SEARCH'
+      ? line
+          .split(' ')
+          .slice(2)
+          .map(Number)
+          .filter((uid) => Number.isInteger(uid) && uid > 0)
+      : [],
   )
+
+/** When a server refuses so many, the emails are not the reason. */
+const mostRefused = 50
+
+/**
+ * A server that cannot hand out one email refuses all that were asked for with it. So the others are asked for again in
+ * halves, until only those are missing that it also refuses alone.
+ */
+async function fetchAll(
+  run: Run,
+  refused: Mailbox['refused'],
+  uids: number[],
+  wanted: string,
+): Promise<Answer[]> {
+  if (uids.length === 0) return []
+  try {
+    return await run(`UID FETCH ${rangesOf(uids)} ${wanted}`)
+  } catch (error) {
+    if (!(error instanceof Refusal) || refused.size >= mostRefused) throw error
+    const half = Math.ceil(uids.length / 2)
+    if (half === uids.length) {
+      refused.set(uids[0] as number, error)
+      return []
+    }
+    return [
+      ...(await fetchAll(run, refused, uids.slice(0, half), wanted)),
+      ...(await fetchAll(run, refused, uids.slice(half), wanted)),
+    ]
+  }
+}
 
 /** 3,4,5,9 becomes 3:5,9. Servers limit how long a command may be. */
 export function rangesOf(uids: number[]): string {

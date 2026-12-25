@@ -4,11 +4,11 @@ import { parseContent } from '../src/content/nodes.ts'
 import type { Host } from '../src/index.ts'
 import { fits } from '../src/mail/choice.ts'
 import { readDesign, readPlain, unfold } from '../src/mail/letter.ts'
-import { open, openPost } from '../src/mail/post.ts'
+import { open, openPost, withMailbox } from '../src/mail/post.ts'
 import { providerOf, serversIn } from '../src/mail/servers.ts'
 import { contentsOf, readStructure } from '../src/mail/structure.ts'
 import { Lines, readTokens, type Wire } from '../src/mail/wire.ts'
-import { decode, folderName, readHeader, unpack } from '../src/mail/words.ts'
+import { charsetIn, decode, folderName, readHeader, unpack } from '../src/mail/words.ts'
 
 describe('reading emails', () => {
   test('tells senders apart', () => {
@@ -25,9 +25,17 @@ describe('reading emails', () => {
     expect(readHeader('=?utf-8?Q?Gr=C3=BC=C3=9Fe?= =?ISO-8859-1?B?5PY=?= aus Z')).toBe(
       'Grüßeäö aus Z',
     )
+    expect(readHeader('=?utf-8?Q?Was?=C3=9Cber_=C3=96l??= =?utf-8?Q?_ja?=')).toBe('Was?Über Öl? ja')
+    expect(readHeader('=?utf-8?Q?=C3=96l?=50% off')).toBe('Öl50% off')
     expect(folderName('Entw&APw-rfe &- mehr')).toBe('Entwürfe & mehr')
     const bytes = new TextEncoder().encode('Gr=FC=\r\n=DFe')
     expect(decode(unpack(bytes, 'quoted-printable'), 'iso-8859-1')).toBe('Grüße')
+    // Labels can be wrong, rare or only in the page.
+    expect(decode(new TextEncoder().encode('Grüße'), 'iso-8859-1')).toBe('Grüße')
+    expect(decode(Uint8Array.of(0x93, 0xfa, 0x96, 0x7b), 'CP932')).toBe('日本')
+    const page = (name: string) => new TextEncoder().encode(`<html><meta charset="${name}">`)
+    expect(charsetIn(page('windows-1251'))).toBe('windows-1251')
+    expect(charsetIn(page('unicode'))).toBeUndefined()
     expect(readPlain('Hello <b>\n\n> old\n\nhttps://a.example/x?y=1&z=2.')).toContain(
       '<a href="https://a.example/x?y=1&amp;z=2">',
     )
@@ -52,6 +60,17 @@ describe('reading emails', () => {
     )
   })
 
+  test('describes the pictures that came along, because only the text is loaded', () => {
+    const { html, hasPictures } = readDesign(
+      '<p>Look:</p><img src="cid:one" alt="The winner"><img src="data:image/png;base64,AA=="><p>Bye</p>',
+    )
+    expect(html.replace(/\s+/g, ' ')).toBe('<p>Look:</p><p> The winner </p><p>Bye</p>')
+    expect(hasPictures).toBe(true)
+    const logo =
+      '<img src="cid:logo" width="32" height="32" alt="Logo"><img src="https://a.example/">'
+    expect(readDesign(logo).hasPictures).toBe(false)
+  })
+
   test('prefers the design to the plain text and names the files', () => {
     const [token] = readTokens([
       '((("TEXT" "PLAIN" NIL NIL NIL "7BIT" 9 1)("TEXT" "HTML" ("CHARSET" "UTF-8") NIL NIL "BASE64" 99 1) "ALTERNATIVE")("APPLICATION" "PDF" ("NAME" "bill.pdf") NIL NIL "BASE64" 5000 NIL ("ATTACHMENT" ("FILENAME" "bill.pdf"))) "MIXED")',
@@ -59,6 +78,33 @@ describe('reading emails', () => {
     const { texts, files } = contentsOf(readStructure(token))
     expect(texts.map(({ path, type }) => [path, type])).toEqual([['1.2', 'text/html']])
     expect(files).toEqual(['bill.pdf'])
+  })
+
+  test('tells signed emails from encrypted ones', () => {
+    const packed = (kind: string) =>
+      contentsOf(readStructure(['APPLICATION', 'PKCS7-MIME', ['SMIME-TYPE', kind], null, null]))
+    expect(packed('signed-data')).toMatchObject({ isLocked: false, isSigned: true })
+    expect(packed('enveloped-data')).toMatchObject({ isLocked: true, isSigned: false })
+  })
+
+  test('puts the name of a file together from its parts', () => {
+    const nameOf = (...facts: string[]) =>
+      contentsOf(readStructure(['APPLICATION', 'PDF', facts, null, null, 'BASE64', '1'])).files[0]
+    expect(nameOf('NAME*0*', "utf-8''100%25%20M%C3", 'NAME*1*', '%A4rz', 'NAME*2', '%20.pdf')).toBe(
+      '100% März%20.pdf',
+    )
+    expect(nameOf('NAME', 'Marz.pdf', 'NAME*', "iso-8859-1''M%E4rz.pdf")).toBe('März.pdf')
+    expect(nameOf('NAME*0', '=?utf-8?Q?M=C3=A4', 'NAME*1', 'rz?=.pdf')).toBe('März.pdf')
+  })
+
+  test('names attached photos, but no picture of the design', () => {
+    const photo = (name: string, way: string) =>
+      `("IMAGE" "JPEG" ("NAME" "${name}") "<${name}@x>" NIL "BASE64" 5000 NIL ("${way}" ("FILENAME" "${name}")))`
+    const design = `(("TEXT" "HTML" NIL NIL NIL "7BIT" 99 1)${photo('logo.png', 'INLINE')} "RELATED")`
+    const [token] = readTokens([
+      `(${design}${photo('one.jpg', 'ATTACHMENT')}${photo('two.jpg', 'INLINE')} "MIXED")`,
+    ])
+    expect(contentsOf(readStructure(token)).files).toEqual(['one.jpg', 'two.jpg'])
   })
 
   test('puts an answer together from any pieces, and stops at one without end', async () => {
@@ -91,8 +137,12 @@ describe('strange emails', () => {
     expect(readDesign(`<meta charset="utf-8"><style>p{}</style>${page}`).html).toBe(
       '<p>The letter.</p>',
     )
-    const button = '<a href="https://a.example/" style="color:red;mso-hide:all">Read</a>'
-    expect(readDesign(button).html).toContain('Read')
+    const link = '<a href="https://a.example/" style="color:red;mso-hide:all">Read</a>'
+    expect(readDesign(link).html).toContain('Read')
+    const button = '<a href="https://a.example/"><button>Read</button></a>'
+    expect(readDesign(`Hi<form action="x"><p>The letter.</p>${button}</form>`).html).toBe(
+      '<p>Hi</p><p>The letter.</p><p><a href="https://a.example/">Read</a></p>',
+    )
   })
 
   test('tell nobody that they were opened', () => {
@@ -180,6 +230,35 @@ describe('strange servers', () => {
     await vi.advanceTimersByTimeAsync(10 * 60_000)
     vi.useRealTimers()
     expect((await both).map(({ status }) => status)).toEqual(['rejected', 'rejected'])
+  })
+
+  test('never speak to people like to programmers when they break off', async () => {
+    const world = host(agree)
+    const { openMail } = world
+    world.openMail = async (server) => {
+      const wire = (await openMail?.(server)) as Wire
+      let isOver = false
+      return {
+        ...wire,
+        send: async (text) => {
+          isOver = text.includes('LIST')
+          await wire.send(text)
+        },
+        receive: () => (isOver ? Promise.reject(new Error('close_notify')) : wire.receive()),
+      }
+    }
+    const visit = withMailbox(world, { ...account, password: 'x' }, (box) => box.folders())
+    await expect(visit).rejects.toThrow('The connection to the mail server broke off.')
+  })
+
+  test('can say in several ways that they found nothing', async () => {
+    const odd = host((text) => [
+      ...(text.includes('SEARCH') ? ['* SEARCH \r\n'] : []),
+      ...agree(text),
+    ])
+    const mailbox = await open(odd, { ...account, password: 'x' })
+    expect(await mailbox.since(1)).toEqual([])
+    expect(await mailbox.find({ from: ['a'], subject: [] })).toEqual([])
   })
 
   test('cannot fill the memory or stop everything else', async () => {

@@ -6,7 +6,14 @@ import { type Context, command, UserError } from '../context.ts'
 import { joinReadCounts, unreadCount } from '../counts.ts'
 import { first, parameters, runAll, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
-import { completeUrl, discover, type FeedCandidate, findAt, nothingAt } from '../feed/discover.ts'
+import {
+  completeUrl,
+  discover,
+  type FeedCandidate,
+  findAt,
+  isEmail,
+  nothingAt,
+} from '../feed/discover.ts'
 import { isGone, tooFast } from '../feed/health.ts'
 import { sourceOfShort } from '../feed/sources.ts'
 import { type Choice, readChoice } from '../mail/choice.ts'
@@ -145,7 +152,9 @@ const find = command({
         )
         if (feeds.length > 0)
           return { feeds: feeds.slice(0, 8).map((feed) => ({ ...feed, description: feed.about })) }
-        throw new UserError(`No outlet of this name is in the list. ${howToAdd}`)
+        throw new UserError(
+          isEmail(url) ? nothingAt(url) : `No outlet of this name is in the list. ${howToAdd}`,
+        )
       }
       const feeds = await (source ? findAt(source, url, http) : discover(url, http))
       if (feeds.length > 0) return { feeds }

@@ -9,12 +9,12 @@ import type { Head, Mailbox } from './imap.ts'
 import { beginningOf, readDesign, readPlain, unfold } from './letter.ts'
 import { type Post, readAccounts } from './post.ts'
 import { type Contents, contentsOf, type Part } from './structure.ts'
-import { decode, unpack } from './words.ts'
+import { charsetIn, decode, unpack } from './words.ts'
 
 /** So many of the newest emails are looked at when a feed begins. */
 export const looksAt = 500
 /** So many of those that fit become articles then, and at most so many later. */
-const atFirst = 50
+export const atFirst = 50
 const later = 200
 /** A phone that was off for months does not catch up with everything. */
 const mostNew = 3000
@@ -22,6 +22,8 @@ const mostNew = 3000
 const longest = 1_500_000
 /** Most emails have one text. The digest of a mailing list has one for each email in it. */
 const mostTexts = 30
+/** An email that the server refuses is asked for again for so long. Most problems of a server are over by then. */
+const patience = 3 * 86_400_000
 
 interface Feed {
   id: string
@@ -34,7 +36,7 @@ interface Feed {
 
 /** Looks for new emails that fit the choice of a feed. */
 export async function visitMail(
-  { db }: System,
+  { db, now }: System,
   post: Post,
   feed: Feed,
 ): Promise<{ parsed: ParsedFeed; position: string }> {
@@ -49,19 +51,56 @@ export async function visitMail(
   if (!choice || !reader || !account)
     throw new UserError('The mailbox of this feed is no longer connected.')
   return post.use(reader.userId, account, async (mailbox) => {
-    const { found, position } = await lookFor(mailbox, choice, feed.etag ?? '')
-    return { parsed: { title: feed.title, articles: await readAll(mailbox, found) }, position }
+    const { found, position, waiting, isWell } = await lookFor(mailbox, choice, feed.etag ?? '')
+    const articles = await readAll(mailbox, found)
+    const later = stillWaiting(mailbox, waiting, now(), isWell ? patience : Infinity)
+    const here = articles.filter((_, index) => !later.has((found[index] as Head).uid))
+    if (articles.length > 0 && here.length === 0) assertWell(mailbox, waiting)
+    return {
+      parsed: { title: feed.title, articles: here },
+      position: later.size > 0 ? `${position}:${writeWaiting(later)}` : position,
+    }
   })
+}
+
+/** The numbers of emails that the server refused, and since when. */
+type Waiting = Map<number, number>
+
+/** Such as 12@1798027200000,15@1798030800000 */
+const readWaiting = (text = ''): Waiting =>
+  new Map(
+    text
+      .split(',')
+      .filter(Boolean)
+      .map((one) => one.split('@').map(Number) as [number, number]),
+  )
+const writeWaiting = (waiting: Waiting) => [...waiting].map((one) => one.join('@')).join()
+
+const stillWaiting = ({ refused }: Mailbox, waiting: Waiting, now: number, most: number): Waiting =>
+  new Map(
+    [...refused.keys()]
+      .map((uid): [number, number] => [uid, waiting.get(uid) ?? now])
+      .filter(([, since]) => now - since < most),
+  )
+
+/** One email can be damaged. But when several new ones are refused and no other came, the server is not well. */
+function assertWell({ refused }: Mailbox, waiting: Waiting): void {
+  const [problem, another] = [...refused].flatMap(([uid, said]) => (waiting.has(uid) ? [] : [said]))
+  if (problem && another) throw problem
 }
 
 /** Goes on where the last visit ended. A folder whose emails got new numbers is read anew. */
 async function lookFor(mailbox: Mailbox, choice: Choice, last: string) {
   const { count, validity } = await mailbox.open(choice.folder)
-  const [known, place] = last.split(':')
+  const [known, place, refused] = last.split(':')
   const isFirst = known !== validity
   const start = isFirst ? 0 : Number(place)
+  const waiting = readWaiting(isFirst ? '' : refused)
   const uids = isFirst ? [] : (await mailbox.since(start + 1)).slice(-mostNew)
-  const heads = await mailbox.heads(isFirst ? { newest: looksAt, count } : { uids })
+  const heads = await mailbox.heads(
+    isFirst ? { newest: looksAt, count } : { uids: [...waiting.keys(), ...uids] },
+  )
+  if (heads.length === 0) assertWell(mailbox, waiting)
   const older = isFirst && count > looksAt ? await lookBack(mailbox, choice, heads) : []
   return {
     found: [...older, ...heads]
@@ -69,7 +108,10 @@ async function lookFor(mailbox: Mailbox, choice: Choice, last: string) {
       .sort((a, b) => b.uid - a.uid)
       .slice(0, isFirst ? atFirst : later)
       .map((head) => (isFirst ? head : { ...head, sentAt: timeOf(head) })),
-    position: `${validity}:${Math.max(start, ...uids, ...heads.map(({ uid }) => uid))}`,
+    position: `${validity}:${Math.max(start, ...uids, ...heads.map(({ uid }) => uid), ...mailbox.refused.keys())}`,
+    waiting,
+    /** The server hands out others. Only then a refusal says something about an email. */
+    isWell: heads.length > 0,
   }
 }
 
@@ -111,13 +153,19 @@ async function readAll(mailbox: Mailbox, heads: Head[]): Promise<ParsedArticle[]
   const articles: ParsedArticle[] = []
   for (const { head, contents } of letters) {
     const bytesAt = (path: string) => texts.get(`${head.uid} ${path}`)
-    articles.push(toArticle(head, contents && read(contents, bytesAt)))
+    // Some emails have no text. This one has, but the server keeps it back.
+    const isRefused =
+      mailbox.refused.has(head.uid) && !contents?.texts.some(({ path }) => bytesAt(path))
+    articles.push(toArticle(head, isRefused ? undefined : contents && read(contents, bytesAt)))
     await breathe()
   }
   return articles
 }
 
 const locked = 'This email is encrypted. Only the mail program that has its key can show it.'
+const signed =
+  'This email is signed in a way that Flugpost cannot open. Your mail program may show it.'
+const inside = 'Only your mail program shows the pictures that came with this email.'
 const strange =
   'This email is built in a way that Flugpost cannot read. Your mail program may show it.'
 
@@ -128,7 +176,7 @@ interface Reading {
 
 /** Nothing when the email is broken. It must not keep the others away. */
 function read(
-  { texts, files, isLocked }: Contents,
+  { texts, files, isLocked, isSigned }: Contents,
   bytesAt: (path: string) => Uint8Array | undefined,
 ): Reading | undefined {
   try {
@@ -137,6 +185,8 @@ function read(
       content: [
         ...parts.map(({ html }) => html),
         isLocked && `<p>${locked}</p>`,
+        isSigned && `<p>${signed}</p>`,
+        parts.some(({ hasPictures }) => hasPictures) && `<p>${inside}</p>`,
         files.length > 0 && `<p>📎 ${escapeHtml(files.join(', '))}</p>`,
       ]
         .filter(Boolean)
@@ -178,11 +228,14 @@ export const stillFits = (
 function readPart(part: Part, bytes?: Uint8Array) {
   const { type, encoding, charset, isFlowed, isGlued, subject } = part
   const title = subject ? `<h2>${escapeHtml(subject)}</h2>` : ''
-  if (!bytes) return { html: title, preview: '' }
-  const text = decode(unpack(bytes, encoding), charset)
-  const { html, preview } =
-    type === 'text/html'
-      ? readDesign(text)
-      : { html: readPlain(isFlowed ? unfold(text, isGlued) : text), preview: '' }
-  return { html: title + html, preview }
+  const nothing = { html: title, preview: '', hasPictures: false }
+  if (!bytes) return nothing
+  const letters = unpack(bytes, encoding)
+  // Servers say us-ascii when the email says nothing.
+  const isSaid = !/^(us-ascii)?$/i.test(charset)
+  const text = decode(letters, type === 'text/html' && !isSaid ? charsetIn(letters) : charset)
+  if (type !== 'text/html')
+    return { ...nothing, html: title + readPlain(isFlowed ? unfold(text, isGlued) : text) }
+  const { html, ...more } = readDesign(text)
+  return { html: title + html, ...more }
 }

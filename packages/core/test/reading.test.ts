@@ -103,6 +103,13 @@ test('finds the feed behind a website and explains what went wrong', async () =>
   expect(articles.find(({ title }) => title === 'Sly')?.imageUrl).toBeNull()
 })
 
+test('tells no website the name in an email address', async () => {
+  const { client, requests } = await setup()
+  for (const url of ['mailto:me@mail.example', 'me@mail.example/feed'])
+    await expect(client.call('feeds.add', { url })).rejects.toThrow('looks like an email address')
+  expect(requests).toEqual([])
+})
+
 test('follows a redirect at every visit, and reads links from where it leads', async () => {
   const village = '<h2><a href="news/1234">What the village talks about</a></h2>'
   const page = [1, 2, 3].map((number) => village.replace('1234', `story-${number}`)).join('')

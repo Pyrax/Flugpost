@@ -13,6 +13,8 @@ export interface Letter {
   messageId?: string
   /** What the server says about its parts, instead of the truth. */
   structure?: string
+  /** What the server refuses to tell about it, such as ENVELOPE. */
+  refuses?: string
 }
 
 export const password = 'open sesame'
@@ -30,6 +32,8 @@ export function fakePost(folders: Record<string, Letter[]>) {
     return `"${day}-${month}-${year} ${time} +0000"`
   }
   const facts = (letter: Letter, uid: number, wanted: string) => {
+    if (letter.refuses && wanted.includes(letter.refuses))
+      throw new Error('Some messages could not be fetched.')
     const [user, host] = letter.from.split('@')
     const name = letter.name ? quote(letter.name) : 'NIL'
     const text = letter.html ?? letter.text ?? ''
