@@ -134,19 +134,16 @@ function useKeys(bindings: Record<string, (event: KeyboardEvent) => void>): void
       root.removeAttribute('data-keys')
       player = target instanceof HTMLMediaElement ? target : undefined
     }
-    addEventListener('keydown', onKeys, { capture: true })
-    addEventListener('pointerdown', onPointer, { capture: true })
-    addEventListener('mousedown', stayInText)
-    addEventListener('keydown', focusPage, { capture: true })
-    addEventListener('keydown', playerKey, { capture: true })
-    addEventListener('keydown', onKey)
+    const listeners = new AbortController()
+    const { signal } = listeners
+    addEventListener('keydown', onKeys, { signal, capture: true })
+    addEventListener('pointerdown', onPointer, { signal, capture: true })
+    addEventListener('mousedown', stayInText, { signal })
+    addEventListener('keydown', focusPage, { signal, capture: true })
+    addEventListener('keydown', playerKey, { signal, capture: true })
+    addEventListener('keydown', onKey, { signal })
     return () => {
-      removeEventListener('keydown', onKeys, { capture: true })
-      removeEventListener('pointerdown', onPointer, { capture: true })
-      removeEventListener('mousedown', stayInText)
-      removeEventListener('keydown', focusPage, { capture: true })
-      removeEventListener('keydown', playerKey, { capture: true })
-      removeEventListener('keydown', onKey)
+      listeners.abort()
       clearTimeout(timer)
     }
   }, [])
@@ -174,15 +171,18 @@ function windowKeys(refresh: () => void, search: () => void): Record<string, () 
   }
 }
 
-const press = (button: string) => {
-  const found = document.querySelector<HTMLButtonElement>(`${button}:enabled`)
-  found?.click()
-  return Boolean(found)
+/**
+ * Clicks the first of these buttons, or the last one with -1, and says whether there is any. A list behind an article or
+ * Home behind another page stays there, but its menu would open where nobody sees it.
+ */
+function press(buttons: string, at = 0): boolean {
+  const all = [...document.querySelectorAll<HTMLElement>(`${buttons}:enabled`)]
+  all
+    .filter((button) => button.checkVisibility())
+    .at(at)
+    ?.click()
+  return all.length > 0
 }
-
-/** Home stays hidden behind another page, and in a narrow window an article behind the assistant. */
-const inSight = (buttons: string) =>
-  [...document.querySelectorAll<HTMLElement>(buttons)].filter((button) => button.checkVisibility())
 
 /** For whoever does not see the change. */
 function say(text: string): void {
@@ -208,12 +208,15 @@ function turnPage(event: KeyboardEvent, openNext: () => void): void {
 function openMenu(): void {
   const row = document.activeElement?.closest<HTMLElement>(':is(.row, .story)[data-id]')
   const article = knownArticle(row?.dataset.id ?? '')
-  if (!row || !article) {
-    inSight('.reader-tools [aria-haspopup]').at(-1)?.click()
-    return
-  }
+  if (!row || !article) return void press('.reader-tools [aria-haspopup]', -1)
   const { left, bottom } = row.getBoundingClientRect()
   held.set({ article, x: left + 24, y: Math.min(bottom - 12, innerHeight) })
+}
+
+/** The next key belongs to the page that opens, and not to what had the focus on the one before. */
+function goTo(next: Route, replace = false): void {
+  document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true })
+  navigate(next, { replace })
 }
 
 /** The summary above or below the open one. */
@@ -221,11 +224,9 @@ function openSummary(step: 1 | -1): void {
   const rows = [...document.querySelectorAll<HTMLElement>('.list .row')]
   const next = rows[rows.findIndex((row) => row.ariaCurrent) + step]
   if (!next) return
-  // The keys that scroll belong to the summary, wherever the focus was.
-  document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true })
   next.scrollIntoView({ block: 'nearest' })
   // From one to the next, the way back still leads to the list.
-  navigate(parseRoute(next.getAttribute('href') ?? ''), { replace: Boolean(readRoute().id) })
+  goTo(parseRoute(next.getAttribute('href') ?? ''), Boolean(readRoute().id))
 }
 
 /** Pages without a list have no next article. */
@@ -262,11 +263,6 @@ export function useShortcuts(help: () => void) {
   }
   /** For most keys, what its list knows is enough, and that is here without a connection too. */
   const article = async () => knownArticle(here() ?? '') ?? whole()
-  /** The next key belongs to the page that opens, and not to what had the focus on the one before. */
-  const goTo = (next: Route) => {
-    document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true })
-    navigate(next)
-  }
   const go = (view: Route['view']) => () => goTo({ view })
   const openFeedAround = async (step: 1 | -1) => {
     const next = feedAround(
@@ -323,7 +319,7 @@ export function useShortcuts(help: () => void) {
       if (reading && (!route.article || reading.place.article === route.article))
         return pause(!reading.isPaused)
       // A summary and the briefing have a button for it.
-      if (!here()) return inSight('[data-listen]')[0]?.click()
+      if (!here()) return press('[data-listen]')
       const now = await whole()
       if (!now || !canListen()) return
       const { readAloud } = await import('@flugpost/app/article')
@@ -346,7 +342,7 @@ export function useShortcuts(help: () => void) {
       if (!press('[data-edits]') && route.article) toast(t('The website has not changed this'))
     },
     // The first menu above an article. A summary only has the other one.
-    w: () => inSight('article .reader-tools [aria-haspopup]')[0]?.click(),
+    w: () => press('article .reader-tools [aria-haspopup]'),
     '.': openMenu,
     '+': () => textSize.more?.(),
     '-': () => textSize.less?.(),
