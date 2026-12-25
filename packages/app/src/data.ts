@@ -267,7 +267,7 @@ export function useRun() {
 
 /** What SQLite says about the file with everything in it, and what Linux says about notifications, in words that help. */
 const knownProblems: [RegExp, string][] = [
-  [/disk is full/, 'The disk is full. Free some space and try again.'],
+  [/disk is full/, 'There is no space left on this device. Free some and try again.'],
   [
     /readonly database|unable to open database/,
     'Flugpost may not write to the folder of its data.',
@@ -275,7 +275,7 @@ const knownProblems: [RegExp, string][] = [
   [/DBus\.Error\.ServiceUnknown/, 'This desktop has no service that shows notifications.'],
   [
     /malformed|not a database/,
-    'The file flugpost.db with your data is damaged. Put a copy of it back, or move it away to start again.',
+    'The file with your data is damaged. On a phone, delete the data of Flugpost in the settings of the phone to start again. On a computer, put a copy of the file flugpost.db back, or move it away.',
   ],
 ]
 
