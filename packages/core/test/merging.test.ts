@@ -1,6 +1,8 @@
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { createUser } from '../src/accounts.ts'
+import { forUser } from '../src/context.ts'
 import { createEngine } from '../src/index.ts'
+import { alertAboutTitles } from '../src/judging.ts'
 import { migrations } from '../src/schema.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
 import { createWebdav } from './services.ts'
@@ -817,6 +819,251 @@ test('a filter finds a title by an AI that arrives while its article is being st
   }
   await phone.client.call('feeds.refresh', {})
   expect(await phone.titles()).toEqual(['Two', 'One'])
+})
+
+/** What the AI of this device would have written now. */
+async function writeTitle({ engine, idOf }: Device, name: string, title: string, prompt = 'p') {
+  const { db, now } = engine.system
+  await db.run(
+    `INSERT INTO ai_texts (user_id, article_id, title, model, prompt, created_at) VALUES ('local', ?, ?, 'm', ?, ?)`,
+    [await idOf(name), title, prompt, now()],
+  )
+}
+
+/** Two devices with an alert for quakes. */
+async function pairWithAlert(spec: object = {}) {
+  const both = await pair()
+  const { laptop, phone, rounds, passAll } = both
+  const rule = (kind: 'alert' | 'mute' | 'save', name: string, spec: object) =>
+    laptop.client.call('rules.save', { kind, name, spec })
+  await rule('alert', 'Quakes', { terms: ['quake'], ...spec })
+  await rounds()
+  return {
+    ...both,
+    rule,
+    /** The websites have these as well from now on. */
+    publish(...titles: string[]) {
+      const all = ['One', 'Two', ...titles].map((title) => ({ title }))
+      laptop.pages[alpha] = rss('Alpha', all)
+      passAll(2 * hour)
+    },
+    /** What the phone has under Alerts after its next round. */
+    alerts: async () => {
+      await phone.engine.tick()
+      const alerts = await phone.client.call('notices.list', {})
+      return alerts.map(({ title, status }) => `${title}: ${status}`).sort()
+    },
+  }
+}
+
+test('an alert rings on every device for a word that only the AI of one has written', async () => {
+  const { laptop, phone, rounds, passAll, rule, publish, alerts } = await pairWithAlert()
+  await rule('save', 'Quakes to read', { terms: ['quake'] })
+  await rounds()
+  publish('Four', 'Five')
+  // The article is on the phone before its title.
+  for (const { client } of [phone, laptop]) await client.call('feeds.refresh', {})
+  expect(await alerts()).toEqual([])
+  await writeTitle(laptop, 'Four', 'A quake in the north')
+  // Whoever opens and translates an article knows what is in it.
+  await writeTitle(laptop, 'Five', 'Quake two', 'Rewrite the article in the language below.')
+  await rounds()
+  const topics: string[] = []
+  const stop = phone.client.subscribe((event) => {
+    if (event.type === 'changed') topics.push(...event.topics)
+  })
+  expect(await alerts()).toEqual(['A quake in the north: new'])
+  // An open window shows it at once.
+  expect(topics).toContain('notices')
+  stop()
+
+  // The title is there before the article.
+  publish('Four', 'Five', 'Six', 'Seven')
+  await laptop.client.call('feeds.refresh', {})
+  await laptop.client.call('articles.mark', { ids: [await laptop.idOf('Seven')], read: true })
+  await writeTitle(laptop, 'Six', 'A quake in the south')
+  await writeTitle(laptop, 'Seven', 'A quake that was read')
+  await rounds()
+  expect(await phone.titles()).not.toContain('A quake in the south')
+  const all = [
+    'A quake in the north: new',
+    'A quake in the south: new',
+    'A quake that was read: seen',
+  ]
+  expect(await alerts()).toEqual(all)
+  // A bookmark comes from the other device by itself, or was removed there.
+  expect((await phone.client.call('articles.list', { view: 'bookmarks' })).articles).toEqual([])
+
+  // Nothing rings twice, also when the devices tell each other everything once more.
+  passAll(25 * hour)
+  await rounds()
+  expect(await alerts()).toEqual(all)
+  // Neither does what an AI was asked about and found not to be meant.
+  await phone.engine.system.db.run("UPDATE notices SET status = 'rejected'")
+  expect(await alerts()).toEqual([])
+})
+
+test('an alert for a title by an AI elsewhere keeps to the filters and to the daily maximum', async () => {
+  const { laptop, phone, rounds, rule, publish, alerts } = await pairWithAlert({ maxPerDay: 1 })
+  publish('Four', 'Five', 'Six')
+  for (const { client } of [phone, laptop]) await client.call('feeds.refresh', {})
+  await writeTitle(laptop, 'Four', 'A quake in Japan')
+  await writeTitle(laptop, 'Five', 'A quake at the coast')
+  await writeTitle(laptop, 'Six', 'A quake in the hills')
+  await rule('mute', 'Japan', { terms: ['japan'] })
+  await rounds()
+  const found = (await alerts()).map((alert) => alert.split(': '))
+  expect(found.map(([title]) => title)).toEqual(['A quake at the coast', 'A quake in the hills'])
+  expect(found.map(([, status]) => status).sort()).toEqual(['held', 'new'])
+})
+
+test('an alert is silent about a title by an AI when the article is no news', async () => {
+  const { device, laptop, phone, rounds, passAll, publish, alerts } = await pairWithAlert()
+  const tablet = await device()
+  await tablet.client.call('feeds.add', { url: alpha })
+  await writeTitle(laptop, 'One', 'A quake from before the feed was added')
+  await rounds()
+  expect(await alerts()).toEqual([])
+
+  // It has been on the phone for days before the devices sync again.
+  publish('Four')
+  for (const { client } of [phone, laptop]) await client.call('feeds.refresh', {})
+  await writeTitle(laptop, 'Four', 'A quake of the week')
+  passAll(2.5 * day)
+  await rounds()
+  expect(await alerts()).toEqual([])
+
+  // A backup brings back what was there.
+  tablet.pass(2 * hour)
+  await tablet.client.call('feeds.refresh', {})
+  expect(await tablet.titles()).toContain('Four')
+  await tablet.client.call('data.import', { data: await laptop.client.call('data.export', {}) })
+  await tablet.engine.tick()
+  expect(await tablet.titles()).toContain('A quake of the week')
+  expect(await tablet.client.call('notices.list', {})).toEqual([])
+})
+
+test('an alert is silent about a title by an AI when the article is here only as a bookmark', async () => {
+  const { device, laptop, phone, rounds, passAll, publish, alerts } = await pairWithAlert()
+  // The phone never had this one.
+  laptop.pages[alpha] = rss('Alpha', [{ title: 'Old', age: 24 }])
+  passAll(2 * hour)
+  await laptop.client.call('feeds.refresh', {})
+  publish()
+  await laptop.client.call('articles.mark', { ids: [await laptop.idOf('Old')], bookmarked: true })
+  await writeTitle(laptop, 'Old', 'A quake of the day')
+  await rounds()
+  expect(await alerts()).toEqual([])
+  expect(await phone.titles()).toContain('A quake of the day')
+
+  // Neither had the tablet, which does not reach the website either.
+  const tablet = await device()
+  tablet.pass(4 * hour)
+  delete (laptop.pages as Partial<typeof laptop.pages>)[alpha]
+  await tablet.connect()
+  await tablet.engine.tick()
+  expect(await tablet.titles()).toEqual(['A quake of the day'])
+  expect(await tablet.client.call('notices.list', {})).toEqual([])
+})
+
+test('an alert is silent about a title by an AI that is older than the alert or not wanted', async () => {
+  const { laptop, phone, rounds, passAll, rule, publish, alerts } = await pairWithAlert()
+  publish('Four', 'Five')
+  for (const { client } of [phone, laptop]) await client.call('feeds.refresh', {})
+  await writeTitle(laptop, 'Four', 'A flood')
+  await writeTitle(laptop, 'Five', 'A quake')
+  passAll(5)
+  await rule('alert', 'Floods', { terms: ['flood'] })
+  await rounds()
+  // Whoever wants the original title is not told about the other one.
+  await phone.client.call('articles.showOriginal', {
+    id: await phone.idOf('A quake'),
+    original: true,
+  })
+  expect(await alerts()).toEqual([])
+})
+
+test('an alert for a title by an AI elsewhere waits for a filter that is still on its way', async () => {
+  const { laptop, phone, rounds, passAll, rule, publish, alerts } = await pairWithAlert()
+  publish('Four')
+  for (const { client } of [phone, laptop]) await client.call('feeds.refresh', {})
+  await rounds()
+  // The large file has the filter, and the small one, which is read first, has the title.
+  await rule('mute', 'Japan', { terms: ['japan'] })
+  passAll(25 * hour)
+  await laptop.sync()
+  passAll(5)
+  await writeTitle(laptop, 'Four', 'A quake in Japan')
+  await laptop.sync()
+  const { db } = phone.engine.system
+  const { batch } = db
+  let goOn = () => {}
+  const isHeld = new Promise<void>((done) => {
+    goOn = done
+  })
+  let isStored = false
+  db.batch = async (statements) => {
+    await batch.call(db, statements)
+    if (isStored || !statements.some(({ sql }) => sql.includes('INTO ai_texts '))) return
+    isStored = true
+    await isHeld
+  }
+  // A short round does not wait for a slow storage.
+  vi.useFakeTimers({ toFake: ['setTimeout'], shouldAdvanceTime: true })
+  onTestFinished(() => void vi.useRealTimers())
+  const round = phone.engine.tick(true)
+  await expect.poll(() => isStored).toBe(true)
+  await vi.advanceTimersByTimeAsync(20_000)
+  await round
+  expect(await phone.titles()).toContain('A quake in Japan')
+  expect(await phone.client.call('notices.list', {})).toEqual([])
+  goOn()
+  await expect.poll(() => phone.titles()).not.toContain('A quake in Japan')
+  expect(await alerts()).toEqual([])
+})
+
+test('an alert is silent about a title by an AI elsewhere when the app was closed before a filter hid it', async () => {
+  const { laptop, phone, rounds, rule, publish, alerts } = await pairWithAlert()
+  await rule('mute', 'Japan', { terms: ['japan'] })
+  publish('Four')
+  for (const { client } of [phone, laptop]) await client.call('feeds.refresh', {})
+  await rounds()
+  await writeTitle(laptop, 'Four', 'A quake in Japan')
+  await laptop.sync()
+  const { db } = phone.engine.system
+  const { batch } = db
+  db.batch = async (statements) => {
+    await batch.call(db, statements)
+    if (!statements.some(({ sql }) => sql.includes('INTO ai_texts '))) return
+    db.batch = batch
+    throw new Error('The app was closed')
+  }
+  await phone.client.call('sync.now', {})
+  expect(await phone.titles()).toContain('A quake in Japan')
+  expect(await alerts()).toEqual([])
+  expect(await phone.titles()).not.toContain('A quake in Japan')
+})
+
+test('an alert keeps to its daily maximum while articles are being stored', async () => {
+  const { laptop, phone, publish, alerts } = await pairWithAlert({ maxPerDay: 1 })
+  publish('Four')
+  for (const { client } of [phone, laptop]) await client.call('feeds.refresh', {})
+  await writeTitle(laptop, 'Four', 'A quake in the north')
+  for (const one of [laptop, phone]) await one.sync()
+  publish('Four', 'Quake at sea')
+  const { db } = phone.engine.system
+  const { batch } = db
+  let hearing: Promise<void> | undefined
+  db.batch = async (statements) => {
+    if (!hearing && statements.some(({ sql }) => sql.includes('INTO articles '))) {
+      hearing = alertAboutTitles(forUser(phone.engine.system, 'local'))
+      await new Promise((done) => setTimeout(done, 50))
+    }
+    return batch.call(db, statements)
+  }
+  await phone.client.call('feeds.refresh', {})
+  await hearing
+  expect(await alerts()).toEqual(['A quake in the north: held', 'Quake at sea: new'])
 })
 
 test('a device that was away for most of a year learns what was removed', async () => {

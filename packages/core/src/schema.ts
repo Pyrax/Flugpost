@@ -301,6 +301,11 @@ export const migrations: string[][] = [
       OR NEW.article_id <> OLD.article_id OR NEW.user_id <> OLD.user_id BEGIN ${forgetNote} ${indexNote} END`,
     `CREATE TRIGGER notes_removed AFTER DELETE ON marks WHEN OLD.note IS NOT NULL BEGIN ${forgetNote} END`,
   ],
+  // The AI of another device wrote the title, and no alert has looked at it here so far, see `alertAboutTitles`.
+  [
+    'ALTER TABLE ai_texts ADD COLUMN unheard INTEGER NOT NULL DEFAULT 0',
+    'CREATE INDEX ai_texts_unheard ON ai_texts (user_id, created_at) WHERE unheard = 1',
+  ],
 ]
 
 async function versionOf(db: Db): Promise<number> {
