@@ -123,7 +123,11 @@ function NoAlerts() {
         title={t('No matches yet')}
         action={<Button onClick={showAlerts}>{t('Show my alerts')}</Button>}
       >
-        {t('What matches one of your alerts appears here.')}
+        {t(
+          alerts.some(({ rule }) => rule.enabled)
+            ? 'What matches one of your alerts appears here.'
+            : 'All your alerts are paused.',
+        )}
       </Empty>
     )
   return (
