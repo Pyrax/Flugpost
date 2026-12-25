@@ -1,4 +1,5 @@
 import { hasDense } from './content/dense.ts'
+import { hasSigns, type Sought } from './content/note.ts'
 import { beginning, readable } from './content/text.ts'
 import { type Context, UserError } from './context.ts'
 import { first, type Put, type Statement } from './db.ts'
@@ -119,6 +120,9 @@ export async function assertThere(
   }
 }
 
+/** What `has:` asks for is a picture, or else a note. */
+const isForImage = (text: string) => /^image|photo/i.test(text)
+
 /** Whether a search can only find what the person kept. That stays, also after its feed is gone. */
 export const findsOnlyKept = (input: string) =>
   readSearch(input).some((group) =>
@@ -126,9 +130,21 @@ export const findsOnlyKept = (input: string) =>
       ({ field, not, text }) =>
         !not &&
         ((field === 'is' && !/^(?:un)?read$/i.test(text)) ||
-          (field === 'has' && !/^image|photo/i.test(text))),
+          (field === 'has' && !isForImage(text))),
     ),
   )
+
+/** What a search looks for in the notes, and whether it asks for all that have one. */
+export function soughtInNotes(input: string): { words: Sought[]; isForAll: boolean } {
+  const terms = readSearch(input).flat()
+  const last = terms.at(-1)
+  return {
+    words: terms
+      .filter(({ not, field }) => !not && !field)
+      .map((term) => ({ text: term.text, isUnfinished: term === last && !term.isPhrase })),
+    isForAll: terms.some(({ not, field, text }) => !not && field === 'has' && !isForImage(text)),
+  }
+}
 
 /** SQL for one search. `a` and `m` are the aliases of the article and its marks. */
 export function searchSql(input: string, userId: string, put: Put, a: string, m: string): string {
@@ -162,8 +178,6 @@ function termSql(
   const part = text.replace(/[\\%_]/g, '\\$&').replace(/['‘’´`\u2010\u2011-]/g, '_')
   const words = text.match(/[\p{L}\p{N}]+/gu) ?? []
   const phrase = `"${words.join(' ')}"${isUnfinished ? '*' : ''}`
-  // The index knows only letters and digits, so C++, C# and emoji are looked up in the text itself.
-  const hasSigns = /[\p{L}\p{N}][+#]/u.test(text)
   // It takes a whole sentence without spaces for one word, so it does not help to find what stands inside.
   const isUnknown = words.length === 0 || hasDense(text)
 
@@ -186,7 +200,7 @@ function termSql(
       return `+${a}.feed_id IN (SELECT y.feed_id FROM subscriptions y JOIN folders g ON g.id = y.folder_id
         WHERE y.user_id = ${put(userId)} AND y.deleted = 0 AND ${like('g.name', `%${part}%`)})`
     case 'title':
-      return `(${hasSigns || isUnknown ? like(`${a}.title`, `%${part}%`) : inFullText(`title : ${phrase}`)} OR ${inAiText('title')})`
+      return `(${hasSigns(text) || isUnknown ? like(`${a}.title`, `%${part}%`) : inFullText(`title : ${phrase}`)} OR ${inAiText('title')})`
     case 'site':
       return inOutlet()
     case 'author':
@@ -199,7 +213,7 @@ function termSql(
       if (/^unread$/i.test(text)) return `ifnull(${m}.read, 0) = 0`
       return /^read$/i.test(text) ? `${m}.read = 1` : `${m}.bookmarked_at IS NOT NULL`
     case 'has':
-      return /^image|photo/i.test(text) ? `${a}.image_url IS NOT NULL` : `${m}.note IS NOT NULL`
+      return isForImage(text) ? `${a}.image_url IS NOT NULL` : `${m}.note IS NOT NULL`
     case 'after':
     case 'before': {
       const time = dayOf(text)
@@ -208,10 +222,15 @@ function termSql(
       return `${a}.published_at ${field === 'after' ? '>=' : '<'} ${put(time)}`
     }
   }
+  const inNote = (condition: string) =>
+    `+${a}.id IN (SELECT article_id FROM notes_fts WHERE ${condition} AND user_id = ${put(userId)})`
+  const inNoteText = () => inNote(like('note', `%${part}%`))
   const texts = `${a}.title || ' ' || ${a}.excerpt || ' ' || ${a}.content || ifnull(${a}.full_content, '')`
   const inText = () => like(`(${texts})`, `%${part}%`)
-  if (hasSigns && !isUnknown) return `(${inFullText(`"${words.join(' ')}"`)} AND ${inText()})`
-  return `(${isUnknown ? inText() : inFullText(phrase)} OR ${inOutlet()} OR ${inAiText("ifnull(title, '') || ' ' || ifnull(excerpt, '')")})`
+  if (hasSigns(text) && !isUnknown)
+    return `(${inFullText(`"${words.join(' ')}"`)} AND ${inText()} OR ${inNoteText()})`
+  const inWords = () => `${inFullText(phrase)} OR ${inNote(`notes_fts MATCH ${put(phrase)}`)}`
+  return `(${isUnknown ? `${inText()} OR ${inNoteText()}` : inWords()} OR ${inOutlet()} OR ${inAiText("ifnull(title, '') || ' ' || ifnull(excerpt, '')")})`
 }
 
 /**

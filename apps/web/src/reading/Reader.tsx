@@ -24,6 +24,7 @@ import { rememberPlace, shown } from '@flugpost/app/shown'
 import { canListen } from '@flugpost/app/speech'
 import { toast } from '@flugpost/app/toast'
 import type { Article, ArticleRow, Client } from '@flugpost/core'
+import { noted } from '@flugpost/core/content/note'
 import {
   ArrowLeft,
   ArrowRight,
@@ -389,7 +390,7 @@ function Note({ article }: { article: Article }) {
     if (done === false) return false
     // Without a connection, there is no answer yet. With one, it also has what another device wrote in the meantime.
     const noteText = done?.text ?? text.trim()
-    patchArticles([article.id], { note: noteText !== '', noteText })
+    patchArticles([article.id], noted(noteText))
     return true
   }
   const keep = async () => {
@@ -416,6 +417,9 @@ function Note({ article }: { article: Article }) {
   }, [open, article.id])
   if (!open && !article.noteText) return null
   const save = () => {
+    // Whoever saves both texts as they are is fine with them.
+    if (article.isNoteJoined && text.trim() === article.noteText)
+      void write(article.noteText, article.noteText)
     noteEditor.set(undefined)
     requestAnimationFrame(() => {
       // The keys j, k and s work again without a click.
@@ -427,6 +431,13 @@ function Note({ article }: { article: Article }) {
   return (
     <section className="note">
       <h2 className="mb-2 font-semibold text-sm">{t('Your note')}</h2>
+      {article.isNoteJoined && (
+        <p className="hint mb-3">
+          {t(
+            'You wrote this note in more than one place, such as on two devices. All of it is here, the earliest text first.',
+          )}
+        </p>
+      )}
       {open ? (
         <div className="grid gap-2">
           <textarea

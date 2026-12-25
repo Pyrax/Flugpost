@@ -3,15 +3,15 @@ import { type AiChange, changeOf } from '../ai/change.ts'
 import { restOf, translationFor } from '../ai/translate.ts'
 import { toHtml } from '../content/html.ts'
 import { parseContent } from '../content/nodes.ts'
+import { noteAround, noteLine } from '../content/note.ts'
 import { readingMinutes } from '../content/text.ts'
 import { teaserWords, textOf } from '../content/whole.ts'
-import { type Context, command, UserError } from '../context.ts'
+import { command, UserError } from '../context.ts'
 import { type Db, first, type Put, parameters } from '../db.ts'
 import { communityOf, withoutWays } from '../feed/discussion.ts'
 import { mayShow } from '../http.ts'
 import { allowedBy, isMail, isNoMail, mayLeave } from '../mail/privacy.ts'
-import { isReachable } from '../readers.ts'
-import { assertThere, findsOnlyKept, searchHelp, searchSql } from '../search.ts'
+import { assertThere, findsOnlyKept, searchHelp, searchSql, soughtInNotes } from '../search.ts'
 import { readSettings, type Settings } from '../settings.ts'
 import { editedAt, hereAt, readTextAt, sameTextAt } from '../versions.ts'
 
@@ -35,6 +35,9 @@ export interface ArticleRow {
   read: boolean
   bookmarked: boolean
   note: boolean
+  /** The place in the note that a search has found, or how the note begins, and since when it is this one. */
+  noteLine?: string
+  noteAt?: number | null
   /** How long it takes to read. Unknown when the feed sent only a teaser and nobody has loaded the rest. */
   minutes: number | null
   /** Which parts were written by AI. The originals are always kept. */
@@ -62,6 +65,8 @@ export interface Article extends ArticleRow {
   tags: string[]
   siteUrl: string | null
   noteText: string
+  /** It holds what was written in two places that did not know of each other. */
+  isNoteJoined: boolean
   bookmarkedAt: number | null
   /** For an email: whether an AI and connected services may have it, and whether its pictures are loaded at once. */
   mail?: { outside: boolean; pictures: boolean }
@@ -88,6 +93,8 @@ type RawRow = Omit<
 > & {
   /** What a list is sorted by. */
   place?: number
+  /** Only in a search, and for articles that someone has on the screen. */
+  ownNote?: string | null
   /** As JSON, and only where a story is shown once. */
   others?: string
   wholeWords: number | null
@@ -126,7 +133,7 @@ const scope = z.object({
     .trim()
     .max(200)
     .optional()
-    .describe(`Search in titles, texts and names of outlets. ${searchHelp}`),
+    .describe(`Search in titles, texts, names of outlets and own notes. ${searchHelp}`),
 })
 type Scope = z.output<typeof scope> & { savedSince?: number; ids?: string[]; isForOthers?: boolean }
 
@@ -229,12 +236,23 @@ const list = command({
     const rows = isRight ? early : await page({ order, mergeStories })
     const last = rows.length > input.limit ? rows[input.limit - 1] : undefined
     return {
-      articles: rows.slice(0, input.limit).map(toRow),
+      articles: rows.slice(0, input.limit).map(withNote(input)),
       cursor: last && `${last.place}:${last.id}`,
       loadedAt: now(),
     }
   },
 })
+
+/** Whoever finds an article by their own words sees them in the list. */
+function withNote({ query = '', ids }: Scope) {
+  const { words, isForAll } = soughtInNotes(query)
+  const lineOf = (note: string) =>
+    noteAround(note, words) ?? (isForAll || ids ? noteLine(note) : undefined)
+  return ({ ownNote, ...row }: RawRow): ArticleRow => ({
+    ...toRow(row),
+    noteLine: ownNote ? lineOf(ownNote) : undefined,
+  })
+}
 
 /** One article more than the page holds, which tells whether there is another page. */
 function readPage(
@@ -247,8 +265,9 @@ function readPage(
   const { params, put } = parameters()
   const isMerged = mergeStories && !input.feedId && !input.query && !input.ids && !isKept(input)
   const place = input.view === 'bookmarks' ? 'm.bookmarked_at' : 'a.published_at'
+  const notes = input.query || input.ids ? ', m.note AS ownNote, m.note_changed_at AS noteAt' : ''
   const page = () => {
-    let sql = `SELECT ${columnsFor(put(userId))}, ${place} AS place FROM articles a ${joins(input, userId, put)} ${aiJoin(put(userId))}
+    let sql = `SELECT ${columnsFor(put(userId))}, ${place} AS place${notes} FROM articles a ${joins(input, userId, put)} ${aiJoin(put(userId))}
       WHERE ${where(input, userId, put)}`
     if (input.savedSince)
       sql += ` AND m.saved_at > ${put(input.savedSince)} AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`
@@ -334,7 +353,7 @@ const get = command({
     const found =
       () => `SELECT ${columnsFor(put(userId))}, a.content, a.full_content AS fullContent, a.full_outdated AS isOutdated, a.is_whole AS isWhole,
       f.without_more AS withoutMore, a.tags, f.site_url AS siteUrl, f.url AS feedUrl, s.options, m.note AS noteText,
-      m.bookmarked_at AS bookmarkedAt, ${hereAt('a', 'm')} AS textAt
+      ifnull(json_array_length(m.note_past, '$.parts'), 0) > 1 AS isNoteJoined, m.bookmarked_at AS bookmarkedAt, ${hereAt('a', 'm')} AS textAt
       FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN subscriptions s ON s.user_id = ${put(userId)} AND s.feed_id = f.id
       LEFT JOIN marks m ON m.user_id = ${put(userId)} AND m.article_id = a.id ${aiJoin(put(userId))}
       WHERE a.id = ${put(id)} AND (s.deleted = 0 OR m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) LIMIT 1`
@@ -349,6 +368,7 @@ const get = command({
           tags: string
           siteUrl: string | null
           noteText: string | null
+          isNoteJoined: number
           bookmarkedAt: number | null
           feedUrl: string
           options: string | null
@@ -370,6 +390,7 @@ const get = command({
       feedUrl,
       options,
       noteText,
+      isNoteJoined,
       bookmarkedAt,
       textAt,
       ...rest
@@ -416,88 +437,12 @@ const get = command({
       tags: JSON.parse(tags),
       siteUrl,
       noteText: noteText ?? '',
+      isNoteJoined: isNoteJoined === 1,
       bookmarkedAt,
       mail: isMail(id) ? allowedBy(options) : undefined,
       change,
       translateInto: isDone ? undefined : translation?.language,
     }
-  },
-})
-
-/** Returns the note, and since when it is a bookmark. */
-export async function assertKnown({ db, userId }: Pick<Context, 'db' | 'userId'>, id = '') {
-  const known = await first<{ bookmarkedAt: number | null; note: string | null }>(
-    db,
-    `SELECT m.bookmarked_at AS bookmarkedAt, m.note FROM articles a
-      LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id WHERE a.id = ? AND ${isReachable}`,
-    [userId, id, userId, userId],
-  )
-  if (!known) throw new UserError('This article is no longer available.', 404)
-  return known
-}
-
-const mark = command({
-  summary:
-    'Mark articles as read or unread, or add and remove bookmarks. Removing a single one returns since when it was there, so that it can be undone.',
-  effect: 'write',
-  input: z
-    .object({
-      ids: z.array(z.string()).min(1).max(500),
-      read: z.boolean().optional(),
-      bookmarked: z.boolean().optional(),
-      bookmarkedAt: z
-        .number()
-        .int()
-        .optional()
-        .describe('Since when, in milliseconds, for a bookmark that comes back to its old place'),
-    })
-    .refine(
-      ({ read, bookmarked }) => read !== undefined || bookmarked !== undefined,
-      'Set read or bookmarked.',
-    ),
-  async run({ db, userId, now, emit }, { ids, read, bookmarked, bookmarkedAt }) {
-    const time = now()
-    const isRead = read !== undefined
-    const isKept = bookmarked !== undefined
-    if (!isRead && !isKept) return
-    const sets: string[] = []
-    if (isRead)
-      sets.push(
-        'read = excluded.read',
-        'updated_at = excluded.updated_at',
-        `text_at = ${sameTextAt}`,
-      )
-    if (isKept)
-      sets.push(
-        'bookmarked_at = excluded.bookmarked_at',
-        'bookmark_changed_at = excluded.bookmark_changed_at',
-        ...(bookmarked
-          ? ['saved_at = excluded.saved_at', 'muted = 0']
-          : ['saved_at = CASE WHEN note IS NULL THEN NULL ELSE saved_at END']),
-      )
-    const saved = bookmarked ? time : null
-    const before = ids.length === 1 ? await assertKnown({ db, userId }, ids[0]) : undefined
-    await db.batch(
-      ids.map((id) => ({
-        sql: `INSERT INTO marks (user_id, article_id, read, bookmarked_at, saved_at, updated_at, bookmark_changed_at)
-          SELECT ?, id, ?, ?, ?, ?, ? FROM articles a WHERE a.id = ? AND ${isReachable}
-          ON CONFLICT (user_id, article_id) DO UPDATE SET ${sets.join(', ')}`,
-        params: [
-          userId,
-          Number(read ?? false),
-          saved && Math.min(bookmarkedAt ?? time, time),
-          saved,
-          isRead ? time : 0,
-          isKept ? time : 0,
-          id,
-          userId,
-          userId,
-        ],
-      })),
-    )
-    const marks = { ids, ...(isRead && { read }), ...(isKept && { bookmarked }) }
-    emit({ type: 'changed', topics: ['articles'], userId, marks })
-    if (bookmarked === false && before) return { bookmarkedAt: before.bookmarkedAt ?? undefined }
   },
 })
 
@@ -602,7 +547,6 @@ export const articleCommands = {
   'articles.list': list,
   'articles.top': top,
   'articles.get': get,
-  'articles.mark': mark,
   'articles.countUnread': countUnread,
   'articles.markAllRead': markAllRead,
 }

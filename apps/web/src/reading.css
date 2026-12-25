@@ -138,6 +138,12 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+/* What the person wrote, and not the article. */
+.row-note {
+  padding-inline-start: 0.6rem;
+  border-inline-start: 2px solid var(--accent);
+  color: var(--ink);
+}
 .meta {
   display: flex;
   flex-wrap: wrap;
