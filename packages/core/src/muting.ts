@@ -101,8 +101,8 @@ async function* hiddenOnes(
   )
 }
 
-/** What LIKE does not find in both cases, or what has a meaning there. */
-const unsure = new RegExp(`[^ -~${dense}]`, 'gu')
+/** What LIKE does not find in both cases, what has a meaning there, and the signs that outlets write in several ways. */
+const unsure = new RegExp(`['\`-]|[^ -~${dense}]`, 'gu')
 
 /** A plural also finds the singular, and what follows the word is left open. */
 const wordOf = (term: string) =>
@@ -284,7 +284,41 @@ async function applyInTurn(context: Context): Promise<{ hidden: number; back: nu
     // Without the last time, all rules are new for all feeds.
     moved: known ? moved : [],
   })
-  await runAll(
+  await store(context, changes)
+  await saveValue(context, appliedKey, now)
+  if (changes.size > 0) changed('articles', 'feeds', 'lists')
+  const hidden = [...changes.values()].filter(Boolean).length
+  const back = changes.size - hidden
+  // On Android, the window may have changed a rule while the background was at work here.
+  if (`${await rulesOf(context)}` === `${specs}`) return { hidden, back }
+  const more = await applyInTurn(context)
+  return { hidden: hidden + more.hidden, back: back + more.back }
+}
+
+/**
+ * The same for some articles that were being stored when someone changed a rule. The change has looked through all that
+ * was here, and that was without them.
+ */
+export async function muteAgain(context: Context, ids: string[]): Promise<void> {
+  const before = await rulesOf(context)
+  const specs = readAll(before)
+  const changes = new Map<string, boolean>()
+  const articles = inPortions(
+    context,
+    ids.map((id) => ({ id })),
+  )
+  for await (const article of articles) {
+    const muted = isHidden(article, specs)
+    if (muted !== (article.muted === 1)) changes.set(article.id, muted)
+  }
+  await store(context, changes)
+  if (changes.size > 0) context.changed('articles', 'feeds', 'lists')
+  // Someone can also take it back at once.
+  if (`${await rulesOf(context)}` !== `${before}`) await muteAgain(context, ids)
+}
+
+const store = ({ db, userId }: Context, changes: Map<string, boolean>) =>
+  runAll(
     db,
     [...changes].map(([id, muted]) => ({
       // The time stays, because hiding is not something other devices need to hear about. Someone may have kept the
@@ -295,14 +329,10 @@ async function applyInTurn(context: Context): Promise<{ hidden: number; back: nu
       params: [userId, id, Number(muted)],
     })),
   )
-  await saveValue(context, appliedKey, now)
-  if (changes.size > 0) changed('articles', 'feeds', 'lists')
-  const hidden = [...changes.values()].filter(Boolean).length
-  const back = changes.size - hidden
-  // On Android, the window may have changed a rule while the background was at work here.
-  if (`${await rulesOf(context)}` === `${specs}`) return { hidden, back }
-  const more = await applyInTurn(context)
-  return { hidden: hidden + more.hidden, back: back + more.back }
+
+function isHidden(article: Candidate, specs: RuleSpec[]): boolean {
+  const target = targetOf(article)
+  return !article.isKept && specs.some((spec) => matches(spec, target))
 }
 
 /** Which articles are hidden from now on, and which come back. `gone` is missing when nobody knows what is over. */
@@ -316,8 +346,7 @@ async function changesOf(
   const everything = { ...context, isForOthers: false }
   const changes = new Map<string, boolean>()
   const check = (article: Candidate, against = specs) => {
-    const target = targetOf(article)
-    const muted = !article.isKept && against.some((spec) => matches(spec, target))
+    const muted = isHidden(article, against)
     if (muted !== (article.muted === 1)) changes.set(article.id, muted)
   }
   for await (const article of mayMatch(everything, news)) if (!article.muted) check(article, news)

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { extractArticle } from '../src/content/extract.ts'
 import { toHtml } from '../src/content/html.ts'
 import { firstLine } from '../src/content/markdown.ts'
+import { htmlToText } from '../src/content/text.ts'
 import { continueTeaser, shownText } from '../src/content/whole.ts'
 import { pageMark, parsePage, readFeed } from '../src/feed/page.ts'
 import { parseFeed } from '../src/feed/parse.ts'
@@ -149,6 +150,18 @@ test('shows a change word by word', () => {
       .map(({ text }) => text)
       .join(''),
   ).toBe('one four three')
+})
+
+test('takes out invisible signs only where they do not mean anything', () => {
+  expect(htmlToText('<p>Fuß&shy;ball\u200bspiel in Mu\u0308nchen</p>')).toBe(
+    'Fußballspiel in München',
+  )
+  // Persian, Khmer, Hindi, a family, and a name in its own writing.
+  for (const text of ['می\u200cخواهم', 'ភាសា\u200bខ្មែរ', '\u0958ीमत', '👩\u200d👧', '\ufa19'])
+    expect(htmlToText(`<p>${text}</p>`)).toBe(text)
+  // To sort so many accents on one letter would take minutes.
+  const stack = `a${'\u0345'.repeat(200_000)}${'\u0316'.repeat(200_000)}`
+  expect(htmlToText(`<p>${stack}</p>`)).toHaveLength(stack.length)
 })
 
 test('finds patterns in the time it takes to read the text once', () => {

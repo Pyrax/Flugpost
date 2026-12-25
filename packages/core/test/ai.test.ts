@@ -415,6 +415,39 @@ test('asks an AI before an alert with a question', async () => {
   ).toHaveLength(1)
 })
 
+test('an alert that was waiting for an AI stays silent when it is deleted or paused meanwhile', async () => {
+  let isAway = true
+  const { client, engine, pages, pass, bodies } = await withAi((body) => {
+    if (isAway) throw new TypeError('fetch failed')
+    // Someone pauses this one while the AI is still thinking about it.
+    if (JSON.stringify(body).includes('Is it about Late?'))
+      void engine.system.db.run("UPDATE rules SET enabled = 0 WHERE name = 'Late'")
+    return JSON.stringify(body).includes('article_0') ? '{"article_0": 0.9}' : '[]'
+  })
+  const save = async (name: string) => {
+    const spec = { terms: ['factory'], question: `Is it about ${name}?` }
+    return (await client.call('rules.save', { kind: 'alert', name, spec })).id
+  }
+  const [gone, paused, plain] = [await save('Gone'), await save('Paused'), await save('Plain')]
+  await save('Late')
+  pages[feed] = rss('Alpha', [{ title: 'Hackers stop a factory' }])
+  pass(60)
+  await engine.tick()
+  await client.call('rules.remove', { id: gone })
+  await client.call('rules.save', { id: paused, enabled: false })
+  await client.call('rules.save', { id: plain, spec: { question: '' } })
+  isAway = false
+  bodies.length = 0
+  pass(7 * 60)
+  await engine.tick()
+  expect(await client.call('notices.list', {})).toMatchObject([
+    { body: 'Plain · Alpha', status: 'new' },
+  ])
+  // Without its question, there is nothing to ask either.
+  const asked = JSON.stringify(bodies).match(/Question: [^\\]*/g)
+  expect(asked).toEqual(['Question: Is it about Late?'])
+})
+
 test('lets the assistant look things up but asks before it deletes', async () => {
   const { client } = await withAi((body) => {
     const last = body.messages.at(-1)

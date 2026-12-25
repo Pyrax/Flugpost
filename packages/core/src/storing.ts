@@ -10,11 +10,12 @@ import { isPage } from './feed/page.ts'
 import { articleId, type ParsedArticle, type ParsedFeed } from './feed/parse.ts'
 import { mayShow } from './http.ts'
 import { hashId, realId } from './id.ts'
+import { announceEdits, followNewMutes, withBefore } from './judging.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
 import { bothNotes } from './moving.ts'
 import { longestKeep } from './prune.ts'
 import { isAlone } from './readers.ts'
-import { type Rule, ruleStatements, rulesFor } from './rulings.ts'
+import { ruleStatements, rulesFor } from './rulings.ts'
 import { indexAgainStatement, indexStatement } from './search.ts'
 import { readTerms, Stories, type StoryItem, termsOf, writeTerms } from './stories.ts'
 import { keepVersions, settleEdits } from './versions.ts'
@@ -52,6 +53,7 @@ interface Changed {
   isCut: boolean
   /** Here was a bookmark from another device with an older or newer text. */
   isNew: boolean
+  old: Known
 }
 
 /** What a visit brought, next to what is here already. */
@@ -64,7 +66,6 @@ export interface Found {
   versions: Statement[]
   /** The ids of all articles without a date. */
   undated: string[]
-  rules: Rule[]
   lang?: string
 }
 
@@ -94,11 +95,8 @@ export async function compareArticles(
   await keepOldIds(db, feed, incoming)
   const undated = incoming.filter((_, index) => !parsed.articles[index]?.publishedAt)
   const ids = undated.map(({ id }) => id)
-  const [changes, rules] = await Promise.all([
-    compare(db, feed, incoming, now, round),
-    rulesFor(db, feed.id),
-  ])
-  return { ...changes, undated: ids, rules, lang: parsed.lang }
+  const changes = await compare(db, feed, incoming, now, round)
+  return { ...changes, undated: ids, lang: parsed.lang }
 }
 
 /**
@@ -110,7 +108,7 @@ export async function compareArticles(
 export async function storeArticles(
   system: System,
   feed: Target,
-  { fresh, changed, redated, versions, rules, lang }: Found,
+  { fresh, changed, redated, versions, lang }: Found,
   round: Round,
   rest: Statement[],
 ): Promise<{ stored: Promise<number> }> {
@@ -121,8 +119,15 @@ export async function storeArticles(
   const items = await toItems(db, feed, fresh, now, round, compared)
   const news = fresh.map((article, index) => ({ ...article, ...(items[index] as StoryItem) }))
   const past = await pastOf(db, feed, fresh, now)
+  const edited = changed.filter(({ isEdit }) => isEdit)
+  const judged = [...fresh, ...edited.map(({ article }) => article)].map(({ id }) => id)
+  // Not while the feed waits for its turn, because someone may change them in the meantime.
+  const rules = judged.length > 0 ? await rulesFor(db, feed.id) : []
+  // Reading a long article takes a while, so not without a rule.
+  const edits = rules.length > 0 ? edited.map(withBefore) : []
   const rulings = Map.groupBy(
-    await ruleStatements(db, feed, rules, news, now, past),
+    // All at once, because a story of both is one alert.
+    await ruleStatements(db, feed, rules, [...news, ...edits], now, past),
     ({ articleId }) => articleId,
   )
   const statements = [
@@ -139,7 +144,10 @@ export async function storeArticles(
       ...(rulings.get(article.id) ?? []),
     ]),
     ...versions,
-    ...changed.map((change) => correction(change, feed.id, now)),
+    ...changed.map((change) => [
+      ...correction(change, feed.id, now),
+      ...(rulings.get(change.article.id) ?? []),
+    ]),
     ...redated.map((id) => ({
       sql: 'UPDATE articles SET full_outdated = 2 WHERE id = ? AND full_outdated = 0',
       params: [id],
@@ -148,6 +156,7 @@ export async function storeArticles(
   ]
   const store = async () => {
     await runAll(db, statements)
+    if (judged.length > 0) await followNewMutes(system, feed.id, rules, judged)
     // On a device, nobody else can have brought one.
     const adopted = fresh.length > 0 && host.kind === 'server' ? await adoptCopies(db, feed) : []
     // The versions of a new article or bookmark may have come from another device before.
@@ -157,6 +166,10 @@ export async function storeArticles(
     ])
     if (versions.length + redated.length > 0) emit({ type: 'changed', topics: ['articles'] })
     else if (changed.length > 0) emit({ type: 'changed', topics: ['texts'] })
+    await announceEdits(
+      system,
+      edited.map(({ article }) => article.id).filter((id) => rulings.has(id)),
+    )
     return fresh.length
   }
   const stored = store()
@@ -209,6 +222,7 @@ interface Known {
   /** When its whole text was loaded, as long as that still counts. */
   wholeAt: number | null
   hasWhole: number
+  storyId: string
   /** Another device brought it as a bookmark, and the feed sends it here for the first time. */
   isCopy: number
   /** Only of an article that came with a new id. */
@@ -216,7 +230,7 @@ interface Known {
 }
 
 const facts = `id, title, excerpt, content, feed_id AS feedId, words, CASE WHEN full_outdated = 0 THEN full_at END AS wholeAt,
-  full_content IS NOT NULL AS hasWhole, terms = '' AS isCopy`
+  full_content IS NOT NULL AS hasWhole, story_id AS storyId, terms = '' AS isCopy`
 
 /**
  * Websites give all articles new ids when they move, and some do so at every visit. Such an article keeps the id that it
@@ -254,7 +268,7 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
     chunk(incoming.map(({ id }) => id)).map((ids) =>
       db.all<Known & { isGone: number }>(
         `SELECT ${facts}, 0 AS isGone FROM articles WHERE id IN (${marks(ids.length)})
-          UNION ALL SELECT id, '', '', '', '', 0, NULL, 0, 0, 1 FROM gone WHERE id IN (${marks(ids.length)})`,
+          UNION ALL SELECT id, '', '', '', '', 0, NULL, 0, '', 0, 1 FROM gone WHERE id IN (${marks(ids.length)})`,
         [...ids, ...ids],
       ),
     ),
@@ -322,8 +336,6 @@ interface Difference extends Changed {
   isText: boolean
   /** The other words are among the first ones. */
   isStart: boolean
-  /** What the feed sent before. */
-  before: string
   whole: Whole | undefined
 }
 
@@ -344,7 +356,11 @@ async function differenceOf(
   const isTitle = isOtherTitle(old.title, article.title)
   const [before, after] = [textOf(old.content), textOf(content)]
   const isText = isOtherText(before, after) && !hasBrought(whole, article, after)
-  const isShort = !old.hasWhole && old.words >= teaserWords && article.words < teaserWords
+  const isShort =
+    old.content !== content &&
+    !old.hasWhole &&
+    old.words >= teaserWords &&
+    article.words < teaserWords
   return {
     // A teaser from the website stays where the feed has none.
     article: { ...article, excerpt: article.excerpt || (isMoved ? '' : old.excerpt) },
@@ -355,7 +371,7 @@ async function differenceOf(
     isOutdated: isMoved || (old.isCopy === 1 && !isSame && !isShort),
     isCut: isShort,
     isNew: !isOwn && (isTitle || isText),
-    before: old.content,
+    old,
     whole,
   }
 }
@@ -382,7 +398,7 @@ async function changesOf(
   // What only a better parser makes of the same words is no edit. Unless the feed says itself that there was one.
   const mayBeEdit = ({ changedAt = 0 }: Incoming) =>
     !feed.isParserNew || changedAt > (feed.fetched_at ?? Infinity)
-  return found.map(({ isTitle, isText, isStart, before, whole, ...change }) => {
+  return found.map(({ isTitle, isText, isStart, whole, ...change }) => {
     const mayBe = mayBeEdit(change.article)
     const isNewTitle = mayBe && isTitle && counts.isTitle
     const isNewText = mayBe && isText && counts.isText
@@ -396,7 +412,7 @@ async function changesOf(
     const settled = isEdit ? { ...change, isEdit, retold, isOutdated: true, isCut: false } : change
     const longer = textThatCounts({
       content: '',
-      full: settled.isCut ? before : (whole?.html ?? null),
+      full: settled.isCut ? change.old.content : (whole?.html ?? null),
       isOutdated: settled.isOutdated || whole?.isOutdated === 1,
       words: change.article.words,
     })

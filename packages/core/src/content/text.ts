@@ -32,6 +32,21 @@ export const inLine = (fraction: Element): Node[] =>
     ...(isSingle(part) ? [part] : ['(', part, ')']),
   ])
 
+const letter = '[\\p{Script=Latin}\\p{Script=Greek}\\p{Script=Cyrillic}]'
+/** Where a long word may break. Between the words of languages such as Khmer, the second sign stands for a space. */
+const breaks = new RegExp(`\\u00ad|\\u200b(?<=${letter}\\u200b)(?=${letter})`, 'gu')
+
+/**
+ * Text with each word in one piece and each accent on its letter, so that a search or a filter finds what one reads.
+ * Nothing else is touched: other invisible signs have a meaning in Persian, Hindi or emoji.
+ */
+export const readable = (text: string): string =>
+  // Hardly any text has one of these, and then this takes no time. No letter needs more than a few accents, and to sort
+  // the thousands of a bad joke would take minutes.
+  /\u00ad|\u200b|[\u0300-\u036f]/.test(text)
+    ? text.replace(/\P{M}[\u0300-\u036f]{1,9}/gu, (sign) => sign.normalize()).replace(breaks, '')
+    : text
+
 export function toText(nodes: Node[]): string {
   let text = ''
   const walk = (node: Node) => {
@@ -44,7 +59,7 @@ export function toText(nodes: Node[]): string {
     else if (node.tag === 'td' || node.tag === 'th') text += ' '
   }
   for (const node of nodes) walk(node)
-  return text
+  return readable(text)
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean)
@@ -55,7 +70,9 @@ export const htmlToText = (html: string) => toText(parseContent(html))
 
 /** Plain text on one line, for titles that may contain markup or entities. Most have none and need no parser. */
 export const toLine = (html: string) =>
-  (/[<&]/.test(html) ? htmlToText(html) : html).replace(/\s+/g, ' ').trim()
+  readable(/[<&]/.test(html) ? htmlToText(html) : html)
+    .replace(/\s+/g, ' ')
+    .trim()
 
 const tag = /<(?!!)(?:(\/?)([a-z]\w*(?::\w+)?)\b[^<>]*>)?/gi
 

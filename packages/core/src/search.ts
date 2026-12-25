@@ -1,5 +1,5 @@
 import { hasDense } from './content/dense.ts'
-import { beginning } from './content/text.ts'
+import { beginning, readable } from './content/text.ts'
 import type { Put, Statement } from './db.ts'
 
 /** Shown to people and to AIs, so both know what a search can do. */
@@ -32,7 +32,7 @@ function readSearch(input: string): Term[][] {
   const groups: Term[][] = []
   let isAlternative = false
   let isExcluded = false
-  for (const [, minus, name, phrase, word] of input.matchAll(
+  for (const [, minus, name, phrase, word] of readable(input).matchAll(
     /(-)?(?:([a-z]+):)?(?:"([^"]*)"|([^\s"]+))/giu,
   )) {
     const typed = name?.toLowerCase()
@@ -128,7 +128,8 @@ function termSql(
   a: string,
   m: string,
 ): string {
-  const part = text.replace(/[\\%_]/g, '\\$&')
+  // For the index, an apostrophe or a hyphen is like a space, however it is written.
+  const part = text.replace(/[\\%_]/g, '\\$&').replace(/['‘’´`\u2010\u2011-]/g, '_')
   const words = text.match(/[\p{L}\p{N}]+/gu) ?? []
   const phrase = `"${words.join(' ')}"${isUnfinished ? '*' : ''}`
   // The index knows only letters and digits, so C++, C# and emoji are looked up in the text itself.
