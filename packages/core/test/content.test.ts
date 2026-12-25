@@ -149,12 +149,14 @@ test('writes Markdown in which no sign gets lost and no star shows', () => {
   expect(written('<p>In <code>a`b``c</code> at https://a.example/_b_(c)</p>')).toBe(
     'In ``` a`b``c ``` at https://a.example/_b_(c)',
   )
-  expect(written('<p>&gt; a<br>---<br>=<br>-<br>b - c > d</p>')).toBe(
-    '\\> a  \n\\---  \n\\=  \n\\-  \nb - c > d',
+  expect(written('<p>&gt; a<br>---<br>=<br>-<br>b - c > d<br>1.<br>#<br>a_b_c</p>')).toBe(
+    '\\> a  \n\\---  \n\\=  \n\\-  \nb - c > d  \n1\\.  \n\\#  \na_b_c',
   )
-  // Very long lines of signs must not keep the app busy.
+  // Endless lines of signs must not keep the app busy.
   const [dashes, ticks] = ['-'.repeat(200_000), '`a'.repeat(200_000)]
   expect(written(`<p><b>${dashes}a</b>x <code>${ticks}</code></p>`)).toContain('-a**x `` `a`a')
+  for (const sign of ['`', '~', '**', '**「', '* ', '<'])
+    expect(withoutElements(sign.repeat(50_000))).toBe(sign.repeat(50_000))
 })
 
 test('reads bold text that ends with a sign directly before a letter, as in Japanese', () => {

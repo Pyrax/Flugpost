@@ -22,8 +22,8 @@ const mayStayOpen = new Set('p li dt dd tr td th thead tbody tfoot caption optio
  * means no element. As one, the word would be missing, and often the rest of the text, because nothing ever closes it.
  */
 function wordsIn(markdown: string): (html: string, isInSentence?: boolean) => boolean {
-  // An example in code closes nothing outside of it.
-  const ends = markdown.matchAll(/(?<!`)(`+|~~~+)(?!`)[\s\S]*?\1|<\/([a-z][\w-]*)/gi)
+  // An example in code closes nothing outside of it. To look for the end of an endless mark would take as long.
+  const ends = markdown.matchAll(/(?<![`~])(`{1,50}|~{3,50})(?![`~])[\s\S]*?\1|<\/([a-z][\w-]*)/gi)
   const closed = new Set(Array.from(ends, ([, , name = '']) => name.toLowerCase()))
   const hasComments = markdown.includes('-->')
   return (html, isInSentence = false) => {
@@ -44,7 +44,7 @@ export function withoutElements(markdown: string): string {
   return markdown
     .replace(boldOrCode, signsOutside)
     .replace(
-      /(?<!`)(`+|~~~+)(?!`)[\s\S]*?\1|<(?=[a-z/!?])(?!https?:|mailto:)/gi,
+      /(?<![`~])(`{1,50}|~{3,50})(?![`~])[\s\S]*?\1|<(?=[a-z/!?])(?!https?:|mailto:)/gi,
       (found, code: string | undefined, at: number) =>
         code || !isWord(markdown.slice(at), true) ? found : '&lt;',
     )
@@ -62,7 +62,7 @@ const signsBehind = (text: string) => /(?<![\p{P}\p{S}])[\p{P}\p{S}]*$/u.exec(te
 
 /** Finds the same bold text as above. The end of one must not be taken for the beginning of the next. */
 const boldOrCode =
-  /(?<!`)(`+|~~~+)(?!`)[\s\S]*?\1|(?<!\\)\*\*(?![\s*])((?:\\.|`[^`\n]*`|\*(?!\*)|[^*`\\\n])+?)(?<![\s\p{Ps}\p{Pi}])\*\*(?!\*)/gu
+  /(?<![`~])(`{1,50}|~{3,50})(?![`~])[\s\S]*?\1|(?<!\\)\*\*(?![\s*])((?:\\.|`[^`\n]*`|\*(?!\*)|[^*`\\\n])+?)(?<![\s\p{Ps}\p{Pi}])\*\*(?!\*)/gu
 
 function signsOutside(found: string, code: string, words: string, at: number, all: string): string {
   if (code) return found
@@ -159,9 +159,14 @@ const oneLine = (nodes: Node[]) => words(nodes).replace(/\s+/g, ' ')
 
 const marks: Partial<Record<string, string>> = { strong: '**', em: '*', s: '~~', mark: '==' }
 
-/** Directly behind a space, a mark would end nothing. */
-const around = (mark: string, text: string) =>
-  text.trim() ? text.replace(/^(\s*)([\s\S]*?)(\s*)$/, `$1${mark}$2${mark}$3`) : text
+/** Spaces stay outside of the marks. */
+function around(mark: string, text: string): string {
+  const inner = text.trim()
+  const start = text.indexOf(inner)
+  return inner
+    ? `${text.slice(0, start)}${mark}${inner}${mark}${text.slice(start + inner.length)}`
+    : text
+}
 
 const joined = (nodes: Node[]) =>
   readable(nodes)
@@ -183,12 +188,13 @@ function readable(nodes: Node[]): Node[] {
   const all: Node[] = []
   for (const node of nodes) {
     const last = all.at(-1)
-    if (typeof node === 'string' || typeof last !== 'object') {
-      if (typeof node === 'string' && typeof last === 'string') all[all.length - 1] = last + node
+    if (typeof node === 'string') {
+      if (typeof last === 'string') all[all.length - 1] = last + node
       else all.push(node)
-    } else if (marks[node.tag] && node.tag === last.tag)
-      all[all.length - 1] = { ...last, children: [...last.children, ...node.children] }
-    else all.push(node)
+    } else if (typeof last === 'object' && marks[node.tag] && node.tag === last.tag)
+      for (const child of node.children) last.children.push(child)
+    // The article itself stays as it is.
+    else all.push({ ...node, children: [...node.children] })
   }
   const isWord = (node: Node | undefined, at: number) =>
     !!node && !hasSigns(node) && isLetter(plain([node]).at(at))
@@ -295,7 +301,7 @@ const plain = (nodes: Node[]): string =>
 
 function fence(text: string): string {
   const mark = ticks(text, 3)
-  return `${mark}\n${text.replace(/\n+$/, '')}\n${mark}`
+  return `${mark}\n${text.trimEnd()}\n${mark}`
 }
 
 const prefix = (text: string, mark: string) =>
@@ -333,12 +339,12 @@ export const escapeSigns = (text: string) =>
       /(https?:\/\/[^\s\\`*[\]<]+)|([\\`*_[\]]|~(?=~)|(?<=~)~)/g,
       (_, url, sign) => url ?? `\\${sign}`,
     )
-    .replace(/(\w)\\_(\w)/g, '$1_$2')
+    .replace(/(?<=\w)\\_(?=\w)/g, '_')
     .replace(/&(?=#?\w+;)/g, '&amp;')
     .replace(/</g, '&lt;')
 
 /** What would make a heading, a list or a quote of a line. A backslash only works before a sign, not before a number. */
 const escapeStart = (text: string) =>
   text
-    .replace(/^( *)(#{1,6}(?=\s)|[-+](?=\s|$)|>|[-=]+ *$)/gm, '$1\\$2')
-    .replace(/^( *\d+)([.)])(?=\s)/gm, '$1\\$2')
+    .replace(/^( *)((?:#{1,6}|[-+])(?=\s|$)|>|[-=]+ *$)/gm, '$1\\$2')
+    .replace(/^( *\d+)([.)])(?=\s|$)/gm, '$1\\$2')
