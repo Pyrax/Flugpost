@@ -73,8 +73,15 @@ export function useSameLine(scroller: RefObject<HTMLElement | null>): void {
     if (!box) return
     let width = box.clientWidth
     let held: ReturnType<typeof lineOf>
+    let timer: ReturnType<typeof setTimeout> | undefined
     const remember = () => {
-      held = lineOf(box)
+      timer = undefined
+      // Where the new width has led is not the line that someone read.
+      if (box.clientWidth === width) held = lineOf(box)
+    }
+    // Also in the middle, because a page may still run on while the phone is turned.
+    const onScroll = () => {
+      timer ??= setTimeout(remember, 250)
     }
     const observer = new ResizeObserver(() => {
       // The keyboard changes only the height.
@@ -83,10 +90,11 @@ export function useSameLine(scroller: RefObject<HTMLElement | null>): void {
       held?.goBack()
     })
     observer.observe(box)
-    box.addEventListener('scrollend', remember)
+    box.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       observer.disconnect()
-      box.removeEventListener('scrollend', remember)
+      clearTimeout(timer)
+      box.removeEventListener('scroll', onScroll)
     }
   }, [scroller])
 }

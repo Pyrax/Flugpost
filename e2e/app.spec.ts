@@ -571,9 +571,12 @@ test.describe('with a finger', () => {
     await page.getByRole('link', { name: /Night trains return/ }).tap()
     const paragraph = page.getByText('The railways bought 78 used')
     await paragraph.evaluate((it) => it.scrollIntoView())
-    // The page remembers the line two pictures later, when the scrolling is over.
+    // The page remembers the line 250 milliseconds after it has moved.
     await page.evaluate(
-      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 250))),
+        ),
     )
     await page.setViewportSize({ width: 915, height: 412 })
     await expect(paragraph).toBeInViewport({ ratio: 1 })
