@@ -8,7 +8,7 @@ import {
   type Version,
 } from '@flugpost/core'
 import { compareLines, compareTexts, joined, type Part, partOf, plain, unitsOf } from './changes.ts'
-import { withoutImage } from './content.ts'
+import { withoutImage } from './photo.ts'
 
 /** The position of the version that someone has read, if it is an older one. Else of the one before the last edit. */
 export function knownVersion({ versions, knownAt }: Output<'articles.versions'>) {

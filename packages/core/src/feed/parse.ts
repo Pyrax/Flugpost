@@ -13,12 +13,13 @@ import {
 import { playersOnlyIn } from '../content/whole.ts'
 import { hashId } from '../id.ts'
 import type { HubLinks } from './hub.ts'
+import { inSentences, teaserFrom } from './teaser.ts'
 
 /**
  * To be raised when the same file gives another title or text than before. Then the first visit after the update takes
  * the difference quietly, instead of telling people that the website has edited its articles.
  */
-const parserVersion = 1
+const parserVersion = 2
 export const readWith = `${parserVersion}:`
 
 export interface ParsedFeed {
@@ -233,19 +234,26 @@ export function readDate(date: string | null | undefined, now: number): number |
   return time > 0 ? Math.min(time, now) : undefined
 }
 
+/** Reddit puts a picture and the links below it into a table, which would be drawn with its lines. */
+const withoutFrame = (html: string) =>
+  /^\s*<table> <tr><td> <a href="https:\/\/www\.reddit\.com\//.test(html)
+    ? html.replace(/<\/?(?:table|tr|td)>/g, '')
+    : html
+
 /** Turns what a feed says about an article into one shape. */
 export function normalize(item: RawItem, base: string, now: number): ParsedArticle | undefined {
   const url = safeUrl(item.url, base)
   const guid = item.guid ?? (url && withoutTracking(url)) ?? item.title
   if (!guid) return undefined
-  const body = item.content || item.summary || ''
+  const body = withoutFrame(item.content || item.summary || '')
   const nodes = parseContent(body, url ?? base)
   const text = toText(nodes)
-  const teaser =
-    (item.summary && item.content ? toText(parseContent(item.summary, url ?? base)) : '') || text
-  const title = titleToLine(item.title ?? '') || excerpt(text, 90) || (url ? hostOf(url) : guid)
+  const title =
+    titleToLine(item.title ?? '') || excerpt(inSentences(text), 90) || (url ? hostOf(url) : guid)
+  const summary = item.summary && item.content ? parseContent(item.summary, url ?? base) : []
   const width = Number(item.image?.width)
   const photo = isIcon(item.image?.url, width) ? undefined : safeUrl(item.image?.url, base)
+  const inside = firstImage(nodes)
   // The text of many podcasts has the player already.
   const hasPlayer = playersOnlyIn(parseContent(item.player ?? '', url ?? base), nodes).length === 0
   return {
@@ -254,12 +262,13 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
     // Scripts that write JSON sometimes cut an emoji in half.
     title: title.toWellFormed(),
     // Some feeds send only a link that says "Comments".
-    excerpt: isOnlyLink(nodes) ? '' : excerpt(teaser).toWellFormed(),
+    excerpt: isOnlyLink(nodes) ? '' : (teaserFrom(summary) || teaserFrom(nodes)).toWellFormed(),
     content: (hasPlayer ? body : `${item.player}${body}`).toWellFormed(),
     text: text.toWellFormed(),
     author: toLine(item.author ?? '') || undefined,
-    imageUrl: photo ?? firstImage(nodes),
-    isImageSmall: Boolean(photo) && width < 400,
+    imageUrl: photo ?? inside?.src,
+    // Several German outlets begin their teasers with a tiny photo.
+    isImageSmall: photo ? width < 400 : Number(inside?.width) < 400,
     tags: [
       ...new Set((item.tags ?? []).flatMap((tag) => (tag?.trim() ? [titleToLine(tag)] : []))),
     ].slice(0, 12),
@@ -381,8 +390,12 @@ const player = (enclosures: Loose[] | undefined) => {
   return file ? `<${tag} src="${escapeHtml(file.url)}"></${tag}>` : ''
 }
 
-/** In Atom, a single end of a line is only a space. arXiv has many in the middle of a sentence. */
-const fromText = (text: string) => withLinks(text.trim()).replace(/(?:\r?\n){2,}/g, '<p>')
+/**
+ * In Atom, a single end of a line is only a space. arXiv has many in the middle of a sentence. Movable Type and others
+ * forget that a text has no `&nbsp;`.
+ */
+const fromText = (text: string) =>
+  withLinks(text.trim().replaceAll('&nbsp;', ' ')).replace(/(?:\r?\n){2,}/g, '<p>')
 
 const fromPlain = (text: string) => fromText(text).replace(/\r?\n/g, '<br>')
 

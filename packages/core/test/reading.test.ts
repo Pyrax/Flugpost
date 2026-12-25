@@ -1385,7 +1385,7 @@ test('keeps the whole text of an article when its feed changes and the website i
   await engine.tick()
   expect(await client.call('articles.get', { id })).toMatchObject({
     full: true,
-    excerpt: 'Points: 2',
+    teaser: '<p>Points: 2</p>',
   })
 
   pages[alpha] = rss('Alpha', [{ title: 'One', text: 'It has been corrected.' }])

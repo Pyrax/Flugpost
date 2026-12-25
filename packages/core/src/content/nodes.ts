@@ -137,6 +137,7 @@ const wrappers = new Set([
   'details',
   'summary',
 ])
+const cells = new Set(['tr', 'td', 'th'])
 const dropped = new Set([
   'script',
   'style',
@@ -166,6 +167,12 @@ const isCopyOfFormula = ({ class: name = '' }: Record<string, string>, { childre
   /\b(katex-html|mwe-math-fallback-image)/.test(name) &&
   // Some feeds send only this one.
   children.some((node) => typeof node === 'object' && node.tag === 'math')
+/**
+ * Buttons to subscribe or share, which Substack, Ghost and WordPress also put into their feeds. Where Ghost shows a link
+ * as a card, the icon of its website has no size and would be as large as a photo.
+ */
+const widget =
+  /\b(?:subscription-widget-wrap|kg-signup-card|kg-bookmark-metadata|sharedaddy|jp-relatedposts|addtoany_share_save_container)\b/
 /** No article nests this far. Every step down costs room on the stack of the functions that walk the tree. */
 const deepest = 60
 const voids = new Set<string>(['br', 'hr', 'img', 'embed'])
@@ -204,14 +211,17 @@ export function parseContent(
 
   const parser = new Parser({
     onopentag(name, attributes) {
-      if (skipping > 0 || dropped.has(name) || isCopyOfFormula(attributes, top())) {
+      const isLeftOut = dropped.has(name) || widget.test(attributes.class ?? '')
+      if (skipping > 0 || isLeftOut || isCopyOfFormula(attributes, top())) {
         skipping++
         return
       }
       places.meet(attributes)
       const tag = rename.get(name) ?? (known.has(name) ? (name as Tag) : undefined)
-      if (!tag) {
-        if (wrappers.has(name)) top().children.push('\n\n')
+      // Readability takes the text of old websites out of the table that holds the whole page, but not out of its cell.
+      const isLoose = cells.has(name) && !stack.some((element) => element.tag === 'table')
+      if (!tag || isLoose) {
+        if (wrappers.has(name) || isLoose) top().children.push('\n\n')
         if (name === 'source') addFile(top(), attributes.src)
         stack.push(top())
         return
@@ -375,21 +385,27 @@ function paragraphs(nodes: Node[]): Node[] {
       }
     } else if (node.tag === 'br' && isBreak(nodes.slice(index + 1, index + 3))) {
       flush()
-    } else if (
-      blocks.has(node.tag) ||
-      (node.tag === 'img' &&
-        !isIcon(node) &&
-        inline.every((n) => typeof n === 'string' && !n.trim()))
-    ) {
+    } else if (blocks.has(node.tag) || (isPhoto(node) && trim(inline).length === 0)) {
       flush()
-      const block = clean(node)
-      if (block) result.push(block)
+      result.push(...blocksOf(node))
     } else {
       inline.push(node)
     }
   }
   flush()
   return result
+}
+
+const isPhoto = (node: Element) => node.tag === 'img' && !isIcon(node)
+
+/** Old websites have several paragraphs within one, which would then stand without a space between them. */
+const isOnlyAround = ({ tag, children }: Element) =>
+  tag === 'p' && children.some((node) => typeof node === 'object' && node.tag === 'p')
+
+function blocksOf(node: Element): Node[] {
+  if (isOnlyAround(node)) return paragraphs(node.children)
+  const block = clean(node)
+  return block ? [block] : []
 }
 
 /** Two line breaks make a paragraph, also with spaces between them. */
@@ -416,9 +432,71 @@ function clean(node: Element): Element | undefined {
     node.children = trim(children.filter((child) => child !== undefined))
     if (node.reversed)
       node.start ??= node.children.filter((child) => typeof child === 'object').length
+    tidy(node)
   }
   const empty = node.children.length === 0 && !node.src && node.tag !== 'hr'
-  return empty ? undefined : node
+  return empty ? undefined : (codeIn(node) ?? node)
+}
+
+function tidy(node: Element) {
+  if (/^h\d$/.test(node.tag)) dropAnchor(node)
+  if (node.tag === 'figure') node.children = withCaption(node.children)
+  if (node.tag === 'tr') node.children = withoutLineNumbers(node.children)
+}
+
+const wordsIn = (node: Node): string =>
+  typeof node === 'string' ? node : node.children.map(wordsIn).join('')
+
+/** Many blogs have a sign such as # behind each heading, which leads only to the heading itself. */
+function dropAnchor(heading: Element) {
+  const isAnchor = (node: Node) =>
+    typeof node === 'object' && node.goal && !/[\p{L}\p{N}]/u.test(wordsIn(node))
+  const anchor = heading.children.find(isAnchor)
+  if (typeof anchor !== 'object') return
+  heading.children = heading.children.filter((node) => node !== anchor)
+  // Links may lead to its name.
+  heading.id ??= anchor.id
+}
+
+/** Some outlets write below a photo without saying that it is the caption. */
+function withCaption(children: Node[]): Node[] {
+  const hasWords = (node: Node) => Boolean(wordsIn(node).trim())
+  const isLoose = (node: Node) =>
+    typeof node === 'string' || !(isBlock(node) || /^(img|br|figcaption)$/.test(node.tag))
+  const isWord = (node: Node) =>
+    isLoose(node) && (typeof node === 'string' || (hasWords(node) && !holdsPicture(node)))
+  const words = trim(children.filter(isWord))
+  const others = children.filter((node) => !isWord(node))
+  if (!words.some(hasWords) || others.length === 0) return children
+  const caption = others.find((node) => typeof node === 'object' && node.tag === 'figcaption')
+  if (typeof caption !== 'object') return [...others, { tag: 'figcaption', children: words }]
+  caption.children.push(' ', ...words)
+  return others
+}
+
+const holdsPicture = (node: Node): boolean =>
+  typeof node === 'object' && (node.tag === 'img' || node.children.some(holdsPicture))
+
+/** Beside code, some blogs have a second cell that only counts its lines. */
+function withoutLineNumbers(cells: Node[]): Node[] {
+  const others = cells.filter(
+    (cell) =>
+      typeof cell === 'string' ||
+      !cell.children.some((node) => typeof node === 'object' && node.tag === 'pre') ||
+      !/^[\s\d]+$/.test(wordsIn(cell)),
+  )
+  return others.some((cell) => typeof cell === 'object') ? others : cells
+}
+
+/** Then all that is left of the table is the code. */
+function codeIn(table: Element): Element | undefined {
+  let at: Element = table
+  while (table.tag === 'table' && at.tag !== 'pre') {
+    const [only, more] = at.children.filter((node) => typeof node === 'object' || node.trim())
+    if (more || typeof only !== 'object' || !/^(tr|td|pre)$/.test(only.tag)) return undefined
+    at = only
+  }
+  return at.tag === 'pre' ? at : undefined
 }
 
 function trim(nodes: Node[]): Node[] {

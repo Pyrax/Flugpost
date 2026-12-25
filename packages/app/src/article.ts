@@ -6,12 +6,12 @@ import {
   parseContent,
   toText,
 } from '@flugpost/core'
-import { partsOf, teaserWords } from '@flugpost/core/content/whole'
+import { partsOf, teaserWords, withoutTitle } from '@flugpost/core/content/whole'
 import { useEffect, useMemo } from 'react'
-import { withoutImage } from './content.ts'
 import { messageOf, patchArticles, queries, queryOf, useClient, useData, useMarks } from './data.ts'
 import { t } from './language.ts'
 import { readsOriginal } from './original.ts'
+import { comicOf, withoutImage } from './photo.ts'
 import { listenToArticle, waitToListen, wakeVoice } from './speech.ts'
 import { store } from './store.ts'
 import { during, toast } from './toast.ts'
@@ -114,9 +114,11 @@ export async function lookForEdits(client: Client, { id }: Article): Promise<voi
 const isMedia = (url: string) => /\/\/([\w-]+\.)*(youtube\.com|youtu\.be|vimeo\.com)\//.test(url)
 
 const read = (html: string, article: Article): Node[] => {
-  const nodes = parseContent(html, article.url)
-  return article.imageUrl ? withoutImage(nodes, article.imageUrl) : nodes
+  const nodes = withoutTitle(parseContent(html, article.url), article.title)
+  return comicOf(nodes) ?? (article.imageUrl ? withoutImage(nodes, article.imageUrl) : nodes)
 }
+export const isComic = ({ minutes, teaser, content, url }: Article) =>
+  !minutes && comicOf(parseContent(teaser ?? content, url)) !== undefined
 const isBare = (nodes: Node[]) => countWords(toText(nodes)) < 4
 
 /** What the feed sent, or the summary in its place when that is only a title. */
