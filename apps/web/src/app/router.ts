@@ -31,8 +31,11 @@ const oldEntry = readEntry()
 let entry: Entry = oldEntry ?? { step: 0 }
 /** What lies on top of a page belongs to the place of that page. */
 const placeOf = ({ step, page = step }: Entry) => page
-/** What is on the screen. It follows as soon as the next page is ready. */
-let seen = { route: current, place: placeOf(entry) }
+/** What is on the screen. It follows as soon as the next page is ready. Nothing leads back to one that is gone. */
+let seen: { route: Route; place: number; isGone?: boolean } = {
+  route: current,
+  place: placeOf(entry),
+}
 /** Whether the person came here with the back or forward button, and not to something new. */
 let isReturn = false
 
@@ -159,10 +162,10 @@ export const readRoute = () => current
 export const cameBack = () => isReturn
 
 /** After a feed or folder is gone, its page is not the right place any more. A feed that moved is another one, `next`. */
-export const leavePage = (id: string, next?: string) => {
+export const leavePage = (id: string, next: Route = { view: 'home' }) => {
   for (const [part, { route }] of lastIn) if (route.id === id) lastIn.delete(part)
-  if (current.id === id)
-    navigate(next ? { view: 'feed', id: next } : { view: 'home' }, { replace: true })
+  if (seen.route.id === id) seen = { ...seen, isGone: true }
+  if (current.id === id) navigate(next, { replace: true })
 }
 
 interface Way {
@@ -240,9 +243,9 @@ export function leadTo(route: Route, way?: Way): void {
 
 /**
  * For the names of the pages at the top and at the bottom: leads to what someone left there, which may be an article.
- * From inside of a page it leads out to its list.
+ * From inside of a page it leads out to its list. On a phone, Home stands for every list that was open there.
  */
-export function switchTo(to: Route): void {
+export function switchTo(to: Route, isForAll = false): void {
   closeLayers(isInTheWay)
   const path = pathOf(to)
   if (areaOf(to) === areaOf(current)) {
@@ -251,7 +254,8 @@ export function switchTo(to: Route): void {
     else navigate(to, { goesOn: isOut ? 'always' : 'far' })
     return
   }
-  takeUp(recent(lastIn.get(areaOf(to)))?.route ?? to)
+  const last = recent(lastIn.get(areaOf(to)))?.route
+  takeUp(last && (isForAll || last.view === to.view) ? last : to)
 }
 
 /** Opens what someone has left, with the pages below it, so that the way back leads out of it first as before. */
@@ -398,7 +402,8 @@ function pagesBelow({ view, id, article }: Route): Route[] {
 }
 
 function keepPage(): void {
-  const { route, place } = seen
+  const { route, place, isGone } = seen
+  if (isGone) return
   const page = {
     route: route.article ? route : pageOf(route),
     at: Date.now(),

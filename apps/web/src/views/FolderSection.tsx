@@ -2,7 +2,7 @@ import { useRun } from '@flugpost/app/data'
 import { closedFolders, editedFolder, foldOrOpen } from '@flugpost/app/folders'
 import { plural, t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
-import type { Folder, Output } from '@flugpost/core'
+import type { Feed, Folder, Output } from '@flugpost/core'
 import { ArrowDown, ArrowUp, ArrowUpToLine } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { pathOf } from '../app/router.ts'
@@ -28,6 +28,10 @@ export function FoldAll({ folders }: { folders: Folder[] }) {
 
 interface Props {
   folder: Folder
+  /** Its place among all folders. */
+  at: number
+  /** All feeds in it, also those that a search hides. */
+  inside: Feed[]
   all: Output<'feeds.list'>
   /** While a search decides which feeds show. */
   staysOpen: boolean
@@ -60,19 +64,25 @@ export function FolderSection({ children, ...props }: Props & { children: ReactN
 }
 
 /** Its name shows and hides the feeds below, and a button of its own leads to the articles. */
-function FolderHead({ folder, all, staysOpen, isOpen }: Props & { isOpen: boolean }) {
+function FolderHead({
+  folder,
+  at,
+  inside,
+  all: { folders },
+  staysOpen,
+  isOpen,
+}: Props & { isOpen: boolean }) {
   const run = useRun()
   const { id, name, unread } = folder
-  const feeds = all.feeds.filter(({ folderId }) => folderId === id)
-  const ids = all.folders.map((folder) => folder.id)
-  const at = ids.indexOf(id)
-  const move = (to: number) =>
-    run('folders.sort', { ids: ids.toSpliced(at, 1).toSpliced(to, 0, id) })
+  const move = (to: number) => {
+    const others = folders.toSpliced(at, 1)
+    return run('folders.sort', { ids: others.toSpliced(to, 0, folder).map(({ id }) => id) })
+  }
   const lift = async () => {
     // It leaves the screen with that, so somebody should read where it is.
     if ((await move(0)) !== false) toast(t('{name} is at the top now', { name }))
   }
-  const broken = feeds.filter(({ error }) => error).length
+  const broken = inside.filter(({ error }) => error).length
   return (
     <div className="whole-line flex items-center gap-2 border-line border-b pb-1.5">
       {/* Where the longest word of a name would not fit beside them, the articles go below. */}
@@ -89,7 +99,7 @@ function FolderHead({ folder, all, staysOpen, isOpen }: Props & { isOpen: boolea
             <span className="min-w-0">
               <span className="head wrap-break-word block text-xl">{name}</span>{' '}
               <span className="block text-muted text-sm">
-                {plural(feeds.length, '{n} feed', '{n} feeds')}
+                {plural(inside.length, '{n} feed', '{n} feeds')}
                 {/* Below an open folder, the feed itself says it. */}
                 {!isOpen && broken > 0 && (
                   <span className="text-alert">
@@ -101,7 +111,7 @@ function FolderHead({ folder, all, staysOpen, isOpen }: Props & { isOpen: boolea
             </span>
           </button>
         </h2>
-        {feeds.length > 0 && (
+        {inside.length > 0 && (
           <a
             href={pathOf({ view: 'folder', id })}
             aria-label={
@@ -133,7 +143,7 @@ function FolderHead({ folder, all, staysOpen, isOpen }: Props & { isOpen: boolea
           {
             label: t('Move down'),
             icon: <ArrowDown />,
-            disabled: at === ids.length - 1,
+            disabled: at === folders.length - 1,
             run: () => void move(at + 1),
           },
         ]}
