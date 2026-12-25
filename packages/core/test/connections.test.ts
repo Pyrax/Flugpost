@@ -90,13 +90,21 @@ test('sends what an AI wrote without the pictures and links that it made up', as
       UNION SELECT 's3', user_id, kind, title, ?, sources, model, articles, starts_at, ends_at, created_at + 2 FROM summaries`,
     [`Bread ![](${secret.replace('https:', '')})`, 'Prices rose by <2% [1].'],
   )
+  // An address on its own shows where it leads, and formulas stay readable.
+  const formula = String.raw`It takes $\ell_2 \log n$ steps, see https://code.example/a_b.`
+  await db.run(
+    `INSERT INTO summaries (id, user_id, kind, title, content, sources, model, articles, starts_at, ends_at, created_at)
+      SELECT 's4', user_id, kind, title, ?, sources, model, articles, starts_at, ends_at, created_at + 3 FROM summaries WHERE id = 's1'`,
+    [formula],
+  )
   await app.work(90)
   const text = '*Written by AI.*\n\nMuch **happened** \\[1\\].\n\nMore here.\n'
-  const [first, second, third] = app.got()
+  const [first, second, third, fourth] = app.got()
   expect(first?.markdown).toContain(text)
   expect(first?.text).toBe('Much happened.')
   expect(second?.markdown).toContain('*Written by AI.*\n\nBread\n')
   expect(third?.markdown).toContain('*Written by AI.*\n\nPrices rose by <2% [1].\n')
+  expect(fourth?.markdown).toContain(`*Written by AI.*\n\n${formula}\n`)
 })
 
 test('holds alerts for chats at night, but not for other services', async () => {
@@ -156,6 +164,22 @@ test('a bookmark that only reached the page of a hotel is sent again', async () 
   app.pages[home] = 'ok'
   await app.work(5)
   expect(app.got(home).map(({ title }) => title)).toEqual(['One', 'One'])
+})
+
+test('a bookmark goes to a script at home once, also while the internet is gone', async () => {
+  const script = 'http://192.168.1.5/save'
+  let isGone = false
+  const app = await connected({ bookmarks: true }, 'webhook', { url: script }, (url) => {
+    if (url !== script) return isGone ? Promise.reject(new Error('ENOTFOUND')) : undefined
+    const text = '<!DOCTYPE html><title>Saved</title>'
+    return Promise.resolve({ ok: true, status: 200, url, text, headers: new Headers() })
+  })
+  await app.client.call('feeds.add', { url: feed })
+  app.pass(1)
+  isGone = true
+  await app.client.call('articles.mark', { ids: [await idOf(app, 'One')], bookmarked: true })
+  for (let round = 0; round < 6; round++) await app.work(10)
+  expect(app.got(script).map(({ title }) => title)).toEqual(['One'])
 })
 
 test('takes a key without the signs around it that nobody sees', async () => {

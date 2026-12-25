@@ -77,10 +77,10 @@ form[aria-busy] [type="submit"] {
   border-radius: var(--radius);
   transition: background-color 120ms;
 }
-.icon-button:hover:not(:disabled) {
+.icon-button:hover:not(:disabled, [aria-disabled="true"]) {
   background: color-mix(in oklab, currentColor 11%, transparent);
 }
-.icon-button:disabled {
+.icon-button:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.4;
 }
 .icon-button[aria-pressed="true"] {
@@ -123,6 +123,8 @@ form[aria-busy] [type="submit"] {
   background: var(--raised);
   color: var(--ink);
   text-shadow: none;
+  /* What opens it may lie on a picture, where the frame around the focus is light. */
+  --focus: initial;
   border: 1px solid var(--line);
   border-radius: calc(var(--radius) + 2px);
   box-shadow: 0 14px 44px rgb(0 0 0 / 0.28);
@@ -193,6 +195,7 @@ form[aria-busy] [type="submit"] {
   background: var(--panel);
   color: var(--ink);
   text-shadow: none;
+  --focus: initial;
   border: 1px solid var(--line);
   border-radius: calc(var(--radius) + 4px);
   box-shadow: 0 30px 90px rgb(0 0 0 / 0.45);

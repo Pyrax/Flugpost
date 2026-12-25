@@ -25,14 +25,17 @@ export const held = store<Held | undefined>(undefined)
 const holdTime = 450
 const steady = 10
 
-/** What an icon means. A mouse sees it beside the icon, and a finger that holds it sees it as a message. */
+/**
+ * What an icon means. A mouse sees it beside the icon, and a finger that holds it sees it as a message. For a screen
+ * reader it may have another name, such as "Bookmarked" for the one that removes the bookmark.
+ */
 function nameAt(target: EventTarget | null): string | undefined {
   const button = target instanceof Element ? target.closest('button') : null
   const hasWords = [...(button?.childNodes ?? [])].some(
     (part) => part.textContent?.trim() && !(part instanceof Element && !part.checkVisibility()),
   )
   if (!button || hasWords) return undefined
-  return (button.ariaLabel ?? button.title.replace(/ \(.\)$/, '')) || undefined
+  return button.title.replace(/ \((?:Shift\+)?.\)$/, '') || button.ariaLabel || undefined
 }
 
 function useHold(): void {
@@ -82,21 +85,23 @@ function useHold(): void {
     const onLetGo = () => {
       if (wasHeld) keepTaps()
     }
-    // Letting go is not a tap on the article.
+    // Letting go is not a tap on the article. A click by a key or by TalkBack has no count, and is meant.
     const onClick = (event: MouseEvent) => {
-      if (!wasHeld) return
+      if (!wasHeld || event.detail === 0) return
       wasHeld = false
       event.preventDefault()
       event.stopPropagation()
     }
     const onMenu = (event: MouseEvent) => {
-      const isTouch = from && from.pointerType !== 'mouse'
+      // TalkBack and the menu key count as a mouse, also right after a finger. WebKit does not tell what it was.
+      const { pointerType = from?.pointerType } = event as PointerEvent
+      const isFinger = pointerType === 'touch' || pointerType === 'pen'
       // In a browser, the right button offers to open the article in a new tab.
-      if (!isTouch && platform().kind !== 'desktop') return
+      if (!isFinger && !isTouch() && platform().kind !== 'desktop') return
       const article = articleAt(event.target)
       if (!article) return
       event.preventDefault()
-      if (!isTouch) held.set({ article, x: event.clientX, y: event.clientY })
+      if (!isFinger) held.set({ article, x: event.clientX, y: event.clientY })
     }
     const listeners = new AbortController()
     const { signal } = listeners

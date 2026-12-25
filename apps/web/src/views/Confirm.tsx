@@ -8,26 +8,31 @@ import { ShieldQuestion } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { askToNotify } from '../app/notify.ts'
 import { smooth } from '../app/platform.ts'
+import { say } from '../app/wait.ts'
 import { Button } from '../ui/index.tsx'
 
 /** The assistant wants to change or delete something and waits for a yes. */
 export function Confirm({ chatId, pending }: { chatId: string; pending: Pending[] }) {
-  const say = useAnswer()
+  const answerWith = useAnswer()
   const { settings } = useSettings()
   const [busy, setBusy] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  // Nothing goes on without an answer to this, so it has to be seen.
+  // Nothing goes on without an answer to this, so it has to be seen or heard.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when it appears
   useEffect(() => {
     void box.current?.scrollIntoView({ block: 'nearest', behavior: smooth() })
+    say([t('May I do this?'), ...pending.map(askText)].join('\n'))
   }, [])
-  const isAlert = pending.some(
-    ({ name, input }) => name === 'rules.save' && fieldsOf(input).kind === 'alert',
-  )
+  const tellsMe = pending.some(({ name, input }) => {
+    const { kind, notifications, digests } = fieldsOf(input)
+    if (name === 'rules.save') return kind === 'alert'
+    return fieldsOf(notifications).enabled === true || fieldsOf(digests).notify === true
+  })
   const answer = async (yes: boolean) => {
-    // Without the permission of the phone or the browser, nobody would ever hear of the alert.
-    if (yes && isAlert && settings?.notifications.channels.includes('app')) void askToNotify()
+    // Without the permission of the phone or the browser, nobody would ever hear of the alert or the news.
+    if (yes && tellsMe && settings?.notifications.channels.includes('app')) void askToNotify()
     setBusy(true)
-    await say(chatId, yes ? pending.map(({ callId }) => callId) : [])
+    await answerWith(chatId, yes ? pending.map(({ callId }) => callId) : [])
     setBusy(false)
   }
   return (

@@ -16,6 +16,7 @@ import { applyLook, look } from './app/theme.ts'
 import { forgetPerson, httpClient, meet, personKey } from './client/http.ts'
 import { loadTheme } from './themes/index.ts'
 import { Loading, Problem } from './ui/index.tsx'
+import './ui/places.ts'
 import { Toasts } from './ui/Toasts.tsx'
 import { askDoor, Door, type DoorState } from './views/Door.tsx'
 import { ForPhone, takeCode } from './views/ForPhone.tsx'
@@ -71,12 +72,14 @@ function Remote() {
       })
       .catch(() => setDoor('offline'))
   }, [])
-  const { view } = useRoute()
+  const { view, id } = useRoute()
   const isIn = typeof door === 'object' && door.signedIn
+  // The log of the server still shows the link for the first account, which is there by now. An invitation can have lost
+  // its code on the way.
+  const isUseless = view === 'setup' || (view === 'invite' && !id)
   useEffect(() => {
-    // The log of the server still shows the link for the first account, which is there by now.
-    if (isIn && view === 'setup') navigate({ view: 'home' }, { replace: true })
-  }, [isIn, view])
+    if (isIn && isUseless) navigate({ view: 'home' }, { replace: true })
+  }, [isIn, isUseless])
   const isShut = typeof door === 'object' && !door.signedIn
   useEffect(() => {
     if (!isShut) return
@@ -96,7 +99,16 @@ function Remote() {
     }
   }, [isShut])
   if (!door) return <Loading />
-  if (door === 'offline' || (door.signedIn && view !== 'invite')) return <Ready client={client} />
+  // Only the server knows what such a link is for.
+  if (door === 'offline' && (view === 'setup' || view === 'invite'))
+    return (
+      <Problem
+        error={new Error(t('There is no connection to your server.'))}
+        retry={() => location.reload()}
+      />
+    )
+  if (door === 'offline' || (door.signedIn && (view !== 'invite' || isUseless)))
+    return <Ready client={client} />
   return (
     <>
       <Door

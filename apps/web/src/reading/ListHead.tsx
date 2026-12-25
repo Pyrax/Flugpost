@@ -47,7 +47,7 @@ export function ListHead({
         {view === 'search' && <SearchBox route={route} />}
         {isIncoming(view) && <Filters route={route} />}
         {busy && busy.total > 4 && (
-          <span className="text-muted text-sm tabular-nums" role="status">
+          <span className="text-muted text-sm tabular-nums">
             {t('{done} of {total} feeds', busy)}
           </span>
         )}

@@ -220,6 +220,34 @@ test('the page of a hotel takes the place of no feed and no article', async () =
   expect((await client.call('articles.loadFull', { id })).full).toBe(true)
 })
 
+test('Open RSS, which has a page for whoever asks for no feed, is not taken for a hotel', async () => {
+  const open = 'https://openrss.org/feed/shop.example'
+  const pages = {
+    [site('beta')]: rss('Beta', [{ title: 'Two' }]),
+    [open]: rss('Shop', [{ title: 'One' }]),
+  }
+  let isGone = false
+  const { client, engine, pass } = await setup(pages, {}, (url, options) => {
+    if (isGone && url === site('beta')) throw new Error('ENOTFOUND')
+    if (url !== open || options?.headers?.Accept?.includes('rss')) return undefined
+    const headers = new Headers({ 'Content-Type': 'text/html; charset=utf-8' })
+    const text = '<!DOCTYPE html><title>Open RSS</title>'
+    return Promise.resolve({ ok: true, status: 200, url, text, headers })
+  })
+  for (const url of [site('beta'), open]) {
+    await client.call('feeds.add', { url })
+    pass(1)
+  }
+  isGone = true
+  pass(day)
+  await engine.tick()
+  const rows = await engine.system.db.all('SELECT title, failures FROM feeds ORDER BY title')
+  expect(rows).toEqual([
+    { title: 'Beta', failures: 1 },
+    { title: 'Shop', failures: 0 },
+  ])
+})
+
 test('a page with another title each time does not need the website that answered last', async () => {
   const page = (count: number) =>
     `<title>Board (${count} new)</title>${['The first topic', 'The second topic', 'The third topic']

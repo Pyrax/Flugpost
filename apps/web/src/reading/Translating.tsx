@@ -1,25 +1,9 @@
 import { t } from '@flugpost/app/language'
 import type { Translation } from '@flugpost/app/translation'
 import type { Article } from '@flugpost/core'
-import type { ReactNode } from 'react'
 import { Spinner } from '../ui/index.tsx'
+import { Remark } from '../ui/Remark.tsx'
 import { useRewrite } from './Rewrite.tsx'
-
-/** What there is to know about a version by AI, and the way to another one. */
-const Note = ({ children, label, run }: { children: ReactNode; label?: string; run(): void }) => (
-  <p className="mb-6 text-[0.9375rem] text-muted" role="status">
-    {children}{' '}
-    {label && (
-      <button
-        type="button"
-        className="ms-1 text-accent underline-offset-4 hover:underline"
-        onClick={run}
-      >
-        {label}
-      </button>
-    )}
-  </p>
-)
 
 const edited = () => t('The website has edited this article since.')
 
@@ -43,9 +27,9 @@ export function Translating({
       </p>
     )
   return (
-    <Note label={t('Translate again')} run={tryAgain}>
+    <Remark role="status" className="mb-6" label={t('Translate again')} run={tryAgain}>
       {isOld && edited()} {problem && t('The translation has stopped: {problem}', { problem })}
-    </Note>
+    </Remark>
   )
 }
 
@@ -55,11 +39,13 @@ export function Outdated({ article }: { article: Article }) {
   const { style, isOutdated } = article.change ?? {}
   const label = t(style === 'translate' ? 'Translate again' : 'Rewrite it')
   return (
-    <Note
+    <Remark
+      role="status"
+      className="mb-6"
       label={style && isOutdated && !isBusy ? label : undefined}
       run={() => style && void rewrite(style)}
     >
       {edited()} {isBusy && <Spinner />}
-    </Note>
+    </Remark>
   )
 }

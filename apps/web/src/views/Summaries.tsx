@@ -2,7 +2,7 @@ import { useAiTrouble } from '@flugpost/app/ai'
 import { guessLanguage } from '@flugpost/app/content'
 import { useClient, useData, useRun } from '@flugpost/app/data'
 import { dropTeaser, markSummary } from '@flugpost/app/home'
-import { longTime, plural, t } from '@flugpost/app/language'
+import { language, longTime, plural, t } from '@flugpost/app/language'
 import { shown } from '@flugpost/app/shown'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import {
@@ -153,15 +153,12 @@ export function Summaries({ id }: { id?: string }) {
                 href={pathOf({ view: 'summaries', id: summary.id })}
                 className="row"
                 aria-current={summary.id === (isAlone ? id : shown) || undefined}
+                lang={guessLanguage(summary.content)}
               >
                 <span className="min-w-0">
-                  <span className="row-title" lang={guessLanguage(summary.content)}>
-                    {summary.title}
-                  </span>
-                  <span className="row-excerpt" lang={guessLanguage(summary.content)}>
-                    {firstLine(summary.content)}
-                  </span>
-                  <span className="meta">
+                  <span className="row-title">{summary.title}</span>
+                  <span className="row-excerpt">{firstLine(summary.content)}</span>
+                  <span className="meta" lang={language}>
                     {factsOf(summary).map((fact) => (
                       <span key={fact}>{fact}</span>
                     ))}

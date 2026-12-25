@@ -22,6 +22,7 @@ import { checkSnapshot, takeSnapshot } from '../snapshot.ts'
 import { sinceOf, type Visit, visitGap, visitKey } from '../visit.ts'
 import { forgetTrouble } from './ai.ts'
 import { type ArticleRow, articleCommands } from './articles.ts'
+import { assertTheme } from './extras.ts'
 
 const day = 86_400_000
 const home = command({
@@ -115,6 +116,7 @@ const updateSettings = command({
   summary: 'Change one or more settings. Leave out what should stay the same.',
   effect: 'write',
   input: settingsPatch,
+  check: async (context, { theme }) => theme && assertTheme(context, theme),
   async run(context, input) {
     const { db, userId, now, changed } = context
     const time = now()

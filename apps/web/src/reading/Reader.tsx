@@ -136,7 +136,7 @@ export function Reader({
           wait
         )}
       </section>
-      {article && <LargePicture photo={article.imageUrl} />}
+      {article && <LargePicture key={article.id} photo={article.imageUrl} />}
     </article>
   )
 }
@@ -320,13 +320,10 @@ function Others({ article, list }: { article: Article; list: Route }) {
               key={other.id}
               href={pathOf({ ...list, article: other.id })}
               className="grid grid-cols-1 gap-0.5 border-line py-2.5 not-first:border-t hover:underline"
+              lang={guessLanguage(other.title) ?? langOf(article)}
             >
               <span className="wrap-anywhere text-muted text-sm">{names.get(other.feedId)}</span>
-              <span
-                className="outside wrap-anywhere font-medium leading-snug"
-                lang={guessLanguage(other.title) ?? langOf(article)}
-                dir="auto"
-              >
+              <span className="outside wrap-anywhere font-medium leading-snug" dir="auto">
                 {other.title}
               </span>
             </a>
@@ -430,6 +427,7 @@ function Note({ article }: { article: Article }) {
             ref={box}
             className="input"
             aria-label={t('Your note')}
+            dir="auto"
             placeholder={t('Markdown works here')}
             value={text}
             onChange={(event) => {
@@ -503,6 +501,8 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
           )}
           <Button
             look="quiet"
+            // On a phone only the sign is seen. "Remove the bookmark" would be heard as if that was switched on.
+            aria-label={t(article.bookmarked ? 'Bookmarked' : 'Bookmark')}
             aria-pressed={article.bookmarked}
             className={cx(article.bookmarked && 'text-accent')}
             title={`${t(article.bookmarked ? 'Remove the bookmark' : 'Bookmark')} (s)`}

@@ -14,6 +14,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createEngine, type Host, httpOver, UserError } from '@flugpost/core'
 import { hasUsers } from '@flugpost/core/accounts'
+import { fieldsOf } from '@flugpost/core/fields'
 import { migrate } from '@flugpost/core/schema'
 import { openNodeDb } from '@flugpost/core/sqlite-node'
 import { type HttpBindings, serve } from '@hono/node-server'
@@ -237,10 +238,21 @@ function filesBelow(root: string): NonNullable<Host['files']> {
     read: (folder, path) => readFile(place(folder, path), 'utf8').catch(() => undefined),
     async write(folder, path, content) {
       const file = place(folder, path)
-      await mkdir(dirname(file), { recursive: true })
-      // Other programs watch the folder, so they must never see half a file.
-      await writeFile(`${file}.part`, content)
-      await rename(`${file}.part`, file)
+      try {
+        await mkdir(dirname(file), { recursive: true })
+        // Other programs watch the folder, so they must never see half a file.
+        await writeFile(`${file}.part`, content)
+        await rename(`${file}.part`, file)
+      } catch (error) {
+        // The reason names places on the server, which are for its administrator alone.
+        console.error('Flugpost: a file could not be written.', error)
+        const isFull = fieldsOf(error).code === 'ENOSPC'
+        throw new UserError(
+          isFull
+            ? 'The disk of the server is full. Its administrator has to free some space.'
+            : 'The server cannot write into this folder. Choose another one, or ask its administrator to allow it.',
+        )
+      }
     },
     async list(folder) {
       const top = place(folder)
