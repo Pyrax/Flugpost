@@ -395,6 +395,29 @@ test('begins with the first articles, also after a step back', async ({ page }) 
   expect(await page.locator('.home').evaluate((box) => box.scrollTop)).toBe(0)
 })
 
+test('photos that got lost in a tunnel come back on their own, also on the board of the airship', async ({
+  page,
+}) => {
+  // The browser believes to be online all the time, as many phones do. A page of nothing is no picture.
+  const photos = /\/(earth|kyoto|leds|train)-[^/]+\.webp$/
+  await page.route(photos, (route) => route.fulfill({ contentType: 'text/html', body: '' }))
+  await page.goto('/?theme=airship#/home')
+  const story = page.locator('.deck-cards .story', { hasText: 'Night trains return' })
+  const isPainted = () =>
+    page
+      .locator('.airship .ship-board:not(.ship-glow) canvas')
+      .evaluate((board: HTMLCanvasElement) =>
+        board.getContext('2d')?.getImageData(640, 360, 1, 1).data.some(Boolean),
+      )
+  await expect(story).toBeVisible()
+  await expect(story.locator('img')).toHaveCount(0)
+  expect(await isPainted()).toBe(false)
+
+  await page.unroute(photos)
+  await expect(story.locator('img')).toBeVisible({ timeout: 12_000 })
+  await expect.poll(isPainted).toBe(true)
+})
+
 for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'])
   test(`${theme} opens in light and dark, and its articles scroll`, async ({ page }) => {
     await page.goto('/#/settings/appearance')
@@ -658,6 +681,60 @@ test.describe('with a finger', () => {
     await page.setViewportSize({ width: 915, height: 412 })
     await page.getByRole('link', { name: 'Home' }).tap()
     await expect(row).toBeInViewport({ ratio: 1 })
+  })
+
+  test('keeps the place on Feeds and in a summary when the phone is turned', async ({ page }) => {
+    const upright = { width: 412, height: 480 }
+    const onItsSide = { width: 915, height: 412 }
+    const feeds = page.locator('.page')
+    const place = (box: Locator) => box.evaluate((it) => it.scrollTop)
+    /** Whatever was in the upper third is there again, here and after another page. */
+    const turn = async (box: Locator, piece: Locator, other: string) => {
+      await page.setViewportSize(upright)
+      await expect(piece).toBeVisible()
+      await piece.evaluate((it) => {
+        it.scrollIntoView()
+        it.closest('.page, .reader')?.scrollBy(0, -100)
+      })
+      const isThere = () => expect(piece).toBeInViewport({ ratio: 1 })
+      await remembered(page)
+      const before = await place(box)
+      await page.setViewportSize(onItsSide)
+      await isThere()
+      await page.setViewportSize(upright)
+      await expect.poll(() => place(box)).toBe(before)
+
+      await page.goto(other)
+      await expect(piece).toBeHidden()
+      await page.setViewportSize(onItsSide)
+      await page.goBack()
+      await isThere()
+    }
+    // On its side, there are two columns of them.
+    await page.goto('/#/feeds/discover')
+    await turn(feeds, feeds.locator('.feed-row').nth(20), '/#/home')
+
+    await page.goto('/#/summaries')
+    await page.locator('.list .row').first().tap()
+    const text = page.locator('.reader')
+    await turn(text, text.locator('.prose > *').nth(6), '/#/feeds')
+  })
+
+  test('a turn does not lead to a feed that a filter has shown before', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 480 })
+    await page.goto('/#/feeds')
+    const field = page.getByLabel('Filter your feeds')
+    const row = page.locator('.feed-row').last()
+    await field.fill((await row.locator('a').textContent()) ?? '')
+    await row.evaluate((it) => it.scrollIntoView())
+    await remembered(page)
+    // It is far below again, and nothing has scrolled.
+    await field.fill('')
+    await field.blur()
+    await remembered(page)
+    await page.setViewportSize({ width: 915, height: 412 })
+    await remembered(page)
+    await expect(row).not.toBeInViewport()
   })
 
   /** A finger on the middle of something, which can move from there. */

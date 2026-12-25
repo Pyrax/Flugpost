@@ -76,6 +76,13 @@ function signsOutside(found: string, code: string, words: string, at: number, al
   return isPart ? words : `${start}${around('**', rest.slice(0, rest.length - end.length))}${end}`
 }
 
+/**
+ * A line that begins more lists and quotes in each other than anyone writes. To read them takes far longer with each
+ * step down. A row of one sign up to the end of the line is a rule, however long it is.
+ */
+const tooDeep =
+  /^((?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t]))){20}[ \t]*\d*)(?=[-*+>.)])(?!([-*])(?:[ \t]*\2)*[ \t]*$)/gm
+
 /** Markdown from an AI or a plugin takes the same safe route as article HTML. */
 export function fromMarkdown(markdown: string): Node[] {
   const isWord = wordsIn(markdown)
@@ -104,7 +111,7 @@ export function fromMarkdown(markdown: string): Node[] {
     },
   })
   try {
-    return parseContent(reader.parse(markdown, { async: false }))
+    return parseContent(reader.parse(markdown.replace(tooDeep, '$1\\'), { async: false }))
   } catch {
     // A model that got stuck writes a quote in a quote in a quote, thousands of times, and the parser gives up.
     return parseContent(escapeHtml(markdown))
