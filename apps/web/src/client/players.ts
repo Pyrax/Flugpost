@@ -1,8 +1,13 @@
 import { t } from '@flugpost/app/language'
+import { settle, toast } from '@flugpost/app/toast'
 import { isMail } from '@flugpost/core/mail/privacy'
 import { readRoute } from '../app/router.ts'
 import { androidShell } from '../app/shell.ts'
+import { waiting } from '../reading/playing.ts'
 import { ask } from './phone-native.ts'
+
+/** What messages about a player are about, so that they leave once it plays. */
+const sound = 'sound'
 
 const news = [
   'play',
@@ -23,107 +28,169 @@ const patience = 20
 const isFilm = (player: HTMLMediaElement) =>
   player instanceof HTMLVideoElement && (player.videoWidth > 0 || player.readyState === 0)
 
-/**
- * A podcast plays in the page itself. Android silences an app that nobody sees, unless it shows what it plays and has
- * buttons for it, see Sound.kt.
- */
-export function showPlayers(report: (error: unknown) => void): void {
-  let now: HTMLMediaElement | undefined
-  let title = ''
+interface Sound {
+  player: HTMLMediaElement
+  tell: () => void
+  play: () => void
+  rest: () => void
+  /** Seconds from the beginning, or from where it is. */
+  go: (to: number) => void
+  skip: (by: number) => void
+}
+
+/** What the web view does not know about a player: whether someone wants to hear it, and where it was before a gap. */
+function follow(player: HTMLMediaElement, title: string, report: (error: unknown) => void): Sound {
   /** Someone wants to hear it, also while there is no connection. */
   let isWanted = false
+  /** How often it has failed since it was heard last. */
   let tries = 0
-  /** Where it stopped before the first of these tries. */
-  let place = 0
+  /** Where it goes on after a gap. Whoever loads the file anew, such as the button of the player, forgets it. */
+  let place: number | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   const tell = () => {
-    if (!now) return
-    const { paused, duration, playbackRate, ended, isConnected } = now
+    const { paused, duration, currentTime, playbackRate, ended, isConnected } = player
     ask('sound', {
       title,
       isPaused: paused && !isWanted,
       isWaiting: isWanted && tries > 0,
       // An article that was closed takes its player along.
-      isOver: ended || !isConnected || isFilm(now),
-      at: Math.round((tries > 0 ? place : now.currentTime) * 1000),
+      isOver: ended || !isConnected || isFilm(player),
+      at: Math.round((place ?? currentTime) * 1000),
       length: Number.isFinite(duration) ? Math.round(duration * 1000) : 0,
       rate: playbackRate,
     }).catch(report)
   }
+  const stopWaiting = () => {
+    clearTimeout(timer)
+    timer = undefined
+    waiting.delete(player)
+  }
+  const goBack = () => {
+    if (place !== undefined && player.currentTime !== place) player.currentTime = place
+  }
   const goOn = () => {
-    if (!now) return
-    if (now.error) {
-      now.load()
-      if (tries > 0) now.currentTime = place
-    }
+    stopWaiting()
+    if (player.error) player.load()
+    goBack()
     // What goes wrong here comes as an event too.
-    now.play().catch(() => {})
+    player.play().catch(() => {})
   }
-  const tryLater = () => {
-    if (!now?.error || !isWanted) return
-    // The first time it says that the network was at fault, and later only that nothing came.
-    if (tries === 0) place = now.currentTime
-    isWanted = tries < patience && (tries > 0 || now.error.code === MediaError.MEDIA_ERR_NETWORK)
-    tries++
-    clearTimeout(timer)
-    if (isWanted) timer = setTimeout(goOn, pause)
+  const fail = () => {
+    if (!player.error || !isWanted) return
+    place ??= player.currentTime
+    // Once something has come, it says that the network was at fault, and otherwise only that nothing came.
+    const isCutOff = player.error.code === MediaError.MEDIA_ERR_NETWORK || !navigator.onLine
+    isWanted = tries < patience && (tries > 0 || isCutOff)
+    if (!isWanted) toast(t('This cannot be played right now.'), { tone: 'error', of: sound })
+    else if (tries === 0)
+      toast(t('It plays as soon as there is a connection.'), { tone: 'error', of: sound })
+    tries = isWanted ? tries + 1 : 0
+    if (isWanted) {
+      waiting.add(player)
+      timer = setTimeout(goOn, pause)
+    }
+    // The web view switches off the button of a player that got nothing. With its address anew, it can be used again.
+    if (player.networkState === player.NETWORK_NO_SOURCE) {
+      player.setAttribute('src', player.src)
+      goBack()
+    }
   }
-  const go = (to: number) => {
-    if (tries > 0) place = Math.max(0, to)
-    else if (now) now.currentTime = to
+  const hear = ({ type }: Event) => {
+    if (type === 'play') {
+      isWanted = true
+      stopWaiting()
+      goBack()
+    }
+    if (type === 'playing') {
+      tries = 0
+      place = undefined
+      settle(sound)
+    }
+    // After an error, the web view pauses it by itself.
+    if (type === 'pause' && !player.error && !timer) isWanted = false
+    if (type === 'error') fail()
+    if (now?.player === player && player.isConnected) tell()
   }
-  const hear = ({ target, type }: Event) => {
-    if (target !== now || !now) return
-    if (type === 'play') isWanted = true
-    if (type === 'playing') tries = 0
-    if (type === 'pause' && !now.error) isWanted = false
-    if (type === 'error') tryLater()
-    tell()
-  }
-  const leaving = new MutationObserver(() => {
-    if (!now || now.isConnected) return
-    tell()
-    follow(undefined)
+  // Out of the page, nothing reaches the document any more.
+  for (const type of news) player.addEventListener(type, hear)
+  player.addEventListener('seeking', () => {
+    if (place !== undefined) place = player.currentTime
   })
-  const follow = (next: HTMLMediaElement | undefined) => {
-    clearTimeout(timer)
-    leaving.disconnect()
-    now = next
-    isWanted = false
-    tries = 0
-    if (next) leaving.observe(document.body, { childList: true, subtree: true })
+  const go = (to: number) => {
+    if (place === undefined) player.currentTime = to
+    else {
+      place = Math.max(0, to)
+      tell()
+    }
   }
+  return {
+    player,
+    tell,
+    play() {
+      isWanted = true
+      goOn()
+    },
+    rest() {
+      isWanted = false
+      stopWaiting()
+      player.pause()
+    },
+    go,
+    skip: (by) => go((place ?? player.currentTime) + by),
+  }
+}
+
+/** What was heard last. */
+let now: Sound | undefined
+
+/**
+ * A podcast plays in the page itself. Android silences an app that nobody sees, unless it shows what it plays and has
+ * buttons for it, see Sound.kt.
+ */
+export function showPlayers(report: (error: unknown) => void): void {
+  const known = new WeakMap<HTMLMediaElement, Sound>()
+  const leaving = new MutationObserver(() => {
+    const last = now
+    if (!last || last.player.isConnected) return
+    leaving.disconnect()
+    last.rest()
+    // In another version of the text, the next player goes on at once. Android must not end anything before that, because
+    // it lets no app begin anew while the screen is off.
+    setTimeout(() => {
+      if (now !== last) return
+      last.tell()
+      now = undefined
+    }, 200)
+  })
   const begin = ({ target }: Event) => {
-    if (!(target instanceof HTMLMediaElement) || target === now) return
-    now?.pause()
-    follow(target)
+    if (!(target instanceof HTMLMediaElement) || target === now?.player) return
+    const last = now
     const { article = '' } = readRoute()
     const name = target.closest('.reader')?.querySelector('.reader-title')?.textContent
     // The lock screen and the display of a car show this to everyone.
-    title = (isMail(article) ? t('Email') : name) || document.title
-    // Out of the page, nothing reaches the document any more.
-    for (const type of news) target.addEventListener(type, hear)
+    const title = (isMail(article) ? t('Email') : name) || document.title
+    now = known.get(target) ?? follow(target, title, report)
+    known.set(target, now)
+    last?.rest()
+    leaving.observe(document.body, { childList: true, subtree: true })
   }
   document.addEventListener('play', begin, true)
   addEventListener('online', () => {
-    if (now?.error && isWanted) goOn()
+    if (now && waiting.has(now.player)) now.play()
   })
   addEventListener('sound', (event) => {
     const { act, at } = JSON.parse((event as CustomEvent<string>).detail) as {
       act: 'play' | 'pause' | 'on' | 'back' | 'go'
       at: number
     }
-    if (!now) return
-    if (act === 'play') {
-      isWanted = true
-      goOn()
-    } else if (act === 'pause') {
-      isWanted = false
-      clearTimeout(timer)
-      now.pause()
-      tell()
-    } else if (act === 'go') go(at / 1000)
-    else go((tries > 0 ? place : now.currentTime) + (act === 'on' ? 30 : -15))
+    if (act === 'play') now?.play()
+    else if (act === 'go') now?.go(at / 1000)
+    else if (act === 'on') now?.skip(30)
+    else if (act === 'back') now?.skip(-15)
+    else {
+      now?.rest()
+      now?.tell()
+    }
   })
   hideWaking()
 }

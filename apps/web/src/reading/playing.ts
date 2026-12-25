@@ -9,6 +9,9 @@ interface Kept {
 /** Where someone was in a sound or a film whose text is no longer there, by its address. */
 const kept = new Map<string, Kept>()
 
+/** Players that go on once there is a connection. Only the Android app waits for one, see client/players.ts. */
+export const waiting = new WeakSet<HTMLMediaElement>()
+
 /**
  * The whole article, a version by AI and the original each bring a player of their own. The next one goes on from the
  * same second when it takes the place of one that plays, and otherwise it only stays at that second.
@@ -27,7 +30,7 @@ export function keepPlace(player: HTMLMediaElement | null) {
   }
   return () => {
     const { src, ended, currentTime, playbackRate: rate, volume, muted } = player
-    const goesOn = !player.paused
+    const goesOn = !player.paused || waiting.has(player)
     if (!currentTime && !goesOn) return void kept.delete(src)
     const next = { at: ended ? 0 : currentTime, rate, volume, muted, goesOn }
     kept.set(src, next)
