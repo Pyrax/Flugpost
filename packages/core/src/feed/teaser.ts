@@ -3,9 +3,9 @@ import { beginning, excerpt, toText } from '../content/text.ts'
 
 /** What programs write around a text. In a list, it would stand where the first words of the article belong. */
 const added = [
-  // Reddit, and Hacker News through hnrss.org
+  // Reddit, Lobsters, and Hacker News through hnrss.org
   /^submitted by \/?u\/\S+(?: to \/?r\/\S+)?/,
-  /^\[link\] \[comments\]$/,
+  /^(?:\[link\] \[comments\]|Comments)$/,
   /^(?:Article URL|Comments URL|Points|# Comments): \S+$/,
   // WordPress, always at the end, and Medium
   /^The post .+ (?:appeared first|first appeared) on .{1,60}$(?![\s\S]{200})/,

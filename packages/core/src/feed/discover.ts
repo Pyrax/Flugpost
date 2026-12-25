@@ -4,6 +4,7 @@ import { UserError } from '../context.ts'
 import { type Http, isAtHome, wantsFeed } from '../http.ts'
 import { articlesPerDay } from './amount.ts'
 import { catalog } from './catalog.ts'
+import { everyday } from './everyday.ts'
 import { keep, keptFeed } from './kept.ts'
 import { isPage, pageMark, parsePage, readFeed, siteOf } from './page.ts'
 import { hostOf, type ParsedFeed, parseFeed } from './parse.ts'
@@ -70,10 +71,13 @@ async function feedsBehind(url: string, http: Http): Promise<FeedCandidate[]> {
   const site = siteOf(url)
   const source = sourceOf(url)
   // Some large sites hide their feeds or refuse everything but browsers. The catalog knows theirs. But the blog of a
-  // service is no answer to a link to something else there.
+  // service is no answer to a link to something else there. Nor is an everyday outlet, which may be only a part of the
+  // site, such as BBC Travel.
   const known = source
     ? []
-    : catalog.filter((feed) => siteOf(feed.url) === site).map((feed) => feed.url)
+    : catalog
+        .filter((feed) => siteOf(feed.url) === site && !everyday.includes(feed))
+        .map((feed) => feed.url)
   const page = await http(url, { headers: wantsFeed(url) }).catch((error) => {
     if (known.length === 0 && !source) throw error
     return { ok: false, text: '', url }

@@ -7,6 +7,11 @@ const forwardTrigger = (table: string, name: string) =>
       WHEN NEW.${name}_changed_at < OLD.${name}_changed_at
     BEGIN UPDATE ${table} SET ${name}_changed_at = OLD.${name}_changed_at + 1 WHERE rowid = NEW.rowid; END`
 
+const indexNote = `INSERT INTO notes_fts (user_id, article_id, note)
+  SELECT NEW.user_id, NEW.article_id, NEW.note WHERE NEW.note IS NOT NULL;`
+const forgetNote = `DELETE FROM notes_fts WHERE OLD.note IS NOT NULL AND article_id = OLD.article_id
+  AND user_id = OLD.user_id;`
+
 /**
  * Feeds and articles are shared between users, so a feed is fetched once however many people read it.
  * Everything personal carries a user_id. On a single device that is always "local".
@@ -268,6 +273,33 @@ export const migrations: string[][] = [
   [
     `UPDATE settings SET value = json_remove(value, '$.told') WHERE key = 'device:sync'
       AND EXISTS (SELECT 1 FROM rules r WHERE r.user_id = settings.user_id AND r.spec LIKE '%"mail-%')`,
+  ],
+  // Where people discuss an article, when that is another page. Here the texts from Hacker News and Lobsters know it.
+  [
+    'ALTER TABLE articles ADD COLUMN discussion TEXT',
+    // A text may also link to older discussions. The right address begins like the id of the article.
+    `UPDATE articles SET discussion = substr(content, instr(content, '"' || guid) + 1,
+        instr(substr(content, instr(content, '"' || guid) + 1), '"') - 1)
+      WHERE feed_id IN (SELECT id FROM feeds WHERE url LIKE '%//hnrss.org/%' OR url LIKE '%//lobste.rs/%')
+      AND (guid LIKE 'https://news.ycombinator.com/item?id=%' OR guid LIKE 'https://lobste.rs/s/%')
+      AND url NOT LIKE guid || '%' AND instr(content, '"' || guid) > 0`,
+    // The feed of Hacker News itself has no ids, and nothing but this link.
+    `UPDATE articles SET discussion = substr(content, 10, instr(content, '">') - 10)
+      WHERE feed_id IN (SELECT id FROM feeds WHERE url LIKE '%//news.ycombinator.com/%')
+      AND content LIKE '<a href="https://news.ycombinator.com/item?id=%">Comments</a>'
+      AND url NOT LIKE 'https://news.ycombinator.com/item?id=%'`,
+  ],
+  // Which texts a note has replaced, as JSON, so that two devices can tell whether they knew of each other, see notes.ts.
+  ['ALTER TABLE marks ADD COLUMN note_past TEXT'],
+  // The search finds notes by their words. They are few, so the index has them as well.
+  [
+    `CREATE VIRTUAL TABLE notes_fts USING fts5 (user_id UNINDEXED, article_id UNINDEXED, note,
+      tokenize='unicode61 remove_diacritics 2')`,
+    `INSERT INTO notes_fts (user_id, article_id, note) SELECT user_id, article_id, note FROM marks WHERE note IS NOT NULL`,
+    `CREATE TRIGGER notes_added AFTER INSERT ON marks WHEN NEW.note IS NOT NULL BEGIN ${indexNote} END`,
+    `CREATE TRIGGER notes_changed AFTER UPDATE OF user_id, article_id, note ON marks WHEN NEW.note IS NOT OLD.note
+      OR NEW.article_id <> OLD.article_id OR NEW.user_id <> OLD.user_id BEGIN ${forgetNote} ${indexNote} END`,
+    `CREATE TRIGGER notes_removed AFTER DELETE ON marks WHEN OLD.note IS NOT NULL BEGIN ${forgetNote} END`,
   ],
 ]
 

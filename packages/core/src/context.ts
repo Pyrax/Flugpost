@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import type { DeviceAi } from './ai/device.ts'
 import type { CloudKind, Registration } from './clouds/types.ts'
+import type { noted } from './content/note.ts'
 import type { Db } from './db.ts'
 import type { Hub } from './feed/hub.ts'
 import type { Http } from './http.ts'
@@ -117,9 +118,7 @@ export type EngineEvent =
         ids: string[]
         read?: boolean
         bookmarked?: boolean
-        note?: boolean
-        noteText?: string
-      }
+      } & Partial<ReturnType<typeof noted>>
       /** What a filter hides since a moment ago. It leaves the open lists, and everything else in them stays. */
       hidden?: string[]
     }
