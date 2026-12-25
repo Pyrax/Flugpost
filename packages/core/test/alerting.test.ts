@@ -464,20 +464,33 @@ test.each([
 )
 
 test.each([
-  ['is taken back when the last round was at 06:57', 1, [early]],
-  ['stays when it rang at 07:00', 4, both],
-])('an alert of the night that was paused in the morning %s', async (_, rounds, notices) => {
-  const { phone, passAll, change, listed } = await untilNight()
-  passAll(8 * hour + 26)
-  for (let round = 0; round < rounds; round++) {
-    passAll(1)
+  ['is taken back when the last round was at 06:57', 1, [early], false],
+  ['stays when it rang at 07:00', 4, both, false],
+  ['stays when it rang in a short round at 07:00', 4, both, true],
+])(
+  'an alert of the night that was paused in the morning %s',
+  async (_, rounds, notices, isShort) => {
+    const { phone, passAll, change, listed } = await untilNight()
+    passAll(8 * hour + 26)
+    for (let round = 0; round < rounds; round++) {
+      passAll(1)
+      await phone.engine.tick(isShort)
+    }
+    passAll(20)
+    await change(paused)
+    passAll(10)
     await phone.engine.tick()
-  }
-  passAll(20)
+    expect(await listed()).toEqual(notices)
+  },
+)
+
+test('an alert that waits for the morning on a server does not ring when it was paused elsewhere', async () => {
+  const world = await untilNight({}, undefined, {}, { kind: 'server' })
+  const { phone, passAll, change, listed } = world
+  passAll(6)
   await change(paused)
-  passAll(10)
   await phone.engine.tick()
-  expect(await listed()).toEqual(notices)
+  expect(await listed()).toEqual([early])
 })
 
 test('an alert that rang in the morning without a network stays when it was paused elsewhere', async () => {
@@ -1101,6 +1114,28 @@ test('an alert to which an AI says yes only at night waits for the morning', asy
   await change(paused)
   await phone.engine.tick()
   expect(await listed()).toEqual(both)
+})
+
+test('a service gets no old alert to which an AI says yes only after days', async () => {
+  const { silence, phone, passAll, publish, listed } = await pair(...asking)
+  await phone.client.call('ai.connect', custom)
+  await phone.client.call('connections.save', {
+    connector: 'webhook',
+    values: { url: messages },
+    sends: { bookmarks: false, summaries: false, alerts: true, news: false },
+    test: false,
+  })
+  passAll(hour)
+  publish('A train')
+  const gone = silence('ai')
+  const round = phone.engine.tick()
+  await expect.poll(() => isAsking(phone)).toBe(true)
+  gone(new TypeError('fetch failed'))
+  await round
+  passAll(48 * hour)
+  for (const _ of [1, 2]) await phone.engine.tick()
+  expect(await listed()).toEqual(['A train: new'])
+  expect(phone.requests.map(({ url }) => url)).not.toContain(messages)
 })
 
 test.each([5, 40])(
