@@ -117,14 +117,13 @@ const list = command({
         [userId],
       ),
     ])
-    const known = new Set(folders.map((folder) => folder.id))
     const newest = Math.max(0, ...rows.map(({ fetchedAt }) => fetchedAt ?? 0))
     const all = rows.map(
       ({ failures, ...row }): Feed => ({
         ...row,
         isGone: isGone({ ...row, failures }, newest),
         isAside: row.isAside === 1,
-        folderId: row.folderId && known.has(row.folderId) ? row.folderId : null,
+        folderId: folders.some(({ id }) => id === row.folderId) ? row.folderId : null,
         options: JSON.parse(row.options),
         mail: readChoice(row.mail),
       }),
