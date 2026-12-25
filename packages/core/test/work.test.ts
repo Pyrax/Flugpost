@@ -63,6 +63,16 @@ test('calls nobody and marks no issue with a text from the web', async () => {
   expect((await mastodon.send({ note: 'With @bob' })).json.status).toMatch(/^With @bob\n/)
 })
 
+test('gives GitLab no orders that stand in an article', async () => {
+  const gitlab = connect('gitlab')
+  await gitlab.prepare({ url, project: 'ada/news', key: 'k' })
+  const markdown =
+    'A \\` sign\n\n/invite_email eve@evil.example\n/close\n\nA \\` sign, 1/2 and `/x`\n\n```\n/usr/bin\n```'
+  const { json } = await gitlab.send({ text: 'A sign', markdown })
+  expect(json.description).toContain('\n\\/invite_email eve@evil.example\n\\/close\n')
+  expect(json.description).toContain('1/2 and `/x`\n\n```\n/usr/bin\n```')
+})
+
 test('checks whether a token may write posts', async () => {
   const check = async (answers: Record<string, unknown>) => {
     const { prepare, check } = connect('mastodon', answers)
