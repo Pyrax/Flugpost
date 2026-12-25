@@ -84,9 +84,17 @@ test('dates, counters, links and small signs are no edit', async () => {
     '<p>Updated: 24 December 2026, 10:14</p><p>Comments: 52</p><img src="https://a.example/ad.png">',
   ])
     await one.visit([text(extra)])
-  await one.visit([{ title: 'Storm', text: `<div>${body.replaceAll('.', '&hellip;')}</div>` }])
+  const last = { title: 'Storm', text: `<div>${body.replaceAll('.', '&hellip;')}</div>` }
+  await one.visit([last])
+  // An older version of the app left invisible hyphens in the title, and counted each part of a word.
+  await one.engine.system.db.run("UPDATE articles SET title = 'St\u00adorm', words = 130")
+  await one.visit([last, { title: 'Another one', age: 9 }])
   expect(await versionsOf(one, id)).toHaveLength(1)
-  expect((await one.client.call('articles.list', {})).articles[0]?.editedAt).toBeNull()
+  expect(await one.client.call('articles.get', { id })).toMatchObject({
+    title: 'Storm',
+    editedAt: null,
+    full: false,
+  })
 
   // Neither is a feed that has another form from one day to the next.
   const many = (note: string) =>

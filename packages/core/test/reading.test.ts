@@ -864,11 +864,16 @@ test('a mute rule finds each way to write its words in articles that are already
     'IES Madrid abre',
     '最新iPhoneを発表',
     'アップルのAI戦略',
+    'Bundesliga begins',
+    'Müller resigns',
   ]
   const { client } = await setup({
+    // With an invisible hyphen in a long word, and the accent as a sign of its own.
     [alpha]: rss(
       'Alpha',
-      titles.map((title) => ({ title })),
+      titles.map((title) => ({
+        title: title.replace('Bundesliga', 'Bundes&#xad;liga').replace('ü', 'u\u0308'),
+      })),
     ),
   })
   await client.call('feeds.add', { url: alpha })
@@ -888,6 +893,13 @@ test('a mute rule finds each way to write its words in articles that are already
   expect(await find('IES')).toEqual(['IES Madrid abre'])
   expect(await find('iPhone', 'AI')).toEqual(['最新iPhoneを発表', 'アップルのAI戦略'])
   expect(await find('戦略')).toEqual(['アップルのAI戦略'])
+  expect(await find('bundes', 'liga')).toEqual([])
+  // Whoever copies the word from an article copies its hyphen too.
+  for (const word of ['Bundesliga', 'Bundes\u00adliga']) {
+    expect(await find(word)).toEqual(['Bundesliga begins'])
+    expect((await client.call('articles.list', { query: word })).articles).toHaveLength(1)
+  }
+  expect(await find('Müller')).toEqual(['Müller resigns'])
 })
 
 test('never hides or removes what someone keeps, and keeps unread articles for a year', async () => {

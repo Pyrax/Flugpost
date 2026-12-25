@@ -4,17 +4,17 @@ import { isOtherStart, isOtherText, isOtherTitle } from './content/edits.ts'
 import { type Node, parseContent } from './content/nodes.ts'
 import { beginning, htmlToText } from './content/text.ts'
 import { lacksWords, teaserWords, textOf as textThatCounts } from './content/whole.ts'
-import { forUser, type System } from './context.ts'
+import type { System } from './context.ts'
 import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
 import { isPage } from './feed/page.ts'
 import { articleId, type ParsedArticle, type ParsedFeed } from './feed/parse.ts'
 import { mayShow } from './http.ts'
 import { hashId, realId } from './id.ts'
+import { announceEdits, followNewMutes, withBefore } from './judging.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
 import { bothNotes } from './moving.ts'
-import { muteAgain } from './muting.ts'
 import { longestKeep } from './prune.ts'
-import { type Rule, ruleStatements, rulesFor } from './rulings.ts'
+import { ruleStatements, rulesFor } from './rulings.ts'
 import { indexAgainStatement, indexStatement } from './search.ts'
 import { readTerms, Stories, type StoryItem, termsOf, writeTerms } from './stories.ts'
 import { keepVersions, settleEdits } from './versions.ts'
@@ -153,7 +153,7 @@ export async function storeArticles(
   ]
   const store = async () => {
     await runAll(db, statements)
-    if (judged.length > 0) await followNewMutes(system, feed, rules, judged)
+    if (judged.length > 0) await followNewMutes(system, feed.id, rules, judged)
     // On a device, nobody else can have brought one.
     const adopted = fresh.length > 0 && host.kind === 'server' ? await adoptCopies(db, feed) : []
     // The versions of a new article or bookmark may have come from another device before.
@@ -163,7 +163,7 @@ export async function storeArticles(
     ])
     if (versions.length + redated.length > 0) emit({ type: 'changed', topics: ['articles'] })
     else if (changed.length > 0) emit({ type: 'changed', topics: ['texts'] })
-    await announceRulings(
+    await announceEdits(
       system,
       edited.map(({ article }) => article.id).filter((id) => rulings.has(id)),
     )
@@ -174,43 +174,6 @@ export async function storeArticles(
   if (rules.some(({ kind }) => kind === 'alert')) await stored
   return { stored }
 }
-
-/** News show up in a list only when someone loads it again. But what an edit hides has to leave the open one. */
-async function announceRulings({ db, emit }: System, edited: string[]) {
-  if (edited.length === 0) return
-  const hidden = await first(
-    db,
-    'SELECT 1 FROM marks WHERE muted = 1 AND article_id IN (SELECT value FROM json_each(?))',
-    [JSON.stringify(edited)],
-  )
-  emit({
-    type: 'changed',
-    topics: ['articles', 'notices', ...(hidden ? (['lists'] as const) : [])],
-  })
-}
-
-/** Whoever changed a filter since the rules were read did so for all articles, also for these. */
-async function followNewMutes(system: System, feed: Target, before: Rule[], ids: string[]) {
-  const mutesIn = (rules: Rule[]) =>
-    new Map(
-      rules
-        .filter(({ kind }) => kind === 'mute')
-        .map(({ user_id, spec, folder_id }) => [`${user_id} ${folder_id} ${spec}`, user_id]),
-    )
-  const [old, now] = [mutesIn(before), mutesIn(await rulesFor(system.db, feed.id))]
-  const others = [...old, ...now].filter(([rule]) => !old.has(rule) || !now.has(rule))
-  for (const userId of new Set(others.map(([, userId]) => userId)))
-    await muteAgain(forUser(system, userId), ids)
-}
-
-/** An edited article as rules see it. What it said before was judged when it came, so only what is new in it counts. */
-const withBefore = ({ article, old }: Changed) => ({
-  ...article,
-  storyId: old.storyId,
-  // Not the whole text from the website, because the one from before is not known.
-  text: htmlToText(article.content),
-  before: { ...article, ...old, text: htmlToText(old.content) },
-})
 
 /**
  * What came before the last visit and is older than someone keeps articles is no news for them. It was removed here, and
@@ -390,7 +353,11 @@ async function differenceOf(
   const isTitle = isOtherTitle(old.title, article.title)
   const [before, after] = [textOf(old.content), textOf(content)]
   const isText = isOtherText(before, after) && !hasBrought(whole, article, after)
-  const isShort = !old.hasWhole && old.words >= teaserWords && article.words < teaserWords
+  const isShort =
+    old.content !== content &&
+    !old.hasWhole &&
+    old.words >= teaserWords &&
+    article.words < teaserWords
   return {
     // A teaser from the website stays where the feed has none.
     article: { ...article, excerpt: article.excerpt || (isMoved ? '' : old.excerpt) },

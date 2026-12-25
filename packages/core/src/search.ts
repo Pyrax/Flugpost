@@ -1,5 +1,5 @@
 import { hasDense } from './content/dense.ts'
-import { beginning } from './content/text.ts'
+import { beginning, readable } from './content/text.ts'
 import type { Put, Statement } from './db.ts'
 
 /** Shown to people and to AIs, so both know what a search can do. */
@@ -32,7 +32,7 @@ function readSearch(input: string): Term[][] {
   const groups: Term[][] = []
   let isAlternative = false
   let isExcluded = false
-  for (const [, minus, name, phrase, word] of input.matchAll(
+  for (const [, minus, name, phrase, word] of readable(input).matchAll(
     /(-)?(?:([a-z]+):)?(?:"([^"]*)"|([^\s"]+))/giu,
   )) {
     const typed = name?.toLowerCase()

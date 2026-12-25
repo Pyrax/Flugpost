@@ -1,10 +1,11 @@
 import { z } from 'zod'
 import { dense, hasDense } from './content/dense.ts'
+import { readable } from './content/text.ts'
 import { compilePattern, type Pattern } from './pattern.ts'
 
 export const ruleSpec = z.object({
   terms: z
-    .array(z.string().trim().min(1).max(200))
+    .array(z.string().overwrite(readable).trim().min(1).max(200))
     .max(100)
     .default([])
     .describe(
