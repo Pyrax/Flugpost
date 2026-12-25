@@ -643,12 +643,19 @@ test('begins a teaser with the first words of the article, also when they look l
   expect(read('<p>I made soup.</p><p>The post Soup appeared first on Alpha.</p>')).toBe(
     'I made soup.',
   )
+  const said = 'The post that led to his dismissal first appeared on Instagram.'
+  expect(read(`<p>${said}</p>${'<p>The club has not said a word yet.</p>'.repeat(9)}`)).toMatch(
+    said,
+  )
   expect(read('<p>Der Präsident der<br>Bundesrepublik sprach.</p>')).toBe(
     'Der Präsident der Bundesrepublik sprach.',
   )
   // Newsletters hold all of their text in a table.
   const letter = `<table><tr><td>The council voted. ${'It took a while. '.repeat(70)}</td></tr></table>`
   expect(read(`${letter}<p>Settings</p>`)).toMatch('The council voted.')
+  const part = (html: string) => `<table>\n<tbody><tr>\n<td>${html}</td></tr></tbody></table>`
+  const parts = part('<h1>The week</h1>') + part('<p>The council voted.</p>')
+  expect(read(`${parts}<p>Settings</p>`)).toBe('The week. The council voted. Settings')
 })
 
 test('keeps numbers in tables that do not count the lines of code', () => {
