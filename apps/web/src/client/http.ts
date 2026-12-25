@@ -104,8 +104,8 @@ class NoAnswer extends TypeError {}
 async function ask(base: string, name: string, input: unknown, person: string | null) {
   const body = JSON.stringify(input ?? {})
   const ending = new AbortController()
-  // Every server is quick with these. What asks a website or an AI may take its time.
-  const isQuick = kept.has(name) || later.has(name)
+  // Every server is quick with these. What asks a website or an AI, as the briefing does, may take its time.
+  const isQuick = (kept.has(name) && name !== 'summaries.visit') || later.has(name)
   const timer = isQuick && setTimeout(() => ending.abort(new NoAnswer()), patience)
   const response = await fetch(`${base}/call/${name}`, {
     method: 'POST',

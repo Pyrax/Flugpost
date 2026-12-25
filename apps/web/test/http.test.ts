@@ -170,6 +170,23 @@ test('waits only once for a server that says nothing, and keeps every mark meanw
   vi.useRealTimers()
 })
 
+test('waits for an AI that writes the briefing longer than for the rest', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('fetch', (_: string, { signal }: RequestInit) => {
+    const answer = new Promise((done) => setTimeout(done, 90_000, Response.json({ text: 'News' })))
+    const end = new Promise((_, reject) =>
+      signal?.addEventListener('abort', () => reject(signal.reason)),
+    )
+    return Promise.race([answer, end])
+  })
+  const briefing = httpClient('./api', () => {}).call('summaries.visit', {})
+  const text = expect(briefing).resolves.toEqual({ text: 'News' })
+  await vi.advanceTimersByTimeAsync(90_000)
+  await text
+  vi.useRealTimers()
+})
+
 test('gives nothing of one person to the next one who signs in on this browser', async () => {
   /** Whose cookie the browser has, and what the server took from whom. */
   let signedIn = 'Anna'
