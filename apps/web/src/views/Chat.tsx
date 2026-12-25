@@ -25,6 +25,7 @@ import { AiText } from '../reading/Content.tsx'
 import { isPrivate, PrivateEmail } from '../reading/Email.tsx'
 import { Button, cx, IconButton, Spinner, useConfirm } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
+import { Remark } from '../ui/Remark.tsx'
 
 /** What someone has typed. It stays when they close the assistant, or go to the settings after an error. */
 const draft = store('')
@@ -127,16 +128,9 @@ function Talk({ page }: { page?: boolean }) {
           // biome-ignore lint/suspicious/noArrayIndexKey: turns are only ever added
           <TurnView key={index} turn={turn} isNew={hasNews && index === turns.length - 1}>
             {unanswered && index === turns.length - 1 && (
-              <p className="text-[0.9375rem] text-muted" role="status">
-                {t('This question has no answer.')}{' '}
-                <button
-                  type="button"
-                  className="ms-1 text-accent underline-offset-4 hover:underline"
-                  onClick={() => void submit(unanswered)}
-                >
-                  {t('Ask again')}
-                </button>
-              </p>
+              <Remark role="status" label={t('Ask again')} run={() => void submit(unanswered)}>
+                {t('This question has no answer.')}
+              </Remark>
             )}
           </TurnView>
         ))}
@@ -170,6 +164,7 @@ function Talk({ page }: { page?: boolean }) {
                 event.preventDefault()
                 void submit(text)
               }
+              turnPage(event, talk.current)
             }}
           />
           {isBusy && chatId ? (
@@ -201,18 +196,35 @@ function Talk({ page }: { page?: boolean }) {
   )
 }
 
-const ConnectAi = () => (
-  <Button
-    look="solid"
-    className="justify-self-start"
-    onClick={() => {
-      chatPanel.set({ open: false })
-      navigate({ view: 'settings', id: 'ai' })
-    }}
-  >
-    {t('Connect an AI')}
-  </Button>
-)
+/** Page Up and Page Down move the answers. The focus stays in the field, because plain text could not take it. */
+function turnPage(event: React.KeyboardEvent, talk: HTMLElement | null): void {
+  const pages = { PageUp: -0.85, PageDown: 0.85 }[event.key]
+  if (!pages || !talk || event.ctrlKey || event.shiftKey) return
+  event.preventDefault()
+  talk.scrollBy({ top: pages * talk.clientHeight, behavior: smooth() })
+}
+
+function ConnectAi() {
+  const button = useRef<HTMLButtonElement>(null)
+  // Without an AI, there is no field that could take the focus. Someone who writes a note when the AI goes away keeps it.
+  useEffect(() => {
+    const isWriting = document.activeElement?.matches(':read-write')
+    if (!isTouch() && !isWriting) button.current?.focus()
+  }, [])
+  return (
+    <Button
+      ref={button}
+      look="solid"
+      className="justify-self-start"
+      onClick={() => {
+        chatPanel.set({ open: false })
+        navigate({ view: 'settings', id: 'ai' })
+      }}
+    >
+      {t('Connect an AI')}
+    </Button>
+  )
+}
 
 /** Leads to the article that the chat is about. From a list, the same one may be open already. */
 function About({ article }: { article: Article }) {

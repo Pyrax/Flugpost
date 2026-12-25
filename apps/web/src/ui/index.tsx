@@ -630,19 +630,18 @@ export const pickFiles = (accept: string, several = true) =>
     }) ??
   new Promise<{ name: string; text: string }[]>((resolve) => {
     const input = document.createElement('input')
-    input.type = 'file'
-    input.accept = accept
-    input.multiple = several
-    input.onchange = () =>
-      resolve(
-        Promise.all(
-          [...(input.files ?? [])].map(async (file) => ({
-            name: file.name,
-            text: await textOf(file),
-          })),
-        ),
-      )
-    input.oncancel = () => resolve([])
+    Object.assign(input, { type: 'file', accept, multiple: several, hidden: true })
+    // Outside of the page, WebKit throws it away while someone is still choosing, and the file never arrives.
+    document.body.append(input)
+    const read = async (file: File) => ({ name: file.name, text: await textOf(file) })
+    input.onchange = () => {
+      input.remove()
+      resolve(Promise.all([...(input.files ?? [])].map(read)))
+    }
+    input.oncancel = () => {
+      input.remove()
+      resolve([])
+    }
     input.click()
   })
 

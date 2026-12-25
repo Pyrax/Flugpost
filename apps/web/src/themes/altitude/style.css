@@ -87,8 +87,11 @@
         text-shadow: 0 0 10px var(--scrim);
         color: var(--on-scene);
         --focus: var(--on-scene);
-        --alert: #ffb4a6;
         scrollbar-color: rgb(255 255 255 / 0.4) transparent;
+      }
+      /* Not in the whole column, because the menu of a feed is light. */
+      .tree-row {
+        --alert: #ffb4a6;
       }
       .list,
       .article {

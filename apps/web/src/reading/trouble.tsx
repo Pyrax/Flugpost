@@ -39,7 +39,8 @@ export function CheckNow({ className }: { className?: string }) {
       label={t('Check for new articles')}
       shortcut="r"
       className={className}
-      disabled={Boolean(busy)}
+      // One that is `disabled` would lose the focus of the keyboard.
+      aria-disabled={Boolean(busy)}
       onClick={check}
     >
       <RefreshCw className={cx('size-[1.1rem]', busy && 'animate-spin')} />

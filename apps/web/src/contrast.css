@@ -12,6 +12,13 @@
   .switch::after {
     background: ButtonText;
   }
+  /* The time bar of Archive is made of nothing but backgrounds. */
+  .timebar-line {
+    forced-color-adjust: none;
+    --on-scene: CanvasText;
+    --on-scene-accent: Highlight;
+    --bg: Canvas;
+  }
   .switch:checked,
   .segment:has(:checked),
   .topic-on,
