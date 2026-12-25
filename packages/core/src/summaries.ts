@@ -366,6 +366,18 @@ function localTime(now: number, timeZone: string) {
   }
 }
 
+/**
+ * The day that counts now, and the time on it. A phone may sleep past midnight. So until three, the late evening is not
+ * over for a summary that was meant for it.
+ */
+function dayFor(at: string, now: number, timeZone: string) {
+  const here = localTime(now, timeZone)
+  const [hours = 0, minutes = 0] = here.time.split(':').map(Number)
+  if (at < '21:00' || hours >= 3) return { end: now, ...here }
+  const end = now - (hours * 60 + minutes + 1) * 60_000
+  return { end, ...localTime(end, timeZone) }
+}
+
 interface DigestState {
   date: string
   /** How often writing failed on this day. */
@@ -429,7 +441,7 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
   const { db, userId, now } = context
   const begin = now()
   const { digests, timeZone } = await readSettings(db, userId)
-  const { date, time } = localTime(now(), timeZone)
+  const { end, date, time } = dayFor(digests.at, begin, timeZone)
   const keep = (state: DigestState) => saveValue(context, 'device:digests', state)
   const before = await readValue<DigestState>(db, userId, 'device:digests')
   if (!before) {
@@ -457,7 +469,7 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
       if (known && !(known.isPlain && hasAi)) continue
       const summary = await makeSummary(
         context,
-        periodOf(kind, now() - late * day, topic),
+        periodOf(kind, end - late * day, topic),
         id,
         state.failures < 2,
       )
