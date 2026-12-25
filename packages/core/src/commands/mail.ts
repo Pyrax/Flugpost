@@ -83,10 +83,11 @@ const connect = command({
     }
     ;(await open(context.host, account)).close()
     const accounts = await readAccounts(context)
-    const isSame = (one: Account) => one.id === id || one.address === address
+    const isSame = (one: Account) => one.address.toLowerCase() === address.toLowerCase()
     // Whoever connects a mailbox again means the same one, and its feeds go on.
-    account.id = accounts.find(isSame)?.id ?? id
-    await saveAccounts(context, [...accounts.filter((one) => !isSame(one)), account])
+    const old = accounts.find((one) => one.id === id) ?? accounts.find(isSame)
+    account.id = old?.id ?? id
+    await saveAccounts(context, [...accounts.filter((one) => one !== old), account])
     looks.delete(context.db)
     for (const { id: feed } of await feedsOf(context, account.id, 'followed'))
       await changeFeed(context, feed, async () => true)

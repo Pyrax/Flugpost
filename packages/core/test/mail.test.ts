@@ -228,11 +228,12 @@ describe('a feed of emails', () => {
     expect(await errorOf()).not.toContain(password)
 
     const again = await client.call('mail.connect', {
-      address,
+      address: 'Me@Mail.example',
       password: 'changed',
       server: 'imap.mail.example',
     })
     expect(again.id).toBe(mailbox)
+    expect((await client.call('mail.list', {})).mailboxes).toHaveLength(1)
     expect(await errorOf()).toBeNull()
   })
 
