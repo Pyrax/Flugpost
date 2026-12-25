@@ -564,3 +564,21 @@ test.each(places)('a summary is written once, and at once when a person asks: %s
   for (const { client } of [laptop, phone])
     expect((await client.call('summaries.list', {})).map(({ kind }) => kind)).toContain('day')
 })
+
+test('an alert also rings when the title by an AI is here before its article', async () => {
+  const { device, meet, publish, live, paid } = await world('a WebDAV storage')
+  const [laptop, phone] = [await device('laptop'), await device('phone')]
+  await meet([laptop, phone])
+  const alert = { kind: 'alert', name: 'In a title', spec: { terms: ['new five'] } } as const
+  await phone.client.call('rules.save', alert)
+  await live([phone, laptop], 11)
+  publish([laptop])
+  await all(laptop.tick())
+  await live([phone], 6)
+  expect(await phone.alerts()).toEqual([])
+  publish([phone])
+  await all(phone.tick())
+  await live([phone], 6)
+  expect(articlesOf(paid)).toEqual(eachOnce)
+  expect(await phone.alerts()).toEqual(['New Five'])
+})
