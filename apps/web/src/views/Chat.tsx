@@ -88,7 +88,7 @@ function Talk({ page }: { page?: boolean }) {
   useEffect(() => {
     const now = document.activeElement
     const place = field.current?.closest('.chat-panel, .page-fill')
-    // What contains the field is only the page around it.
+    // The page around the field has the focus when nothing in it does.
     const isHere = place?.contains(now) || now?.contains(field.current)
     if (!isTouch() && isHere && getSelection()?.isCollapsed !== false) field.current?.focus()
   }, [chatId, turns.length, ready, isBusy])
