@@ -368,20 +368,31 @@ async function articlesHere(db: Db, ids: string[]) {
   return new Map(rows.map((row) => [row.id, row]))
 }
 
+/**
+ * What an AI wrote on its own stays when it is here already. A whole text was asked for, so the latest one counts, and
+ * its title with it.
+ */
 async function aiTextStatements(
   db: Db,
   userId: string,
   texts: Snapshot['aiTexts'],
 ): Promise<Statement[]> {
-  const rows = await db.all<{ id: string; isWhole: number }>(
-    `SELECT article_id AS id, content IS NOT NULL AND content_model IS NOT NULL AND content_prompt IS NOT NULL AS isWhole
+  const rows = await db.all<{ id: string; time: number; isWhole: number }>(
+    `SELECT article_id AS id, created_at AS time, content IS NOT NULL AND content_model IS NOT NULL AND content_prompt IS NOT NULL AS isWhole
       FROM ai_texts WHERE user_id = ? AND article_id IN (SELECT value FROM json_each(?)) AND NOT ${isLeftAlone}`,
     [userId, JSON.stringify(texts.map(({ id }) => id))],
   )
-  const here = new Map(rows.map(({ id, isWhole }) => [id, isWhole === 1]))
-  const adds = ({ id, content, contentModel, contentPrompt }: Snapshot['aiTexts'][number]) =>
-    !here.has(id) || (!here.get(id) && (content ?? contentModel ?? contentPrompt) !== null)
-  const news = texts.filter(adds)
+  const here = new Map(rows.map((row) => [row.id, row]))
+  const news = texts.filter(({ id, content, contentModel, contentPrompt, createdAt }) => {
+    const known = here.get(id)
+    if (!known) return true
+    if (known.isWhole) return content !== null && createdAt > known.time
+    return (content ?? contentModel ?? contentPrompt) !== null
+  })
+  const isWanted = `excluded.content IS NOT NULL
+    AND (ai_texts.content IS NULL OR excluded.created_at > ai_texts.created_at)`
+  const take = (condition: string, columns: string[]) =>
+    columns.map((name) => `${name} = CASE WHEN ${condition} THEN excluded.${name} ELSE ${name} END`)
   return [
     {
       // What another AI says about them is better.
@@ -391,10 +402,13 @@ async function aiTextStatements(
     ...news.map((text) => ({
       sql: `INSERT INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, content, content_model, content_prompt,
       content_is_start, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET
-      content_is_start = CASE WHEN content IS NULL THEN excluded.content_is_start ELSE content_is_start END,
-      content = coalesce(content, excluded.content), content_model = coalesce(content_model, excluded.content_model),
-      content_prompt = coalesce(content_prompt, excluded.content_prompt),
-      created_at = max(created_at, excluded.created_at)`,
+      ${take(`${isWanted} AND excluded.title IS NOT NULL`, ['title', 'reason', 'model', 'prompt'])},
+      ${take(isWanted, ['content', 'content_is_start', 'created_at'])},
+      content_model = CASE WHEN ${isWanted} THEN excluded.content_model ELSE coalesce(content_model, excluded.content_model) END,
+      content_prompt = CASE WHEN ${isWanted} THEN excluded.content_prompt ELSE coalesce(content_prompt, excluded.content_prompt) END,
+      excerpt = coalesce(iif(${isWanted}, excluded.excerpt, NULL), excerpt),
+      -- Whoever asked for it wants to see it, and it follows the wishes of one person.
+      hidden = iif(${isWanted}, 0, hidden), shared = iif(${isWanted}, 0, shared)`,
       params: [
         userId,
         text.id,
