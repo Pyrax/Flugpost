@@ -206,7 +206,7 @@ export async function send(
   await append(context, chatId, { role: 'user', text: input.text }, id)
   context.changed('chats')
   try {
-    await think(context, registry, chatId)
+    await atWork(context, chatId, (signal) => think(context, registry, chatId, signal))
   } catch (error) {
     await takeBack(context, chatId, id)
     throw error
@@ -230,7 +230,10 @@ export async function confirm(
   chatId: string,
   callIds: string[],
 ): Promise<void> {
-  if (await settle(context, registry, chatId, callIds)) await think(context, registry, chatId)
+  await atWork(context, chatId, async (signal) => {
+    if (await settle(context, registry, chatId, callIds))
+      await think(context, registry, chatId, signal)
+  })
 }
 
 async function settle(
@@ -269,17 +272,21 @@ export function stop(userId: string, chatId: string): void {
   for (const work of working) if (work.userId === userId && work.chatId === chatId) work.end.abort()
 }
 
-async function think(context: Context, registry: Registry, chatId: string): Promise<void> {
-  const work = { userId: context.userId, chatId, end: new AbortController() }
+async function atWork(
+  { userId }: Context,
+  chatId: string,
+  run: (signal: AbortSignal) => Promise<void>,
+): Promise<void> {
+  const work = { userId, chatId, end: new AbortController() }
   working.add(work)
   try {
-    await takeSteps(context, registry, chatId, work.end.signal)
+    await run(work.end.signal)
   } finally {
     working.delete(work)
   }
 }
 
-async function takeSteps(
+async function think(
   context: Context,
   registry: Registry,
   chatId: string,
