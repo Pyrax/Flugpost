@@ -197,6 +197,9 @@ test('reads what was made to keep the app busy at once', () => {
   // Each of these copies once looked through everything above it, which took a quarter of a minute.
   const copies = `<p>${'<b>a</b>'.repeat(40_000)}${'<i class="katex-html">a</i>'.repeat(20_000)}</p>`
   expect(toText(parseContent(copies))).toHaveLength(60_000)
+  // Looking for the end of these began again at each sign.
+  const code = `<pre>${'\n'.repeat(200_000)}so</pre><p>${'~'.repeat(200_000)}</p>`
+  expect(toText(fromMarkdown(toMarkdown(parseContent(code))))).toContain('so')
   // An AI that gets stuck repeats itself until its answer is full.
   expect(toText(fromMarkdown(`${'- '.repeat(5000)}so`))).toMatch(/^- .* so$/)
   // A pattern once tried every way to cut the number into pieces, and the app stood still for minutes or for good.

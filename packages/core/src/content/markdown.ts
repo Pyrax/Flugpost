@@ -22,8 +22,8 @@ const mayStayOpen = new Set('p li dt dd tr td th thead tbody tfoot caption optio
  * means no element. As one, the word would be missing, and often the rest of the text, because nothing ever closes it.
  */
 function wordsIn(markdown: string): (html: string, isInSentence?: boolean) => boolean {
-  // An example in code closes nothing outside of it.
-  const ends = markdown.matchAll(/(?<!`)(`+|~~~+)(?!`)[\s\S]*?\1|<\/([a-z][\w-]*)/gi)
+  // An example in code closes nothing outside of it. To look for the end of an endless mark would take as long.
+  const ends = markdown.matchAll(/(?<![`~])(`{1,50}|~{3,50})(?![`~])[\s\S]*?\1|<\/([a-z][\w-]*)/gi)
   const closed = new Set(Array.from(ends, ([, , name = '']) => name.toLowerCase()))
   const hasComments = markdown.includes('-->')
   return (html, isInSentence = false) => {
@@ -218,7 +218,7 @@ const plain = (nodes: Node[]): string =>
 function fence(text: string): string {
   const longest = Math.max(2, ...(text.match(/`{3,}/g) ?? []).map((run) => run.length))
   const mark = '`'.repeat(longest + 1)
-  return `${mark}\n${text.replace(/\n+$/, '')}\n${mark}`
+  return `${mark}\n${text.trimEnd()}\n${mark}`
 }
 
 const prefix = (text: string, mark: string) =>
