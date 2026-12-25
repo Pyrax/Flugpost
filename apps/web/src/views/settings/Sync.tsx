@@ -168,7 +168,11 @@ function ConnectPlace({
   }))
   const storage = storageCalled(fields.storage)
   const { busy, problem, attempt } = useAttempt()
-  const pick = platform().pickFolder
+  // The app only writes into folders that were chosen in its dialog, so nothing can be typed there.
+  const choose = async () => {
+    const folder = await platform().pickFolder?.(t('Folder for syncing'))
+    if (folder) change({ folder })
+  }
   const field = (name: keyof typeof fields) => ({
     value: fields[name],
     required: true,
@@ -203,17 +207,14 @@ function ConnectPlace({
         )}
         {kind === 'folder' ? (
           <div className="flex items-end gap-2">
-            <Field className="flex-1" label={t('Folder')} spellCheck={false} {...field('folder')} />
-            {pick && (
-              <Button
-                onClick={async () => {
-                  const folder = await pick(t('Folder for syncing'))
-                  if (folder) change({ folder })
-                }}
-              >
-                {t('Choose')}
-              </Button>
-            )}
+            <Field
+              className="flex-1"
+              label={t('Folder')}
+              readOnly
+              value={fields.folder}
+              onClick={choose}
+            />
+            <Button onClick={choose}>{t('Choose')}</Button>
           </div>
         ) : (
           (kind === 'server' || !storage.address) && (

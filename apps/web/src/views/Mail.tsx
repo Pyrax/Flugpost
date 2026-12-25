@@ -7,6 +7,7 @@ import type { Feed } from '@flugpost/core'
 import { hostOf } from '@flugpost/core'
 import { ExternalLink, Eye, X } from 'lucide-react'
 import { type ReactNode, useId } from 'react'
+import { platform } from '../app/platform.ts'
 import {
   Button,
   cx,
@@ -82,6 +83,8 @@ function Connect({
 }) {
   const form = useMailboxForm(known, onDone)
   const { hint } = form
+  // It has a certificate that it made itself, which only the app on the same computer takes, see mail.rs.
+  const bridge = platform().kind === 'desktop' ? hint?.bridge : undefined
   return (
     <form
       className="grid gap-4"
@@ -108,7 +111,12 @@ function Connect({
       />
       {hint && (
         <p className="rounded-ui bg-raised px-4 py-3 text-[0.9375rem] leading-relaxed">
-          {hint.text}
+          {bridge
+            ? t(
+                'This mailbox needs {bridge} on this computer. Choose SSL for IMAP there. Then enter its mail server here, such as 127.0.0.1:1143, and its password.',
+                { bridge },
+              )
+            : hint.text}
           {hint.link && (
             <WebLink className="wrap-anywhere mt-1.5 flex items-center gap-1.5" href={hint.link}>
               {t('Open {site}', { site: hostOf(hint.link) })}{' '}
@@ -133,7 +141,7 @@ function Connect({
           onChange={(event) => form.change({ password: event.target.value })}
         />
       )}
-      <details open={form.needsServer || undefined}>
+      <details open={form.needsServer || Boolean(bridge) || undefined}>
         <summary className="cursor-pointer text-[0.9375rem]">{t('Server and user name')}</summary>
         <div className="mt-3 grid gap-3">
           <Field

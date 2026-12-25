@@ -15,6 +15,8 @@
   ],
   "shortcuts": [
     { "name": "Unread", "url": "./#/unread" },
-    { "name": "Bookmarks", "url": "./#/bookmarks" }
+    { "name": "Search", "url": "./#/search" },
+    { "name": "Bookmarks", "url": "./#/bookmarks" },
+    { "name": "Add a feed", "url": "./#/feeds/add" }
   ]
 }

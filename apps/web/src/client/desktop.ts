@@ -178,6 +178,15 @@ function startWindow(): void {
     const isUseful = event.target instanceof Element && event.target.closest(useful)
     if (!isUseful && !getSelection()?.toString()) event.preventDefault()
   })
+  // An email can name another website than the one it leads to. A click opens this address, see onLink.
+  addEventListener('mouseover', ({ target }) => {
+    const link = target instanceof Element && target.closest('.prose a[target="_blank"]')
+    if (!(link instanceof HTMLAnchorElement)) return
+    link.title = link.dataset.goal ? '' : link.href
+    // The words of a picture would hide it, and could themselves look like an address.
+    if (target instanceof HTMLImageElement && target.title && !target.title.startsWith(link.title))
+      target.title = `${link.title}\n${target.title}`
+  })
   if (navigator.userAgent.includes('Linux'))
     addEventListener('keydown', (event) => {
       const { target, ctrlKey, shiftKey, altKey } = event
