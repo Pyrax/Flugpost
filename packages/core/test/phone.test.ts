@@ -153,6 +153,53 @@ test('a network that ends in the middle of a round breaks no feed', async () => 
   expect((await states()).filter(({ error }) => error)).toEqual([])
 })
 
+test('the page of a hotel takes the place of no feed and no article', async () => {
+  const links = (names: string[]) =>
+    names.map((name, index) => `<h2><a href="/pages/${index}">${name}</a></h2>`).join('')
+  const hotel = `<!DOCTYPE html><title>Hotel | Login</title>
+    ${links(['General terms of use', 'How we use your data', 'Prices for faster access'])}
+    <article>${'<p>Whoever uses this network agrees to all of the terms of our hotel.</p>'.repeat(20)}</article>`
+  const news = `<title>List</title>${links(['The first article', 'The second article', 'The third article'])}`
+  let isHotel = false
+  const list = 'https://list.example/news'
+  const urls = [site('alpha'), site('beta')]
+  const pages = {
+    [site('alpha')]: rss('Alpha', [{ title: 'Long story', text: '<p>It begins here.</p>' }]),
+    [site('beta')]: rss('Beta', [{ title: 'Two' }]),
+    [`${list}#follow-page`]: news,
+    [list]: news,
+    'https://site.example/Long%20story': `<html><head><title>Long story</title></head><body><article>${'<p>It begins here, and goes on for many more words than the feed had.</p>'.repeat(20)}</article></body></html>`,
+  }
+  const { client, engine, pass } = await setup(pages, {}, (url) => {
+    const headers = new Headers({ 'Content-Type': 'text/html; charset=utf-8' })
+    return isHotel
+      ? Promise.resolve({ ok: true, status: 200, url, text: hotel, headers })
+      : undefined
+  })
+  for (const url of [...urls, list]) await client.call('feeds.add', { url })
+  const { articles } = await client.call('articles.list', {})
+  const id = articles.find(({ title }) => title === 'Long story')?.id ?? ''
+  isHotel = true
+  for (let look = 0; look < 6; look++) {
+    pass(60)
+    await engine.tick()
+  }
+  const feeds = async () => (await client.call('feeds.list', {})).feeds
+  expect((await feeds()).map(({ title }) => title)).toEqual(['Alpha', 'Beta', 'List'])
+  expect(await engine.system.db.all('SELECT sum(failures) AS sum FROM feeds')).toEqual([{ sum: 0 }])
+  await expect(client.call('articles.loadFull', { id })).rejects.toThrow('sign in first')
+  await expect(client.call('feeds.add', { url: 'gamma.example' })).rejects.toThrow('sign in first')
+
+  isHotel = false
+  pages[site('beta')] = rss('Beta', [{ title: 'After the hotel' }])
+  pass(1)
+  await engine.tick()
+  expect((await feeds()).filter(({ error }) => error)).toEqual([])
+  const now = await client.call('articles.list', {})
+  expect(now.articles.map(({ title }) => title)).toContain('After the hotel')
+  expect((await client.call('articles.loadFull', { id })).full).toBe(true)
+})
+
 test('a round that Android ends after the network leaves the feeds due', async () => {
   let isOffline = false
   let isFrozen = false

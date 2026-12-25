@@ -1,6 +1,6 @@
 import { sideBySide } from './breathe.ts'
 import type { System } from './context.ts'
-import { chunk, type Db, first, marks, runAll, type Statement, storageTrouble } from './db.ts'
+import { type Db, first, type Statement, storageTrouble } from './db.ts'
 import { explain, noAnswer, noWebsite, statusText, tooFast } from './feed/health.ts'
 import { type Hub, hubOf } from './feed/hub.ts'
 import { takePage } from './feed/kept.ts'
@@ -18,6 +18,7 @@ import { cutOff, hostIn, isOnline } from './online.ts'
 import { longestKeep } from './prune.ts'
 import { forgetOldNames, oldRead, type Reader, readersOf } from './readers.ts'
 import { askedToWait, cachedFor, type Hearing, habit, isTold, pauseAfter } from './rhythm.ts'
+import { failureStatement, judge, type Silence } from './silence.ts'
 import { compareArticles, type Found, type Round, storeArticles } from './storing.ts'
 import { inTurn } from './turns.ts'
 
@@ -52,7 +53,7 @@ const day = 24 * hour
 const parallel = 6
 
 /** What is under way in one database. */
-interface Desk {
+interface Desk extends Silence {
   /** Feeds that wait for their visit or are visited now. */
   visits: Map<string, () => Promise<number>>
   round: Round
@@ -64,10 +65,6 @@ interface Desk {
   asked: number
   /** Websites that want to be left alone, and until when. */
   resting: Map<string, number>
-  /** Whether any website has answered, the feeds whose website was not found, and all without an answer, see `judge`. */
-  isOnline: boolean
-  missing: string[]
-  unanswered: Map<string, FeedRow>
   /** Feeds that were asked for since nothing was under way, and those of them that were visited. */
   wanted: Set<string>
   done: Set<string>
@@ -86,7 +83,7 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
     asked: 0,
     resting: new Map(),
     isOnline: false,
-    missing: [],
+    missing: new Map(),
     unanswered: new Map(),
     wanted: new Set(),
     done: new Set(),
@@ -96,7 +93,7 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
   desk.users++
   try {
     const result = await work(desk)
-    if (desk.unanswered.size > 0 || desk.missing.length > 0) await judge(system, desk)
+    if (desk.unanswered.size > 0 || desk.missing.size > 0) await judge(system, desk)
     await sideBySide(desk.later, parallel)
     return result
   } finally {
@@ -105,48 +102,6 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
       desk.post.close()
     }
   }
-}
-
-/**
- * A device without a network is no fault of the feeds, so they do not have to wait for hours once it is back. The
- * network can also end in the middle of a round, for example because someone left the app on Android. The feeds stay due
- * until this is known, because Android may end the round before that.
- */
-async function judge(system: System, desk: Desk): Promise<void> {
-  const { db, now, emit } = system
-  const silent = [...desk.unanswered.values()]
-  const missing = desk.missing.splice(0)
-  desk.unanswered.clear()
-  // Read before the question, because the next round may begin meanwhile.
-  const hasAnswer = desk.isOnline
-  const websites = new Set(silent.map((feed) => hostIn(feed.fetch_url)))
-  const isThere = silent.length > 0 ? await isOnline(system, websites) : undefined
-  // Where nothing has ever answered, nobody can say it. But a feed that fails again is probably to blame itself.
-  const isUnsure = isThere === undefined && !hasAnswer
-  const cut = silent.filter(({ failures }) => isThere === false || (isUnsure && failures === 0))
-  if (cut.length > 0)
-    cutOff.set(db, new Set([...(cutOff.get(db) ?? []), ...cut.map(({ id }) => id)]))
-  const longest = isThere || hasAnswer ? day : 30 * minute
-  await runAll(
-    db,
-    silent.map((feed) =>
-      isThere === false
-        ? {
-            sql: 'UPDATE feeds SET next_fetch_at = ? WHERE id = ?',
-            params: [now() + 5 * minute, feed.id],
-          }
-        : failureStatement(feed, now(), 0, longest),
-    ),
-  )
-  // Someone who is offline finds no website at all. One that is missing while others answer is really not there.
-  if (missing.length === 0 || !(isThere ?? hasAnswer)) return
-  for (const ids of chunk(missing))
-    await db.run(`UPDATE feeds SET error = ? WHERE error = ? AND id IN (${marks(ids.length)})`, [
-      noWebsite,
-      noAnswer,
-      ...ids,
-    ])
-  emit({ type: 'changed', topics: ['feeds'] })
 }
 
 /**
@@ -306,6 +261,8 @@ interface Attempt {
   /** When it was asked the last time. */
   begin: number
   isThere: boolean
+  /** What came is not the feed. In a hotel, a page of the network comes instead of every website. */
+  isOther: boolean
   /** How long the website wants to be left alone. */
   rest: number
 }
@@ -317,7 +274,7 @@ async function visitWebsite(
   website: string,
 ): Promise<number> {
   const { host, now } = system
-  const answer: Attempt = { begin: now(), isThere: false, rest: 0 }
+  const answer: Attempt = { begin: now(), isThere: false, isOther: false, rest: 0 }
   try {
     if (isMail(feed.id)) return await takeMail(system, desk, feed.id)
     return await askWebsite(system, desk, feed, website, answer).catch((error) => {
@@ -335,7 +292,7 @@ async function visitWebsite(
     const isSilent = feed.mail ? error instanceof NoServer : !answer.isThere && !isAtHome(feed.url)
     // Nothing is noted, so the feed is still due, and the next round asks again.
     if (isSilent && (await host.wasAway?.(answer.begin))) return 0
-    await noteFailure(system, desk, feed, error, isSilent ? undefined : answer.rest)
+    await noteFailure(system, desk, feed, error, isSilent ? undefined : answer.rest, answer.isOther)
     return 0
   }
 }
@@ -365,8 +322,11 @@ async function askWebsite(
     return ask()
   }
   const response = found ?? (await ask().catch(askAgain))
-  answer.isThere = true
-  if (!isAtHome(feed.url)) desk.isOnline = true
+  const arrive = (isThere: boolean) => {
+    answer.isThere = isThere
+    answer.isOther = !isThere
+    if (isThere && !isAtHome(feed.url)) desk.isOnline = true
+  }
   if (await isVisited(system, feed)) return 0
   // Many websites send the same file again instead of saying that nothing is new. What is taken from it also depends on
   // the days that articles are kept, and on this version of the app. The one of the parser stays in front.
@@ -376,6 +336,7 @@ async function askWebsite(
     : feed.print
   // A page without dates always counts as new, and an icon that was not found is looked for again.
   const isSame = response.ok && print === feed.print && feed.icon_url && !isPage(feed.url)
+  arrive(!response.ok || Boolean(isSame))
   if (response.status === 304 || isSame) {
     const [readers, times] = await Promise.all([readersOf(db, feed.id), timesOf(db, feed.id)])
     await db.batch([visitStatement(system, feed, response, { readers, times })])
@@ -390,6 +351,11 @@ async function askWebsite(
   // Links are relative to where the file really is. The mark of a page does not survive a redirect.
   const address = isPage(feed.url) ? response.url.replace(/#.*/, '') + pageMark : response.url
   const parsed = await oneByOne(system, 'read', () => readCalmly(response.text, address, now()))
+  // Of a page that is read for its links, only its name tells whether it is another one.
+  const isRenamed = isPage(feed.url) && parsed.title !== feed.title
+  if (isRenamed && (await isOnline(system, new Set([hostIn(feed.fetch_url)]))) === false)
+    throw new Error(noAnswer)
+  arrive(true)
   return take(system, desk, { ...feed, print, isParserNew }, response, parsed)
 }
 
@@ -416,10 +382,12 @@ async function noteFailure(
   feed: FeedRow,
   error: unknown,
   rest: number | undefined,
+  isOther: boolean,
 ) {
   const problem = explain(error)
-  const isUnsure = problem === noWebsite && feed.error !== noWebsite
-  if (isUnsure) desk.missing.push(feed.id)
+  const isNew = isOther && rest === undefined && feed.failures === 0
+  const isUnsure = (problem === noWebsite || isNew) && feed.error !== problem
+  if (isUnsure) desk.missing.set(feed.id, problem)
   if (rest === undefined) desk.unanswered.set(feed.id, feed)
   await db.batch([
     {
@@ -429,22 +397,6 @@ async function noteFailure(
     ...(rest === undefined ? [] : [failureStatement(feed, now(), rest)]),
   ])
   emit({ type: 'changed', topics: ['feeds'] })
-}
-
-/**
- * `rest` is how long the website wants to be left alone. The visit does not count, so that the next one is still the
- * first where none worked yet. When a hub told something in the meantime, the website is probably back. After a good
- * visit since then, the failure is no longer worth anything.
- */
-function failureStatement(feed: FeedRow, time: number, rest: number, longest = day): Statement {
-  const failures = feed.failures + 1
-  const wait = Math.max(rest, Math.min(longest, 15 * minute * 2 ** Math.min(failures, 7)))
-  const until = time + Math.max(rest, 15 * minute)
-  return {
-    sql: `UPDATE feeds SET failures = ?, next_fetch_at = iif(told_at IS NOT ?, ?, ?), rest_until = ?
-      WHERE id = ? AND fetched_at IS ?`,
-    params: [failures, feed.told_at, until, time + wait, until, feed.id, feed.fetched_at],
-  }
 }
 
 /** What a visit leaves behind besides the articles. */

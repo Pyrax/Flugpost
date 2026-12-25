@@ -1,5 +1,6 @@
 import type { System } from './context.ts'
 import { chunk, type Db, first, marks } from './db.ts'
+import { isPage, pageMark } from './feed/page.ts'
 import { type Http, type HttpOptions, isAtHome } from './http.ts'
 import { troubleKey } from './settings.ts'
 
@@ -15,19 +16,37 @@ export const cutOff = new WeakMap<Db, Set<string>>()
  * nothing has ever answered.
  */
 export async function isOnline(
-  { db, http, now }: System,
+  system: System,
   silent: Set<string | undefined>,
 ): Promise<boolean | undefined> {
-  const rows = await db.all<{ fetch_url: string }>(
-    `SELECT fetch_url FROM feeds WHERE mail IS NULL AND fetched_at > ? AND fetched_at <= ?
-      ORDER BY fetched_at DESC LIMIT 200`,
+  const sign = await askLast(system, silent)
+  return sign && sign === 'feed'
+}
+
+/**
+ * Whether a page of the network comes instead of what is at an address. In a hotel, this lasts until one has signed in.
+ */
+export const isHeldUp = async (system: System, url: string): Promise<boolean> =>
+  (await askLast(system, new Set([hostIn(url)]))) === 'page'
+
+export const signInFirst =
+  'This network wants you to sign in first. Open any website in the browser to do so.'
+
+async function askLast(
+  { db, http, now }: System,
+  silent: Set<string | undefined>,
+): Promise<Sign | undefined> {
+  // Pages come last, because a page of the network looks like any other, see `isHeldUp`.
+  const rows = await db.all<Witness>(
+    `SELECT url, fetch_url FROM feeds WHERE mail IS NULL AND fetched_at > ? AND fetched_at <= ?
+      ORDER BY url LIKE '%${pageMark}', fetched_at DESC LIMIT 200`,
     [now() - 2 * day, now()],
   )
-  const addresses = rows.map((row) => row.fetch_url).filter((url) => !isAtHome(url))
-  const other = addresses.find((url) => !silent.has(hostIn(url)))
-  if (other) return answers(http, other)
+  const known = rows.filter((row) => !isAtHome(row.fetch_url))
+  const other = known.find((row) => !silent.has(hostIn(row.fetch_url)))
+  if (other) return lookAt(http, other)
   // When several that worked lately are silent at once, it is hardly their fault.
-  return addresses.length > 0 && silent.size > 1 ? false : undefined
+  return known.length > 0 && silent.size > 1 ? 'silent' : undefined
 }
 
 /**
@@ -35,18 +54,35 @@ export async function isOnline(
  * and another one the next time.
  */
 async function isAnyThere({ db, http }: System): Promise<boolean> {
-  const feed = await first<{ fetch_url: string }>(
+  const feed = await first<Witness>(
     db,
-    'SELECT fetch_url FROM feeds WHERE mail IS NULL AND error IS NOT NULL ORDER BY random() LIMIT 1',
+    'SELECT url, fetch_url FROM feeds WHERE mail IS NULL AND error IS NOT NULL ORDER BY random() LIMIT 1',
   )
-  return feed ? answers(http, feed.fetch_url) : false
+  return feed !== undefined && (await lookAt(http, feed)) === 'feed'
 }
 
-const answers = (http: Http, url: string): Promise<boolean> =>
-  http(url, glance).then(
-    () => true,
-    () => false,
-  )
+/** A feed that can say whether the network is there. */
+interface Witness {
+  url: string
+  fetch_url: string
+}
+
+/** What comes where a feed was the last time. A web page in its place belongs to the network, see `isHeldUp`. */
+type Sign = 'feed' | 'page' | 'silent'
+
+async function lookAt(http: Http, { url, fetch_url }: Witness): Promise<Sign> {
+  try {
+    const { ok, headers } = await http(fetch_url, glance)
+    if (!ok || isPage(url) || !headers.get('content-type')?.includes('html')) return 'feed'
+    // Some websites call their feeds that too.
+    const { text } = await http(fetch_url, { ...glance, method: 'GET' })
+    return isWebPage(text) ? 'page' : 'feed'
+  } catch {
+    return 'silent'
+  }
+}
+
+const isWebPage = (text: string) => /^\s*(<!--.*?-->\s*)*<(!doctype )?html/is.test(text)
 
 /**
  * After a round without a network, the feeds wait for some minutes, and so does what needs an AI or another service.
