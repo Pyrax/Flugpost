@@ -168,6 +168,7 @@ function Talk({ page }: { page?: boolean }) {
                 event.preventDefault()
                 void submit(text)
               }
+              turnPage(event, talk.current)
             }}
           />
           {isBusy && chatId ? (
@@ -197,6 +198,14 @@ function Talk({ page }: { page?: boolean }) {
       </form>
     </div>
   )
+}
+
+/** Page Up and Page Down move the answers. The focus stays in the field, because plain text could not take it. */
+function turnPage(event: React.KeyboardEvent, talk: HTMLElement | null): void {
+  const pages = { PageUp: -0.85, PageDown: 0.85 }[event.key]
+  if (!pages || !talk || event.ctrlKey || event.shiftKey) return
+  event.preventDefault()
+  talk.scrollBy({ top: pages * talk.clientHeight, behavior: smooth() })
 }
 
 const ConnectAi = () => (
