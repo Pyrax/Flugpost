@@ -15,6 +15,8 @@ export interface Letter {
   structure?: string
   /** What the server refuses to tell about it, such as ENVELOPE. */
   refuses?: string
+  /** It hangs up instead of saying no. */
+  hangsUp?: boolean
 }
 
 export const password = 'open sesame'
@@ -33,7 +35,7 @@ export function fakePost(folders: Record<string, Letter[]>) {
   }
   const facts = (letter: Letter, uid: number, wanted: string) => {
     if (letter.refuses && wanted.includes(letter.refuses))
-      throw new Error('Some messages could not be fetched.')
+      throw new Error(letter.hangsUp ? 'BYE' : 'Some messages could not be fetched.')
     const [user, host] = letter.from.split('@')
     const name = letter.name ? quote(letter.name) : 'NIL'
     const text = letter.html ?? letter.text ?? ''
@@ -115,7 +117,8 @@ export function fakePost(folders: Record<string, Letter[]>) {
           const lines = answer(command).map((line) => `* ${line}\r\n`)
           say(`${lines.join('')}${tag} OK Done.\r\n`)
         } catch (error) {
-          say(`${tag} NO ${(error as Error).message}\r\n`)
+          const { message } = error as Error
+          say(message === 'BYE' ? '* BYE Try again later.\r\n' : `${tag} NO ${message}\r\n`)
         }
       },
       receive: () => {
