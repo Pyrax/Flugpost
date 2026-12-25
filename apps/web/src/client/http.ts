@@ -79,6 +79,23 @@ function listen(base: string, tell: (news: News) => void): () => void {
   return () => stop()
 }
 
+/** Whatever happened while the connection was gone is loaded again. Only open lists stay as they are. */
+const missed: EngineEvent = {
+  type: 'changed',
+  topics: [
+    'articles',
+    'feeds',
+    'notices',
+    'summaries',
+    'settings',
+    'chats',
+    'ai',
+    'rules',
+    'accounts',
+    'connections',
+  ],
+}
+
 /** Talks to a Flugpost server. Reading works without a connection from what was loaded before. */
 export function httpClient(base: string, onSignedOut: () => void): Client {
   const listeners = new Set<(event: EngineEvent) => void>()
@@ -94,23 +111,7 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
       if (news.type === 'changed' && news.marks) keepMarks(news.marks)
       tell(news)
     } else {
-      // Whatever happened while the connection was gone is loaded again. Only open lists stay as they are.
-      if (isBehind)
-        tell({
-          type: 'changed',
-          topics: [
-            'articles',
-            'feeds',
-            'notices',
-            'summaries',
-            'settings',
-            'chats',
-            'ai',
-            'rules',
-            'accounts',
-            'connections',
-          ],
-        })
+      if (isBehind) tell(missed)
       isBehind = false
       void sendWaiting()
     }
