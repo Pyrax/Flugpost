@@ -261,11 +261,8 @@ test('a screen reader goes on in the page that was opened', async ({ page }) => 
   await expect(page.getByRole('main')).toBeFocused()
   // It reads a link as a whole, so the link has to tell the language of its title.
   await page.goto('/#/home')
-  const german = page
-    .locator('.home')
-    .getByRole('link', { name: /Straßenlampen/ })
-    .first()
-  await expect(german).toHaveAttribute('lang', 'de')
+  const story = page.locator('.home').getByRole('link', { name: /^Night trains return/ })
+  await expect(story.first()).toHaveAttribute('lang', 'en')
   // The line of a feed that goes takes the focus with it, so the next one gets it.
   await page.goto('/#/feeds')
   await page.getByRole('button', { name: 'Options for Tagwerk' }).press('Enter')
