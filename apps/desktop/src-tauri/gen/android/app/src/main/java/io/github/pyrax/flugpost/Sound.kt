@@ -32,12 +32,20 @@ class Place(val at: Long, val length: Long, val rate: Float) {
 }
 
 /**
- * A podcast or a video. The page plays it and tells how far it is, and the buttons of Android go to the page, see
+ * A podcast. The page plays it and tells how far it is, and the buttons of Android go to the page, see
  * apps/web/src/client/players.ts.
  */
 object Sound : Playing {
     private val main = Handler(Looper.getMainLooper())
     private val forgotten = Runnable { end() }
+
+    /** After a call, or once there is a connection again, the page goes on by itself, so it has to stay awake. */
+    private val watch = object : Runnable {
+        override fun run() {
+            MainActivity.current?.get()?.wake()
+            main.postDelayed(this, WATCH)
+        }
+    }
 
     override var title = ""
         private set
@@ -53,6 +61,8 @@ object Sound : Playing {
         main.removeCallbacks(forgotten)
         if (news.getBoolean("isOver")) return@post end()
         if (isPaused) main.postDelayed(forgotten, 10.minutes.inWholeMilliseconds)
+        main.removeCallbacks(watch)
+        if (isPaused || news.getBoolean("isWaiting")) main.postDelayed(watch, WATCH)
         ReadingService.show(context, this)
     }
 
@@ -68,10 +78,15 @@ object Sound : Playing {
 
     fun end() {
         isPaused = true
+        main.removeCallbacks(watch)
         ReadingService.end(this)
     }
 
     private fun ask(act: String, at: Long = 0) {
-        MainActivity.current?.get()?.tell("sound", JSONObject().put("act", act).put("at", at).toString())
+        val window = MainActivity.current?.get() ?: return
+        window.wake()
+        window.tell("sound", JSONObject().put("act", act).put("at", at).toString())
     }
+
+    private const val WATCH = 40_000L
 }

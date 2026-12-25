@@ -100,6 +100,8 @@ object Voice : Playing {
 
     private fun begin(now: Reading) {
         main.removeCallbacks(forgotten)
+        // The web view would go on with its podcast as soon as the voice gives the sound back.
+        if (!Sound.isPaused) Sound.rest()
         if (!listenToOthers()) return pause()
         now.isPaused = false
         now.isInterrupted = false

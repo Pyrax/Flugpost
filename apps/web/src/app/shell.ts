@@ -20,6 +20,8 @@ interface AndroidShell extends Shell {
   insets(): string
   /** Where the page has to go at the start. Later an event "arrival" brings it along. */
   takePath(): string
+  /** Whether the page is only visible for a moment so that it does not fall asleep. */
+  isWaking(): boolean
 }
 
 interface Around {
