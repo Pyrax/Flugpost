@@ -218,8 +218,8 @@ export function useLayer(isOpen: boolean, close: () => void, staysWithLinks = fa
 /** How far each part of the page was scrolled, for every entry of the history. */
 const places = new Map<number, Map<string, number>>()
 const parts = {
-  // The last ones are the pages of the settings.
-  page: '.page, .home, .article > .pane-scroll:not(.reader)',
+  // The last ones are the pages of the settings. The first start is no place to come back to, and Home follows it.
+  page: '#main .page, .home, .article > .pane-scroll:not(.reader)',
   list: '.list > .pane-scroll',
   reader: '.reader',
 }
