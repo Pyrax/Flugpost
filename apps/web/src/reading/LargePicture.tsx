@@ -35,9 +35,11 @@ function largeOf(target: EventTarget | null, photo: string | null): Large | unde
   const isFile = link && /^https?:[^?#]+\.(avif|gif|jpe?g|png|webp)([?#]|$)/i.test(link)
   if (link ? !isFile : target.naturalWidth < 120) return undefined
   const words = target.closest('figure')?.querySelector('figcaption')?.textContent ?? target.alt
+  const src = target.currentSrc
   return {
-    src: target.currentSrc,
-    full: isFile ? link : isPhoto ? photo : undefined,
+    src,
+    // One that came inside of an email is here as a whole, and the file behind its link would tell the sender.
+    full: src.startsWith('data:') ? undefined : isFile ? link : isPhoto ? photo : undefined,
     words: words.trim(),
     width: target.naturalWidth,
     height: target.naturalHeight,

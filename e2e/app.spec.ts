@@ -907,5 +907,16 @@ test.describe('with a finger', () => {
     // The code scrolls in its own box, and nothing around it does.
     expect(await page.locator('.reader pre').evaluate(isTooWide)).toBe(true)
     expect(await page.locator('.reader').evaluate(isTooWide)).toBe(false)
+
+    // A picture that came inside of an email leads to a file. A tap shows the picture, and asks for no file.
+    const asked: string[] = []
+    page.on('request', (request) => asked.push(request.url()))
+    await page.locator('.reader .prose').evaluate((text) => {
+      const gif = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
+      text.innerHTML = `<a href="https://t.example/x.png"><img src="${gif}" width="200" height="200"></a>`
+    })
+    await page.locator('.reader .prose img').tap()
+    await expect(page.locator('dialog.large img')).toBeVisible()
+    expect(asked.filter((url) => url.includes('t.example'))).toEqual([])
   })
 })

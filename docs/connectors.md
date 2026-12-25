@@ -24,7 +24,7 @@ A newsletter has no feed, but it has your address. Under Feeds, Discover, choose
 
 - **Only reading.** Flugpost opens the mailbox read-only and has no command that deletes, moves, answers or marks an email. What you read here stays unread there.
 - **Where it works:** in the apps for Linux and Android and on your own server. A page in the browser cannot open a mailbox by itself, so the demo cannot either. Each device connects on its own, because neither the password nor the emails are synced.
-- **Text and pictures.** Flugpost loads the text of an email and the pictures inside of it, up to about 4 MB each and 12 MB at a time (1.4 MB and 3 MB on Cloudflare). Where one is larger, of a rare kind or not here within a minute, the text says so and what the sender wrote about it. Attachments are only named.
+- **Text and pictures.** Flugpost loads the text of an email and the pictures inside of it, up to about 4 MB each and 12 MB at a time (1.4 MB and 3 MB on Cloudflare). Where one is larger, of a rare kind or not here within a minute, the text says so and what the sender wrote about it. A file or a service that you send an email to gets it without these pictures. Attachments are only named.
 - **Private at first.** No AI, plugin or connected service gets these emails, and pictures from the web wait for a tap. [Privacy](privacy.md#emails) has the details.
 
 | Mailbox                                      | What it needs                                                                                                                                                  |
