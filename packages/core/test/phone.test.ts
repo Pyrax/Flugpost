@@ -370,6 +370,34 @@ test('asks no website again and again while nothing can be stored', async () => 
   expect(visits()).toBe(before + 4)
 })
 
+test('blames no website while the disk is full, and has the news soon after there is space', async () => {
+  const pages = {
+    [site('alpha')]: rss('Alpha', [{ title: 'One' }]),
+    [site('beta')]: rss('Beta', [{ title: 'Two' }]),
+  }
+  const db = openNodeDb(':memory:')
+  const { client, engine, pass } = await setup(pages, { kind: 'phone' }, undefined, db)
+  for (const url of Object.keys(pages)) await client.call('feeds.add', { url })
+  const text = `<p>${'A long story. '.repeat(3000)}</p>`
+  pages[site('alpha')] = rss('Alpha', [{ title: 'New', text }, { title: 'One' }])
+  // A small note still fits, but no article.
+  const [size] = await db.all<{ page_count: number }>('PRAGMA page_count')
+  await db.all(`PRAGMA max_page_count = ${size?.page_count}`)
+  for (let round = 0; round < 6; round++) {
+    pass(120)
+    await expect(engine.tick()).rejects.toThrow('disk is full')
+  }
+  // Whoever asks for news hears of the disk too.
+  await expect(client.call('feeds.refresh', {})).rejects.toThrow('disk is full')
+  const { feeds } = await client.call('feeds.list', {})
+  expect(feeds.map(({ error }) => error)).toEqual([null, null])
+  await db.all('PRAGMA max_page_count = 100000')
+  pass(61)
+  await engine.tick()
+  const { articles } = await client.call('articles.list', {})
+  expect(articles.map(({ title }) => title)).toContain('New')
+})
+
 test('half an emoji never reaches the database', async () => {
   const half = '\ud83d'
   const url = site('alpha')

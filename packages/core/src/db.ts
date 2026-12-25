@@ -19,6 +19,12 @@ export async function first<T>(db: Db, sql: string, params?: Value[]): Promise<T
   return (await db.all<T>(sql, params))[0]
 }
 
+/** Whether nothing can be stored or read right now, or for good, in the words of SQLite. */
+export const isStorageTrouble = (error: unknown): boolean =>
+  /disk is full|disk image is malformed|not a database|readonly database|unable to open database|database is locked|disk I\/O error/.test(
+    String(error),
+  )
+
 /** Gives the question mark for a value. */
 export type Put = (value: Value) => string
 

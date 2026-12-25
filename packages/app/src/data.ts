@@ -266,23 +266,20 @@ export function useRun() {
 }
 
 /** What SQLite says about the file with everything in it, in words that help. */
-const fileProblems: [RegExp, string][] = [
-  [/disk is full/, 'The disk is full. Free some space and try again.'],
-  [
-    /readonly database|unable to open database/,
-    'Flugpost may not write to the folder of its data.',
-  ],
-  [
-    /malformed|not a database/,
+export function storageProblem(error: unknown): string | undefined {
+  const text = String(error)
+  if (/disk is full/.test(text)) return t('The disk is full. Free some space and try again.')
+  if (/readonly database|unable to open database/.test(text))
+    return t('Flugpost may not write to the folder of its data.')
+  if (!/malformed|not a database/.test(text)) return undefined
+  return t(
     'The file flugpost.db with your data is damaged. Put a copy of it back, or move it away to start again.',
-  ],
-]
+  )
+}
 
 export function messageOf(error: unknown): string {
   const text = error instanceof Error && error.message
-  if (!text) return t('Something went wrong. Try it again.')
-  const known = fileProblems.find(([words]) => words.test(text))
-  return known ? t(known[1]) : text
+  return text ? (storageProblem(error) ?? text) : t('Something went wrong. Try it again.')
 }
 
 /** The rows of every list and of Home. */

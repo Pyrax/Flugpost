@@ -1,6 +1,6 @@
 import { sideBySide } from './breathe.ts'
 import type { System } from './context.ts'
-import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
+import { chunk, type Db, first, isStorageTrouble, marks, runAll, type Statement } from './db.ts'
 import { explain, noAnswer, noWebsite, statusText, tooFast } from './feed/health.ts'
 import { type Hub, hubOf } from './feed/hub.ts'
 import { takePage } from './feed/kept.ts'
@@ -223,7 +223,7 @@ export async function refreshDue(
 }
 
 /**
- * Visits one feed now, also when it waits in a line. Never throws, see `visitNow`. Someone waits for the articles, so
+ * Visits one feed now, also when it waits in a line. When it throws, see `visitNow`. Someone waits for the articles, so
  * the icon comes later.
  */
 export const refreshFeed = (system: System, feed: FeedRow): Promise<number> =>
@@ -294,7 +294,10 @@ function inTurn<T>({ turns }: Desk, part: keyof Desk['turns'], work: () => Promi
   return mine
 }
 
-/** Visits a feed and stores what is new. Never throws: a failure is saved with the feed and shown to the reader. */
+/**
+ * Visits a feed and stores what is new. A failure is saved with the feed and shown to the reader. So this only throws
+ * when nothing can be stored.
+ */
 async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<number> {
   const website = originOf(feed)
   if (restOf(system, desk, website)) return 0
@@ -347,6 +350,8 @@ async function visitWebsite(
       })
     })
   } catch (error) {
+    // The website did nothing wrong. The feed stays due, and the whole round fails, see `withPauses` in engine.ts.
+    if (isStorageTrouble(error)) throw error
     const isSilent = feed.mail ? error instanceof NoServer : !answer.isThere && !isAtHome(feed.url)
     // Nothing is noted, so the feed is still due, and the next round asks again.
     if (isSilent && (await host.wasAway?.(answer.begin))) return 0
