@@ -6,7 +6,7 @@ import { type ReactNode, useState } from 'react'
 import { platform } from '../app/platform.ts'
 import { pathOf } from '../app/router.ts'
 import { damage } from '../client/damage.ts'
-import { NoRoom, rescue } from '../client/rescue.ts'
+import { finish, NoRoom, rescue } from '../client/rescue.ts'
 import { Button, Empty } from '../ui/index.tsx'
 import { takeFocus } from './settings/parts.tsx'
 
@@ -29,11 +29,22 @@ const WaysBack = () => (
 )
 
 /** What else someone can do. Leaving in the middle would lose the rest, but a rescue that never works locks nobody out. */
-function wayOut(isHalf: boolean, found?: string, error?: unknown): string | undefined {
-  if (error instanceof NoRoom) return t('Not now')
-  if (error) return storageTrouble(error) === 'full' ? undefined : t('Begin anew')
-  if (isHalf) return undefined
-  return t(found ? 'Not now' : 'Try again')
+function WayOut({
+  found,
+  error,
+  onError,
+}: {
+  found?: string
+  error?: unknown
+  onError: (error: unknown) => void
+}) {
+  if (error instanceof NoRoom) return <Button onClick={() => open()}>{t('Not now')}</Button>
+  if (error && storageTrouble(error) !== 'full')
+    return (
+      <Button onClick={() => void finish().then(() => open(), onError)}>{t('Begin anew')}</Button>
+    )
+  if (error || found === 'half') return null
+  return <Button onClick={() => open()}>{t(found ? 'Not now' : 'Try again')}</Button>
 }
 
 function why(error: unknown): string {
@@ -59,7 +70,11 @@ export function Rescue() {
   const isPhone = platform().kind === 'phone'
   if (found === 'gone')
     return (
-      <Page title={t('Your feeds are gone')} action={<WaysBack />} also={t('Begin anew')}>
+      <Page
+        title={t('Your feeds are gone')}
+        action={<WaysBack />}
+        also={<Button onClick={() => open()}>{t('Begin anew')}</Button>}
+      >
         {t(
           isPhone
             ? 'The file with your feeds and articles is empty or missing on this phone. With a backup or another device that syncs, most of it comes back.'
@@ -67,7 +82,7 @@ export function Rescue() {
         )}
       </Page>
     )
-  const isHalf = found !== undefined && found !== 'asked'
+  const isHalf = found === 'half'
   return (
     <Page
       title={t('Your data is damaged')}
@@ -76,7 +91,7 @@ export function Rescue() {
           {t(isHalf || error ? 'Go on' : 'Save what can be read')}
         </Button>
       }
-      also={isBusy ? undefined : wayOut(isHalf, found, error)}
+      also={isBusy ? undefined : <WayOut found={found} error={error} onError={setError} />}
     >
       {isBusy
         ? t('Saving what can still be read. This can take some minutes, so leave Flugpost open.')
@@ -139,7 +154,7 @@ const Page = ({
 }: {
   title: string
   action: ReactNode
-  also?: string
+  also?: ReactNode
   children: ReactNode
 }) => (
   <main className="grid h-full place-items-center" aria-live="polite">
@@ -148,7 +163,7 @@ const Page = ({
       action={
         <>
           {action}
-          {also && <Button onClick={() => open()}>{also}</Button>}
+          {also}
         </>
       }
     >
