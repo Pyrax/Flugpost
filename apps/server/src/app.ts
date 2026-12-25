@@ -122,6 +122,11 @@ function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: A
   app.get('/api/door', async (c) => {
     const token = getCookie(c, cookie)
     const signedIn = Boolean(token && (await readSession(system, token)))
+    // Every start of the app comes by here first. The session may have become longer while a window was open, which had
+    // no way to tell the browser.
+    if (token && signedIn) giveCookie(c, token)
+    // Nobody in between may keep an answer with a cookie.
+    c.header('Cache-Control', 'no-store')
     const fresh = !signedIn && !(await hasUsers(system))
     return c.json({ fresh, needsCode: Boolean(setupCode), signedIn })
   })

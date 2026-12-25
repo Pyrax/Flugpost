@@ -56,7 +56,7 @@ describe('the door of the server', () => {
 
   it('keeps a browser signed in for as long as it is used', async () => {
     let time = Date.parse('2026-12-01T08:00:00Z')
-    const { post, cookieOf } = await open(undefined, () => time)
+    const { app, post, cookieOf } = await open(undefined, () => time)
     const cookie = cookieOf(await post('/api/setup', { name: 'Ada', password }))
     const visit = () => post('/api/call/feeds.list', {}, cookie)
     expect((await visit()).headers.get('set-cookie')).toBeNull()
@@ -67,7 +67,10 @@ describe('the door of the server', () => {
       // The browser forgets the cookie after its own time, so it gets it again.
       expect(cookieOf(answer)).toEqual(cookie)
       expect(answer.headers.get('set-cookie')).toMatch(/Max-Age=\d{7}/)
+      // The web app asks this first at every start.
+      expect(cookieOf(await app.request('/api/door', { headers: cookie }))).toEqual(cookie)
     }
+    expect((await app.request('/api/door')).headers.get('set-cookie')).toBeNull()
   })
 
   it('lets people read while nothing can be stored', async () => {
