@@ -10,6 +10,7 @@ import type { ArticleRow } from '@flugpost/core'
 import { ArrowUp, ScrollText, Volume2 } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AiText } from '../app/late.tsx'
+import { smooth } from '../app/platform.ts'
 import { cameBack, navigate, pathOf } from '../app/router.ts'
 import { Meta, Row } from '../reading/Row.tsx'
 import { SwipeHint } from '../reading/Swipes.tsx'
@@ -106,7 +107,7 @@ function useSoftRoom<Element extends HTMLElement>(isHere: boolean) {
   useLayoutEffect(() => {
     if (wasHere.current === isHere) return
     wasHere.current = isHere
-    if (!isHere) return
+    if (!isHere || smooth() === 'instant') return
     const height = `${box.current?.offsetHeight}px`
     box.current?.animate(
       { height: ['0px', height], opacity: [0, 0, 1], overflow: ['clip', 'clip'] },
