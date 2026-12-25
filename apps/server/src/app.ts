@@ -259,7 +259,8 @@ export function createApp(options: AppOptions) {
 
   /** Browsers come with a cookie, apps and scripts with a key. Links and codes open nothing else. */
   const signedIn = async (c: Context<Env>, next: () => Promise<void>) => {
-    const key = c.req.header('authorization')?.replace(/^Bearer\s+/i, '')
+    // A name and a password in this header are for a web server in front of this one, and open nothing here.
+    const key = /^(?:Bearer\s+)?(\S+)$/i.exec(c.req.header('authorization') ?? '')?.[1]
     const token = key ?? getCookie(c, cookie)
     const session = token ? await readSession(system, token) : undefined
     if (!session || session.kind === 'invite' || session.kind === 'pair')

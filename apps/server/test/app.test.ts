@@ -105,6 +105,16 @@ describe('the door of the server', () => {
     const { key } = await added.json()
     const withKey = { ...evil, Authorization: `Bearer ${key}` }
     expect((await post('/api/call/feeds.list', {}, withKey)).status).toBe(200)
+
+    // The password of a web server in front counts for nothing, so the cookie has to be right and come from here.
+    const statusOf = async (headers: Record<string, string>) =>
+      (await post('/api/call/feeds.list', {}, headers)).status
+    const inFront = { Authorization: `Basic ${btoa('ada:secret')}` }
+    expect(await statusOf({ ...cookie, ...inFront })).toBe(200)
+    expect(await statusOf(inFront)).toBe(401)
+    expect(await statusOf({ ...cookie, ...inFront, ...evil })).toBe(403)
+    expect(await statusOf({ ...cookie, ...inFront, 'Sec-Fetch-Site': 'cross-site' })).toBe(403)
+    expect(await statusOf({ ...cookie, Authorization: 'Bearer wrong' })).toBe(401)
   })
 
   it('slows down guessing', async () => {
