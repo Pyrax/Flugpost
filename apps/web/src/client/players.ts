@@ -44,6 +44,8 @@ function follow(player: HTMLMediaElement, title: string, report: (error: unknown
   let isWanted = false
   /** How often it has failed since it was heard last. */
   let tries = 0
+  /** Whoever tapped Play, or was listening, does not know yet that it waits. */
+  let isNews = false
   /** Where it goes on after a gap. Whoever loads the file anew, such as the button of the player, forgets it. */
   let place: number | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -76,20 +78,26 @@ function follow(player: HTMLMediaElement, title: string, report: (error: unknown
     // What goes wrong here comes as an event too.
     player.play().catch(() => {})
   }
-  const fail = () => {
-    if (!player.error || !isWanted) return
-    place ??= player.currentTime
+  const tryLater = ({ code }: MediaError) => {
+    stopWaiting()
     // Once something has come, it says that the network was at fault, and otherwise only that nothing came.
-    const isCutOff = player.error.code === MediaError.MEDIA_ERR_NETWORK || !navigator.onLine
+    const isCutOff = code === MediaError.MEDIA_ERR_NETWORK || !navigator.onLine
     isWanted = tries < patience && (tries > 0 || isCutOff)
     if (!isWanted) toast(t('This cannot be played right now.'), { tone: 'error', of: sound })
-    else if (tries === 0)
+    else if (isNews)
       toast(t('It plays as soon as there is a connection.'), { tone: 'error', of: sound })
+    isNews = false
     tries = isWanted ? tries + 1 : 0
     if (isWanted) {
       waiting.add(player)
       timer = setTimeout(goOn, pause)
     }
+  }
+  const fail = () => {
+    if (!player.error) return
+    // It can also fail after a pause, for example when someone moves it without a connection.
+    place ??= player.currentTime
+    if (isWanted) tryLater(player.error)
     // The web view switches off the button of a player that got nothing. With its address anew, it can be used again.
     if (player.networkState === player.NETWORK_NO_SOURCE) {
       player.setAttribute('src', player.src)
@@ -98,12 +106,14 @@ function follow(player: HTMLMediaElement, title: string, report: (error: unknown
   }
   const hear = ({ type }: Event) => {
     if (type === 'play') {
+      isNews ||= !isWanted || timer !== undefined
       isWanted = true
       stopWaiting()
       goBack()
     }
     if (type === 'playing') {
       tries = 0
+      isNews = true
       place = undefined
       settle(sound)
     }
@@ -134,6 +144,7 @@ function follow(player: HTMLMediaElement, title: string, report: (error: unknown
     rest() {
       isWanted = false
       stopWaiting()
+      settle(sound)
       player.pause()
     },
     go,
