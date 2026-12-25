@@ -398,6 +398,203 @@ test('a new password is enough, and a wrong one changes nothing', async () => {
   expect(await client.call('sync.state', {})).toMatchObject({ error: undefined })
 })
 
+/** A phone whose storage has an address at home, where something else may answer in another network. */
+async function away() {
+  const storage = createWebdav()
+  const home = 'http://192.168.1.5/dav'
+  const feed = 'http://alpha.example/feed'
+  /** Who got the password. */
+  let got: string[] = []
+  let looks = 0
+  let isTired = false
+  const world = {
+    /** What answers in place of the storage, or of all addresses that fit. */
+    stranger: undefined as Stranger | undefined,
+    isOffline: false,
+    /** The storage at home is still there without the internet. */
+    isInternetGone: false,
+    /** The storage has no time for the next request after one with a password. */
+    isBusyAfter: false,
+  }
+  const { client, engine, pass } = await setup(
+    { [feed]: rss('Alpha', [{ title: 'One' }]) },
+    { kind: 'phone' },
+    (url, options) => {
+      const isHome = url.startsWith(home)
+      if (world.isOffline || (world.isInternetGone && !isHome))
+        return Promise.reject(new TypeError('fetch failed'))
+      const { stranger } = world
+      const { places = /192/, status = 0, realm, unasked = status } = stranger ?? {}
+      const hasPassword = Boolean(options?.headers?.Authorization)
+      if (stranger?.since && stranger.since === options?.method) stranger.since = undefined
+      const isStranger = status && places.test(url) && !stranger?.since
+      const isBusy = isTired && !hasPassword
+      if (isHome) isTired = world.isBusyAfter && hasPassword
+      if (isHome && hasPassword) got.push(isStranger ? 'stranger' : 'storage')
+      if (isHome && !hasPassword) looks++
+      if (isStranger || (isHome && isBusy))
+        return Promise.resolve({
+          ok: false,
+          status: isBusy ? 429 : hasPassword ? status : unasked,
+          url,
+          text: '<html><title>No</title></html>',
+          headers: new Headers(realm ? { 'WWW-Authenticate': `Basic realm="${realm}"` } : {}),
+        })
+      if (!isHome) return undefined
+      const answer = storage.http(url.replace(home, 'https://cloud.example/dav'), options)
+      return answer?.then((response) => ({ ...response, url }))
+    },
+  )
+  await client.call('feeds.add', { url: feed })
+  await client.call('sync.connect', {
+    kind: 'webdav',
+    user: 'ada',
+    password: 'app password',
+    url: home,
+  })
+  /** The app stays open for so long. Returns who got the password meanwhile. */
+  const wait = async (minutes: number) => {
+    got = []
+    looks = 0
+    for (let minute = 0; minute < minutes; minute++) {
+      pass(1)
+      await engine.tick()
+    }
+    return got
+  }
+  const state = () => client.call('sync.state', {})
+  return { storage, world, client, engine, pass, wait, state, looks: () => looks, got: () => got }
+}
+interface Stranger {
+  status: number
+  realm?: string
+  places?: RegExp
+  /** What it answers to someone without a password. */
+  unasked?: number
+  /** The first request that it answers. The device changes the network there. */
+  since?: string
+}
+
+const printer: Stranger = { status: 401, realm: 'Printer' }
+
+test.each<{ name: string; stranger: Stranger }>([
+  { name: 'another device', stranger: printer },
+  { name: 'a firewall', stranger: { status: 403 } },
+  { name: 'a network that refuses everything', stranger: { status: 403, places: /^http:/ } },
+  {
+    name: 'one that has no clear answer without it',
+    stranger: { status: 401, unasked: 500 },
+  },
+])('syncs again soon after $name refused the password', async ({ stranger }) => {
+  const { world, wait, state } = await away()
+  expect(await wait(6)).toEqual(['storage'])
+  world.stranger = stranger
+  // Nobody there gets it every five minutes.
+  expect((await wait(3 * 60)).length).toBeLessThanOrEqual(2)
+  expect(await state()).toMatchObject({ signedOut: true })
+  world.isOffline = true
+  expect(await wait(30)).toEqual([])
+  Object.assign(world, { isOffline: false, stranger: undefined })
+  await wait(5)
+  expect(await state()).toMatchObject({ signedOut: undefined, error: undefined })
+})
+
+test('syncs again soon after a strange network came in the middle of a round', async () => {
+  const { storage, world, client, wait, state } = await away()
+  // The pause after this has nothing to do with the stranger.
+  await client.call('settings.update', { theme: 'station' })
+  storage.trouble = { status: 413, text: '', method: 'PUT' }
+  await wait(day + 3 * 60)
+  storage.trouble = undefined
+  world.stranger = { ...printer, since: 'PUT' }
+  await client.call('sync.now', {})
+  expect(await state()).toMatchObject({ signedOut: true })
+  world.stranger = undefined
+  await wait(5)
+  expect(await state()).toMatchObject({ signedOut: undefined, error: undefined })
+})
+
+test('syncs again soon when the network changes in the round that began at home', async () => {
+  const { world, client, wait, state } = await away()
+  await wait(6)
+  world.stranger = printer
+  await wait(60)
+  await client.call('settings.update', { theme: 'station' })
+  world.stranger = { ...printer, since: 'PUT' }
+  expect(await wait(5)).toEqual(['storage', 'stranger'])
+  expect(await state()).toMatchObject({ signedOut: true })
+  world.stranger = undefined
+  await wait(5)
+  expect(await state()).toMatchObject({ signedOut: undefined, error: undefined })
+})
+
+test('sends a wrong password to its own storage once a day, wherever the phone was meanwhile', async () => {
+  const { storage, world, wait, state, looks } = await away()
+  storage.password = 'another one'
+  expect(await wait(6)).toEqual(['storage'])
+  expect(await state()).toMatchObject({ signedOut: true })
+  // It only looks who is there, and not more often than it would sync.
+  expect(await wait(3 * 60)).toEqual([])
+  expect(looks()).toBeLessThanOrEqual(36)
+  const others: Stranger[] = [
+    printer,
+    ...[403, 404, 429, 503].map((status) => ({ status })),
+    { status: 404, unasked: 401 },
+    { status: 500, unasked: 403 },
+  ]
+  for (const stranger of [...others, ...others]) {
+    world.stranger = stranger
+    await wait(20)
+    world.stranger = undefined
+    expect(await wait(20)).toEqual([])
+  }
+  // 12 hours and 26 minutes have passed since the first time.
+  expect(await wait(11 * 60 + 20)).toEqual([])
+  expect((await wait(20)).length).toBe(1)
+  expect(await wait(day - 60)).toEqual([])
+})
+
+test('a pull to refresh does not send a wrong password again while the storage takes its time', async () => {
+  const { storage, client, engine, pass, wait, got } = await away()
+  expect(await wait(1)).toEqual([])
+  storage.password = 'another one'
+  let goOn = () => {}
+  storage.pause = new Promise((resolve) => {
+    goOn = resolve
+  })
+  pass(6)
+  const work = engine.tick()
+  await expect.poll(() => got()).toEqual(['storage'])
+  for (let pull = 0; pull < 3; pull++) {
+    pass(1)
+    await client.call('feeds.refresh', {})
+  }
+  goOn()
+  await work
+  await client.call('sync.now', { isAsked: false })
+  expect(got()).toEqual(['storage'])
+})
+
+test('a storage that is busy after a wrong password does not get it again soon', async () => {
+  const { storage, world, wait } = await away()
+  await wait(6)
+  storage.password = 'another one'
+  world.isBusyAfter = true
+  // Once more, because nobody knows yet who has refused it.
+  expect(await wait(3 * 60)).toEqual(['storage', 'storage'])
+})
+
+test('sends a wrong password once a day also while the internet is gone', async () => {
+  const { storage, world, client, wait, got } = await away()
+  await wait(6)
+  world.isInternetGone = true
+  storage.password = 'another one'
+  expect(await wait(3 * 60)).toEqual(['storage'])
+  // The app on a computer also does this when someone turns to another window.
+  await client.call('sync.now', { isAsked: false })
+  expect(got()).toEqual(['storage'])
+})
+
 /** Two devices that share a storage, and a round on each of them that sees what the other one did. */
 async function pair() {
   const storage = createWebdav()
