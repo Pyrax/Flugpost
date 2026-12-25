@@ -659,6 +659,18 @@ test('tells what is new on Home without going through all articles', async () =>
   )
 })
 
+test('opens the bookmarks without going through all articles', async () => {
+  const db = openNodeDb(':memory:')
+  const { client } = await setup({}, {}, undefined, db)
+  const all = vi.spyOn(db, 'all')
+  await client.call('articles.list', { view: 'bookmarks' })
+  const [sql, params] = all.mock.calls.find(([sql]) => sql.includes('marks m')) ?? []
+  const plan = await db.all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`, params)
+  expect(plan.map(({ detail }) => detail)).toContain(
+    'SEARCH m USING INDEX marks_bookmarked (user_id=? AND bookmarked_at>?)',
+  )
+})
+
 test('a feed from the web cannot make the app open addresses at home', async () => {
   for (const url of [
     'http://localhost:4400/',
