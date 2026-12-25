@@ -565,6 +565,20 @@ test.describe('with a finger', () => {
     expect(await place()).toBe(before)
   })
 
+  test('keeps the line that someone reads when the phone is turned', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 480 })
+    await page.goto('/#/unread')
+    await page.getByRole('link', { name: /Night trains return/ }).tap()
+    const paragraph = page.getByText('The railways bought 78 used')
+    await paragraph.evaluate((it) => it.scrollIntoView())
+    // The page remembers the line two pictures later, when the scrolling is over.
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    )
+    await page.setViewportSize({ width: 915, height: 412 })
+    await expect(paragraph).toBeInViewport({ ratio: 1 })
+  })
+
   test('shows what a website has changed in an article since it was read', async ({ page }) => {
     await page.goto('/#/all')
     await page.getByRole('link', { name: /Fake updates.*Edited/ }).tap()

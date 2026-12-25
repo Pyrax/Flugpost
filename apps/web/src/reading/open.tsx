@@ -3,7 +3,7 @@ import { choices, useSettings } from '@flugpost/app/settings'
 import { store } from '@flugpost/app/store'
 import type { ArticleRow } from '@flugpost/core'
 import { ALargeSmall } from 'lucide-react'
-import type { ComponentType } from 'react'
+import { type ComponentType, type RefObject, useEffect } from 'react'
 import { Photo } from '../ui/index.tsx'
 
 /*
@@ -24,26 +24,70 @@ export const sendTo = store<string | undefined>(undefined)
 /** The article whose note is being written. */
 export const noteEditor = store<string | undefined>(undefined)
 
-/** Holds the line that someone is reading where it is, while the whole text gets another size. */
-function holdLine() {
-  const box = document.querySelector('.reader')
+/** The line that someone is reading, and the way back to it once the text looks different. */
+function lineOf(box: Element | null | undefined) {
   // Below the title there is nothing to hold yet.
-  if (!box?.scrollTop) return
-  const line = box.getBoundingClientRect().top + box.clientHeight / 3
+  if (!box?.scrollTop) return undefined
+  const lineIn = () => box.getBoundingClientRect().top + box.clientHeight / 3
+  const line = lineIn()
   const text = [...box.querySelectorAll('.prose > *')].find(
     (part) => part.getBoundingClientRect().bottom > line,
   )
-  if (!text) return
+  if (!text) return undefined
   const { top, height } = text.getBoundingClientRect()
   const share = Math.max(0, line - top) / height
-  const observer = new ResizeObserver(() => {
-    const now = text.getBoundingClientRect()
-    if (now.height === height) return
+  const below = Math.max(0, top - line)
+  return {
+    text,
+    height,
+    goBack() {
+      // The text may be another one by now, for example a translation.
+      if (!text.isConnected) return
+      const now = text.getBoundingClientRect()
+      box.scrollTop += now.top + share * now.height - below - lineIn()
+    },
+  }
+}
+
+/** Holds the line where it is, while the whole text gets another size. */
+function holdLine() {
+  const held = lineOf(document.querySelector('.reader'))
+  if (!held) return
+  const observer = new ResizeObserver(([entry]) => {
+    if (entry?.target.getBoundingClientRect().height === held.height) return
     observer.disconnect()
-    box.scrollTop += now.top + share * now.height - Math.max(line, top)
+    held.goBack()
   })
-  observer.observe(text)
+  observer.observe(held.text)
   setTimeout(() => observer.disconnect(), 1000)
+}
+
+/**
+ * The same when someone turns the phone. The page hears of it when the text has its new width already, so this always
+ * knows the line. A browser holds it only where nothing else around the text changes.
+ */
+export function useSameLine(scroller: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const box = scroller.current
+    if (!box) return
+    let width = box.clientWidth
+    let held: ReturnType<typeof lineOf>
+    const remember = () => {
+      held = lineOf(box)
+    }
+    const observer = new ResizeObserver(() => {
+      // The keyboard changes only the height.
+      if (box.clientWidth === width) return
+      width = box.clientWidth
+      held?.goBack()
+    })
+    observer.observe(box)
+    box.addEventListener('scrollend', remember)
+    return () => {
+      observer.disconnect()
+      box.removeEventListener('scrollend', remember)
+    }
+  }, [scroller])
 }
 
 /** Larger or smaller text, chosen while the article can be seen. */
