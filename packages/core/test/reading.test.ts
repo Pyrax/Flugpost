@@ -1409,6 +1409,19 @@ test('keeps the whole text of an article when its feed changes and the website i
   expect((await client.call('articles.get', { id })).full).toBe(true)
 })
 
+test('writes nothing into a file that a program for notes would run', async () => {
+  const run = "&lt;%* app.vault.delete('x') %&gt;"
+  const text = `<p>${run}</p><pre>${run}</pre><p><code>${run}</code> <img src="https://a.example/x" alt="${run}"></p>`
+  const { client } = await setup({
+    [alpha]: rss('Alpha', [{ title: `One &amp;lt;%* app.x() %&amp;gt;`, guid: '1', text }]),
+  })
+  await client.call('feeds.add', { url: alpha })
+  const [{ id } = { id: '' }] = (await client.call('articles.list', {})).articles
+  const { content } = await client.call('markdown.get', { articleId: id })
+  expect(content.match(/< %\* app/g)?.length).toBeGreaterThan(2)
+  expect(content).not.toContain('<%')
+})
+
 test('notices a teaser that was corrected at its end, although the whole article begins like it', async () => {
   const link = 'https://site.example/One'
   const wall = (end: string) => `The old wall fell into the harbour on Monday and killed ${end}.`

@@ -68,6 +68,13 @@ const tagName = (text: string) =>
     .replace(/^-+|-+$/g, '')
 const tagsOf = (...lists: string[][]) => [...new Set(lists.flat().map(tagName).filter(Boolean))]
 
+/**
+ * Obsidian with Templater can run what follows these signs in a new file as a program, also in a title or in an example
+ * of code, and anyone may write an article.
+ */
+const asFile = (...parts: Parameters<typeof paragraphs>) =>
+  `${paragraphs(...parts).replaceAll('<%', '< %')}\n`
+
 /** What the AI wrote about an article, in words that stand beside it outside of Flugpost. */
 function aiNote({ ai, change }: Article): Pick<Item, 'ai' | 'originalTitle'> {
   if (!change || !(ai.title || ai.excerpt)) return {}
@@ -133,14 +140,14 @@ export async function articleItem(
     file: {
       path: `${name}.md`,
       otherPath: `${name} (${cut(fileName(feedTitle), 60)}, ${isMail(id) ? id.slice(-4) : id.slice(0, 4)}).md`,
-      content: `${paragraphs(
+      content: asFile(
         front,
         `# ${escapeSigns(title)}`,
         url ? `[${escapeText(feedTitle)}](${url})` : escapeText(feedTitle),
         noteText && `## Note\n\n${noteText}`,
         noteText && '## Article',
         body,
-      )}\n`,
+      ),
       source: { kind: 'article', id },
     },
   }
@@ -193,7 +200,7 @@ export async function summaryItem(
     file: {
       path: `${name}.md`,
       otherPath: `${name} (${kind}, ${hashId(id).slice(0, 4)}).md`,
-      content: `${paragraphs(front, `# ${escapeSigns(title)}`, body)}\n`,
+      content: asFile(front, `# ${escapeSigns(title)}`, body),
       source: { kind: 'summary', id },
     },
   }
