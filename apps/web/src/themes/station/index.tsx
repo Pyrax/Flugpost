@@ -152,8 +152,15 @@ function Home({ home }: { home: HomeModel }) {
   const [pointed, setPointed] = useState<ArticleRow>()
   useBeginning(home, () => setPointed(undefined))
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000)
-    return () => clearInterval(timer)
+    // The clock stands still behind an article and while the phone shows something else, such as at night.
+    const goOn = () => setNow((now) => (Date.now() - now < 30_000 ? now : Date.now()))
+    goOn()
+    const timer = setInterval(goOn, 60_000)
+    document.addEventListener('visibilitychange', goOn)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', goOn)
+    }
   }, [])
   const { take, rest, sections } = places(home)
   const [lead] = take([home.lead, ...home.latest], 1)
