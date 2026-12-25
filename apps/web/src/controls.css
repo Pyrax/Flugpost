@@ -356,6 +356,8 @@ textarea.input {
 .choices {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  /* Otherwise a name of three lines runs into the next one as soon as the list has to scroll. */
+  grid-auto-rows: max-content;
   gap: 0.25rem;
   max-height: 14rem;
   padding: 0.75rem;
