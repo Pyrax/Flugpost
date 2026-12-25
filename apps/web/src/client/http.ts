@@ -1,10 +1,20 @@
 import { t } from '@flugpost/app/language'
 import { type Article, type Client, type EngineEvent, type Input, UserError } from '@flugpost/core'
+import { type Stop, stopIn } from '@flugpost/core/stop'
 import { forgetFolder } from '../app/folder.ts'
 import { isTouch } from '../app/platform.ts'
 import { listenTo, type News } from './events.ts'
 
 class SignedOut extends Error {}
+
+/** The server is there, but takes or gives nothing for a while. What was kept helps, as it does without a connection. */
+class Stopped extends TypeError {
+  readonly stop: Stop
+  constructor(stop: Stop) {
+    super()
+    this.stop = stop
+  }
+}
 
 /** Marks made without a connection wait here and are sent when it is back. */
 const waitingKey = 'flugpost:waiting'
@@ -93,6 +103,7 @@ const missed: EngineEvent = {
     'rules',
     'accounts',
     'connections',
+    'storage',
   ],
 }
 
@@ -122,6 +133,8 @@ async function ask(base: string, name: string, input: unknown, person: string | 
   const { ok, status } = response
   // The server itself sends JSON. What stands in front of it answers in another way while the server does not.
   const isOurs = response.headers.get('Content-Type')?.includes('json')
+  const stop = !ok && stopIn(await response.clone().text(), Date.now())
+  if (stop) throw new Stopped(stop)
   if (!isOurs && (ok || status >= 500)) throw new TypeError(response.statusText)
   return { ok, status, answer: isOurs ? await response.json() : undefined }
 }
@@ -159,10 +172,22 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
   let person: string | null = null
   /** In a bad network, a browser can wait for minutes. Then nobody waits for an answer that was kept, until one comes. */
   let isStuck = false
+  /** Until then, no mark tries whether the server takes anything again. */
+  let restsUntil = 0
+  /** Why nothing new is kept there, as far as Home knows. */
+  let stopped: Stop['kind'] | undefined
+  const notice = (kind?: Stop['kind']) => {
+    restsUntil = kind ? Date.now() + 5 * 60_000 : 0
+    const isNews = kind !== stopped
+    stopped = kind
+    return isNews
+  }
   const post = async (name: string, input: unknown) => {
     person ??= localStorage.getItem(personKey)
     const { ok, status, answer } = await ask(base, name, input, person).catch((error) => {
       if (error instanceof NoAnswer) isStuck = true
+      if (error instanceof Stopped && notice(error.stop.kind))
+        tell({ type: 'changed', topics: ['storage'] })
       throw error
     })
     if (isStuck) tell(missed)
@@ -180,7 +205,8 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
     const key = keyOf(name, input)
     const asked = post(name, input).then((answer) => {
       void remember(key, answer)
-      return answer
+      // It does not know about the marks that still wait here.
+      return readWaiting().length > 0 ? renewed(JSON.stringify(answer), Date.now()) : answer
     })
     return isStuck ? soon(asked, key) : asked
   }
@@ -194,7 +220,7 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
   let isSending = false
   let failures = 0
   const sendWaiting = async () => {
-    if (isSending) return
+    if (isSending || Date.now() < restsUntil) return
     isSending = true
     // Each one waits until the server has it, because the page can be closed at any time.
     for (let next = readWaiting()[0]; next; next = readWaiting()[0]) {
@@ -215,6 +241,24 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
     isSending = false
   }
 
+  /** What there is without an answer of the server. */
+  const instead = async (name: string, input: unknown, error: unknown): Promise<unknown> => {
+    if (mayWait(name, error)) wait(name, input)
+    const stop = error instanceof Stopped ? error.stop : undefined
+    // A server that is older does not know this question, and without a connection nobody knows the answer.
+    if (name === 'storage.state') return stop ?? {}
+    // fetch() fails with a TypeError when there is no connection.
+    if (!(error instanceof TypeError)) throw error
+    if (kept.has(name)) {
+      const old = await recall(keyOf(name, input))
+      if (old !== undefined) return old
+    }
+    if (later.has(name)) return undefined
+    if (!stop) throw new UserError(t('There is no connection to your server.'), 503)
+    const { limitText, stopText } = await import('@flugpost/app/stopped')
+    throw new UserError(stop.kind === 'limit' ? limitText(stop) : stopText(stop, true), 503)
+  }
+
   return {
     async call(name, input) {
       // In their order. Otherwise a bookmark that waits would come back after it was removed.
@@ -225,19 +269,12 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
       }
       try {
         const answer = await load(name, input)
+        if (name === 'storage.state') notice(answer.kind)
         if (renewing.has(name)) void remember(keyOf('articles.get', { id: answer.id }), answer)
         void sendWaiting()
         return answer
       } catch (error) {
-        if (mayWait(name, error)) wait(name, input)
-        // fetch() fails with a TypeError when there is no connection.
-        if (!(error instanceof TypeError)) throw error
-        if (kept.has(name)) {
-          const old = await recall(keyOf(name, input))
-          if (old !== undefined) return old as never
-        }
-        if (later.has(name)) return undefined as never
-        throw new UserError(t('There is no connection to your server.'), 503)
+        return (await instead(name, input, error)) as never
       }
     },
     subscribe(listener) {

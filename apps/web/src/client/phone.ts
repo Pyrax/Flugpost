@@ -5,6 +5,7 @@ import { toast } from '@flugpost/app/toast'
 import { isMail } from '@flugpost/core/mail/privacy'
 import { type Platform, setPlatform } from '../app/platform.ts'
 import { isIphone } from '../app/shell.ts'
+import { damage } from './damage.ts'
 import { ask } from './phone-native.ts'
 import { showPlayers } from './players.ts'
 
@@ -48,6 +49,7 @@ const phone: Platform = {
     return notices === 'yes'
   },
   openNoticeSettings: () => void ask('note_settings').catch(report),
+  rescue: damage.ask,
 }
 
 /** Which text Android reads, so that nothing it says about an earlier one counts. */

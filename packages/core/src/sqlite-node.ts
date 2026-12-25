@@ -1,13 +1,28 @@
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import type { Db, Statement, Value } from './db.ts'
 
+function open(path: string, first = ''): DatabaseSync {
+  const db = new DatabaseSync(path)
+  try {
+    // After a large change, the file beside the database would keep its size for good without a limit.
+    db.exec(
+      `${first}PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA journal_size_limit = 4000000`,
+    )
+    return db
+  } catch (error) {
+    db.close()
+    // A full disk has no room for what several programs share, but one that is alone can read, see db.rs in apps/desktop.
+    if (!first)
+      try {
+        return open(path, 'PRAGMA locking_mode = EXCLUSIVE; ')
+      } catch {}
+    throw error
+  }
+}
+
 /** SQLite as it comes with Node. Used by the server, the tests and the demo. */
 export function openNodeDb(path: string): Db & { close(): void } {
-  const db = new DatabaseSync(path)
-  // After a large change, the file beside the database would keep its size for good without a limit.
-  db.exec(
-    'PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA journal_size_limit = 4000000',
-  )
+  const db = open(path)
   const prepared = new Map<string, StatementSync>()
   const prepare = (sql: string) => {
     let statement = prepared.get(sql)

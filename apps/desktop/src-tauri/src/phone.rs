@@ -60,6 +60,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             db::db_read,
             db::db_batch,
+            db::db_aside,
             mail::mail,
             names::has_address,
             network::load_page,

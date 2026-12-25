@@ -1,6 +1,7 @@
 import { UserError } from '@flugpost/core'
 import { afterEach, expect, it, vi } from 'vitest'
 import { messageOf } from '../src/data.ts'
+import { limitText, stopText, tidyText } from '../src/stopped.ts'
 import { during, settle, toast, toasts, undoLast } from '../src/toast.ts'
 
 afterEach(() => {
@@ -75,9 +76,10 @@ it('drops the message about a command that failed as soon as it works', () => {
 })
 
 it('tells nobody to delete their data because another service has a problem', () => {
-  vi.stubGlobal('document', { documentElement: { dataset: { shell: 'android' } } })
   const damaged = 'database disk image is malformed'
-  expect(messageOf(new Error(damaged))).toContain('clear the storage of Flugpost')
+  const text = messageOf(new Error(damaged))
+  expect(text).toContain('Some of your data on this device is damaged')
+  expect(text).not.toMatch(/delete|clear|again/)
   expect(messageOf(new Error('database or disk is full'))).toContain('Free some space')
   for (const error of [
     new UserError(`gotify.example answered with error 500: ${damaged}`),
@@ -85,4 +87,20 @@ it('tells nobody to delete their data because another service has a problem', ()
     new Error('malformed JSON'),
   ])
     expect(messageOf(error)).toBe(error.message)
+})
+
+it('says in the time of the person when a server on Cloudflare goes on', () => {
+  const until = Date.UTC(2026, 11, 26)
+  const time = new Date(until).toTimeString().slice(0, 5)
+  vi.stubGlobal('navigator', { language: 'en-GB' })
+  for (const text of [
+    stopText({ kind: 'limit', until }, true),
+    limitText({ kind: 'limit', until }),
+  ])
+    expect(text).toContain(`at ${time}`)
+  // Only on a device can the person free some space.
+  expect(stopText({ kind: 'full' }, false)).toContain('you free some space')
+  expect(stopText({ kind: 'full' }, true)).toContain('your server')
+  expect(tidyText({ deleted: 12, isFull: false })).toContain('room')
+  for (const deleted of [0, 12]) expect(tidyText({ deleted, isFull: true })).toContain('Free some')
 })

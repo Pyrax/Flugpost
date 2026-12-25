@@ -5,6 +5,7 @@ import type { Db } from './db.ts'
 import type { Hub } from './feed/hub.ts'
 import type { Http } from './http.ts'
 import type { Wire } from './mail/wire.ts'
+import type { Stop } from './stop.ts'
 
 /** What a device or server can do beyond the database and the network. Everything here is optional. */
 export interface Host {
@@ -67,9 +68,17 @@ export interface PushSubscription {
   keys: { p256dh: string; auth: string }
 }
 
+/** Whether the database takes anything new, see room.ts. */
+export interface Room {
+  stop(): Stop | undefined
+  /** Tries to store something after it was full, unless somebody did that during the `pause`. Fails when it still is. */
+  tryAgain(pause?: number): Promise<void>
+}
+
 /** The engine without a person: used by everything that runs on a timer. */
 export interface System {
   db: Db
+  room: Room
   http: Http
   host: Host
   now(): number
@@ -105,6 +114,8 @@ export type Topic =
   | 'ai'
   | 'accounts'
   | 'connections'
+  /** Whether anything new can be kept. */
+  | 'storage'
 
 /** Without a userId an event concerns everyone, such as new articles from a shared feed. */
 export type EngineEvent =

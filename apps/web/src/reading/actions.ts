@@ -21,7 +21,7 @@ export function useArticleActions() {
     openOriginal(article: Pick<ArticleRow, 'id' | 'url' | 'read' | 'others'>) {
       if (!article.url) return
       window.open(article.url, '_blank', 'noopener,noreferrer')
-      if (!article.read) void marks.readStory(article)
+      if (!article.read) void marks.readStory(article, true, true)
       void client.call('articles.track', { id: article.id }).catch(() => {})
     },
     share({ title, url }: Pick<ArticleRow, 'title' | 'url'>) {

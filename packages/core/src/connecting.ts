@@ -3,7 +3,7 @@ import { clouds, registrationOf, SignedOutError } from './clouds/index.ts'
 import type { CloudKind, Invitation } from './clouds/types.ts'
 import { type Context, UserError } from './context.ts'
 import type { Db } from './db.ts'
-import { exchange, keepProgress, noServer } from './exchange.ts'
+import { exchange, keepProgress, noServer, refusal } from './exchange.ts'
 import { isUntrusted, noTrust } from './http.ts'
 import { isHeldUp, isWebPage, signInFirst } from './online.ts'
 import {
@@ -100,7 +100,7 @@ async function keyFor(
   if (response.ok && isWebPage(response.text))
     throw new UserError((await isHeldUp(context, url)) ? signInFirst : noServer(url))
   const { key } = (response.ok ? JSON.parse(response.text) : {}) as { key?: string }
-  if (!key) throw new UserError(`The server answered with error ${response.status}.`)
+  if (!key) throw refusal(response, context.now())
   return key
 }
 
@@ -112,9 +112,10 @@ export async function syncIfDue(context: Context, pause = 5 * minute): Promise<v
   if (open?.code && context.now() < open.until)
     await finishCloud(context, open.kind, undefined, true).catch(() => {})
   if (!(await readPlace(context))) return
-  const { at = 0, signedOut } = (await readStatus(context)) ?? {}
+  const { at = 0, signedOut, limitedUntil = 0 } = (await readStatus(context)) ?? {}
+  const isLimited = context.now() < limitedUntil
   // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
-  const every = signedOut ? 24 * 60 * minute : pause
+  const every = signedOut ? 24 * 60 * minute : isLimited ? 60 * minute : pause
   // A time that lies ahead is from a clock that was wrong for a moment.
   if (Math.abs(context.now() - at) >= every) await syncNow(context, false)
 }

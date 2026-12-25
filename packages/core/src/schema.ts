@@ -278,7 +278,11 @@ async function versionOf(db: Db): Promise<number> {
   return row?.version ?? 0
 }
 
-export async function migrate(db: Db): Promise<void> {
+/**
+ * Says whether the database was empty. `most` leaves the steps after it out, for one that takes in a database of an
+ * earlier version, see rescue.ts.
+ */
+export async function migrate(db: Db, most = migrations.length): Promise<boolean> {
   // Where nothing more can be stored, even a table that is there may not be created, and people can still read.
   const current = await versionOf(db).catch(async () => {
     await db.run('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)')
@@ -286,7 +290,7 @@ export async function migrate(db: Db): Promise<void> {
   })
   for (const [index, statements] of migrations.entries()) {
     const version = index + 1
-    if (version <= current) continue
+    if (version <= current || version > most) continue
     try {
       await db.batch([
         ...statements.map((sql) => ({ sql })),
@@ -297,4 +301,5 @@ export async function migrate(db: Db): Promise<void> {
       if ((await versionOf(db)) < version) throw error
     }
   }
+  return current === 0
 }

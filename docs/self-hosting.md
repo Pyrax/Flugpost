@@ -113,6 +113,8 @@ node apps/server/dist/server.js restore backup.db
 
 The backup is checked before anything changes, and the database from before stays next to it as `flugpost.db.old`.
 
+When the database is damaged, the server does not start and says so in its log. Bring back the last backup in the same way. When the disk is full, everybody can go on reading, and a line on Home says that nothing new is kept. As soon as there is room, it goes on by itself.
+
 Each person can also export everything of theirs under Settings, Import and export.
 
 An update:

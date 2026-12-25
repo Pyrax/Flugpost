@@ -88,3 +88,21 @@
     clip-path: inset(50%);
   }
 }
+/* Above all of it for as long as nothing new can be kept, see Stopped.tsx. */
+.stopped {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem 1rem;
+  margin: 0.5rem var(--gutter);
+  padding: 0.85rem 1rem;
+  font-size: 0.9375rem;
+  > p {
+    flex: 1 1 16rem;
+  }
+}
+:is([data-theme="night-market"], [data-theme="station"]) .home > .stopped {
+  margin-inline: 0;
+}

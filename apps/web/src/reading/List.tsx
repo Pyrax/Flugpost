@@ -107,7 +107,7 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
     scroller,
     articles,
     settings?.readOnScroll ?? false,
-    (passed) => void marks.readStories(passed),
+    (passed) => void marks.readStories(passed, true, true),
   )
 
   const showDays = Boolean(settings) && isIncoming(route.view)
