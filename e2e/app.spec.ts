@@ -585,13 +585,12 @@ test.describe('with a finger', () => {
     await remembered(page)
     await page.setViewportSize({ width: 412, height: 915 })
     await expect(row).toBeInViewport({ ratio: 1 })
-    // But a new visit begins at the top.
+    // The name of the page leads there as well.
     await page.goto('/#/settings')
     await expect(row).toBeHidden()
     await page.setViewportSize({ width: 915, height: 412 })
-    await page.goto('/#/home')
-    await remembered(page)
-    expect(await page.locator('.main > .home').evaluate((it) => it.scrollTop)).toBe(0)
+    await page.getByRole('link', { name: 'Home' }).tap()
+    await expect(row).toBeInViewport({ ratio: 1 })
   })
 
   /** A finger on the middle of something, which can move from there. */
@@ -748,6 +747,54 @@ test.describe('with a finger', () => {
     await expect.poll(place).toBe(before)
   })
 
+  test('the bar at the bottom is always there, and leads to where someone was', async ({
+    page,
+  }) => {
+    const tab = (name: string) =>
+      page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name })
+    const depth = (box: Locator) => expect.poll(() => box.evaluate((it) => it.scrollTop))
+    const [home, feeds, reader] = [
+      page.locator('.home'),
+      page.locator('#main .page'),
+      page.locator('.reader'),
+    ]
+    await page.goto('/#/home')
+    const story = home.getByRole('link', { name: /Flamingos return/ }).first()
+    await story.scrollIntoViewIfNeeded()
+    const place = () => story.evaluate((it) => Math.round(it.getBoundingClientRect().top))
+    const before = await place()
+    await tab('Feeds').tap()
+    await feeds.evaluate((box) => box.scrollTo(0, 200))
+    await tab('Home').tap()
+    await expect.poll(place).toBe(before)
+
+    // An open article is a place, too.
+    await story.tap()
+    await expect
+      .poll(() =>
+        reader.evaluate((box) => {
+          box.scrollTo(0, 60)
+          return box.scrollTop
+        }),
+      )
+      .toBe(60)
+    await tab('Feeds').tap()
+    await depth(feeds).toBe(200)
+    await tab('Home').tap()
+    await depth(reader).toBe(60)
+
+    // The same name leads out step by step: from the assistant, from the article, and then to the top.
+    await page.getByRole('button', { name: 'Ask the assistant' }).tap()
+    await expect(page.getByRole('complementary', { name: 'Assistant' })).toBeVisible()
+    await tab('Home').tap()
+    await expect(page.getByRole('complementary', { name: 'Assistant' })).toBeHidden()
+    await expect(reader).toBeVisible()
+    await tab('Home').tap()
+    await expect.poll(place).toBe(before)
+    await tab('Home').tap()
+    await depth(home).toBe(0)
+  })
+
   test.describe('in the Android app', () => {
     test.use({ contextOptions: { reducedMotion: 'no-preference' } })
 
@@ -805,7 +852,18 @@ test.describe('with a finger', () => {
       // An article that closes stays as it is, also when an earlier visit ended further down.
       const reader = page.locator('.main .reader')
       const visit = async (top: number) => {
-        await story.dispatchEvent('click')
+        // The page that comes does not cover the bar at the bottom.
+        const isBarFree = await story.evaluate(async (it) => {
+          let isFree = true
+          it.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+          do {
+            await new Promise(requestAnimationFrame)
+            const over = document.elementFromPoint(innerWidth / 2, innerHeight - 8)
+            isFree &&= over?.closest('.tabs') != null
+          } while (document.querySelector('[data-glide]'))
+          return isFree
+        })
+        expect(isBarFree).toBe(true)
         await expect(home).toBeHidden()
         await reader.evaluate((box, y) => box.scrollTo(0, y), top)
         await expect.poll(() => reader.evaluate((box) => box.scrollTop)).toBe(top)
@@ -868,14 +926,16 @@ test.describe('with a finger', () => {
     const paragraph = page.getByText('The city wants to relieve its buses')
     const original = page.getByText('昨年の紅葉の季節')
     await paragraph.evaluate((it) => it.scrollIntoView())
-    const place = async () => Math.round((await paragraph.boundingBox())?.y ?? 0)
-    const before = await place()
+    const top = async () => (await paragraph.boundingBox())?.y ?? 0
+    const before = await top()
+    // The browser scrolls by whole pixels, and a line may begin between two of them.
+    const moved = async () => Math.abs((await top()) - before)
     await button.tap()
     await expect(original).toBeInViewport()
-    expect(await place()).toBe(before)
+    expect(await moved()).toBeLessThan(1)
     await button.tap()
     await expect(original).toBeHidden()
-    expect(await place()).toBe(before)
+    expect(await moved()).toBeLessThan(1)
   })
 
   test('keeps the line that someone reads when the phone is turned', async ({ page }) => {

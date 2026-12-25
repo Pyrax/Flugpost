@@ -66,8 +66,8 @@ type Tab = 'yours' | 'discover' | 'statistics'
 export function Feeds({ tab = 'yours' }: { tab?: string }) {
   const now: Tab = tab === 'discover' || tab === 'statistics' ? tab : 'yours'
   const page = useRef<HTMLDivElement>(null)
-  // Whoever goes back is brought to their old place after this.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the tabs share one page, and each starts at its top
+  // Whoever was there before is brought to their old place after this.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the tabs share one page, and each has its own place
   useLayoutEffect(() => {
     page.current?.scrollTo(0, 0)
   }, [now])
@@ -88,7 +88,7 @@ export function Feeds({ tab = 'yours' }: { tab?: string }) {
             onChange={(next) =>
               navigate(
                 { view: 'feeds', id: next === 'yours' ? undefined : next },
-                { replace: true },
+                { replace: true, goesOn: 'far' },
               )
             }
           />
