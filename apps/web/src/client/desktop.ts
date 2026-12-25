@@ -44,9 +44,13 @@ async function startEngine(): Promise<Client> {
         ? wasAway(args as { since: number })
         : invoke(command, args as InvokeArgs, options as InvokeOptions),
   )
+  /** Whether something has changed since Home was kept. */
+  let isBehind = true
   /** On a phone, photos wait until someone leaves the app, and after that for Wi-Fi. */
-  const keep = (mayLoad = !isPhone || (document.hidden && isFree())) =>
-    keepFront(client, fetchOut, mayLoad).catch(report)
+  const keep = (mayLoad = !isPhone || (document.hidden && isFree())) => {
+    isBehind = false
+    return keepFront(client, fetchOut, mayLoad).catch(report)
+  }
   /** What the page in the background has stored while this one was there or not, see background.ts. */
   const hearBackground = () => {
     const topics = isPhone ? takeChanges() : []
@@ -75,8 +79,12 @@ async function startEngine(): Promise<Client> {
     toast(problem, { tone: 'error' })
   }
   const work = (isShort = false) =>
-    // In a short round, a slow photo comes later. The text is kept before the photos.
-    round(isShort).then(() => (isShort ? Promise.race([keep(), wait(3000)]) : keep()), tellOnce)
+    round(isShort).then(() => {
+      // Most minutes bring nothing, and to read and write all of Home again would only cost power.
+      if (isPhone && !document.hidden && !isBehind) return
+      // In a short round, a slow photo comes later. The text is kept before the photos.
+      return isShort ? Promise.race([keep(), wait(3000)]) : keep()
+    }, tellOnce)
   // On a phone that shows something else, the phone says when to look for news. On Android that is in background.ts.
   const isAsleep = () => isPhone && document.hidden
   if (isIphone)
@@ -106,8 +114,9 @@ async function startEngine(): Promise<Client> {
   let timer: ReturnType<typeof setTimeout>
   client.subscribe(({ type }) => {
     if (type !== 'changed') return
+    isBehind = true
     clearTimeout(timer)
-    timer = setTimeout(keep, 1500)
+    timer = setTimeout(() => void (isBehind && keep()), 1500)
   })
   if (!isPhone) await handOver(client)
   setTimeout(() => void (isAsleep() || work()), 2_000)
