@@ -36,7 +36,7 @@ function round(value, written) {
   if (value === 0) return '0'
   const digits = Math.max(2, written.replace(/\D/g, '').replace(/^0+|0+$/g, '').length)
   const rounded = Number(value.toPrecision(Math.min(digits, 5)))
-  return rounded.toLocaleString(undefined, { maximumFractionDigits: 2 })
+  return rounded.toLocaleString(flugpost.locale, { maximumFractionDigits: 2 })
 }
 
 const weight = /weigh|heav|lift|cargo|load|lighter|\blost\b|gained/i

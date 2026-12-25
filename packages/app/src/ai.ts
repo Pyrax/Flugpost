@@ -17,7 +17,7 @@ export const privacyTexts: Record<Provider['privacy'], string> = {
   local: 'Stays on your own computer',
   account: 'Goes to your own account',
   cloud: 'Articles and questions go to the provider',
-  training: 'The provider may learn from it',
+  training: 'The provider may learn from your articles and questions',
 }
 
 export const aiRoles: { role: AiRole; name: string; hint: string }[] = [
@@ -61,10 +61,10 @@ export function aboutAi(state: AiState, isServer: boolean): string {
       ? 'You decide below what AI changes and which model does what.'
       : 'AI is off, because no model is chosen below.'
     : !isOn
-      ? 'AI is off until you connect one. You can use a free service, a program on your computer or your own API key.'
+      ? 'AI is off until you connect one. You can use a free or paid service, or a program on your computer.'
       : hasService(state)
         ? 'You can use what is shared with everyone on this server, or connect an AI of your own.'
-        : 'The assistant and the big summaries need a larger AI: a free service, a program on your computer or your own API key.'
+        : 'The assistant and the big summaries need a larger AI: a free or paid service, or a program on your computer.'
   return `${t(about)} ${t(isServer ? 'Keys stay on this server.' : 'Keys stay on this device.')}`
 }
 

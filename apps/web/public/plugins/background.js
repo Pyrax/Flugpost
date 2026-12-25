@@ -53,7 +53,7 @@ flugpost.on('articlePanel', async ({ article }) => {
       html`<h2 style="margin-top: 20px">More about ${found[0]} in your feeds</h2>
         ${earlier.map(
           ({ id, title, publishedAt }) =>
-            html`<div class="row"><a data-article="${id}">${title}</a><span class="muted">${new Date(publishedAt).toLocaleDateString()}</span></div>`,
+            html`<div class="row"><a data-article="${id}">${title}</a><span class="muted">${new Date(publishedAt).toLocaleDateString(flugpost.locale)}</span></div>`,
         )}`
     }
     ${shown.length > 0 && html`<p class="muted" style="margin: 12px 0 0">Texts from Wikipedia, CC BY-SA</p>`}`)

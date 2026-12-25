@@ -10,25 +10,23 @@ function problemOf({ id, name, state }: Device): string | undefined {
   const isAndroid = id === 'gemini-nano'
   if (state === 'never')
     return isAndroid
-      ? t(
-          '{name} is not available on this phone. It needs for example a Pixel 9, a Galaxy S25 or a newer one.',
-          { name },
-        )
+      ? t('This phone has no AI of its own. Some others do, such as Pixel 9 and Galaxy S25.')
       : t(
           '{name} is not available on this iPhone. It needs an iPhone 15 Pro or a newer one. There, the language, the region and free space in its settings decide.',
           { name },
         )
   if (state === 'old')
     return isAndroid
-      ? t('{name} needs a newer version of Android. Look for it in the settings of the phone.', {
-          name,
-        })
+      ? t(
+          '{name}, the AI of this phone, needs a newer Android. Look for an update in the settings of the phone.',
+          { name },
+        )
       : t('{name} needs iOS 26 or newer, and an iPhone 15 Pro or a newer one.', { name })
   if (state === 'off') return t('Switch on {name} in the settings of the phone first.', { name })
   if (state !== 'later') return undefined
   return isAndroid
     ? t(
-        '{name} is not ready on this phone. Only some phones have it, such as Pixel 9 and Galaxy S25. There it can take some hours, and an update of “Android AICore” in the Play Store can help.',
+        '{name} is the AI of some phones, such as Pixel 9 and Galaxy S25, and is not ready here. If yours is one of them, that can take some hours. An update of “Android AICore” in the Play Store can help.',
         { name },
       )
     : t('The iPhone is still preparing {name}. That can take a while.', { name })
@@ -38,7 +36,7 @@ function hintFor({ state, progress, hasFailed, connection }: Device): string {
   if (state === 'loading')
     return progress === undefined
       ? t('The phone is loading it')
-      : t('The phone is loading it: {n} %', { n: Math.floor(progress * 100) })
+      : t('The phone is loading it: {n}%', { n: Math.floor(progress * 100) })
   if (state === 'missing')
     return hasFailed
       ? t('The phone could not load it. Is there a connection and enough space?')

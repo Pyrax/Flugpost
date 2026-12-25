@@ -96,7 +96,11 @@ const meanings: [status: number[], words: RegExp, text: string][] = [
     /^function tools\b/i,
     'This model cannot be the assistant here. Choose another one for it.',
   ],
-  [[401, 403], /^/, 'The AI service did not accept the key.'],
+  [
+    [401, 403],
+    /^/,
+    'The AI service did not accept the key. Enter it again in the settings, under AI.',
+  ],
   [[402], /^/, noCredit],
   [[404], /^/, 'The AI service does not know this model or address.'],
   [[429], /^/, tooMany],

@@ -335,7 +335,7 @@ function Sources({ summary }: { summary: Summary }) {
       </summary>
       {named.length > 0 && show(named)}
       {named.length > 0 && others.length > 0 && (
-        <h2 className="mt-5 text-muted text-sm">{t('Read, but not mentioned')}</h2>
+        <h2 className="mt-5 text-muted text-sm">{t('Not mentioned in the summary')}</h2>
       )}
       {others.length > 0 && show(others)}
     </details>

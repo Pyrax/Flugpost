@@ -2,7 +2,7 @@
   "flugpost": 1,
   "id": "background",
   "name": "Background",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Explains names in an article with Wikipedia, and shows what your feeds wrote about them before.",
   "author": "Flugpost",
   "commands": ["articles.list"],

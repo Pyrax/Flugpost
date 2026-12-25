@@ -2,7 +2,7 @@
   "flugpost": 1,
   "id": "reading-calendar",
   "name": "Reading calendar",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A year of reading at a glance: one square for each day.",
   "author": "Flugpost",
   "commands": ["stats.reading"],

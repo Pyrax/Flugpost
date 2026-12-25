@@ -190,7 +190,7 @@ export function MarkdownSettings() {
         title={t('Save as Markdown files')}
         about={t(
           canSave
-            ? 'Bookmarks, notes and summaries become plain files with title, source, date and tags at the top. Obsidian and other programs read them directly.'
+            ? 'Bookmarks, notes and summaries become plain text files with title, source, date and tags at the top. Obsidian and other programs read them directly.'
             : 'Flugpost cannot write into a folder here. What you choose counts for single files and for your connections.',
         )}
       >
@@ -256,7 +256,7 @@ export function MarkdownSettings() {
         <Field
           className="py-3"
           label={t('Name of your vault')}
-          hint={t('Adds an "Open in Obsidian" button to every article and summary.')}
+          hint={t('Adds the button “Open in Obsidian” to every article and summary.')}
           maxLength={200}
           {...vault}
         />
@@ -340,7 +340,9 @@ export function Data() {
     <>
       <Section
         title={t('Feeds')}
-        about={t('OPML is the format that every feed reader understands.')}
+        about={t(
+          'Bring your feeds from another reader, or take them there. All readers understand this kind of file, which is called OPML.',
+        )}
       >
         <div className="flex flex-wrap gap-2 py-3">
           <Button onClick={() => void opml.load()}>{t('Import feeds')}</Button>
@@ -350,7 +352,7 @@ export function Data() {
       <Section
         title={t('Everything')}
         about={t(
-          'Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries and what you have read, in one file. Connections, plugins, chats with the assistant and all keys are left out.',
+          'Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries and what you have read, in one file. Keep it as a backup, or import it on another device. Connections, plugins, chats with the assistant and all keys are left out.',
         )}
       >
         <div className="flex flex-wrap gap-2 py-3">
@@ -410,7 +412,7 @@ export const shortcuts: [string[], string][] = [
   [['c'], 'Compare with the original'],
   [['e'], 'What the website has changed'],
   [['a'], 'Ask the assistant'],
-  [['.'], 'Everything one can do with it'],
+  [['.'], 'Everything you can do with it'],
   [['/'], 'Search'],
   [['r'], 'Check for new articles'],
   [['Shift', 'A'], 'Mark all as read'],

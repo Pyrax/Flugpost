@@ -18,7 +18,9 @@ const at = (hours: number) => new Date(2026, 11, 24, hours).getTime()
 test('says when the next summary comes', () => {
   expect(scheduleLine(digests, 'every', at(5))).toBe('The next one comes today at 07:00 AM.')
   expect(scheduleLine(digests, 'every', at(9))).toBe('The next one comes tomorrow at 07:00 AM.')
-  expect(scheduleLine({ ...digests, daily: false }, 'every', at(9))).toBe('None write themselves.')
+  expect(scheduleLine({ ...digests, daily: false }, 'every', at(9))).toBe(
+    'None come by themselves.',
+  )
 })
 
 test('does not promise a second one for the same day', () => {
