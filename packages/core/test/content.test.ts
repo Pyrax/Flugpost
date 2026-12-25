@@ -418,6 +418,9 @@ test('leaves out what blogs put around headings and code, and finds captions', (
     '<h2 id="why">Why</h2><p><a href="https://a.example/post/#why">Up</a></p>',
   )
   expect(read('<h2><a href="#why">Why</a> C#</h2>')).toContain('Why</a> C#')
+  const sign = '<a href="#why"><img src="https://a.example/link.svg"></a>'
+  expect(read(`<h2>${sign}Why</h2>`)).toBe('<h2>Why</h2>')
+  expect(read(`<h2>${sign}</h2>`)).toContain('<img')
   const numbered = (code: string) =>
     `<table><tr>\n<td><pre>1\n2\n</pre></td>\n<td><pre><code>${code}</code></pre></td></tr></table>`
   expect(read(numbered('a\nb'))).toBe('<pre><code>a\nb</code></pre>')
