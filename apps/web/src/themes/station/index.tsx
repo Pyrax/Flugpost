@@ -203,8 +203,11 @@ function Home({ home }: { home: HomeModel }) {
                 <span className="outside line-clamp-4" lang={langOf(pointed, 'title')} dir="auto">
                   {pointed.title}
                 </span>
-                <small>
-                  {home.outletOf(pointed)}, {clock(pointed.publishedAt)}
+                <small className="flex min-w-0 max-w-full gap-1 whitespace-nowrap">
+                  <span className="truncate" dir="auto">
+                    {home.namesOf(pointed).outlet},
+                  </span>
+                  {clock(pointed.publishedAt)}
                 </small>
               </span>
             )}

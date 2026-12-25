@@ -13,6 +13,8 @@ export interface Letter {
   messageId?: string
   /** What the server says about its parts, instead of the truth. */
   structure?: string
+  /** What lies at the other places in it, such as 2 or 1.2. */
+  parts?: Record<string, string>
   /** What the server refuses to tell about it, such as ENVELOPE. */
   refuses?: string
   /** It hangs up instead of saying no. */
@@ -50,6 +52,10 @@ export function fakePost(folders: Record<string, Letter[]>) {
           `("TEXT" "${kind}" ("CHARSET" "UTF-8") NIL NIL "8BIT" ${text.length} 1)`
         }`,
       wanted.includes('BODY.PEEK[1]') && `BODY[1]<0> ${quote(text)}`,
+      ...Object.entries(letter.parts ?? {}).map(
+        ([path, part]) =>
+          wanted.includes(`BODY.PEEK[${path}]`) && `BODY[${path}]<0> ${quote(part)}`,
+      ),
     ]
       .filter(Boolean)
       .join(' ')

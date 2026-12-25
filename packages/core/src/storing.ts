@@ -18,6 +18,7 @@ import {
   withBefore,
   withTitles,
 } from './judging.ts'
+import { keepPictures } from './mail/pictures.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
 import { movingNotes } from './notes.ts'
 import { longestKeep } from './prune.ts'
@@ -163,6 +164,7 @@ export async function storeArticles(
     ...rest,
   ]
   const store = async () => {
+    await keepPictures(db, fresh)
     await runAll(db, statements)
     if (judged.length > 0) await followNewMutes(system, feed.id, rules, judged)
     await followNewTitles(system, rules, titled)

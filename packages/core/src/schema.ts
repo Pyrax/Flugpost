@@ -323,6 +323,13 @@ export const migrations: string[][] = [
       BEGIN UPDATE ai_texts SET hidden = 1 WHERE rowid = NEW.rowid AND EXISTS (SELECT 1 FROM marks m
         WHERE m.user_id = NEW.user_id AND m.article_id = NEW.article_id AND m.original = 1); END`,
   ],
+  // The pictures that came inside of an email, by their numbers in its text, see mail/pictures.ts. They go with it.
+  [
+    `CREATE TABLE mail_pictures (article_id TEXT NOT NULL, number INTEGER NOT NULL, src TEXT NOT NULL,
+      PRIMARY KEY (article_id, number))`,
+    `CREATE TRIGGER mail_pictures_gone AFTER DELETE ON articles WHEN old.id LIKE 'mail-%' BEGIN
+      DELETE FROM mail_pictures WHERE article_id = old.id; END`,
+  ],
 ]
 
 async function versionOf(db: Db): Promise<number> {

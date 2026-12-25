@@ -188,7 +188,7 @@ Emails
 - **Follow emails** (Feeds, three dots) or **Emails** under Discover connects a mailbox and makes a feed of chosen emails: any mix of a folder, senders and words in the subject. It begins with the newest 50. One mailbox can have many feeds. Behind the three dots of the feed, **Edit** has **Choose other emails**.
 - Flugpost changes and marks nothing in the mailbox.
 - Google, Apple, Yahoo and others want an app password, and the window links to where it is made. ${surroundings.host.kind === 'desktop' ? 'Proton needs Proton Mail Bridge on this computer, with SSL for IMAP, and 127.0.0.1 with its port as the mail server. Microsoft (Outlook.com, Hotmail)' : 'Microsoft (Outlook.com, Hotmail), Proton'} and Tuta do not work yet.
-- Emails are private: you, summaries, plugins and connected services get none until the person switches on **Allow AI and connected services** for that feed under **Edit**. Pictures from the web wait for **Show pictures**, because loading them tells the sender. Attachments and pictures inside an email are only named here.
+- Emails are private: you, summaries, plugins and connected services get none until the person switches on **Allow AI and connected services** for that feed under **Edit**. Pictures inside an email show at once, but only here; those from the web wait for **Show pictures**, as loading them tells the sender. Attachments are only named.
 - Mailboxes, their feeds, emails, and alerts and filters only for them are never synced or exported. Each device connects its own.
 
 Files and formats

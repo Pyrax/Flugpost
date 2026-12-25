@@ -68,7 +68,10 @@ export interface Article extends ArticleRow {
   /** It holds what was written in two places that did not know of each other. */
   isNoteJoined: boolean
   bookmarkedAt: number | null
-  /** For an email: whether an AI and connected services may have it, and whether its pictures are loaded at once. */
+  /**
+   * For an email: whether an AI and connected services may have it, and whether its pictures from the web are loaded at
+   * once. Of those that came inside of it, the text only has the numbers for mail.pictures.
+   */
   mail?: { outside: boolean; pictures: boolean }
   /** Everything needed to compare the AI version with the original. */
   change?: AiChange
