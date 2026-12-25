@@ -44,6 +44,7 @@ export async function mergeSnapshot(
     await db.run(sql, params)
   }
   await runAll(db, [
+    ...seenStatements(userId, news),
     // Late, because a rule that is here already is not applied again when the app was closed in between.
     ...ruleStatements(userId, await rulesToTake(db, userId, news.rules, restores), restores),
     ...(await bookmarkStatements(db, userId, news, isShared)),
@@ -289,6 +290,18 @@ function markStatements(
   }
   return parts.map((part) => ({ sql, params: [userId, JSON.stringify(part), now] }))
 }
+
+/** An alert about an article that was read on another device is no news any more. */
+const seenStatements = (userId: string, { marks: all }: Snapshot): Statement[] =>
+  chunk(
+    all.flatMap(([id, read]) => (read ? [id] : [])),
+    idsAtOnce,
+  ).map((ids) => ({
+    sql: `UPDATE notices SET status = 'seen' WHERE user_id = ? AND kind = 'alert' AND status = 'new'
+      AND article_id IN (SELECT m.article_id FROM json_each(?) j JOIN marks m ON m.article_id = j.value
+        WHERE m.user_id = ? AND m.read = 1)`,
+    params: [userId, JSON.stringify(ids), userId],
+  }))
 
 async function bookmarkStatements(
   db: Db,

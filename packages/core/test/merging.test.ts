@@ -157,6 +157,32 @@ const stories = Array.from({ length: 12 }, (_, index) => ({
   age: 1 + index * 48,
 }))
 
+test('what was read on another device raises no alert, whichever comes first', async () => {
+  const { laptop, phone, rounds, passAll } = await pair()
+  const spec = { terms: ['train'], maxPerDay: 5 }
+  await laptop.client.call('rules.save', { kind: 'alert', name: 'Trains', spec })
+  await rounds()
+  const alerts = async (status: 'new' | 'any') =>
+    (await phone.client.call('notices.list', { status })).map(({ title }) => title)
+  const items = [{ title: 'One' }]
+  const readOnLaptop = async (title: string) => {
+    items.unshift({ title })
+    laptop.pages[alpha] = rss('Alpha', items)
+    passAll(3 * hour)
+    if (title === 'A night train') await phone.client.call('feeds.refresh', {})
+    expect(await alerts('new')).toEqual(title === 'A night train' ? [title] : [])
+    await laptop.client.call('feeds.refresh', {})
+    await laptop.client.call('articles.mark', { ids: [await laptop.idOf(title)], read: true })
+    await rounds()
+  }
+  await readOnLaptop('A night train')
+  expect(await alerts('new')).toEqual([])
+  await readOnLaptop('A fast train')
+  await phone.client.call('feeds.refresh', {})
+  expect(await alerts('new')).toEqual([])
+  expect((await alerts('any')).sort()).toEqual(['A fast train', 'A night train'])
+})
+
 test('opening an article that was old when its feed was added counts on all devices', async () => {
   const { laptop, phone, rounds, passAll } = await pair(stories)
   const id = await laptop.idOf('Story 9')

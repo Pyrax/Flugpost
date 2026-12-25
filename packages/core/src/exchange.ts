@@ -285,7 +285,7 @@ export async function bringIn(
       "UPDATE settings SET value = json_remove(value, '$.told') WHERE user_id = ? AND key = ?",
       [userId, stateKey],
     )
-  changed('feeds', 'articles', 'settings', 'rules', 'summaries')
+  changed('feeds', 'articles', 'settings', 'rules', 'summaries', 'notices')
 }
 
 /** Undefined when the text is not complete. */
