@@ -192,6 +192,7 @@
     --round: calc(var(--radius) + 10px);
     inset: auto 0 0;
     width: 100%;
+    min-width: 0;
     max-width: none;
     max-height: 82dvh;
     border-width: 1px 0 0;

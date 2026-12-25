@@ -80,6 +80,7 @@
   color: var(--on-scene);
   --focus: var(--on-scene);
 }
+/* Each theme limits its size, so that a small phone with very large text has room for the icons beside it. */
 .brand {
   font-family: var(--brand, var(--head));
   font-weight: 600;
