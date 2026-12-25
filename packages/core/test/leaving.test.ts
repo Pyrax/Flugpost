@@ -272,6 +272,12 @@ test('another device finds a feed where it has moved, and stays with what works 
   // The address of an old device may lead somewhere else by now.
   expect(await read(rss('Alpha', [{ title: 'Two' }]), feed?.movedTo)).toEqual(['Two'])
   expect(await read('', feed?.movedTo, 0, 40)).toEqual([])
+  // Whoever follows the new address too would have all of it twice.
+  const both = await setup(pages)
+  await both.client.call('feeds.import', { opml: opml(moved) })
+  await both.client.call('sync.exchange', { data: sent })
+  await both.client.call('feeds.refresh', {})
+  expect((await both.client.call('articles.list', {})).articles).toHaveLength(1)
   // Nobody leads others on the same server to another website, and no website of the web leads home.
   expect(await read('', feed?.movedTo, 2)).toEqual([])
   pages['http://192.168.0.1/feed'] = rss('Alpha', [{ title: 'One' }])

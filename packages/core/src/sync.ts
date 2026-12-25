@@ -188,14 +188,16 @@ function feedStatements(userId: string, feeds: Snapshot['feeds'], restores: bool
  * Another device may read a feed at the address where its website has sent it for good, and the first address may be gone
  * by now. That only counts where this device has never read it, or could not for days, as in `isGone` of refresh.ts. No
  * other device leads a feed away from where it works. After a month, the address in an old file may belong to someone else.
+ * Whoever follows the new address as well has every article already.
  */
 const moveStatements = ({ feeds, savedAt }: Snapshot, now: number): Statement[] =>
   feeds.flatMap(({ url, movedTo }) =>
     movedTo && /^https?:/.test(movedTo) && mayOpen(movedTo, url) && now - savedAt < 30 * day
       ? {
           sql: `UPDATE feeds SET fetch_url = ?, next_fetch_at = 0, failures = 0 WHERE id = ? AND fetch_url = url
-            AND (fetched_at IS NULL OR (failures >= 5 AND fetched_at < ?))`,
-          params: [movedTo, feedId(url), now - 3 * day],
+            AND (fetched_at IS NULL OR (failures >= 5 AND fetched_at < ?))
+            AND NOT EXISTS (SELECT 1 FROM subscriptions WHERE feed_id = ? AND deleted = 0)`,
+          params: [movedTo, feedId(url), now - 3 * day, feedId(movedTo)],
         }
       : [],
   )
