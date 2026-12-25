@@ -23,12 +23,14 @@ export function Confirm({ chatId, pending }: { chatId: string; pending: Pending[
     void box.current?.scrollIntoView({ block: 'nearest', behavior: smooth() })
     say([t('May I do this?'), ...pending.map(askText)].join('\n'))
   }, [])
-  const isAlert = pending.some(
-    ({ name, input }) => name === 'rules.save' && fieldsOf(input).kind === 'alert',
-  )
+  const tellsMe = pending.some(({ name, input }) => {
+    const { kind, notifications, digests } = fieldsOf(input)
+    if (name === 'rules.save') return kind === 'alert'
+    return fieldsOf(notifications).enabled === true || fieldsOf(digests).notify === true
+  })
   const answer = async (yes: boolean) => {
-    // Without the permission of the phone or the browser, nobody would ever hear of the alert.
-    if (yes && isAlert && settings?.notifications.channels.includes('app')) void askToNotify()
+    // Without the permission of the phone or the browser, nobody would ever hear of the alert or the news.
+    if (yes && tellsMe && settings?.notifications.channels.includes('app')) void askToNotify()
     setBusy(true)
     await answerWith(chatId, yes ? pending.map(({ callId }) => callId) : [])
     setBusy(false)

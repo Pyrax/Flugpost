@@ -149,6 +149,13 @@ test('says what is lost, also when that is long', () => {
   expect(askLines(asked('settings.update', { digests: { topics: ['constructor'] } }))).toEqual([
     ['Summaries, Topics', 'constructor'],
   ])
+  // Nobody should let an AI read private emails without knowing it.
+  const mails = { options: { outside: true, pictures: true } }
+  const closed = { options: { outside: null, pictures: null } }
+  expect(askLines(asked('feeds.update', mails, { before: closed }))).toEqual([
+    ['Allow AI and connected services', 'off → on'],
+    ['Show pictures at once', 'off → on'],
+  ])
   const off = { options: { ai: { language: '' } } }
   const before = { options: { ai: { language: null } } }
   expect(askLines(asked('feeds.update', off, { before }))).toEqual([

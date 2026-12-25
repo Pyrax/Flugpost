@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { command } from '../context.ts'
+import { type Context, command, UserError } from '../context.ts'
 import builtIn from '../extras.json' with { type: 'json' }
 import type { Manifest, Plugin } from '../plugins.ts'
 import { readSettings } from '../settings.ts'
@@ -38,6 +38,14 @@ const stateOf = (plugin?: Plugin) => ({
   installed: !plugin ? 'no' : plugin.enabled ? 'yes' : 'yes, but switched off',
   page: plugin?.enabled && plugin.hooks.page ? `plugin/${plugin.id}` : undefined,
 })
+
+/** With an unknown name, the look would fall back to Altitude without a word. */
+export async function assertTheme(context: Context, id: string): Promise<void> {
+  if ([...builtIn.themes, ...builtIn.colors].some((theme) => theme.id === id)) return
+  const plugins = await installedPlugins(context, {})
+  if (!plugins.some((plugin) => plugin.id === id && plugin.theme && plugin.enabled))
+    throw new UserError('No theme here has this id. Look it up in the list of themes and plugins.')
+}
 
 /** The own values of a plugin can hold keys and its code is long, so an AI gets this and not the plugins themselves. */
 export const extraCommandsOf = (registry: () => Registry) => ({

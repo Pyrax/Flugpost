@@ -10,7 +10,7 @@ import { type Db, first, type Put, parameters } from '../db.ts'
 import { mayShow } from '../http.ts'
 import { allowedBy, isMail, isNoMail, mayLeave } from '../mail/privacy.ts'
 import { isReachable } from '../readers.ts'
-import { findsOnlyKept, searchHelp, searchSql } from '../search.ts'
+import { assertThere, findsOnlyKept, searchHelp, searchSql } from '../search.ts'
 import { readSettings, type Settings } from '../settings.ts'
 import { editedAt, hereAt, readTextAt, sameTextAt } from '../versions.ts'
 
@@ -232,6 +232,7 @@ const list = command({
     'List articles, newest first. Bookmarks begin with what was saved last. Returns titles and excerpts, not full texts.',
   effect: 'read',
   input: listInput,
+  check: assertThere,
   async run({ db, userId, now, isForOthers }, sent) {
     const input = { ...sent, isForOthers }
     const known = wishes.get(db) ?? new Map<string, Wishes>()
@@ -565,6 +566,7 @@ const countUnread = command({
     before,
     days: z.array(z.number().int().min(1).max(365)).max(8).default([1, 3, 7]),
   }),
+  check: assertThere,
   async run({ db, userId, now, isForOthers }, { before, days, ...scope }) {
     const list = { ...scope, isForOthers }
     const time = now()

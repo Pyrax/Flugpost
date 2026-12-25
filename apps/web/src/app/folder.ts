@@ -138,6 +138,10 @@ function missPermission(client: Client, { name }: Folder, canAllow: boolean): vo
   })
 }
 
+/** Such as a folder that was moved or is on a disk that is not there. The browser has only words for programmers. */
+const lost =
+  'Flugpost cannot write into this folder. See whether it is still there and its disk has room, or choose another one.'
+
 let busy = false
 
 /** Writes everything that was saved since the last time. Returns the number of files. */
@@ -166,9 +170,9 @@ export async function saveToBrowserFolder(client: Client): Promise<number> {
       return count
     }
   } catch (error) {
-    // Such as a folder that was moved or is on a disk that is not there.
-    folderProblem.set({ text: messageOf(error), canAllow: false })
-    throw error
+    const problem = error instanceof DOMException ? new Error(t(lost)) : error
+    folderProblem.set({ text: messageOf(problem), canAllow: false })
+    throw problem
   } finally {
     busy = false
   }
