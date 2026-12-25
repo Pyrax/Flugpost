@@ -1,4 +1,5 @@
 import { t } from '@flugpost/app/language'
+import { napChoices, setNap, useTimeLeft } from '@flugpost/app/sleep'
 import { pause, setSpeed, skip, speech, speed, speeds, stopListening } from '@flugpost/app/speech'
 import { Pause, Play, SkipBack, SkipForward, X } from 'lucide-react'
 import { pathOf, useRoute } from '../app/router.ts'
@@ -10,12 +11,16 @@ export function SpeechBar() {
   const now = speech.use()
   const rate = speed.use()
   const route = useRoute()
+  const left = useTimeLeft()
   if (!now) return null
   const { title, place } = now
   return (
     <section className="speech" aria-label={t('Reading aloud')}>
       <a href={pathOf('view' in place ? place : { ...route, ...place })} className="speech-title">
-        <span className="line-clamp-2">{title}</span>
+        <span className="min-w-0">
+          <span className={left ? 'line-clamp-1' : 'line-clamp-2'}>{title}</span>
+          {left && <span className="block font-normal text-muted text-xs">{left}</span>}
+        </span>
       </a>
       <div className="flex">
         <IconButton label={t('Back')} onClick={() => skip(-1)}>
@@ -32,14 +37,18 @@ export function SpeechBar() {
           <SkipForward className="size-[1.1rem]" />
         </IconButton>
         <Menu
-          label={t('Speed')}
+          label={t('Speed and sleep timer')}
           className="icon-button font-semibold text-sm tabular-nums"
           trigger={`${rate}×`}
-          items={speeds.map((value) => ({
-            label: `${value}×`,
-            checked: value === rate,
-            run: () => setSpeed(value),
-          }))}
+          items={[
+            { heading: t('Speed') },
+            ...speeds.map((value) => ({
+              label: `${value}×`,
+              checked: value === rate,
+              run: () => setSpeed(value),
+            })),
+            ...napChoices(setNap),
+          ]}
         />
         <IconButton label={t('Stop')} onClick={stopListening}>
           <X className="size-5" />

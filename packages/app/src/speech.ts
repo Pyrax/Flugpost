@@ -3,6 +3,7 @@ import { guessLanguage, langOf } from './content.ts'
 import { t } from './language.ts'
 import { inVersion, readsOriginal } from './original.ts'
 import type { Route } from './route.ts'
+import { forgetOldTimer, isTimeOver, onNap, timer } from './sleep.ts'
 import { store } from './store.ts'
 import { toast } from './toast.ts'
 
@@ -14,6 +15,8 @@ export interface Voice {
   pause(): void
   /** Another speed for later, where something else than this page can go on, such as the lock screen of a phone. */
   pace?(rate: number): void
+  /** The time at which it stops by itself, or 0, where it goes on while this page sleeps. */
+  sleep?(at: number): void
   /** Called in a tap that has to wait for its text, where the voice would refuse to begin without one. */
   wake?(): void
   stop(): void
@@ -42,6 +45,12 @@ export const setVoice = (next: Voice) => {
 }
 export const canListen = () => Boolean(voice)
 
+onNap(() => speech.get()?.isPaused === false)
+timer.subscribe(() => {
+  const { nap, at = 0 } = timer.get() ?? {}
+  voice?.sleep?.(nap === 'end' ? 0 : at)
+})
+
 /** Someone waits until a text is there and can be read to them. */
 let waiting: AbortController | undefined
 /** They have left the article, stopped it or listen to something else by now. */
@@ -60,10 +69,16 @@ function speak(): void {
   const now = speech.get()
   const mine = ++turn
   if (!now) return
+  forgetOldTimer()
   voice?.read(now, speed.get(), (news) => {
     if (mine !== turn) return
-    if (typeof news === 'object')
-      return speech.set((reading) => reading && { ...reading, isPaused: false, ...news })
+    if (typeof news === 'object') {
+      if (speech.get()?.isPaused) forgetOldTimer()
+      speech.set((reading) => reading && { ...reading, isPaused: false, ...news })
+      // Not in the middle of a sentence. What this page hears late from another voice says nothing about now.
+      if (isTimeOver() && !voice?.sleep) pause(true)
+      return
+    }
     stopListening()
     if (news === 'silent')
       toast(t('This device has no voice for this language.'), { tone: 'error' })
@@ -90,6 +105,7 @@ export function sayInParts(
       for (const [index, part] of parts.entries()) {
         if (index < at) continue
         tell({ at: index })
+        if (mine !== round) return
         const isSpoken = await say(part, lang, rate).catch(() => false)
         if (mine !== round) return
         if (!isSpoken) return tell('silent')

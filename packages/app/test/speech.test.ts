@@ -1,7 +1,8 @@
 import type { Article, ArticleRow } from '@flugpost/core'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { guessLanguage, langOf } from '../src/content.ts'
 import { comparing, preferOriginal } from '../src/original.ts'
+import { setNap, timer } from '../src/sleep.ts'
 import {
   type Heard,
   listen,
@@ -168,4 +169,61 @@ test('The version that someone chose is read out, with its title', async () => {
   expect((await parts())?.[0]).toBe('京都の入場制限')
   expect(speech.get()).toMatchObject({ title: 'Kyoto limits visitors', lang: 'de' })
   stopListening()
+})
+
+test('The sleep timer lets a sentence end, keeps the place, and is over then', async () => {
+  vi.useFakeTimers()
+  const spoken: string[] = []
+  // Each portion takes a minute.
+  const say = async (text: string) => {
+    spoken.push(text)
+    await new Promise((resolve) => setTimeout(resolve, 60_000))
+    return true
+  }
+  setVoice(sayInParts(say, () => {}))
+  const text = Array.from({ length: 40 }, (_, at) => `Line ${at + 1}.`).join('\n')
+  listen({ place: { article: 'a' }, title: 'Title', text })
+  setNap(15)
+  await vi.advanceTimersByTimeAsync(14.5 * 60_000)
+  expect(speech.get()).toMatchObject({ at: 14, isPaused: false })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(speech.get()).toMatchObject({ at: 15, isPaused: true })
+  expect(spoken.at(-1)).toBe('Line 14.')
+  expect(timer.get()).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(60 * 60_000)
+  expect(spoken).toHaveLength(15)
+
+  // Whoever wants to hear more does, also after a break in which the time has passed.
+  setNap(30)
+  await vi.advanceTimersByTimeAsync(31 * 60_000)
+  expect(timer.get()).toBeUndefined()
+  pause(false)
+  await vi.advanceTimersByTimeAsync(3 * 60_000)
+  expect(speech.get()).toMatchObject({ at: 18, isPaused: false })
+  stopListening()
+  vi.useRealTimers()
+})
+
+test('A phone that goes on while the page sleeps gets the time and stops by itself', () => {
+  vi.useFakeTimers()
+  let tell: (news: Heard) => void = () => {}
+  const sleep = vi.fn()
+  const pauses = vi.fn()
+  setVoice({ read: (_, _rate, next) => (tell = next), pause: pauses, stop() {}, sleep })
+  listen({ place: { article: 'a' }, title: 'Title', text: 'One.\nTwo.' })
+  setNap(15)
+  expect(sleep).toHaveBeenLastCalledWith(Date.now() + 15 * 60_000)
+  // The page slept, and hears late what was read in the meantime.
+  vi.setSystemTime(Date.now() + 20 * 60_000)
+  tell({ at: 1 })
+  expect(pauses).not.toHaveBeenCalled()
+  tell({ at: 2, isPaused: true })
+  vi.advanceTimersByTime(1000)
+  expect(timer.get()).toBeUndefined()
+  expect(sleep).toHaveBeenLastCalledWith(0)
+  setNap(15)
+  setNap()
+  expect(sleep).toHaveBeenLastCalledWith(0)
+  stopListening()
+  vi.useRealTimers()
 })
