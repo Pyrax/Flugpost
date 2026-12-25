@@ -90,7 +90,7 @@ export function Reader({
   useTracking(id)
   usePrefetchNext(id)
   useJumps(scroller, id)
-  useSameLine(scroller)
+  useSameLine(() => scroller.current)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: another article starts at its top
   useEffect(() => {

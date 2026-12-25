@@ -3,7 +3,7 @@ import { choices, useSettings } from '@flugpost/app/settings'
 import { store } from '@flugpost/app/store'
 import type { ArticleRow } from '@flugpost/core'
 import { ALargeSmall } from 'lucide-react'
-import { type ComponentType, type RefObject, useEffect } from 'react'
+import { type ComponentType, useEffect, useRef } from 'react'
 import { Photo } from '../ui/index.tsx'
 
 /*
@@ -24,15 +24,16 @@ export const sendTo = store<string | undefined>(undefined)
 /** The article whose note is being written. */
 export const noteEditor = store<string | undefined>(undefined)
 
+type PartsOf = (box: HTMLElement) => Element[]
+const paragraphs: PartsOf = (box) => [...box.querySelectorAll('.prose > *')]
+
 /** The line that someone is reading, and the way back to it once the text looks different. */
-function lineOf(box: Element | null | undefined) {
+function lineOf(box: HTMLElement | null | undefined, partsOf = paragraphs) {
   // Below the title there is nothing to hold yet.
   if (!box?.scrollTop) return undefined
   const lineIn = () => box.getBoundingClientRect().top + box.clientHeight / 3
   const line = lineIn()
-  const text = [...box.querySelectorAll('.prose > *')].find(
-    (part) => part.getBoundingClientRect().bottom > line,
-  )
+  const text = partsOf(box).find((part) => part.getBoundingClientRect().bottom > line)
   if (!text) return undefined
   const { top, height } = text.getBoundingClientRect()
   // An anchor or a picture that did not load has no height.
@@ -52,7 +53,7 @@ function lineOf(box: Element | null | undefined) {
 
 /** Holds the line where it is, while the whole text gets another size. */
 function holdLine() {
-  const held = lineOf(document.querySelector('.reader'))
+  const held = lineOf(document.querySelector<HTMLElement>('.reader'))
   if (!held) return
   const observer = new ResizeObserver(([entry]) => {
     if (entry?.target.getBoundingClientRect().height === held.height) return
@@ -65,11 +66,19 @@ function holdLine() {
 
 /**
  * The same when someone turns the phone. The page hears of it when the text has its new width already, so this always
- * knows the line. A browser holds it only where nothing else around the text changes.
+ * knows the line. A browser holds it only where nothing else around the text changes. On Home it is a story, and a
+ * change of `of` means that there may be another box.
  */
-export function useSameLine(scroller: RefObject<HTMLElement | null>): void {
+export function useSameLine(
+  find: () => HTMLElement | null | undefined,
+  partsOf?: PartsOf,
+  of?: unknown,
+): void {
+  const latest = useRef({ find, partsOf })
+  latest.current = { find, partsOf }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   useEffect(() => {
-    const box = scroller.current
+    const box = latest.current.find()
     if (!box) return
     let width = box.clientWidth
     let held: ReturnType<typeof lineOf>
@@ -77,7 +86,7 @@ export function useSameLine(scroller: RefObject<HTMLElement | null>): void {
     const remember = () => {
       timer = undefined
       // Where the new width has led is not the line that someone read.
-      if (box.clientWidth === width) held = lineOf(box)
+      if (box.clientWidth === width) held = lineOf(box, latest.current.partsOf)
     }
     // Also in the middle, because a page may still run on while the phone is turned.
     const onScroll = () => {
@@ -90,13 +99,15 @@ export function useSameLine(scroller: RefObject<HTMLElement | null>): void {
       held?.goBack()
     })
     observer.observe(box)
+    // Someone may come back to the middle of it.
+    onScroll()
     box.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       observer.disconnect()
       clearTimeout(timer)
       box.removeEventListener('scroll', onScroll)
     }
-  }, [scroller])
+  }, [of])
 }
 
 /** Larger or smaller text, chosen while the article can be seen. */
