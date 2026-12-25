@@ -189,12 +189,15 @@ const media = () =>
     .split(/\n(?= *\S+ io\.github)/)
     .find((part) => part.includes(`package=${app}`))
     ?.match(/state=PlaybackState \{state=(\w+)/)?.[1] ?? 'nothing'
+/** An article with a podcast. Once it is read, no list of unread ones shows it. */
+let radio = ''
 await step('reads aloud', async () => {
   await go('#/unread')
   await until(() => Boolean(document.querySelector('.list a[href*="unread/"]')))
   await sleep(2000)
-  await tap('.list a[href*="unread/"]')
+  await tap('.list a[href*="unread/"]', 'Night Radio')
   await until(() => Boolean(document.querySelector('.reader-text')))
+  radio = await ask(() => location.hash)
   log('voices', shell('dumpsys texttospeech | head -5'), shell('pm list packages tts'))
   await sleep(1500)
   await tap('.reader-tools button[aria-label="More"]')
@@ -252,7 +255,7 @@ await step('a podcast goes on while the screen is off', async () => {
       return { at: sound?.currentTime, isPaused: sound?.paused, page: document.visibilityState }
     })
   await go('#/unread')
-  await tap('.list a[href*="unread/"]', 'Night Radio')
+  await go(radio)
   await until(() => Boolean(document.querySelector('.reader audio')))
   // The rest of the article comes from its website and must not take the player away.
   await sleep(4000)
