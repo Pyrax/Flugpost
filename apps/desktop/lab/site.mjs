@@ -61,7 +61,12 @@ const papers = {
         'CVE-2026-12345 is already being used in attacks.',
         8,
       ],
-      ['Night Radio: the harbour sleeps', 'An hour with the people who work at night.', 0.2, 'tone'],
+      [
+        'Night Radio: the harbour sleeps',
+        'An hour with the people who work at night.',
+        0.2,
+        'tone',
+      ],
     ],
   },
 }
@@ -84,7 +89,53 @@ tone.writeUInt16LE(1, 32)
 tone.writeUInt16LE(8, 34)
 tone.write('data', 36)
 tone.writeUInt32LE(rate * 300, 40)
-for (let i = 0; i < rate * 300; i++) tone[44 + i] = 128 + 20 * Math.sin((i * 2 * Math.PI * 440) / rate)
+for (let i = 0; i < rate * 300; i++)
+  tone[44 + i] = 128 + 20 * Math.sin((i * 2 * Math.PI * 440) / rate)
+/** Fifteen minutes with a high rate, so that only a few seconds of it are loaded ahead. */
+const wide = 176_400
+const radio = Buffer.from(tone.subarray(0, 44))
+const radioLength = 44 + wide * 900
+radio.writeUInt32LE(radioLength - 8, 4)
+radio.writeUInt16LE(2, 22)
+radio.writeUInt32LE(44_100, 24)
+radio.writeUInt32LE(wide, 28)
+radio.writeUInt16LE(4, 32)
+radio.writeUInt16LE(16, 34)
+radio.writeUInt32LE(radioLength - 44, 40)
+const wave = Buffer.alloc(wide)
+for (let i = 0; i < 44_100; i++)
+  for (const side of [0, 2])
+    wave.writeInt16LE(Math.round(900 * Math.sin((i * 2 * Math.PI * 440) / 44_100)), i * 4 + side)
+let isDown = false
+function sendRadio(req, res) {
+  if (isDown) return req.socket.destroy()
+  let at = Number(/bytes=(\d+)/.exec(req.headers.range)?.[1] ?? 0)
+  res.writeHead(req.headers.range ? 206 : 200, {
+    'content-type': 'audio/wav',
+    'accept-ranges': 'bytes',
+    'content-length': radioLength - at,
+    ...(req.headers.range && { 'content-range': `bytes ${at}-${radioLength - 1}/${radioLength}` }),
+  })
+  // A little faster than it plays.
+  const timer = setInterval(() => {
+    if (isDown || req.socket.destroyed) {
+      clearInterval(timer)
+      return req.socket.destroy()
+    }
+    const parts = []
+    for (let left = Math.min(wide / 2, radioLength - at); left > 0; ) {
+      const from = at < 44 ? radio.subarray(at) : wave.subarray((at - 44) % wide)
+      const part = from.subarray(0, left)
+      parts.push(part)
+      at += part.length
+      left -= part.length
+    }
+    res.write(Buffer.concat(parts))
+    if (at < radioLength) return
+    clearInterval(timer)
+    res.end()
+  }, 300)
+}
 const esc = (t) => t.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 for (const [port, { name, lang, list, wait = 0 }] of Object.entries(papers))
   createServer((req, res) => {
@@ -105,6 +156,11 @@ for (const [port, { name, lang, list, wait = 0 }] of Object.entries(papers))
     }
     if (req.url.startsWith('/photo/'))
       return send('image/webp', readFileSync(`${photos}/${req.url.slice(7)}`))
+    if (req.url === '/radio.wav') return sendRadio(req, res)
+    if (req.url === '/down' || req.url === '/up') {
+      isDown = req.url === '/down'
+      return send('text/plain', 'Done')
+    }
     if (req.url === '/tone.wav') {
       const [, from = 0, to = tone.length - 1] = /bytes=(\d+)-(\d+)?/.exec(req.headers.range) ?? []
       const part = tone.subarray(Number(from), Number(to) + 1)

@@ -47,6 +47,8 @@ export const snap = async (name, wait = 0) => {
 let socket
 let waiting = new Map()
 let count = 0
+/** A page that somebody looks into may not fall asleep like any other. */
+export const leave = () => socket?.close()
 /** Connects to the page inside the app. */
 export async function connect() {
   socket?.close()

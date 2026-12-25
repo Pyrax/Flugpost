@@ -259,7 +259,12 @@ await step('a podcast goes on while the screen is off', async () => {
   await until(() => Boolean(document.querySelector('.reader audio')))
   // The rest of the article comes from its website and must not take the player away.
   await sleep(4000)
-  await ask(() => document.querySelector('.reader audio').play().then(() => true))
+  await ask(() =>
+    document
+      .querySelector('.reader audio')
+      .play()
+      .then(() => true),
+  )
   await sleep(3000)
   const before = await seen()
   log('before', before, media())
