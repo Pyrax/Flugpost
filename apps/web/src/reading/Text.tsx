@@ -8,6 +8,7 @@ import { isFromBefore } from '@flugpost/core/content/whole'
 import { ChevronsDown } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Button, cx, Spinner } from '../ui/index.tsx'
+import { Remark } from '../ui/Remark.tsx'
 import { ArticleText, isFromBeforeEdit, useVersion, WithEdits } from './Change.tsx'
 import { Content } from './Content.tsx'
 import { EmailPictures } from './Email.tsx'
@@ -160,18 +161,9 @@ function More({
     )
   if (state === 'refused')
     return (
-      <p className="text-[0.9375rem] text-muted" role="status">
-        {note}{' '}
-        {article.more !== 'no' && (
-          <button
-            type="button"
-            className="ms-1 text-accent underline-offset-4 hover:underline"
-            onClick={() => void load()}
-          >
-            {t('Try again')}
-          </button>
-        )}
-      </p>
+      <Remark role="status" label={article.more !== 'no' && t('Try again')} run={() => void load()}>
+        {note}
+      </Remark>
     )
   if (state === 'here') return null
   return (
