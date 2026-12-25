@@ -38,8 +38,10 @@ const aside = new Set<string>(['h2', 'h3', 'h4', 'pre', 'figure', 'table'])
 /** The first sentences of an article, for lists. Headings, code, tables and what is below a photo tell little on their own. */
 export function teaserFrom(nodes: Node[]): string {
   // A letter may hold its parts in tables, with only the line about unsubscribing below them. Among more text, a small
-  // table is a photo with its caption, as Blogger writes it, or a hint.
-  const isLetter = toText(nodes.filter(isTable)).length > toText(nodes.filter(isWords)).length
+  // table is a photo with its caption, as Blogger writes it, or a hint. Without a sentence, it is a list of prices or files.
+  const letter = toText(nodes.filter(isTable))
+  const isLetter =
+    letter.length > toText(nodes.filter(isWords)).length && /[.!?…。！？]["'”»)」]*$/m.test(letter)
   const isText = (node: Node) => (isTable(node) ? isLetter || isPage(node) : isWords(node))
   return clean(nodes.filter(isText)) || clean(nodes)
 }
