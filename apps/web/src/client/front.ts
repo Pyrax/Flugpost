@@ -28,14 +28,19 @@ export const closeFront = () => localStorage.removeItem(frontKey)
 const readPhotos = () =>
   JSON.parse(localStorage.getItem(photosKey) ?? '{}') as Record<string, string>
 
-/** Saves what the next start shows first. `load` gets a photo from its website. */
+/**
+ * Saves what the next start shows first. `load` gets a photo from its website. Without `mayLoad`, new photos wait for
+ * another time, because each round of news can put others on top, and most of them nobody would ever see.
+ */
 export async function keepFront(
   client: Client,
   load: (address: string) => Promise<Response>,
+  mayLoad: boolean,
 ): Promise<void> {
   const { text, photos } = await packFront(client)
   if (!text) return closeFront()
   localStorage.setItem(frontKey, version + text)
+  if (!mayLoad) return
   const old = readPhotos()
   if (photos.length > 0 && photos.every((address) => address in old)) return
   const kept: Record<string, string> = {}
