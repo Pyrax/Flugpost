@@ -78,7 +78,7 @@ For Obsidian and Logseq, a [folder of Markdown files](markdown.md) often is the 
 }
 ```
 
-**Webhook** sends everything there is as JSON, without any setting: `id`, `kind` (`article`, `summary`, `alert` or `news`), `title`, `url`, `text`, `markdown`, `tags`, `note`, `outlet`, `author`, `image`, `publishedAt` and `path`. That is the quickest way into n8n, Node-RED, Zapier, Make or a script. The `id` stays the same when an article is sent again, for example with a new note.
+**Webhook** sends everything there is as JSON, without any setting: `id`, `kind` (`article`, `summary`, `alert` or `news`), `title`, `url`, `text`, `markdown`, `tags`, `note`, `outlet`, `author`, `image`, `publishedAt` and `path`, and `ai` and `originalTitle` when an AI wrote the title or the short text. That is the quickest way into n8n, Node-RED, Zapier, Make or a script. The `id` stays the same when an article is sent again, for example with a new note.
 
 For a service that only needs a link, such as a page with a share button, add your own link under Settings, Connections, for example `https://links.example.org/add?url={url}`.
 

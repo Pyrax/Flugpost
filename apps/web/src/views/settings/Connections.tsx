@@ -471,7 +471,9 @@ function Scripts() {
   return (
     <Section title={t('Scripts and AI programs')}>
       <p className="max-w-[62ch] text-[0.9375rem] text-muted leading-relaxed">
-        {t('They can use every command of this app over HTTP or MCP. Create a key for them under')}{' '}
+        {t(
+          'They can read and change your feeds, articles and settings over HTTP or MCP. Create a key for them under',
+        )}{' '}
         <a className="link" href={pathOf({ view: 'settings', id: 'sync' })}>
           {t('Devices and account')}
         </a>

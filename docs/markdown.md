@@ -44,7 +44,7 @@ Notion, Readwise, Todoist, Telegram, n8n and [many more](connectors.md) can be c
 
 ## HTTP API
 
-Every command of the app can be called on a server. Create a key under Settings, Devices and account.
+What the app does with your feeds, articles, summaries and settings can also be done by a script, if you have a server. Create a key under Settings, Devices and account. It does not open accounts, passwords, keys, plugins, mailboxes, chats with the assistant, or the import and export of everything.
 
 ```sh
 curl https://news.example.org/api/call/articles.list \
@@ -52,7 +52,7 @@ curl https://news.example.org/api/call/articles.list \
   -d '{ "view": "unread", "limit": 10 }'
 ```
 
-Useful ones: `articles.list`, `articles.get`, `articles.mark`, `articles.note`, `feeds.add`, `summaries.create`, `markdown.get`, `markdown.changes`. The full list with all inputs is in [`packages/core/src/commands`](../packages/core/src/commands).
+Useful commands: `articles.list`, `articles.get`, `articles.mark`, `articles.note`, `feeds.add`, `summaries.create`, `markdown.get`, `markdown.changes`. The full list with all inputs is in [`packages/core/src/commands`](../packages/core/src/commands). The ones with `access` need a person who is signed in.
 
 ### A script that fetches files
 
