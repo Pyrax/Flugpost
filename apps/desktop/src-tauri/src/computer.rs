@@ -286,12 +286,14 @@ fn drawing_script() -> &'static str {
     }
 }
 
-/// The region whose times and dates this computer uses. WebKit only knows the language of the texts.
-fn region() -> Option<String> {
-    let formats = ["LC_ALL", "LC_TIME"]
+/// Tells the page whose times and dates this computer uses. WebKit only knows the language of the texts.
+fn region_script() -> String {
+    ["LC_ALL", "LC_TIME"]
         .iter()
-        .find_map(|name| env::var(name).ok().filter(|value| !value.is_empty()))?;
-    region_of(&formats)
+        .find_map(|name| env::var(name).ok().filter(|value| !value.is_empty()))
+        .and_then(|formats| region_of(&formats))
+        .map(|region| format!("window.flugpostRegion = '{region}'"))
+        .unwrap_or_default()
 }
 
 /// "DE" for "de_DE.UTF-8".
@@ -410,6 +412,7 @@ pub fn run() {
                     NewWindowResponse::Deny
                 })
                 .initialization_script(drawing_script())
+                .initialization_script(region_script())
                 .on_page_load(|window, load| {
                     // Started together with the computer, Flugpost stays out of the way.
                     let is_quiet = env::args().any(|arg| arg == "--hidden")
@@ -425,10 +428,6 @@ pub fn run() {
                 builder = builder.theme(options.is_dark.map(theme));
                 if let Some(ground) = options.ground {
                     builder = builder.background_color(ground);
-                }
-                if let Some(region) = region() {
-                    let script = format!("window.flugpostRegion = '{region}'");
-                    builder = builder.initialization_script(script);
                 }
                 options.zoom
             };
