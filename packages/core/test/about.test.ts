@@ -89,7 +89,9 @@ test('knows the themes and plugins that come with the app', async () => {
     colors: palettes.map(about),
     plugins: ids
       .flat()
-      .map((id) => aboutPlugin(manifestSchema.parse(JSON.parse(read(`${folder}/${id}.json`))))),
+      .map((id) => manifestSchema.parse(JSON.parse(read(`${folder}/${id}.json`))))
+      // By its version, the engine knows which of the installed ones are old.
+      .map((manifest) => ({ ...aboutPlugin(manifest), version: manifest.version })),
   }
   // Did you add or change one? Then `pnpm test -u` writes this file again, and the assistant knows it.
   await expect(`${JSON.stringify(extras, null, 2)}\n`).toMatchFileSnapshot('../src/extras.json')

@@ -592,25 +592,96 @@ test('knows how to talk to every service', async () => {
   )
 })
 
-test('keeps plugins on the device where they were installed', async () => {
-  const { files } = sharedFiles()
-  const laptop = await setup(pages(), { files, kind: 'desktop' })
-  const phone = await setup(pages(), { files, kind: 'desktop' })
+const manifest = (id: string, more: object = {}) =>
+  JSON.stringify({ flugpost: 1, id, name: id.toUpperCase(), version: '1.0.0', ...more })
+
+test('keeps plugins on the device where they were installed, and offers them on another one', async () => {
+  const { files, disk } = sharedFiles()
+  const address = 'https://plugins.example/later.json'
+  const later = manifest('later', { code: 'secretOfTheCode()' })
+  const laptop = await setup({ [address]: later }, { files, kind: 'desktop' })
+  const phone = await setup({ [address]: later }, { files, kind: 'desktop' })
+  const theme = { theme: { base: 'archive' } }
+  const settings = [{ id: 'key', label: 'Key', kind: 'password' }]
+  for (const origin of [
+    { source: manifest('dusk', theme) },
+    { source: manifest('units', { settings }), isOurs: true },
+    { url: address },
+  ])
+    await laptop.client.call('plugins.install', origin)
+  await laptop.client.call('plugins.configure', { id: 'units', values: { key: 'top-secret' } })
+  await laptop.client.call('plugins.keep', { id: 'units', value: 'kept-secret' })
   for (const { client } of [laptop, phone])
     await client.call('sync.connect', { kind: 'folder', folder: 'Sync' })
-  await laptop.client.call('plugins.install', {
-    source: JSON.stringify({
-      flugpost: 1,
-      id: 'dusk',
-      name: 'Dusk',
-      version: '1.0.0',
-      theme: { base: 'archive' },
-    }),
-  })
-  await laptop.client.call('sync.now', {})
-  await phone.client.call('sync.now', {})
-  expect(await laptop.client.call('plugins.list', {})).toHaveLength(1)
+  const syncAll = async () => {
+    for (const { client, pass } of [laptop, phone, laptop]) {
+      pass(1)
+      await client.call('sync.now', {})
+    }
+  }
+  await syncAll()
+  expect([...disk.values()].join()).not.toMatch(/top-secret|kept-secret|secretOfTheCode/)
   expect(await phone.client.call('plugins.list', {})).toEqual([])
+  expect(await laptop.client.call('plugins.offers', {})).toEqual([])
+  const offers = async () =>
+    (await phone.client.call('plugins.offers', {})).map(({ id, source, base }) => [
+      id,
+      source,
+      base,
+    ])
+  // What is easier to install comes first.
+  const all = [
+    ['units', 'flugpost', undefined],
+    ['later', address, undefined],
+    ['dusk', null, 'archive'],
+  ]
+  expect(await offers()).toEqual(all)
+
+  // What was removed on purpose is not offered again, and what is gone everywhere is not either.
+  await phone.client.call('plugins.install', { url: address })
+  expect(await offers()).toEqual([all[0], all[2]])
+  await phone.client.call('plugins.remove', { id: 'later' })
+  expect(await offers()).toEqual([all[0], all[2]])
+  await laptop.client.call('plugins.remove', { id: 'units' })
+  await syncAll()
+  expect(await offers()).toEqual([all[2]])
+  expect(await laptop.client.call('plugins.offers', {})).toEqual([])
+})
+
+test('a device that had plugins before it told of them does so with its next sync', async () => {
+  const phone = await setup({}, { kind: 'phone' })
+  await phone.client.call('plugins.install', { source: manifest('dusk') })
+  const { db } = phone.engine.system
+  await db.run("DELETE FROM settings WHERE key LIKE 'extras:%' OR key = 'device:id'")
+  // This device is a server for the other one, which passes the list on.
+  const { settings } = await phone.client.call('sync.exchange', {
+    data: await phone.client.call('data.export', {}),
+  })
+  const told = settings.filter(({ key }) => key.startsWith('extras:'))
+  expect(told).toMatchObject([{ value: [{ id: 'dusk', version: '1.0.0', source: null }] }])
+})
+
+test('offers only what works here', async () => {
+  const { client } = await setup()
+  const data = await client.call('data.export', {})
+  const plugin = { name: 'X', version: '1', commands: [], source: 'https://plugins.example/x.json' }
+  const told = [
+    { ...plugin, id: 'fine', commands: ['articles.list'] },
+    { ...plugin, id: 'unknown-command', commands: ['articles.teleport'] },
+    { ...plugin, id: 'forbidden-command', commands: ['sync.now'] },
+    { ...plugin, id: 'unknown-layout', base: 'submarine' },
+    { ...plugin, id: 'not-in-this-version', source: 'flugpost' },
+    { ...plugin, id: 'units', source: 'flugpost' },
+    'nonsense',
+  ]
+  const from = (key: string, value: unknown) => ({ key: `extras:${key}`, value, updatedAt: start })
+  const settings = [from('a', told), from('b', 'nonsense'), from('c', [{ ...plugin, id: 'units' }])]
+  await client.call('sync.exchange', { data: { ...data, settings } })
+  const offers = await client.call('plugins.offers', {})
+  expect(offers.map(({ id, source }) => [id, source])).toEqual([
+    ['units', 'flugpost'],
+    ['fine', plugin.source],
+  ])
 })
 
 test('signs people in and forgets old sessions with a new password', async () => {

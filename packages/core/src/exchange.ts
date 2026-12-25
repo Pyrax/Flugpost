@@ -4,6 +4,7 @@ import { type SharedFile, type SharedFolder, wholeFile } from './clouds/types.ts
 import { webdavFolder } from './clouds/webdav.ts'
 import { type Context, UserError } from './context.ts'
 import { chunk } from './db.ts'
+import { tellExtras } from './extras.ts'
 import type { HttpOptions } from './http.ts'
 import { hashId } from './id.ts'
 import { nextMoment } from './moments.ts'
@@ -66,6 +67,7 @@ export async function exchange(round: Round): Promise<Progress> {
   const { context, place } = round
   const at = context.now()
   try {
+    await tellExtras(round.context)
     return {
       at,
       ...(place.kind === 'server'
@@ -567,6 +569,7 @@ export async function receive(
   const problem = 'This device uses another version of Flugpost. Update both.'
   const sent = checkSnapshot(data, problem)
   await bringIn(context, sent)
+  await tellExtras(context)
   const answer = await answerTo(context, sent, how)
   // Last, so that a backup with this moment in it also has all that came by then.
   const named = await nextMoment(context, moment, !isEmpty(sent) || !isEmpty(answer))

@@ -5,6 +5,7 @@ import { isUntrusted, noTrust } from './http.ts'
 import { newId } from './id.ts'
 import type { Told } from './parts.ts'
 import { readValue, saveValue, writeValue } from './settings.ts'
+import { inTurn } from './turns.ts'
 
 /** Where devices meet. Each place holds snapshots and needs no other service from Flugpost. */
 export type Place = {
@@ -92,14 +93,15 @@ export async function readStatus({ db, userId }: Context) {
   return row && (JSON.parse(row.value) as Status | null)
 }
 
-/** What the other devices know this one by. `anew` gives it another name. */
-export async function deviceId(context: Context, anew = false): Promise<string> {
-  const known = anew ? undefined : await readValue<string>(context.db, context.userId, 'device:id')
-  if (known) return known
-  const id = newId(context.now())
-  await saveValue(context, 'device:id', id)
-  return id
-}
+/** What this device is called among those of the person. `anew` is for one whose database is a copy of another one. */
+export const deviceId = (context: Context, anew = false): Promise<string> =>
+  inTurn(context, 'device:id', async () => {
+    const { db, userId, now } = context
+    const known = anew ? undefined : await readValue<string>(db, userId, 'device:id')
+    const id = known ?? newId(now())
+    if (!known) await saveValue(context, 'device:id', id)
+    return id
+  })
 
 const readArrivals = ({ db, userId }: Context) =>
   readValue<Record<string, number>>(db, userId, 'device:arrivals')

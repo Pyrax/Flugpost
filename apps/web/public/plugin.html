@@ -36,6 +36,11 @@
         const hooks = new Map()
         let next = 1
         const send = (message) => parent.postMessage(message, '*')
+        // The browser may name what put the script of a plugin here first, which is not to blame.
+        const textOf = (problem) => String(problem?.message ?? problem).replace(/^Failed to execute 'append' .*?: /, '')
+        // What the code does not catch, such as after a click. A remark of the browser comes without an error.
+        addEventListener('error', ({ error }) => error && send({ type: 'failed', error: textOf(error) }))
+        addEventListener('unhandledrejection', ({ reason }) => send({ type: 'failed', error: textOf(reason) }))
         const ask = (message) =>
           new Promise((resolve, reject) => {
             const id = next++
@@ -142,7 +147,7 @@
           for (const link of main.querySelectorAll('a[data-article]:not([href])')) link.href = '#'
         }).observe(main, { childList: true, subtree: true })
 
-        addEventListener('message', async (event) => {
+        addEventListener('message', (event) => {
           if (event.source !== parent) return
           const message = event.data
           if (message.type === 'start') {
@@ -174,9 +179,15 @@
             window.flugpost = flugpost
             const script = document.createElement('script')
             setNonce.call(script, word)
-            script.textContent = `(async () => {\n${message.code}\n})().catch((error) => flugpost.toast(error.message)).finally(() => dispatchEvent(new Event('plugin-ready')))`
-            addEventListener('plugin-ready', () => send({ type: 'started' }), { once: true })
+            const ready = (detail) => `dispatchEvent(new CustomEvent('plugin-ready', { detail: ${detail} }))`
+            script.textContent = `(async () => {\n${message.code}\n})().then(() => ${ready('null')}, (error) => ${ready('[error]')})`
+            const started = ({ detail }) => send({ type: 'started', error: detail && textOf(detail[0]) })
+            addEventListener('plugin-ready', started, { once: true })
+            // A missing bracket keeps all of the code from running.
+            const refuse = ({ error }) => dispatchEvent(new CustomEvent('plugin-ready', { detail: [error] }))
+            addEventListener('error', refuse)
             document.body.append(script)
+            removeEventListener('error', refuse)
           }
           if (message.type === 'result') {
             const call = calls.get(message.id)
@@ -185,16 +196,16 @@
             else call?.resolve(message.result)
           }
           if (message.type === 'hook') {
-            let error
-            try {
-              await hooks.get(message.name)?.(message.payload)
-            } catch (problem) {
-              error = String(problem?.message ?? problem)
-            }
-            send({ type: 'done', id: message.id, error })
+            const run = async () => hooks.get(message.name)?.(message.payload)
+            run().then(
+              () => send({ type: 'done' }),
+              (problem) => send({ type: 'done', error: textOf(problem) }),
+            )
           }
+          // The app waits for this before it gives another plugin something to do.
+          send({ type: 'idle' })
         })
-        send({ type: 'loaded' })
+        send({ type: 'loaded', isTelling: true })
       }
     </script>
   </body>

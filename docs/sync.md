@@ -13,7 +13,7 @@ Your devices stay the same without a server of ours. Choose a place that all of 
 
 ## What is synced
 
-Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries, texts an AI wrote, where you chose the original title instead of theirs, what you have read, and the versions of articles that a website edited. Never keys, passwords, plugins, chats with the assistant or [emails](privacy.md#emails). Each phone decides for itself whether it loads news only on Wi-Fi. [Privacy](privacy.md) says who can read it.
+Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries, texts an AI wrote, where you chose the original title instead of theirs, what you have read, and the versions of articles that a website edited. Of plugins and of themes that you added, only the list: each device [offers what it lacks](plugins.md#on-your-other-devices) and installs nothing by itself. Never keys, passwords, the code and settings of plugins, chats with the assistant or [emails](privacy.md#emails). Each phone decides for itself whether it loads news only on Wi-Fi. [Privacy](privacy.md) says who can read it.
 
 What you have read goes to other devices for four months, and what an AI wrote for two weeks, or with its article for as long as that is a bookmark or has a note. A device that has it keeps it, but one that joins later does not get what is older. The same goes for summaries of more than four months ago, when the place is a server. In a storage or a folder, all of them are there. **Export everything**, under Settings, Import and export, has everything in one file.
 

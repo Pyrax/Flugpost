@@ -11,7 +11,7 @@ import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
 import { Activity, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { AtWindow } from '../mouse/late.tsx'
-import { useNewArticleHooks } from '../plugins/news.ts'
+import { useNewArticleHooks, useNewVersions, useStuck } from '../plugins/news.ts'
 import { ArticleMenu } from '../reading/ArticleMenu.tsx'
 import { sendTo } from '../reading/open.tsx'
 import { Reading } from '../reading/Reading.tsx'
@@ -220,6 +220,8 @@ function Main({ theme }: { theme: ThemeModule }) {
   const [help, setHelp] = useState(false)
   useShortcuts(() => setHelp(true))
   useNewArticleHooks()
+  useNewVersions()
+  useStuck()
   useAlerts()
   useUnseen()
   useSyncStopped(route.view === 'settings', () => leadTo({ view: 'settings', id: 'sync' }))

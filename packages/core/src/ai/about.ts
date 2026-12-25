@@ -127,7 +127,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'plugins',
     'Plugins',
-    `extras. The person taps **Add** at one of those that come with Flugpost. Others come from an address or a file, and **How to write a plugin** explains how to make one or a theme with own colors. Those with a page are then behind the icon **Plugins** at the top right. Under **Installed**, each can be switched off.`,
+    `extras. The person taps **Add** at one of those that come with Flugpost. Others come from an address or a file, and **How to write a plugin** explains how to make one or a theme with own colors. Those with a page are then behind the icon **Plugins** at the top right. Under **Installed**, each has a switch to turn it off, and says why it last failed. Those of Flugpost update by themselves, but one that then wants to do more waits there for **Update**. **On your other devices** offers what others that sync have, themes also under Appearance.`,
   ],
   ['data', 'Import and export', 'feeds as OPML, or everything in one file.'],
   ['about', 'About', 'version, all keys of the keyboard, **Source code and help**.'],
@@ -194,7 +194,7 @@ Emails
 Files and formats
 - Feeds can be RSS, Atom, RDF or JSON Feed. Many websites without one work too: Flugpost reads their list of articles.
 - OPML holds feeds and folders, to move from or to another reader.${surroundings.host.kind === 'phone' && !isIphone(surroundings) ? ' Other apps can open such a file with Flugpost, which asks before it follows anything.' : ''}
-- **Export everything** writes one JSON file with feeds, folders, alerts, filters, settings, bookmarked articles, notes, summaries, what was read and the versions of edited articles that the person opened. Other articles, keys, connections and plugins are not in it. **Import** adds such a file to what is here and brings back what was removed since. The newer entry wins.
+- **Export everything** writes one JSON file with feeds, folders, alerts, filters, settings, bookmarked articles, notes, summaries, what was read and the versions of edited articles that the person opened. Other articles, keys, connections and the plugins themselves are not in it. **Import** adds such a file to what is here and brings back what was removed since. The newer entry wins.
 - Markdown files are in the folders Articles and Summaries. Those of articles have title, source, discussion, author, publisher, published, saved and tags as properties at the top, then the note and the article. Those of summaries have title, date, kind, topic and tags, then the text and its sources. Flugpost never touches a file that somebody changed, moved or deleted.
 - Only a Flugpost server has an HTTP API and MCP for other programs.
 

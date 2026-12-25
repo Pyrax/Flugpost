@@ -342,6 +342,45 @@ test('stays in the settings when the AI goes away beside the assistant', async (
   await expect(page.locator('#main').getByRole('button', connect)).toBeFocused()
 })
 
+test('says at a plugin what went wrong in it, until it works again', async ({ page }) => {
+  const plugin = {
+    ...{ flugpost: 1, id: 'wind', name: 'Wind', version: '1' },
+    hooks: { page: { title: 'Wind' } },
+    // It keeps something the first time, and then works.
+    code: `flugpost.on('page', async () => {
+      const { kept } = flugpost
+      await flugpost.keep('again')
+      if (!kept) throw new Error('No wind today')
+      flugpost.show('A light breeze')
+    })`,
+  }
+  await page.goto('/#/settings/plugins')
+  const choosing = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'From files' }).click()
+  const file = { name: 'wind.json', mimeType: 'application/json' }
+  await (await choosing).setFiles({ ...file, buffer: Buffer.from(JSON.stringify(plugin)) })
+  await page.getByRole('button', { name: 'Install' }).click()
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(page.getByText('Wind: No wind today')).toBeVisible()
+  await page.goto('/#/settings/plugins')
+  const problem = page.getByText(/^Did not work .*: No wind today$/)
+  await expect(problem).toBeVisible()
+  await page.goto('/#/plugin/wind')
+  await expect(page.frameLocator('iframe').getByText('A light breeze')).toBeVisible()
+  await page.goto('/#/settings/plugins')
+  await expect(page.getByRole('switch', { name: 'Wind' })).toBeVisible()
+  await expect(problem).toBeHidden()
+
+  // What an app leaves behind that code without an end has stopped. The next one switches the plugin off by itself.
+  const busy = JSON.stringify({ id: 'wind', place: 'page' })
+  await page.evaluate((busy) => localStorage.setItem('flugpost:plugin-busy', busy), busy)
+  const next = await page.context().newPage()
+  await next.goto('/#/settings/plugins')
+  await expect(next.getByText('Wind got stuck, so it is switched off.')).toBeVisible()
+  await expect(next.getByRole('switch', { name: 'Wind' })).not.toBeChecked()
+  await expect(next.getByText(/^Did not work .*: It got stuck/)).toBeVisible()
+})
+
 test('a screen reader goes on in the page that was opened', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   // The line of a feed that goes takes the focus with it, so the next one gets it.
