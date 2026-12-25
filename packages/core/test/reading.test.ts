@@ -233,12 +233,17 @@ test('Home counts from the last visit, also when it asks before the new one is r
 test('Home tells news from the past of a feed that was just added', async () => {
   const url = 'https://alpha.example/feed'
   const late = 'https://beta.example/feed'
+  const other = 'https://gamma.example/feed'
   const old = { title: 'Release 1', age: 24 * 90 }
   const web: Record<string, string> = {
     [url]: rss('Alpha', [old]),
     [late]: rss('Beta', [{ title: 'Release 2', age: 24 * 90 }]),
+    [other]: rss('Gamma', [{ title: 'Yesterday' }]),
   }
-  const { client, engine, pass } = await setup(web)
+  let isAway = true
+  const { client, engine, pass } = await setup(web, {}, (url) =>
+    isAway && url === other ? Promise.reject(new TypeError('fetch failed')) : undefined,
+  )
   await client.call('feeds.add', { url })
   await client.call('home.visit', {})
   pass(24 * 60)
@@ -257,6 +262,15 @@ test('Home tells news from the past of a feed that was just added', async () => 
   await client.call('articles.markAllRead', { view: 'all' })
   const after = await client.call('home.get', {})
   expect([after.fresh, after.arrived]).toEqual([0, 1])
+  // This device visits a feed later than it was added, such as one that came from another device.
+  await client.call('feeds.import', {
+    opml: `<opml><body><outline xmlUrl="${other}"/></body></opml>`,
+  })
+  isAway = false
+  pass(24 * 60)
+  await engine.tick()
+  const last = await client.call('home.get', {})
+  expect([last.fresh, last.arrived, last.unread]).toEqual([0, 1, 1])
 })
 
 test('checks a feed that failed again at once', async () => {

@@ -273,8 +273,11 @@ async function versionOf(db: Db): Promise<number> {
 }
 
 export async function migrate(db: Db): Promise<void> {
-  await db.run('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)')
-  const current = await versionOf(db)
+  // Where nothing more can be stored, even a table that is there may not be created, and people can still read.
+  const current = await versionOf(db).catch(async () => {
+    await db.run('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)')
+    return versionOf(db)
+  })
   for (const [index, statements] of migrations.entries()) {
     const version = index + 1
     if (version <= current) continue

@@ -667,8 +667,14 @@ test('gives a group its feeds and takes them back', async () => {
   await expect(member.call('accounts.list', {})).rejects.toThrow('Only an administrator')
   await owner.call('groups.save', { id: groupId, name: 'Media', members: [id], feeds: [feedId] })
   expect((await member.call('feeds.list', {})).folders.map(({ name }) => name)).toEqual(['Media'])
+  const reloaded: (string | undefined)[] = []
+  engine.subscribe(
+    (event) =>
+      event.type === 'changed' && event.topics.includes('lists') && reloaded.push(event.userId),
+  )
   await owner.call('groups.save', { id: groupId, name: 'Media', members: [], feeds: [feedId] })
   expect(await member.call('feeds.list', {})).toMatchObject({ feeds: [], folders: [] })
+  expect(reloaded).toEqual([id])
   // Someone who is invited into a group has its feeds from the first day.
   const { id: newcomer } = await owner.call('accounts.invite', { name: 'Cleo', groups: [groupId] })
   const seen = await engine.client(newcomer, 'member').call('feeds.list', {})
