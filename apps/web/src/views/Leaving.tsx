@@ -39,7 +39,7 @@ export function BrokenFeeds({ feeds }: { feeds: Feed[] }) {
         actions={
           <>
             <Button small onClick={() => setOpen(true)}>
-              {t(gone > 0 ? 'Clean up' : 'Show them')}
+              {t('Show')}
             </Button>
             <Button small onClick={() => void refresh()}>
               {t('Try again')}

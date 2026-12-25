@@ -483,7 +483,7 @@ function EditFeed({
       <div className="grid gap-4">
         <Field
           label={t('Name')}
-          hint={!feed.mail && t('Empty brings back the name of the publisher.')}
+          hint={!feed.mail && t('Leave it empty for the name that the publisher chose.')}
           maxLength={200}
           {...title}
         />

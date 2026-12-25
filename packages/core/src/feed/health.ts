@@ -28,7 +28,7 @@ export function explain(error: unknown): string {
     .filter(Boolean)
     .join(' ')
   if (/Unrecognized feed format|DetectError|Malformed/i.test(message))
-    return 'The address no longer returns a feed.'
+    return 'There is no feed at this address any more.'
   if (/abort|timeout|timed out/i.test(message)) return 'The website took too long to answer.'
   if (/ENOTFOUND/.test(message)) return noWebsite
   if (/fetch failed|network|ECONN|EAI_AGAIN|error sending request/i.test(message)) return noAnswer

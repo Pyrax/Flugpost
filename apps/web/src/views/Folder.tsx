@@ -191,7 +191,7 @@ function NewFolder({ feed }: { feed?: string }) {
       <Field
         className="min-w-0 flex-1"
         label={t('Name')}
-        placeholder={t('Like Cooking')}
+        placeholder={t('For example Cooking')}
         value={name}
         required
         maxLength={80}
