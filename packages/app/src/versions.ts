@@ -7,7 +7,8 @@ import {
   splitWords,
   type Version,
 } from '@flugpost/core'
-import { compareLines, compareTexts, joined, type Part, partOf, plain, unitsOf } from './changes.ts'
+import { compareLines, compareTexts, joined, type Part, partOf, unitsOf } from './changes.ts'
+import { plain } from './merged.ts'
 import { withoutImage } from './photo.ts'
 
 /** The position of the version that someone has read, if it is an older one. Else of the one before the last edit. */

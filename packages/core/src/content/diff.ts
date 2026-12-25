@@ -4,8 +4,8 @@ export interface Change {
 }
 
 /** Compares two texts word by word, for showing what an AI changed. A capital letter alone is no change. */
-export function diffWords(before: string, after: string): Change[] {
-  const [a, b] = [splitWords(before), splitWords(after)]
+export function diffWords(before: string, after: string, split = splitWords): Change[] {
+  const [a, b] = [split(before), split(after)]
   const [x, y] = [a, b].map((words) => words.map((word) => word.toLowerCase())) as [
     string[],
     string[],
@@ -53,6 +53,21 @@ export function diffWords(before: string, after: string): Change[] {
 /** Chinese, Japanese and Thai put no spaces between their words. */
 const isDense = (text: string) => /[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/.test(text)
 
+/**
+ * What a text is made of. A vowel sign or an accent of its own belongs to its word, and so do the signs of -5, A+ and C#,
+ * which mean something else without them.
+ */
+const parts = new RegExp(
+  [
+    '\\s+',
+    '(?<![\\p{L}\\p{N}])[-−+]\\d+(?:[.,]\\d+)*(?![\\p{L}\\p{N}])',
+    '\\d+(?:[.,]\\d+)+',
+    '[\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}]*(?:[+#]+(?![\\p{L}\\p{N}]))?',
+    '[^\\s\\p{L}\\p{N}]',
+  ].join('|'),
+  'gu',
+)
+
 /** Every word, number, space and sign of a text. Together they are the text again. */
 export const splitWords = (text: string): string[] =>
   isDense(text)
@@ -60,4 +75,4 @@ export const splitWords = (text: string): string[] =>
         new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text),
         (it) => it.segment,
       )
-    : (text.match(/\s+|\d+(?:[.,]\d+)+|[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu) ?? [])
+    : (text.match(parts) ?? [])

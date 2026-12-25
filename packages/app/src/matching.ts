@@ -21,7 +21,8 @@ const stemsOf = ({ text }: Paragraph) =>
         .toLowerCase()
         // 1.140 and 1,140 are the same number, and so are 0,75 and 0.75.
         .replace(/(\d)[.,'’\s](?=\d{3}(?!\d))/g, '$1')
-        .replace(/(\d),(?=\d)/g, '$1.'),
+        .replace(/(\d),(?=\d)/g, '$1.')
+        .replace(/[-−+#]/g, ' '),
     ).flatMap((word) => {
       if (!/[\p{L}\p{N}]/u.test(word)) return []
       return [/^\d/.test(word) ? word : word.slice(0, 5)]

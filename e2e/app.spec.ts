@@ -1152,6 +1152,32 @@ test.describe('with a finger', () => {
     expect(await moved()).toBeLessThan(1)
   })
 
+  test('keeps the place also where the original stands within the AI version', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 480 })
+    await page.goto('/#/unread')
+    await page.getByRole('link', { name: /Night trains return/ }).tap()
+    await page.getByRole('button', { name: 'Rewrite with AI' }).tap()
+    await page.getByRole('menuitem', { name: 'Shorter' }).tap()
+    const paragraph = page.locator('.reader p', { hasText: 'The railways bought 78 used' })
+    const gone = page.locator('.reader s', { hasText: 'in two workshops' })
+    const button = page.getByRole('button', { name: 'Compare with the original' })
+    await expect(button).toBeVisible()
+    // People read in the upper half of the screen.
+    await paragraph.evaluate((it) => {
+      const box = it.closest('.reader') as Element
+      const third = box.getBoundingClientRect().top + box.clientHeight / 3
+      box.scrollTop += it.getBoundingClientRect().top - third + 10
+    })
+    const top = async () => (await paragraph.boundingBox())?.y ?? 0
+    const before = await top()
+    await button.tap()
+    await expect(gone).toBeInViewport()
+    expect(Math.abs((await top()) - before)).toBeLessThan(1)
+    await button.tap()
+    await expect(gone).toBeHidden()
+    expect(Math.abs((await top()) - before)).toBeLessThan(1)
+  })
+
   test('changes between the summary by an AI and the original', async ({ page }) => {
     await page.goto('/#/search/hospital')
     await page.getByRole('link', { name: /Hospital was back/ }).tap()

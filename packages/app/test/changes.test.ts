@@ -205,7 +205,7 @@ test('keeps every word that went, wherever it was', () => {
       `${start} It was closed for years. ${rest}</p>`,
       `<ul><li>${start}</li><li>${rest}</li></ul>`,
     ),
-  ).toBe(`The museum by the river opens again in spring{. It was closed for years}.${rest}`)
+  ).toBe(`The museum by the river opens again in spring. {It was closed for years.} ${rest}`)
   // There are never two signs in a row.
   const line = compareLines(
     'It opens in March after ten years. Tickets are free for all.',
@@ -216,6 +216,72 @@ test('keeps every word that went, wherever it was', () => {
   expect(
     marked(compareLines('京都の寺院で入場を大幅に制限', '京都の寺院で入場を少し制限').after),
   ).toBe('京都の寺院で入場を{大幅に}[少し]制限')
+})
+
+test('puts what went in its own place, and not into a heading, code or small letters', () => {
+  /** With the elements that are not blocks. */
+  const shown = (nodes: Node[]): string =>
+    nodes
+      .map((node) => {
+        if (typeof node === 'string') return node
+        const inside = shown(node.children)
+        if (node.tag === 's') return `{${inside}}`
+        if (node.tag === 'mark') return inside.startsWith('{') ? inside : `[${inside}]`
+        return node.tag === 'p' ? inside : `<${node.tag}>${inside}</${node.tag}>`
+      })
+      .join('')
+  const inOne = (before: string, after: string) =>
+    compareTexts(parseContent(before), parseContent(after))
+      .map((part) => shown(part.after))
+      .join('')
+  const rest = 'The council expects 14 million euros, half of which the state pays.'
+  const old = `<p>As so often, nobody knows for sure. ${rest}</p>`
+  expect(inOne(old, `<h2>Costs</h2><p>${rest}</p>`)).toBe(
+    `<h2>[Costs]</h2>{As so often, nobody knows for sure.} ${rest}`,
+  )
+  expect(inOne(`<h2>What it will cost</h2>${old}`, `<h2>Costs</h2><p>${rest}</p>`)).toBe(
+    `<h2>{What it will cost} [Costs]</h2>{As so often, nobody knows for sure.} ${rest}`,
+  )
+  expect(inOne(`<h2>Costs</h2>${old}`, `<p>${rest}</p>`)).toBe(
+    `<h2>{Costs}</h2>{As so often, nobody knows for sure.} ${rest}`,
+  )
+  expect(
+    inOne(
+      '<p>The city cut its CO<sub>2</sub> emissions from cars by half since 1990<sup>1</sup>.</p>',
+      '<p>The city cut its CO<sub>2</sub> by half since 1990<sup>2</sup>.</p>',
+    ),
+  ).toBe(
+    'The city cut its CO<sub>2</sub> {emissions from cars} by half since {1990<sup>1</sup>} [1990]<sup>[2]</sup>.',
+  )
+  const quote = (second: string) =>
+    `<blockquote><p>We will close the pool for good.</p><p>${second}</p></blockquote>`
+  expect(inOne(quote('As I said, the city has no money.'), quote('The city has no money.'))).toBe(
+    '<blockquote>We will close the pool for good.{As I said,} The city has no money.</blockquote>',
+  )
+})
+
+test('shows a sign that says something, and no other quotation marks', () => {
+  const line = (before: string, after: string) => marked(compareLines(before, after).after)
+  expect(line('It will be -5 degrees on Friday', 'It will be 5 degrees on Friday')).toBe(
+    'It will be {-5} [5] degrees on Friday',
+  )
+  expect(line('Bank rated A by agency', 'Bank rated A+ by agency')).toBe(
+    'Bank rated {A} [A+] by agency',
+  )
+  expect(line('Mayor of Freiburg resigns?', 'Mayor of Freiburg resigns')).toBe(
+    'Mayor of Freiburg resigns{?}',
+  )
+  // Where nothing else changed, the word beside it helps to see it.
+  expect(line('We eat, grandpa and all of us', 'We eat grandpa and all of us')).toBe(
+    'We {eat,} [eat] grandpa and all of us',
+  )
+  expect(
+    line('“We’re closing the pool,” said Weber on Friday', '"We\'re closing the pool," said Weber'),
+  ).toBe('"We\'re closing the pool," said Weber {on Friday}')
+  // A vowel sign is a part of its word.
+  expect(
+    line('नई सड़क का उद्घाटन किया और काम पूरा हो गया है', 'नई सड़कें का उद्घाटन किया और काम पूरा हो गया है'),
+  ).toBe('नई {सड़क} [सड़कें] का उद्घाटन किया और काम पूरा हो गया है')
 })
 
 test('leaves a formula as it is, because browsers show no other words within one', () => {

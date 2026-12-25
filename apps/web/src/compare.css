@@ -107,6 +107,16 @@
 .part mark > s {
   text-decoration-color: color-mix(in oklab, currentColor 60%, transparent);
 }
+/* Code that went, within other code. */
+.part code code {
+  padding: 0;
+  background: none;
+  font-size: 1em;
+}
+/* What the text itself strikes through is no change. */
+.part > .prose :not(mark) > s {
+  text-decoration-style: dotted;
+}
 
 /* It belongs to the words of a list, and not to the signs before them. */
 :where(.part > .prose:has(> :is(ul, ol):last-child)) + .origin {

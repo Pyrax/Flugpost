@@ -126,6 +126,9 @@
   font-size: 1.0625rem;
   line-height: 1.55;
 }
+.changes > .by-ai:not(:first-child) {
+  margin-top: 1rem;
+}
 .changes > .about {
   display: flex;
   flex-wrap: wrap;
