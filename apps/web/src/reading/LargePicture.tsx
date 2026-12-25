@@ -124,7 +124,14 @@ function Shown({ picture, onClose }: { picture: Large; onClose: () => void }) {
     }
   }, [])
   return (
-    <dialog ref={dialog} className="large" aria-label={words || t('Picture')} onClose={onClose}>
+    <dialog
+      ref={dialog}
+      className="large"
+      aria-label={words || t('Picture')}
+      onClose={onClose}
+      // The key that opened it may still be down, and would press the button that closes it.
+      onKeyDown={(event) => event.repeat && event.preventDefault()}
+    >
       <div ref={box} className="large-box">
         <img
           ref={image}
