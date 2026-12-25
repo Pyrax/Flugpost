@@ -9,7 +9,7 @@ import { matches, type RuleSpec, readSpec } from './rules.ts'
 const day = 86_400_000
 
 /** An article as rules see it. */
-interface Fresh {
+export interface Fresh {
   id: string
   title: string
   text: string
@@ -51,7 +51,7 @@ export const rulesFor = (db: Db, feedId: string, userId?: string) =>
 const order = ['mute', 'save', 'alert']
 
 /** What a rule does with an article. */
-type Ruling = Statement & { articleId: string }
+export type Ruling = Statement & { articleId: string }
 
 /** Hides muted articles, bookmarks wanted ones and raises alerts for each reader of the feed, except about their `past`. */
 export async function ruleStatements(

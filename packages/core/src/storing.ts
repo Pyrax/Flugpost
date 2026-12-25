@@ -10,7 +10,7 @@ import { isPage } from './feed/page.ts'
 import { articleId, type ParsedArticle, type ParsedFeed } from './feed/parse.ts'
 import { mayShow } from './http.ts'
 import { hashId, realId } from './id.ts'
-import { announceRulings, followNewMutes, withBefore } from './judging.ts'
+import { announceRulings, followNewMutes, hiddenByTitles, withBefore } from './judging.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
 import { bothNotes } from './moving.ts'
 import { longestKeep } from './prune.ts'
@@ -126,8 +126,11 @@ export async function storeArticles(
   // Reading a long article takes a while, so not without a rule.
   const edits = rules.length > 0 ? edited.map(withBefore) : []
   const rulings = Map.groupBy(
-    // All at once, because a story of both is one alert.
-    await ruleStatements(db, feed, rules, [...news, ...edits], now, past),
+    [
+      // All at once, because a story of both is one alert.
+      ...(await ruleStatements(db, feed, rules, [...news, ...edits], now, past)),
+      ...(await hiddenByTitles(db, feed, rules, news, now)),
+    ],
     ({ articleId }) => articleId,
   )
   const statements = [
