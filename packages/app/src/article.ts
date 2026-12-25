@@ -114,7 +114,9 @@ export async function lookForEdits(client: Client, { id }: Article): Promise<voi
 const isMedia = (url: string) => /\/\/([\w-]+\.)*(youtube\.com|youtu\.be|vimeo\.com)\//.test(url)
 
 const read = (html: string, article: Article): Node[] => {
-  const nodes = withoutTitle(parseContent(html, article.url), article.title)
+  // Those that came inside of an email may stand in its text.
+  const mayShow = article.mail && (() => true)
+  const nodes = withoutTitle(parseContent(html, article.url, mayShow), article.title)
   const comic = isComic(article) ? comicOf(nodes) : undefined
   return comic ?? (article.imageUrl ? withoutImage(nodes, article.imageUrl) : nodes)
 }

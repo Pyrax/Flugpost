@@ -27,10 +27,17 @@ export interface Mailbox {
   find(choice: { from: string[]; subject: string[] }): Promise<number[]>
   heads(emails: { uids: number[] } | { newest: number; count: number }): Promise<Head[]>
   structures(uids: number[]): Promise<Map<number, Part | undefined>>
-  /** The part with this path of several emails, or at least its beginning. */
-  parts(uids: number[], path: string, size: number): Promise<Map<number, Uint8Array>>
+  /** The part with this path of several emails, or at least its beginning. `said` takes what the server refuses. */
+  parts(
+    uids: number[],
+    path: string,
+    size: number,
+    said?: Mailbox['refused'],
+  ): Promise<Map<number, Uint8Array>>
   /** Emails of the open folder that the server did not hand out, and what it said. */
   refused: Map<number, UserError>
+  /** Somebody gave up in the middle, so nobody knows what this connection still has to say. */
+  isLost?: boolean
   close(): void
 }
 
@@ -127,8 +134,8 @@ export async function openMailbox(
         ]),
       )
     },
-    async parts(uids, path, size) {
-      const answers = await fetchEach(uids, `(UID BODY.PEEK[${path}]<0.${size}>)`)
+    async parts(uids, path, size, said = refused) {
+      const answers = await fetchAll(fetch, said, uids, `(UID BODY.PEEK[${path}]<0.${size}>)`)
       return new Map(
         factsIn(answers).flatMap((facts) => {
           const [, content = null] = [...facts].find(([name]) => name.startsWith('BODY[')) ?? []

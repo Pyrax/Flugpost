@@ -33,7 +33,7 @@ export interface HomeModel {
   briefing: Summary | null | undefined
   /** The newest summary, whether it was read or not. */
   teaser: Teaser | null
-  outletOf(article: ArticleRow): string | undefined
+  namesOf(article: ArticleRow): Names
   /** Came since the last visit, whether it was read by now or not. */
   isNew(article: ArticleRow): boolean
   isAlert(article: ArticleRow): boolean
@@ -67,9 +67,33 @@ const countsKey = ['home.get', {}] as const
 const teaserKey = ['summaries.teaser', {}] as const
 const hour = 3_600_000
 
+const isEmail = ({ feedId }: Pick<ArticleRow, 'feedId'>) => feedId.startsWith('mail-')
+
 /** An email can be in several feeds of a person, but only its sender wrote it. */
-export const outletCount = ({ feedId, others }: ArticleRow) =>
-  feedId.startsWith('mail-') ? 1 : new Set([feedId, ...others.map((other) => other.feedId)]).size
+export const outletCount = (article: ArticleRow) =>
+  isEmail(article)
+    ? 1
+    : new Set([article.feedId, ...article.others.map(({ feedId }) => feedId)]).size
+
+/** Whom a list names below a title, and the feed of an email where there is room for both. */
+export interface Names {
+  outlet: string | undefined
+  feed?: string
+}
+
+/**
+ * All emails of a feed would say the same, so each says who has sent it. This is only for the screen. Without the names
+ * of the feeds, it is for the list of one.
+ */
+export function namesOf(
+  article: Pick<ArticleRow, 'feedId' | 'feedTitle' | 'author'>,
+  feeds?: Map<string, string>,
+): Names {
+  const { feedId, feedTitle, author } = article
+  const feed = feeds && (feeds.get(feedId) ?? feedTitle)
+  if (!author || !isEmail(article)) return { outlet: feed }
+  return { outlet: author, feed: feed === author ? undefined : feed }
+}
 
 /** Fresh stories that many outlets report on come first. Read ones step back. */
 function score(article: ArticleRow, now: number): number {
@@ -414,7 +438,7 @@ export function useHome(
     // Without a text there will be none in this visit, and the page needs no room for it.
     briefing: (visit ? !visit.content : hasNoVisit) ? null : visit,
     teaser: (settings?.digests.home && teaser) || null,
-    outletOf: ({ feedId }) => outlets.get(feedId),
+    namesOf: (article) => namesOf(article, outlets),
     isNew,
     isAlert: ({ id }) => alertIds.has(id),
     newer: grows ? 0 : newer,

@@ -18,6 +18,7 @@ import {
   type HomeModel,
   homeInput,
   markSummary,
+  namesOf,
   newFirst,
   places,
   prepareHome,
@@ -524,4 +525,19 @@ test('marks what came after a list was loaded only where nobody looks at that li
   expect(seenIn({ feedId: 'b' }).before).toBeUndefined()
   stop()
   expect(seenIn({ feedId: 'a' }).before).toBeUndefined()
+})
+
+test('names the sender of an email, and the feed only next to them', () => {
+  const feedId = `mail-${'a'.repeat(24)}`
+  const email = { feedId, feedTitle: 'Family', author: 'Anna Berg' }
+  const feeds = new Map([['f1', 'My Alpha']])
+  expect(namesOf(email, feeds)).toEqual({ outlet: 'Anna Berg', feed: 'Family' })
+  // In the list of this feed, and where both have the same name, it would say nothing.
+  expect(namesOf(email)).toEqual({ outlet: 'Anna Berg' })
+  expect(namesOf(email, new Map([[feedId, 'Anna Berg']])).feed).toBeUndefined()
+  expect(namesOf({ ...email, author: null }, feeds)).toEqual({ outlet: 'Family' })
+  // Many people write for an outlet, and it is still the outlet that one looks for.
+  const article = { feedId: 'f1', feedTitle: 'Alpha', author: 'Anna Berg' }
+  expect(namesOf(article, feeds)).toEqual({ outlet: 'My Alpha' })
+  expect(namesOf(article)).toEqual({ outlet: undefined })
 })

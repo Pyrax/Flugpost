@@ -67,9 +67,11 @@ export function isAtHome(url: string): boolean {
 /** A feed from the web must not make the app open pages at home. A feed at home may. */
 export const mayOpen = (url: string, feed: string) => !isAtHome(url) || isAtHome(feed)
 
-/** The same for a picture or a sound in an article. */
+/** The same for a picture or a sound in an article. One that came inside of an email has only a number. */
 export const mayShow = (url: string, feed: string, { pictures }: { pictures?: string }) =>
-  mayOpen(url, feed) || Boolean(pictures && url.startsWith(pictures))
+  mayOpen(url, feed) ||
+  (feed.startsWith('mail:') && url.startsWith('cid:')) ||
+  Boolean(pictures && url.startsWith(pictures))
 
 /** Decodes a body with the charset from the header, the byte order mark or the XML declaration. */
 function decodeBody(bytes: Uint8Array, contentType?: string | null): string {

@@ -24,7 +24,7 @@ Emails that you [read as feeds](connectors.md#emails) are more private than news
 - **Your mailbox stays as it is.** Flugpost opens it read-only, over an encrypted connection, and marks nothing as read.
 - **Only what you chose is kept.** To show who wrote and which emails fit, Flugpost reads the senders and subjects of the newest emails in a folder. Only the emails that fit are loaded and stored.
 - **No AI, plugin, script or connected service gets them.** Summaries and the briefing on Home leave them out. “Allow AI and connected services” in the settings of a feed changes that for all of its emails. Sending a single email somewhere yourself always works.
-- **Pictures wait.** A sender learns from a loaded picture that you opened the email, when and from where. Invisible ones for only this purpose are removed. The others load after a tap, or always if you choose so for a feed.
+- **Pictures from the web wait.** A sender learns from such a picture that you opened the email, when and from where. Invisible ones for only this purpose are removed. The others load after a tap, or always if you choose so for a feed. Pictures that came inside of an email show at once, because they tell the sender nothing.
 - **Nothing is synced or exported:** not the password, not the choice, not the emails, their bookmarks and notes. They stay on the device where you connected the mailbox. So does an alert or a filter that is only for emails. One that is also for other feeds goes to your other devices without the emails.
 - **Messages about news** on your own device name the title as with any article. Messages to connected services only say that there is a private email.
 

@@ -269,6 +269,13 @@ export const migrations: string[][] = [
     `UPDATE settings SET value = json_remove(value, '$.told') WHERE key = 'device:sync'
       AND EXISTS (SELECT 1 FROM rules r WHERE r.user_id = settings.user_id AND r.spec LIKE '%"mail-%')`,
   ],
+  // The pictures that came inside of an email, by their numbers in its text, see mail/pictures.ts. They go with it.
+  [
+    `CREATE TABLE mail_pictures (article_id TEXT NOT NULL, number INTEGER NOT NULL, src TEXT NOT NULL,
+      PRIMARY KEY (article_id, number))`,
+    `CREATE TRIGGER mail_pictures_gone AFTER DELETE ON articles WHEN old.id LIKE 'mail-%' BEGIN
+      DELETE FROM mail_pictures WHERE article_id = old.id; END`,
+  ],
 ]
 
 async function versionOf(db: Db): Promise<number> {

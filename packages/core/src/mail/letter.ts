@@ -3,7 +3,7 @@ import { toHtml } from '../content/html.ts'
 import { isSensible } from '../content/nesting.ts'
 import { parseContent } from '../content/nodes.ts'
 import { escapeHtml, htmlToText, withLinks } from '../content/text.ts'
-import { isAtHome } from '../http.ts'
+import { mayShow } from '../http.ts'
 
 /** Makes the content of an email fit to be read as an article. */
 
@@ -80,20 +80,20 @@ interface Reading {
   html: string
   /** The line that mail programs show below the subject. */
   preview: string
-  /** Pictures came along with the email. They are not loaded, so only their descriptions are here. */
-  hasPictures: boolean
 }
 
-/** Emails are built from tables. Only those that hold a table stay one, such as the items of an order. */
-export function readDesign(source: string): Reading {
+/**
+ * Emails are built from tables. Only those that hold a table stay one, such as the items of an order. `pictures`
+ * takes the addresses of those that came along with the email, and the text only has their numbers, see pictures.ts.
+ */
+export function readDesign(source: string, pictures: string[] = []): Reading {
   if (!isSensible(source, deepest, mostTags))
-    return { html: readPlain(htmlToText(source)), preview: '', hasPictures: false }
+    return { html: readPlain(htmlToText(source)), preview: '' }
   // Mail servers and programs put things before and behind the page, and a page has only one beginning.
   const { document } = parseHTML(
     `<html>${source.replace(/<!doctype[^<>]*>|<\/?html(\s[^<>]*)?>/gi, '')}</html>`,
   )
   let preview = ''
-  let hasPictures = false
   let html = ''
   const holders = holdersIn(document)
   /** The names of the tags around the place that is written now. */
@@ -116,10 +116,11 @@ export function readDesign(source: string): Reading {
     const source = image.getAttribute('src')?.trim() ?? ''
     if (isIcon(image)) html += about
     else if (/^https?:/i.test(source)) html += `<img${keep(image)}>`
-    else {
-      html += ` ${about} `
-      hasPictures ||= /^(cid|data):/i.test(source)
-    }
+    else if (/^(cid|data):/i.test(source)) {
+      if (!pictures.includes(source)) pictures.push(source)
+      image.setAttribute('src', `cid:${pictures.indexOf(source) + 1}`)
+      html += `<img${keep(image)}>`
+    } else html += ` ${about} `
   }
   const places = new Set(
     [...document.querySelectorAll('[id], [name]')].flatMap((place) => [
@@ -159,7 +160,7 @@ export function readDesign(source: string): Reading {
     return known
   }
   inside(document.documentElement as unknown as Element)
-  return { html: safe(html), preview, hasPictures }
+  return { html: safe(html), preview }
 }
 
 /** Rows that all have the same columns, and nothing in them but text. */
@@ -180,7 +181,8 @@ const plain = (text: string) =>
     .trim()
 
 /** A picture could name a device at home, and showing it would open that address. */
-const safe = (html: string) => toHtml(parseContent(html, undefined, (url) => !isAtHome(url)))
+const safe = (html: string) =>
+  toHtml(parseContent(html, undefined, (url) => mayShow(url, 'mail:', {})))
 
 /**
  * Some programs break long lines with a space at the end, which means that the text goes on, as long as the next line is

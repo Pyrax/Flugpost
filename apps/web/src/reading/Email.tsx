@@ -1,22 +1,26 @@
-import { useRun } from '@flugpost/app/data'
-import { t } from '@flugpost/app/language'
+import { useData, useRun } from '@flugpost/app/data'
+import { plural, t } from '@flugpost/app/language'
 import { usePictures } from '@flugpost/app/pictures'
 import type { Article } from '@flugpost/core'
 import { ImageDown, Lock } from 'lucide-react'
 import { type MouseEvent, type ReactNode, useState } from 'react'
 import { Button } from '../ui/index.tsx'
-import { AllPictures } from './Picture.tsx'
+import { AllPictures, OwnPictures } from './Picture.tsx'
 
 /**
- * A picture in an email is loaded from the sender, who learns from it that someone opened the email, when and where. So
- * the pictures of all emails wait until the person wants to see them.
+ * A picture from the web in an email is loaded from the sender, who learns from it that someone opened the email, when
+ * and where. So those of all emails wait until the person wants to see them. Those that came with the email do not.
  */
 export function EmailPictures({ article, children }: { article: Article; children: ReactNode }) {
   const run = useRun()
   const usual = usePictures()
   const [isWanted, setWanted] = useState(false)
-  const { feedId, mail, content } = article
+  const { id, feedId, mail, content } = article
+  const enabled = Boolean(mail && content.includes('<img src="cid:'))
+  const { data: own, isError } = useData('mail.pictures', { id }, { enabled })
   if (!mail) return children
+  // The engine writes all HTML in the same way, and no text has a < in it.
+  const count = content.split('<img src="http').length - 1
   const waits = !isWanted && !mail.pictures
   const show = ({ currentTarget }: MouseEvent<HTMLElement>) => {
     // The button goes away, and whoever uses a keyboard reads on.
@@ -26,10 +30,14 @@ export function EmailPictures({ article, children }: { article: Article; childre
   return (
     // What was chosen for this feed counts more than the settings, except that the pictures still wait for Wi-Fi.
     <AllPictures value={waits ? 'none' : isWanted || usual === 'never' ? 'now' : undefined}>
-      {waits && content.includes('<img') && (
+      {waits && count > 0 && (
         <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-[0.9375rem] text-muted">
           <p className="basis-full">
-            {t('The pictures would tell the sender that you opened this email.')}
+            {plural(
+              count,
+              'A picture from the web is waiting. It would tell the sender that you opened this email.',
+              '{n} pictures from the web are waiting. They would tell the sender that you opened this email.',
+            )}
           </p>
           <Button small onClick={show}>
             <ImageDown className="size-4" /> {t('Show pictures')}
@@ -46,7 +54,7 @@ export function EmailPictures({ article, children }: { article: Article; childre
           </Button>
         </div>
       )}
-      {children}
+      <OwnPictures value={isError ? {} : own}>{children}</OwnPictures>
     </AllPictures>
   )
 }

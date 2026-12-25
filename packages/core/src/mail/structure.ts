@@ -16,7 +16,9 @@ export interface Part {
   encoding: string
   size: number
   isFile: boolean
-  /** A picture that a design can name, to show it at some place. */
+  /** The name by which a design shows it at some place, or nothing. */
+  id: string
+  /** A picture that a design can name. */
   isNamed: boolean
   /** The text and its signature are packed into each other, but nothing is secret. */
   isSigned: boolean
@@ -61,6 +63,7 @@ export function readStructure(token: Token | undefined, path = ''): Part | undef
     encoding: readHeader(encoding),
     size: Number(readHeader(size)) || 0,
     isFile: !isText || readHeader(way).toLowerCase() === 'attachment',
+    id: readHeader(id).replace(/^\s*<|>\s*$/g, ''),
     isNamed: type.startsWith('image/') && id !== null,
     isSigned: facts.get('smime-type')?.toLowerCase() === 'signed-data',
     fileName,
@@ -88,6 +91,7 @@ const nothing = {
   encoding: '',
   size: 0,
   isFile: false,
+  id: '',
   isNamed: false,
   isSigned: false,
   fileName: '',
@@ -120,11 +124,13 @@ function pairsOf(token: Token | undefined): Map<string, string> {
 /** utf-8''Rechnung%20M%C3%A4rz.pdf, put together from all parts, because a letter can begin in one and end in the next. */
 function unescaped(value: string): string {
   const [start, charset] = /^([\w-]*)'[\w-]*'/.exec(value) ?? ['']
-  const letters = value
-    .slice(start.length)
-    .replace(/%([0-9a-f]{2})/gi, (_, code) => String.fromCharCode(Number.parseInt(code, 16)))
+  const letters = withoutCodes(value.slice(start.length))
   return charset ? decode(bytesOf(letters), charset) : readHeader(letters)
 }
+
+/** One letter for each code such as %C3, see `lettersOf`. */
+export const withoutCodes = (text: string) =>
+  text.replace(/%([0-9a-f]{2})/gi, (_, code) => String.fromCharCode(Number.parseInt(code, 16)))
 
 export interface Contents {
   texts: Part[]
@@ -168,3 +174,9 @@ export function contentsOf(part: Part | undefined): Contents {
     isSigned: all.some(({ isSigned }) => isSigned),
   }
 }
+
+/** What a design can show at some place, wherever in the email it lies. */
+export const namedIn = (part: Part): Part[] => [
+  ...(part.isFile && part.id ? [part] : []),
+  ...part.children.flatMap(namedIn),
+]

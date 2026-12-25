@@ -325,7 +325,7 @@ function Home({ home }: { home: HomeModel }) {
                   {wordsBelow(front)}
                 </span>
               )}
-              <Meta article={front} outlet={home.outletOf(front)} alert={home.isAlert(front)} />
+              <Meta article={front} {...home.namesOf(front)} alert={home.isAlert(front)} />
             </a>
           )}
         </div>

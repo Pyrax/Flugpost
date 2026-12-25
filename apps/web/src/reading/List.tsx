@@ -1,4 +1,5 @@
 import { queries, useArticles, useData, useMarks } from '@flugpost/app/data'
+import { namesOf } from '@flugpost/app/home'
 import { dayName, number, plural, t } from '@flugpost/app/language'
 import { inputOf, onlyUnread, useNewer } from '@flugpost/app/lists'
 import { plainRow } from '@flugpost/app/settings'
@@ -153,11 +154,7 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
                   <Row
                     article={article}
                     list={here}
-                    outlet={
-                      route.view === 'feed'
-                        ? undefined
-                        : (outlets.get(article.feedId) ?? article.feedTitle)
-                    }
+                    {...namesOf(article, route.view === 'feed' ? undefined : outlets)}
                     show={settings?.list ?? plainRow}
                     open={article.id === route.article}
                     fresh={Boolean(home?.since && article.fetchedAt > home.since)}

@@ -204,7 +204,7 @@ function Home({ home }: { home: HomeModel }) {
                   {pointed.title}
                 </span>
                 <small>
-                  {home.outletOf(pointed)}, {clock(pointed.publishedAt)}
+                  {home.namesOf(pointed).outlet}, {clock(pointed.publishedAt)}
                 </small>
               </span>
             )}
