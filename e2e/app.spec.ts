@@ -329,6 +329,30 @@ test.describe('with a finger', () => {
     await expect(page).toHaveURL(/unread$/)
   })
 
+  test('the assistant stays beside the next article, and closes first after the phone was turned', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 915, height: 412 })
+    await page.goto('/#/unread')
+    const assistant = page.locator('.chat-panel')
+    const title = page.locator('.reader-title')
+    await page.locator('.list a[href*="unread/"]').first().waitFor()
+    await page.getByRole('button', { name: 'Assistant' }).first().tap()
+    await page.locator('.list a[href*="unread/"]').first().tap()
+    await expect(title).toBeVisible()
+    const first = await title.innerText()
+    await page.getByRole('button', { name: 'Next article' }).tap()
+    await expect(title).not.toHaveText(first)
+    await expect(assistant).toBeVisible()
+    await page.setViewportSize({ width: 412, height: 915 })
+    await page.goBack()
+    await expect(assistant).toBeHidden()
+    await expect(title).toBeVisible()
+    await page.goBack()
+    await expect(title).toHaveCount(0)
+    await expect(page).toHaveURL(/unread$/)
+  })
+
   test('Home fits the screen again after the phone was turned', async ({ page }) => {
     await page.goto('/#/home')
     const latest = page.locator('.latest')
