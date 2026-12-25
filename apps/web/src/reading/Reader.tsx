@@ -238,7 +238,8 @@ function Others({ article, list }: { article: Article; list: Route }) {
   const [open, setOpen] = useState(false)
   const { data: feeds } = useData('feeds.list')
   const { data: ai } = useData('ai.state')
-  if (article.others.length === 0) return null
+  // Of an email, it is the same one in another feed.
+  if (article.others.length === 0 || article.mail) return null
   const names = new Map(feeds?.feeds.map(({ id, title }) => [id, title]))
   const [first, second] = article.others
   const name = (!second && names.get(first?.feedId ?? '')) || ''
