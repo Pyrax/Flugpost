@@ -6,6 +6,9 @@ const longest = 8000
 /** Nobody looks at a hidden window, but its title and what it kept for later should not get too old. */
 const whileHidden = 10 * 60_000
 
+/** What a phone loads for a hidden page is old when someone comes back, and a briefing would be written too early. */
+const isAway = () => document.hidden && Boolean(document.documentElement.dataset.shell)
+
 /**
  * Tells what changed in the engine, several changes in a row together. What a person did counts at once. But articles
  * arrive one feed after the other, and loading a screen again for each of them would keep the app busy. So the pauses
@@ -20,7 +23,7 @@ export function followChanges(client: Client, reload: (topics: Set<Topic>) => vo
   const flush = () => {
     clearTimeout(next?.timer)
     next = undefined
-    if (topics.size === 0) return
+    if (topics.size === 0 || isAway()) return
     const changed = topics
     topics = new Set()
     last = Date.now()

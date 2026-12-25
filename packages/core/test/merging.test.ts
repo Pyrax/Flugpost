@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { createUser } from '../src/accounts.ts'
 import { createEngine } from '../src/index.ts'
 import { migrations } from '../src/schema.ts'
@@ -63,8 +63,11 @@ const stateOf = async ({ client }: Device, id: string) => {
   return { read, bookmarked, noteText }
 }
 
-test('what was read on another device is no news on this one', async () => {
-  const { laptop, phone, passAll } = await pair()
+test.each([
+  ['of a phone', false],
+  ['of an iPhone that stood still in the middle of a sync', true],
+])('what was read on another device is no news in a round %s', async (_, isShort) => {
+  const { storage, laptop, phone, passAll } = await pair()
   await phone.client.call('settings.update', {
     notifications: { enabled: true, quiet: false },
     digests: { daily: false },
@@ -72,12 +75,32 @@ test('what was read on another device is no news on this one', async () => {
   await phone.engine.tick()
   const items = [{ title: 'Four', age: -30 }, { title: 'Five', age: -30 }, { title: 'One' }]
   laptop.pages[alpha] = rss('Alpha', items)
+  let breakOff = () => {}
+  if (isShort) {
+    storage.pause = new Promise((_, refuse) => {
+      breakOff = () => refuse(new TypeError('fetch failed'))
+    })
+    passAll(hour)
+    const before = storage.log.length
+    void phone.engine.tick(true)
+    await expect.poll(() => storage.log.length).toBeGreaterThan(before)
+    storage.pause = undefined
+  }
   passAll(31 * hour)
   await laptop.client.call('feeds.refresh', {})
   await laptop.client.call('articles.markAllRead', {})
   await laptop.sync()
   // A website that gives no answer holds up neither the sync nor what comes after it.
-  await phone.engine.tick()
+  const round = phone.engine.tick(isShort)
+  if (isShort) {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    // The connection was lost, and a new one takes its time.
+    storage.pause = new Promise((done) => setTimeout(done, 5000))
+    breakOff()
+    await vi.advanceTimersByTimeAsync(5000)
+    vi.useRealTimers()
+  }
+  await round
   expect(await phone.titles('unread')).toEqual([])
   expect(await phone.client.call('notices.list', {})).toEqual([])
 })

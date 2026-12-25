@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { openNodeDb } from '../src/sqlite-node.ts'
-import { rss, setup } from './setup.ts'
+import { fakePost, password } from './post.ts'
+import { rss, setup, start } from './setup.ts'
 
 const alpha = 'https://alpha.example/feed'
 const beta = 'https://beta.example/feed'
@@ -98,6 +99,88 @@ test('a website rests only for as long as it wanted, also when the phone stood s
     const before = visits()
     await shortRound(engine.tick, async () => expect(visits()).toBe(before + 1))
   }
+})
+
+test('what is left of a round that stood still harms no feed that works again', async () => {
+  const gamma = 'https://gamma.example/feed'
+  const web = Object.fromEntries(
+    [alpha, beta, gamma].map((url) => [url, rss(url, [{ title: 'Start' }])]),
+  )
+  const letter = { from: 'news@paper.example', name: 'The Paper', text: 'One.', at: start }
+  const letters = [{ ...letter, subject: 'Issue 1' }]
+  const post = fakePost({ INBOX: letters })
+  const ends: (() => void)[] = []
+  // Whatever was open ends while the phone stands still.
+  const openMail: typeof post.openMail = async (server) => {
+    const wire = await post.openMail(server)
+    let isOver = false
+    ends.push(() => {
+      isOver = true
+    })
+    return { ...wire, receive: async () => (isOver ? new Uint8Array(0) : wire.receive()) }
+  }
+  let isFirst = false
+  let breakOff = () => {}
+  const { client, engine, pass } = await setup(web, { openMail }, (url) => {
+    if (!isFirst || url === alpha) return
+    if (url === beta) return Promise.reject(new Error('Refused'))
+    return new Promise((_, refuse) => {
+      breakOff = () => refuse(new Error('Broken'))
+    })
+  })
+  for (const url of Object.keys(web)) await client.call('feeds.add', { url })
+  const server = 'imap.mail.example'
+  const { id } = await client.call('mail.connect', { address: 'me@mail.example', password, server })
+  await client.call('mail.follow', { mailbox: id, name: 'Paper' })
+  const titles = async () =>
+    (await client.call('articles.list', {})).articles.map(({ title }) => title)
+  const visit = async (subject: string) => {
+    letters.push({ ...letter, subject, at: engine.system.now() })
+    await shortRound(engine.tick, async () => expect(await titles()).toContain(subject))
+  }
+
+  pass(4 * 60)
+  isFirst = true
+  await visit('Issue 2')
+  pass(4 * 60)
+  for (const end of ends) end()
+  isFirst = false
+  await visit('Issue 3')
+  breakOff()
+  await vi.waitFor(async () => {
+    const [feed] = await engine.system.db.all<object>(
+      'SELECT count(*) AS count, sum(failures) AS failures, min(next_fetch_at) > ? AS isDone FROM feeds',
+      [engine.system.now() + 60_000],
+    )
+    expect(feed).toEqual({ count: 4, failures: 0, isDone: 1 })
+  })
+})
+
+test('a website is not blamed when the phone stood still twice while it was asked', async () => {
+  const web = { [alpha]: rss('Alpha', [{ title: 'Start' }]) }
+  let stoodStill = 0
+  const wasAway = async (since: number) => since < stoodStill
+  const breaks: (() => void)[] = []
+  let isSlow = false
+  const { client, engine, pass } = await setup(web, { kind: 'phone', wasAway }, (url) =>
+    isSlow && url === alpha
+      ? new Promise((_, refuse) => breaks.push(() => refuse(new Error('Broken'))))
+      : undefined,
+  )
+  await client.call('feeds.add', { url: alpha })
+  await new Promise((done) => setTimeout(done))
+  isSlow = true
+  pass(4 * 60)
+  const round = engine.tick()
+  for (const time of [0, 1]) {
+    await vi.waitFor(() => expect(breaks).toHaveLength(time + 1))
+    pass(60)
+    stoodStill = engine.system.now()
+    breaks[time]?.()
+  }
+  await round
+  const { feeds } = await client.call('feeds.list', {})
+  expect(feeds[0]).toMatchObject({ error: null })
 })
 
 test('pictures wait for a longer round', async () => {

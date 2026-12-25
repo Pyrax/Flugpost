@@ -213,13 +213,16 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
    * what is due now, so this one never joins it.
    */
   async function workShortly(): Promise<number> {
+    const begin = system.now()
     let added = 0
-    forEveryone(syncFor).catch(() => {})
+    // The first may be one that stood still and breaks off now. After one that worked, the second has nothing to do.
+    forEveryone((userId) => syncFor(userId).then(() => syncFor(userId))).catch(() => {})
     const visits = refreshDue(system, limit).then((count) => {
       added = count
     })
     await isDoneIn(visits, 12_000)
-    await forEveryone((userId) => sendTo(userId, 3000))
+    const patience = Math.max(3000, begin + 15_000 - system.now())
+    await forEveryone((userId) => sendTo(userId, patience))
     return added
   }
 
