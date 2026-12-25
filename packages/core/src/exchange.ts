@@ -320,9 +320,11 @@ async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: S
       return
     }
     await bringIn(context, snapshot)
-    // This database is a copy of another one, or an old one that came back. From now on, it has files of its own.
-    if (prints) own = await ownFiles(context, true)
-    if (prints || !isOwn) remember(snapshot)
+    // This database is a copy of another one, or an old one that came back. From now on, it has files of its own. The large
+    // file shows that first. The print of a month may also differ because another version of the app made it.
+    const isCopy = prints && !own.monthIn(name)
+    if (isCopy) own = await ownFiles(context, true)
+    if (isCopy || !isOwn) remember(snapshot)
     // The person has chosen a place again where this device was before.
     else state.prints[name] = [print]
   }

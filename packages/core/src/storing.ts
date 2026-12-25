@@ -2,7 +2,7 @@ import { forgetStatements } from './ai/forgotten.ts'
 import { breathe } from './breathe.ts'
 import { isOtherStart, isOtherText, isOtherTitle } from './content/edits.ts'
 import { type Node, parseContent } from './content/nodes.ts'
-import { beginning, htmlToText } from './content/text.ts'
+import { beginning, htmlToText, readable } from './content/text.ts'
 import { lacksWords, teaserWords, textOf as textThatCounts } from './content/whole.ts'
 import type { System } from './context.ts'
 import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
@@ -251,9 +251,10 @@ async function recognize(db: Db, feed: Target, incoming: Incoming[], strange: In
   )
   const listed = new Set(incoming.map(({ id }) => id))
   const others = lists.flat().filter(({ id }) => !listed.has(id))
-  // The place on the website stays the same, also when the website has another name.
+  // The place on the website stays the same, also when the website has another name. Older versions kept the hyphens that
+  // nobody sees in a title.
   const keyOf = ({ url, title, publishedAt }: Pick<Incoming, 'url' | 'title' | 'publishedAt'>) =>
-    url && `${needsDate && publishedAt} ${url.replace(/^\w+:\/\/[^/]*/, '')} ${title}`
+    url && `${needsDate && publishedAt} ${url.replace(/^\w+:\/\/[^/]*/, '')} ${readable(title)}`
   const old = new Map(others.map((article) => [keyOf(article), article]))
   return strange.flatMap((article) => {
     const same = article.url && old.get(keyOf(article))
