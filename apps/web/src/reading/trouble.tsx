@@ -5,7 +5,7 @@ import { newerLabel, refreshing, useRefresh } from '@flugpost/app/lists'
 import { ArrowUp, RefreshCw } from 'lucide-react'
 import { type CSSProperties, Suspense, useEffect } from 'react'
 import { FindFeed } from '../app/parts.tsx'
-import { isAtTop, navigate, readRoute, useRoute } from '../app/router.ts'
+import { isAtTop, leadTo, navigate, readRoute, useRoute } from '../app/router.ts'
 import { Button, cx, Empty, IconButton, Spinner } from '../ui/index.tsx'
 
 /**
@@ -14,7 +14,7 @@ import { Button, cx, Empty, IconButton, Spinner } from '../ui/index.tsx'
  */
 export function useRefreshHere() {
   const client = useClient()
-  const showBroken = () => navigate({ view: 'feeds' })
+  const showBroken = () => leadTo({ view: 'feeds' })
   const takeIn = async () => {
     if (!isAtTop()) return
     if (readRoute().view === 'home') return renewHome(client).catch(() => {})

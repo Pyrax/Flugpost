@@ -38,6 +38,18 @@ test('a mute rule that goes brings back only what no other one hides', async () 
   expect(await titles()).toEqual(['Red pear', 'Blue grape'])
 })
 
+test('a rule that someone saves after another device has deleted it is there again', async () => {
+  const { client, titles, mute } = await start()
+  await client.call('feeds.add', { url: alpha })
+  const { id } = await mute('red')
+  await client.call('rules.remove', { id })
+  // The window with the rule was still open.
+  const spec = { terms: ['apple'] }
+  await client.call('rules.save', { id, kind: 'mute', name: 'Apples', spec, enabled: true })
+  expect(await client.call('rules.list', {})).toMatchObject([{ id, name: 'Apples' }])
+  expect(await titles()).toEqual(['Red pear', 'Blue plum'])
+})
+
 test('a rule with a pattern leaves the others their reach', async () => {
   const { client, db, mute, pages } = await start({ kind: 'phone' })
   await client.call('feeds.add', { url: alpha })
