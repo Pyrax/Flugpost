@@ -926,14 +926,16 @@ test.describe('with a finger', () => {
     const paragraph = page.getByText('The city wants to relieve its buses')
     const original = page.getByText('昨年の紅葉の季節')
     await paragraph.evaluate((it) => it.scrollIntoView())
-    const place = async () => Math.round((await paragraph.boundingBox())?.y ?? 0)
-    const before = await place()
+    const top = async () => (await paragraph.boundingBox())?.y ?? 0
+    const before = await top()
+    // The browser scrolls by whole pixels, and a line may begin between two of them.
+    const moved = async () => Math.abs((await top()) - before)
     await button.tap()
     await expect(original).toBeInViewport()
-    expect(await place()).toBe(before)
+    expect(await moved()).toBeLessThan(1)
     await button.tap()
     await expect(original).toBeHidden()
-    expect(await place()).toBe(before)
+    expect(await moved()).toBeLessThan(1)
   })
 
   test('keeps the line that someone reads when the phone is turned', async ({ page }) => {

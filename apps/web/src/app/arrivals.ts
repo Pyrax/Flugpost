@@ -32,12 +32,15 @@ export function arrive(path: string): void {
   }
 }
 
-/** What is open while nobody uses the app. */
+/** What is open while nobody uses the app. After that it is old, also when Android makes the window anew. */
 const openKey = 'flugpost:open'
 
 function goOn(): void {
+  const open = localStorage.getItem(openKey)
+  // If it is what ended the app, the next start does not try it again.
+  localStorage.removeItem(openKey)
   try {
-    goOnWith(localStorage.getItem(openKey) ?? '[]')
+    goOnWith(open ?? '[]')
   } catch {
     // Another version may have kept it in another way.
   }
@@ -52,6 +55,7 @@ if (shell) {
     else arrive(path)
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) localStorage.setItem(openKey, packOpen())
+      else localStorage.removeItem(openKey)
     })
   }
   // Plugins can call the shell too, so what arrives later comes to this page alone.
