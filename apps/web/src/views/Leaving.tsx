@@ -4,11 +4,10 @@ import { plural, shortTime, t } from '@flugpost/app/language'
 import { offlineLine, useRefresh, useVisit } from '@flugpost/app/lists'
 import type { Feed } from '@flugpost/core'
 import { CircleAlert, Ellipsis, ExternalLink, Trash2, Undo2 } from 'lucide-react'
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { leavePage } from '../app/router.ts'
-import { drawn } from '../app/wait.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
-import { Button, cx, Dialog, Empty, Field, Spinner } from '../ui/index.tsx'
+import { Button, Dialog, Empty, Field, Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { FoundFeeds, Trouble } from './Sources.tsx'
 
@@ -207,27 +206,6 @@ function CleanUp({ feeds, onClose }: { feeds: Feed[]; onClose: () => void }) {
   )
 }
 
-/** The line of a feed. When it leaves with the focus, the keyboard goes on in the line that takes its place. */
-export function FeedLine({ className, children }: { className?: string; children: ReactNode }) {
-  const line = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const buttons = (of?: Element | null) => [
-      ...(of?.querySelectorAll<HTMLElement>('a, button') ?? []),
-    ]
-    const here = line.current
-    return () => {
-      const at = buttons(here).indexOf(document.activeElement as HTMLElement)
-      const next = here?.nextElementSibling ?? here?.previousElementSibling
-      if (at >= 0) void drawn().then(() => buttons(next)[at]?.focus({ preventScroll: true }))
-    }
-  }, [])
-  return (
-    <div ref={line} className={cx('feed-row', className)}>
-      {children}
-    </div>
-  )
-}
-
 /** The feeds that have a pause or wait for a new address. */
 export function AsideFeeds({ feeds, onLook }: { feeds: Feed[]; onLook: (feed: Feed) => void }) {
   const remove = useUnsubscribe()
@@ -240,7 +218,7 @@ export function AsideFeeds({ feeds, onLook }: { feeds: Feed[]; onLook: (feed: Fe
         <p className="hint">{t('These are not checked, and appear nowhere else.')}</p>
       </div>
       {feeds.map((feed) => (
-        <FeedLine key={feed.id}>
+        <div key={feed.id} className="feed-row">
           <FeedIcon feed={feed} className="!size-5" />
           <div className="min-w-0 flex-1">
             <div className="truncate font-medium">{feed.title}</div>
@@ -262,7 +240,7 @@ export function AsideFeeds({ feeds, onLook }: { feeds: Feed[]; onLook: (feed: Fe
               },
             ]}
           />
-        </FeedLine>
+        </div>
       ))}
     </section>
   )

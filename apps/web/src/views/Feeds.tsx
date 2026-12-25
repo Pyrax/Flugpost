@@ -56,7 +56,7 @@ import {
 import { Menu } from '../ui/menu.tsx'
 import { Discover } from './Discover.tsx'
 import { AiOptions, FolderMenu } from './Folder.tsx'
-import { AsideFeeds, BrokenFeeds, FeedLine, lastArticle, NewAddress } from './Leaving.tsx'
+import { AsideFeeds, BrokenFeeds, lastArticle, NewAddress } from './Leaving.tsx'
 import { PackagesDialog, usePackageFile } from './Packages.tsx'
 import { Found, NewsAbout, openFeed, ServicesFor, Trouble } from './Sources.tsx'
 import { Statistics } from './Statistics.tsx'
@@ -407,7 +407,7 @@ export function FeedTools({ id, onCheck }: { id: string; onCheck?: () => void })
 function FeedRow(props: FeedActions) {
   const { feed } = props
   return (
-    <FeedLine className="whole-line">
+    <div className="feed-row whole-line">
       <FeedIcon feed={feed} className="!size-5" />
       <div className="min-w-0 flex-1">
         <a
@@ -422,7 +422,7 @@ function FeedRow(props: FeedActions) {
       </div>
       <span className="text-muted text-sm tabular-nums">{feed.unread > 0 && feed.unread}</span>
       <FeedMenu {...props} />
-    </FeedLine>
+    </div>
   )
 }
 

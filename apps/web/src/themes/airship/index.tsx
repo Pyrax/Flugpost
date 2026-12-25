@@ -10,7 +10,6 @@ import '@fontsource/barlow-condensed/latin-ext-500.css'
 import '@fontsource/barlow-condensed/latin-ext-600.css'
 import './style.css'
 import { type HomeModel, places } from '@flugpost/app/home'
-import { t } from '@flugpost/app/language'
 import dayFar from '@flugpost/themes/pictures/airship/day-far.webp'
 import dayFarNarrow from '@flugpost/themes/pictures/airship/day-far-narrow.webp'
 import dayMiddle from '@flugpost/themes/pictures/airship/day-middle.webp'
@@ -66,12 +65,12 @@ const Scene = () => (
 function Airship({
   photo,
   className,
-  opens,
+  isHidden,
 }: {
   photo: string | null
   className: string
-  /** Above an article, its photo can be opened large, see LargePicture.tsx. */
-  opens?: boolean
+  /** From a screen reader. Above an article, the board is a button that shows the photo large, see LargePicture.tsx. */
+  isHidden?: boolean
 }) {
   const night = mode.use() === 'dark'
   const board = useRef<HTMLCanvasElement>(null)
@@ -87,9 +86,9 @@ function Airship({
   const [large, small] = night ? [shipNight, shipNightSmall] : [shipDay, shipDaySmall]
   return (
     // The frame goes with the page, and the ship in it floats.
-    <div className={`deep ${className}`} aria-hidden={!opens}>
+    <div className={`deep ${className}`} aria-hidden={isHidden}>
       <div className="ship">
-        <div className="ship-board ship-glow">
+        <div className="ship-board ship-glow" aria-hidden="true">
           <canvas ref={glow} width="24" height="17" />
         </div>
         <img src={innerWidth * devicePixelRatio > 1100 ? large : small} alt="" />
@@ -97,16 +96,7 @@ function Airship({
           <span className="ship-name" aria-hidden="true">
             Flugpost
           </span>
-          <canvas
-            ref={board}
-            width={width}
-            height={height}
-            {...(opens && {
-              role: 'button',
-              tabIndex: 0,
-              'aria-label': t('Show the picture large'),
-            })}
-          />
+          <canvas ref={board} width={width} height={height} />
         </div>
       </div>
     </div>
@@ -123,7 +113,7 @@ function Home({ home }: { home: HomeModel }) {
     <div className="home">
       <HomeTools />
       <div className="deck">
-        <Airship photo={lead?.imageUrl ?? null} className="airship" />
+        <Airship photo={lead?.imageUrl ?? null} className="airship" isHidden />
         <div className="deck-lead">
           {lead && <Story article={lead} home={home} look="lead" photo={false} excerpt />}
         </div>
@@ -146,7 +136,7 @@ function Home({ home }: { home: HomeModel }) {
 const Hero: ThemeModule['Hero'] = ({ article }) => (
   <div className="airship-hero">
     <Scene />
-    <Airship photo={article.imageUrl} className="airship-near" opens />
+    <Airship photo={article.imageUrl} className="airship-near" />
   </div>
 )
 

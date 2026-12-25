@@ -60,23 +60,31 @@ export function LargePicture({ photo }: { photo: string | null }) {
     // The keyboard and a screen reader find the pictures too, as soon as they are here.
     const offer = (image: EventTarget | null) => {
       const found =
-        image instanceof HTMLImageElement &&
+        image instanceof HTMLElement &&
         // Archive mirrors the photo in its floor, and nobody needs to go through it twice.
-        !image.closest('a, [aria-hidden]') &&
+        !image.closest('[aria-hidden]') &&
         largeOf(image, photo)
       if (!found) return
+      const name = [t('Show the picture large'), found.words].filter(Boolean).join(': ')
+      // A key presses the link around it, which often has no words of its own.
+      const link = image.closest('a')
+      if (link) {
+        if (!link.textContent?.trim()) link.ariaLabel = name
+        return
+      }
       image.tabIndex = 0
       image.role = 'button'
-      image.ariaLabel = [t('Show the picture large'), found.words].filter(Boolean).join(': ')
+      image.ariaLabel = name
     }
     const onKey = (event: KeyboardEvent) => {
-      const picture = event.target as HTMLElement
-      if (!/^( |Enter)$/.test(event.key) || !picture.matches('img, canvas')) return
+      const { key, target } = event
+      if (!/^( |Enter)$/.test(key) || !(target instanceof HTMLElement)) return
+      if (!target.matches('img, canvas')) return
       // Otherwise the same key would press the button that closes the picture.
       event.preventDefault()
-      picture.click()
+      target.click()
     }
-    for (const image of document.querySelectorAll('.reader-body img')) offer(image)
+    for (const image of document.querySelectorAll('.reader-body :is(img, canvas)')) offer(image)
     const listeners = new AbortController()
     const heard = { signal: listeners.signal, capture: true }
     document.addEventListener('click', open, heard)

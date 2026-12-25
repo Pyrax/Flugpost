@@ -7,6 +7,7 @@ import type { Article, Input } from '@flugpost/core'
 import { excerpt } from '@flugpost/core/content/text'
 import { WandSparkles } from 'lucide-react'
 import { leadTo, navigate, readRoute } from '../app/router.ts'
+import { say } from '../app/wait.ts'
 import { Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { hideEdits } from './Change.tsx'
@@ -22,11 +23,15 @@ const remember = (id: string, wish?: object) =>
     return all
   })
 
-/** For whoever reads something else by now. */
 function tellAbout(article: Article): void {
   const title = excerpt(inVersion(article, false).title, 60)
-  const run = () => leadTo({ ...readRoute(), article: article.id })
-  toast(t('Rewritten by AI: {title}', { title }), { action: { label: t('Open'), run } })
+  const text = t('Rewritten by AI: {title}', { title })
+  // The new text takes the place of the old one, which only those notice who see it.
+  if (readRoute().article === article.id) say(text)
+  else {
+    const run = () => leadTo({ ...readRoute(), article: article.id })
+    toast(text, { action: { label: t('Open'), run } })
+  }
 }
 
 /** Lets AI write a version of an article, and shows it. */
@@ -54,9 +59,9 @@ export function useRewrite(article: Article) {
       showVersion(done, false)
       preferOriginal(id, false)
       hideEdits(id)
-      if (readRoute().article !== id) tellAbout(done)
+      tellAbout(done)
       // Whoever was far down in the article would be at the end of the shorter one.
-      else if (style !== 'translate')
+      if (readRoute().article === id && style !== 'translate')
         requestAnimationFrame(() =>
           document.querySelector('.versions')?.scrollIntoView({ block: 'nearest' }),
         )

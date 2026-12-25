@@ -14,6 +14,7 @@ import { isAboutMail, isMailAddress, mailWindow } from '@flugpost/app/mail'
 import type { FeedCandidate } from '@flugpost/core'
 import { CircleAlert } from 'lucide-react'
 import { useState } from 'react'
+import { smooth } from '../app/platform.ts'
 import { leadTo } from '../app/router.ts'
 import { Button, cx, Dialog, Field } from '../ui/index.tsx'
 import { PackagesDialog, usePackageFile } from './Packages.tsx'
@@ -22,7 +23,7 @@ export const openFeed = (id: string) => leadTo({ view: 'feed', id })
 
 /** An answer may come up below the edge of the screen, or behind the button of the first start. */
 const glideTo = (element: HTMLElement | null) => {
-  element?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  element?.scrollIntoView({ block: 'nearest', behavior: smooth() })
 }
 /** While someone types, the next letter would end a movement. */
 const jumpTo = (element: HTMLElement | null) => {

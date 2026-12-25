@@ -9,7 +9,7 @@ import './style.css'
 import { langOf, wordsBelow } from '@flugpost/app/content'
 import { prepareArticles, useArticles, useClient } from '@flugpost/app/data'
 import { type HomeModel, homeInput, places } from '@flugpost/app/home'
-import { shortTime, t } from '@flugpost/app/language'
+import { language, shortTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import type { ArticleRow } from '@flugpost/core'
 import { useEffect, useRef, useState } from 'react'
@@ -304,6 +304,7 @@ function Home({ home }: { home: HomeModel }) {
               data-read={front.read}
               data-plain={!front.imageUrl}
               data-new={isNew}
+              lang={langOf(front, 'title')}
               onAnimationEnd={settle}
             >
               {front.imageUrl && (
@@ -311,10 +312,14 @@ function Home({ home }: { home: HomeModel }) {
                   <Photo src={front.imageUrl} eager />
                 </span>
               )}
-              <span className="story-title" lang={langOf(front, 'title')} dir="auto">
+              <span className="story-title" dir="auto">
                 {front.title}
               </span>
-              {front.read && <span className="sr-only">{t('Already read')}</span>}
+              {front.read && (
+                <span className="sr-only" lang={language}>
+                  {t('Already read')}
+                </span>
+              )}
               {wordsBelow(front) && (
                 <span className="story-excerpt" lang={langOf(front, 'excerpt')} dir="auto">
                   {wordsBelow(front)}

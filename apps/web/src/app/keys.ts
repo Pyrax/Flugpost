@@ -24,7 +24,7 @@ import {
   rowsInSight,
   useRoute,
 } from './router.ts'
-import { drawn } from './wait.ts'
+import { drawn, say } from './wait.ts'
 
 /** Whether a field takes this key itself. A switch only takes those that change it. */
 const needsKey = (field: HTMLElement, key: string) =>
@@ -183,12 +183,6 @@ function press(buttons: string, at = 0): boolean {
     .at(at)
     ?.click()
   return all.length > 0
-}
-
-/** For whoever does not see the change. */
-function say(text: string): void {
-  const place = document.querySelector('#said')
-  if (place) place.textContent = text
 }
 
 /** One page down in the article, and at its end the next one. With Shift it goes up. */

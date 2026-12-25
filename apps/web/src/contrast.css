@@ -21,7 +21,9 @@
   }
   .switch:checked,
   .segment:has(:checked),
-  :is(.row, .tree-row, .filter)[aria-current] {
+  .topic-on,
+  .icon-button[aria-pressed="true"],
+  :is(.row, .tree-row, .filter, .nav > a, .tabs > a)[aria-current] {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
@@ -29,7 +31,7 @@
   .switch:checked::after {
     background: HighlightText;
   }
-  :is(.row, .tree-row, .filter)[aria-current] * {
+  :is(.row, .tree-row, .filter, .nav > a, .tabs > a)[aria-current] * {
     color: HighlightText;
   }
   .row[aria-current] {
