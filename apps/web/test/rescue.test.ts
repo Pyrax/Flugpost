@@ -69,6 +69,21 @@ test('finds the file again when the app ends right after it was moved', async ()
   expect(damage.now()).toBe('half')
 })
 
+test('opens the app when a rescue is over, also when the browser did not write that down any more', async () => {
+  for (const [note, isHalf, after] of [
+    ['half', false, undefined],
+    ['half', true, 'half'],
+    ['asked', false, 'asked'],
+    ['gone', false, 'gone'],
+  ] as const) {
+    damage.keep(note)
+    const checked = damage.check(async () => isHalf)
+    if (after) await expect(checked).rejects.toThrow('malformed')
+    else await checked
+    expect(damage.now()).toBe(after)
+  }
+})
+
 test('puts the file back when there is no room for a new one, and says how much it takes', async () => {
   problem = 'database or disk is full'
   place = async (command) => (command === 'db_back' ? 50_000_000 : '/data/flugpost-rescue.db')

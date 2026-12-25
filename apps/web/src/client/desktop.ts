@@ -334,7 +334,7 @@ export async function startDesktop(): Promise<Client> {
   }
 
   // Its page comes before everything else, see Rescue.tsx.
-  if (damage.now()) throw damage.error()
+  await damage.check(() => invoke('db_is_half'))
   // iOS also starts the app to look for news. With its screens, that would count as a visit and ask the AI for a briefing.
   const early = isIphone && document.hidden ? startEngine() : undefined
   if (early) await isSeen()
