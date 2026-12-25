@@ -310,10 +310,15 @@ export const readTextAt = (m: string) => `coalesce(${m}.text_at, ${m}.updated_at
 /** The same as a new value for an entry that changes in another way. Null when the article was never opened. */
 export const sameTextAt = `CASE WHEN marks.opened_at IS NOT NULL THEN ${readTextAt('marks')} END`
 
+/** SQL for whether an article was edited after someone read it. */
+const isEditedSince = `(marks.opened_at IS NOT NULL AND ${readTextAt('marks')} <
+  coalesce(marks.edited_at, (SELECT a.edited_at FROM articles a WHERE a.id = marks.article_id)))`
+
 /** SQL that remembers which text someone knew when they read a newer one. */
-export const rememberKnown = `known_at = CASE WHEN marks.opened_at IS NOT NULL AND ${readTextAt('marks')} <
-  coalesce(marks.edited_at, (SELECT a.edited_at FROM articles a WHERE a.id = marks.article_id))
-  THEN ${readTextAt('marks')} ELSE marks.known_at END`
+export const rememberKnown = `known_at = CASE WHEN ${isEditedSince} THEN ${readTextAt('marks')} ELSE marks.known_at END`
+
+/** SQL for whether someone is reading such an edit now. */
+export const readsEdit = `(${isEditedSince} AND ${readTextAt('marks')} < excluded.text_at)`
 
 const editStatement = (userId: string, id: string, known: Known[]): Statement => {
   const history = historyOf(known)

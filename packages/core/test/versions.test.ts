@@ -332,6 +332,25 @@ test('an edit counts from when the first device saw it, and as read on all of th
   expect(rows).toHaveLength(2)
 })
 
+test('the other device hears at once that the edit of an article from long ago was read', async () => {
+  const { laptop, phone } = await shared([story(first)])
+  const all = async () => {
+    for (const one of [laptop, phone, laptop, phone]) await one.sync()
+  }
+  const id = await idOf(laptop)
+  await laptop.client.call('articles.mark', { ids: [id], read: true })
+  await laptop.client.call('articles.track', { id })
+  await all()
+  for (const text of [first, first, first, second])
+    for (const one of [laptop, phone]) await one.visit([story(text)])
+  await all()
+  expect([await edited(laptop, id), await edited(phone, id)]).toEqual([true, true])
+  // It is read already, so only its reading is news, a short time after everything was synced.
+  await laptop.client.call('articles.track', { id })
+  await all()
+  expect(await edited(phone, id)).toBe(false)
+})
+
 test('reading an old text without a connection leaves the edit unread', async () => {
   const one = await follow([story(first)])
   const id = await idOf(one)

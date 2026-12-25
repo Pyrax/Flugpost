@@ -1,7 +1,7 @@
 import { type FeedCandidate, languages, type Output, topics } from '@flugpost/core'
 import { escapeHtml } from '@flugpost/core/content/text'
 import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { messageOf, queryOf, useClient, useData, useRun } from './data.ts'
 import { play } from './feedback.ts'
 import { number, plural, t } from './language.ts'
@@ -66,10 +66,12 @@ function useFinder(
   const [finding, setFinding] = useState(false)
   const [found, setFound] = useState<FeedCandidate[]>()
   const [problem, setProblem] = useState('')
-  const add = async (feed: FeedCandidate) => {
+  // One that was started earlier and ends later leaves alone what was typed or found since.
+  const latest = useRef({ words: '' })
+  const add = async (feed: FeedCandidate, search = latest.current) => {
     if (!(await follow(feed))) return false
-    setWords('')
-    setFound(undefined)
+    setWords((now) => (now === search.words ? '' : now))
+    if (search === latest.current) setFound(undefined)
     return true
   }
   return {
@@ -85,19 +87,22 @@ function useFinder(
     add,
     /** Returns true when a feed was added. */
     async find(words = text): Promise<boolean> {
-      if (!words.trim()) return false
+      // Whoever presses Enter twice means the same search.
+      if (!words.trim() || (finding && words === latest.current.words)) return false
+      const search = { words }
+      latest.current = search
       setProblem('')
       setFound(undefined)
       setFinding(true)
       try {
         const feeds = await look(words.trim())
         const [first] = feeds
-        if (first && feeds.length === 1 && !first.isPage) return await add(first)
-        setFound(feeds)
+        if (first && feeds.length === 1 && !first.isPage) return await add(first, search)
+        if (search === latest.current) setFound(feeds)
       } catch (error) {
-        setProblem(messageOf(error))
+        if (search === latest.current) setProblem(messageOf(error))
       } finally {
-        setFinding(false)
+        if (search === latest.current) setFinding(false)
       }
       return false
     },
@@ -269,7 +274,7 @@ export function useOpml(
   return {
     async load() {
       const opml = await pick()
-      if (!opml) return
+      if (opml === undefined) return
       // What was wrong with the file before is over.
       toasts.set((list) => list.filter(({ tone }) => tone !== 'error'))
       const result = await run('feeds.import', { opml }, t('Adding the feeds'))
@@ -312,7 +317,7 @@ export function usePackages(pick: () => Promise<string | undefined>) {
     busy,
     async load() {
       const text = await pick()
-      if (!text) return
+      if (text === undefined) return
       const result = await run('packages.find', { text }, t('Reading the file'))
       if (!result) return
       setFound(result)

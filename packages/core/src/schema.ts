@@ -1,6 +1,12 @@
 import { countingStep } from './counts.ts'
 import type { Db } from './db.ts'
 
+/** A change always gets a later time than the one before, also when the clock was wrong. */
+const forwardTrigger = (table: string, name: string) =>
+  `CREATE TRIGGER ${table}_${name}_forward AFTER UPDATE OF ${name}_changed_at ON ${table}
+      WHEN NEW.${name}_changed_at < OLD.${name}_changed_at
+    BEGIN UPDATE ${table} SET ${name}_changed_at = OLD.${name}_changed_at + 1 WHERE rowid = NEW.rowid; END`
+
 /**
  * Feeds and articles are shared between users, so a feed is fetched once however many people read it.
  * Everything personal carries a user_id. On a single device that is always "local".
@@ -240,20 +246,44 @@ export const migrations: string[][] = [
     `UPDATE feeds SET last_article_at = (SELECT max(published_at) FROM articles WHERE feed_id = feeds.id)
       WHERE last_article_at IS NULL`,
   ],
+  // When the name, the place and the options of a folder last changed, each on its own, as for feeds. A new order of all
+  // folders must not undo the name of one, or bring back one that is gone.
+  ['name', 'position', 'options'].flatMap((column) => [
+    `ALTER TABLE folders ADD COLUMN ${column}_changed_at INTEGER NOT NULL DEFAULT 0`,
+    `UPDATE folders SET ${column}_changed_at = updated_at`,
+    forwardTrigger('folders', column),
+  ]),
+  // The same for whether a feed was set aside, which was one of its options and came with the time of all of them.
+  [
+    'ALTER TABLE subscriptions ADD COLUMN aside INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE subscriptions ADD COLUMN aside_changed_at INTEGER NOT NULL DEFAULT 0',
+    `UPDATE subscriptions SET aside = 1, aside_changed_at = options_changed_at, options = json_remove(options, '$.aside')
+      WHERE options ->> 'aside'`,
+    forwardTrigger('subscriptions', 'aside'),
+  ],
 ]
 
-export async function migrate(db: Db): Promise<void> {
-  await db.run('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)')
+async function versionOf(db: Db): Promise<number> {
   const [row] = await db.all<{ version: number | null }>(
     'SELECT max(version) AS version FROM schema_version',
   )
-  const current = row?.version ?? 0
+  return row?.version ?? 0
+}
+
+export async function migrate(db: Db): Promise<void> {
+  await db.run('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)')
+  const current = await versionOf(db)
   for (const [index, statements] of migrations.entries()) {
     const version = index + 1
     if (version <= current) continue
-    await db.batch([
-      ...statements.map((sql) => ({ sql })),
-      { sql: 'INSERT INTO schema_version (version) VALUES (?)', params: [version] },
-    ])
+    try {
+      await db.batch([
+        ...statements.map((sql) => ({ sql })),
+        { sql: 'INSERT INTO schema_version (version) VALUES (?)', params: [version] },
+      ])
+    } catch (error) {
+      // After an update, the app and its page in the background can both begin with this, and one of them is first.
+      if ((await versionOf(db)) < version) throw error
+    }
   }
 }

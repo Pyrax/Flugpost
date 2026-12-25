@@ -400,7 +400,12 @@ export function Checkbox({
   children: ReactNode
 }) {
   return (
-    <label className={cx('flex items-center text-[0.9375rem] pointer-coarse:min-h-11', className)}>
+    <label
+      className={cx(
+        'flex items-center wrap-anywhere text-[0.9375rem] pointer-coarse:min-h-11',
+        className,
+      )}
+    >
       <input
         type="checkbox"
         className="size-4 flex-none accent-accent pointer-coarse:size-5"
@@ -457,24 +462,28 @@ export const SearchField = ({
 )
 
 /** The back button takes a field away while someone is still in it. What they typed is not lost. */
-function useOnLeave(finish: () => void) {
+function useOnLeave(finish: () => unknown) {
   const latest = useRef(finish)
   latest.current = finish
-  useEffect(() => () => latest.current(), [])
+  useEffect(() => () => void latest.current(), [])
 }
 
-/** Keeps what someone types and saves it when they leave the field, so no "Save" button is needed. */
-export function useDraft(value: string, save: (value: string) => void) {
+/**
+ * Keeps what someone types and saves it when they leave the field, so no "Save" button is needed. Where `save` resolves
+ * with false, the text goes back into the field and can be corrected.
+ */
+export function useDraft(value: string, save: (value: string) => unknown) {
   const [draft, setDraft] = useState<string>()
-  const finish = () => {
-    if (draft !== undefined && draft !== value) save(draft)
+  const finish = async () => {
+    if (draft === undefined || draft === value) return
+    if ((await save(draft)) === false) setDraft((now) => now ?? draft)
   }
   useOnLeave(finish)
   return {
     value: draft ?? value,
     onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
     onBlur: () => {
-      finish()
+      void finish()
       setDraft(undefined)
     },
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {

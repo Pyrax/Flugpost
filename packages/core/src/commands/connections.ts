@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { complete as completeAddress } from '../address.ts'
-import { type Connection, readConnections, writeConnections } from '../connectors/connections.ts'
+import { type Connection, changeConnections, readConnections } from '../connectors/connections.ts'
 import { connectorOf, connectors } from '../connectors/index.ts'
 import {
   type Connector,
@@ -191,8 +191,7 @@ const connect = command({
   async run(context, { id, connector: kind, name, values, sends: wishes, test }) {
     const connector = available(context).find((entry) => entry.id === kind)
     if (!connector) throw new UserError('This service is not available here.')
-    const all = await readConnections(context)
-    const old = all.find((entry) => entry.id === id)
+    const old = (await readConnections(context)).find((entry) => entry.id === id)
     const connection: Connection = {
       id: old?.id ?? newId(context.now()),
       connector: kind,
@@ -203,9 +202,8 @@ const connect = command({
     }
     const isSame = JSON.stringify(connection.values) === JSON.stringify(old?.values)
     const result = test && !isSame ? await tryOut(context, connection) : { isSent: false }
-    await writeConnections(
-      context,
-      old ? all.map((entry) => (entry === old ? connection : entry)) : [...all, connection],
+    await changeConnections(context, (all) =>
+      old ? all.map((entry) => (entry.id === old.id ? connection : entry)) : [...all, connection],
     )
     return { id: connection.id, ...result }
   },
@@ -221,18 +219,15 @@ const change = command({
     sends: sends.optional(),
   }),
   async run(context, { id, name, sends: wishes }) {
-    const connection = await find(context, id)
-    const connector = connectorOf(connection.connector)
+    const connector = connectorOf((await find(context, id)).connector)
     if (!connector) throw new UserError('This connection no longer works in this version.')
-    const next = {
-      ...connection,
-      name: name ?? connection.name,
-      ...wishing(context, connector, connection, wishes),
-    }
-    const all = await readConnections(context)
-    await writeConnections(
-      context,
-      all.map((entry) => (entry.id === id ? next : entry)),
+    const next = (old: Connection) => ({
+      ...old,
+      name: name ?? old.name,
+      ...wishing(context, connector, old, wishes),
+    })
+    await changeConnections(context, (all) =>
+      all.map((entry) => (entry.id === id ? next(entry) : entry)),
     )
   },
 })
@@ -243,11 +238,7 @@ const remove = command({
   access: 'person',
   input: z.object({ id: z.string() }),
   async run(context, { id }) {
-    const all = await readConnections(context)
-    await writeConnections(
-      context,
-      all.filter((entry) => entry.id !== id),
-    )
+    await changeConnections(context, (all) => all.filter((entry) => entry.id !== id))
     await context.db.run('DELETE FROM deliveries WHERE user_id = ? AND target = ?', [
       context.userId,
       id,

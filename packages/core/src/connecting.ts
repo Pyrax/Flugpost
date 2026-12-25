@@ -6,7 +6,6 @@ import type { Db } from './db.ts'
 import { exchange, keepProgress } from './exchange.ts'
 import { isUntrusted, noTrust } from './http.ts'
 import {
-  inTurn,
   isCurrent,
   type Place,
   readPlace,
@@ -16,6 +15,7 @@ import {
   writePlace,
 } from './places.ts'
 import { readValue, saveValue } from './settings.ts'
+import { inTurn } from './turns.ts'
 
 const openKey = 'secret:sync-open'
 
