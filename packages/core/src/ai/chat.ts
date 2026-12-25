@@ -482,6 +482,14 @@ async function execute(
   }
 }
 
+/** Long lists only say what is true. Everywhere else, leaving it out would hide that something is off. */
+const manyRows = new Set([
+  'articles.list',
+  'articles.top',
+  'connections.catalog',
+  'discover.browse',
+])
+
 /** The beginning of an article. Without a word about the rest, the assistant would take it for the whole one. */
 function beginningOf(text: string, room: number): string {
   if (text.length <= room) return text
@@ -510,8 +518,7 @@ function shorten(name: string, result: unknown): string {
     name === 'feeds.list' ? inRows(result as FeedList) : result,
     (key, value) =>
       value === null ||
-      // Except for a rule that is paused, where leaving it out would sound as if it was not.
-      (value === false && key !== 'enabled') ||
+      (value === false && manyRows.has(name)) ||
       ['imageUrl', 'iconUrl', 'storyId', 'fetchedAt', 'textAt', 'prompt', 'words'].includes(key)
         ? undefined
         : typeof value === 'number' && /(At|since|until)$/i.test(key) && value > 1e12
@@ -564,8 +571,8 @@ function inRows({ folders, feeds, aside, unread }: FeedList) {
     lastArticle: lastArticleAt && new Date(lastArticleAt).toISOString().slice(0, 10),
     options: Object.keys(options).length > 0 ? options : undefined,
     error: feed.error,
-    isGone: feed.isGone,
-    isAssigned: Boolean(feed.groupId),
+    isGone: feed.isGone || undefined,
+    isAssigned: feed.groupId ? true : undefined,
   })
   return { unread, folders, feeds: feeds.map(row), aside: aside.map(row) }
 }

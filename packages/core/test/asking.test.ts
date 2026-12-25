@@ -303,3 +303,23 @@ test('tells the assistant when it gets only the beginning of an article', async 
   expect(await read('Long')).toContain(' (cut, this is only the first 66 % of the article)')
   expect(await read('Short')).toMatch(/late\.\n\nThe end\.$/)
 })
+
+test('tells the assistant what is switched off, and that a feed was there already', async () => {
+  const { ids, client, replies, bodies, ask, allow } = await withAssistant(['Alpha'])
+  await client.call('feeds.update', { id: ids.Alpha ?? '', options: { notify: false } })
+  await client.call('settings.update', { sounds: false, notifications: { quiet: false } })
+  const told = async (...run: Run) => {
+    replies.push([run])
+    const { chatId, questions } = await ask()
+    if (questions.length > 0) await allow(chatId, questions)
+    return JSON.parse(bodies.at(-1).messages.at(-1).content)
+  }
+  expect(await told('settings.get', {})).toMatchObject({
+    sounds: false,
+    notifications: { quiet: false },
+  })
+  expect(await told('feeds.list', {})).toMatchObject({ feeds: [{ options: { notify: false } }] })
+  expect(await told('feeds.add', { url: address('Alpha') })).toMatchObject({ isNew: false })
+  // A long list has no room for what is not so.
+  expect((await told('articles.list', {})).articles[0]).not.toHaveProperty('bookmarked')
+})
