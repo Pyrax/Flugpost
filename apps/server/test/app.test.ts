@@ -1,14 +1,17 @@
+import { createECDH, randomBytes } from 'node:crypto'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createEngine, httpOver } from '@flugpost/core'
+import { migrate } from '@flugpost/core/schema'
 import { openNodeDb } from '@flugpost/core/sqlite-node'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { createFetch, isPrivate } from '../src/network.ts'
 import { programs } from '../src/programs.ts'
+import { createPush } from '../src/push.ts'
 import { restore } from '../src/restore.ts'
 
 const open = async (setupCode?: string, now?: () => number) => {
@@ -341,6 +344,51 @@ it('keeps two devices of one person in step', async () => {
       token: 'not the right key',
     }),
   ).rejects.toThrow()
+})
+
+it('sends a notification again when the push service had trouble', async () => {
+  let time = Date.parse('2026-12-01T12:00:00Z')
+  const db = openNodeDb(':memory:')
+  await migrate(db)
+  let trouble = 503
+  const arrived: string[] = []
+  const push = await createPush(db, async (url) => {
+    const status = url.endsWith('/old') ? 410 : trouble
+    if (status === 201) arrived.push(url)
+    return new Response(null, { status })
+  })
+  const engine = await createEngine({
+    now: () => time,
+    db,
+    http: async () => {
+      throw new Error('No network in this test')
+    },
+    host: { kind: 'server', fetch, sendPush: push.send },
+  })
+  const client = engine.client()
+  const browser = createECDH('prime256v1')
+  const keys = {
+    p256dh: browser.generateKeys('base64url'),
+    auth: randomBytes(16).toString('base64url'),
+  }
+  for (const name of ['old', 'phone'])
+    await client.call('push.add', { endpoint: `https://push.example/${name}`, keys })
+  await client.call('settings.update', { notifications: { channels: ['push'] } })
+  await client.call('feeds.import', {
+    opml: '<opml><body><outline xmlUrl="https://alpha.example/feed"/></body></opml>',
+  })
+  await db.run(
+    "INSERT INTO notices (id, user_id, kind, title, body, status, created_at) VALUES ('1', 'local', 'alert', 'Volcano', '', 'new', ?)",
+    [time],
+  )
+  await engine.tick()
+  expect(arrived).toEqual([])
+  trouble = 201
+  for (let i = 0; i < 5; i++) {
+    time += 60_000
+    await engine.tick()
+  }
+  expect(arrived).toEqual(['https://push.example/phone'])
 })
 
 describe('programs of the administrator', () => {
