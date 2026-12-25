@@ -424,6 +424,7 @@ const windowShortcuts: typeof shortcuts = [
   [['Alt ←', 'Alt →'], 'Back and forward'],
   [['Ctrl +', 'Ctrl −', 'Ctrl 0'], 'Larger, smaller, normal size'],
   [['F11'], 'Full screen'],
+  [['Ctrl', 'P'], 'Print'],
   [['Ctrl', 'W'], 'Close the window'],
   [['Ctrl', 'Q'], 'Quit'],
 ]
