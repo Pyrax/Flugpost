@@ -619,6 +619,24 @@ test('writes the first summary on the same day when its time is still to come', 
   ])
 })
 
+test('writes a summary itself that another device put together without an AI', async () => {
+  const { client, engine, pass, bodies } = await withAi(() => 'Written well [1].')
+  await client.call('settings.update', { ai: { titles: 'never' }, digests: { at: '20:00' } })
+  await engine.tick()
+  const id = 'day-2026-12-23'
+  await engine.system.db.run(
+    `INSERT INTO summaries (id, user_id, kind, title, content, sources, articles, starts_at, ends_at, created_at)
+      VALUES (?, 'local', 'day', 'Today', 'A list', '[]', 1, 0, 1, ?)`,
+    [id, engine.system.now()],
+  )
+  pass(9 * 60)
+  for (let round = 0; round < 3; round++) await engine.tick()
+  expect(await client.call('summaries.get', { id })).toMatchObject({ content: 'Written well [1].' })
+  expect(bodies).toHaveLength(1)
+  // Whoever put it together has told about it.
+  expect(await client.call('notices.list', {})).toEqual([])
+})
+
 test('makes up for the week and the month when the phone was off on their day', async () => {
   const pages: Record<string, string> = {}
   const { client, engine, pass } = await setup(pages)

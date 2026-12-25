@@ -413,18 +413,31 @@ async function aiTextStatements(
   ]
 }
 
+/**
+ * The latest one counts, but a list of titles never takes the place of what an AI wrote. That becomes the later one
+ * then, so that older versions of Flugpost take it as well.
+ */
 const summaryStatements = (
   userId: string,
   summaries: Snapshot['summaries'],
   restores: boolean,
-): Statement[] =>
-  summaries.map((summary) => ({
+): Statement[] => [
+  ...summaries
+    .filter(({ model, deleted }) => model === null && !deleted)
+    .map(({ id, createdAt }) => ({
+      sql: `UPDATE summaries SET created_at = ? WHERE user_id = ? AND id = ? AND created_at < ?
+        AND model IS NOT NULL AND deleted = 0`,
+      params: [createdAt + 1, userId, id, createdAt + 1],
+    })),
+  ...summaries.map((summary) => ({
     sql: `INSERT INTO summaries (id, user_id, kind, topic, title, content, sources, model, prompt, articles, starts_at, ends_at,
       created_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, id) DO UPDATE SET
       topic = excluded.topic, title = excluded.title, content = excluded.content, sources = excluded.sources,
       model = excluded.model, prompt = excluded.prompt, articles = excluded.articles, starts_at = excluded.starts_at,
       ends_at = excluded.ends_at, created_at = max(excluded.created_at, summaries.created_at + 1), deleted = excluded.deleted
-      WHERE ${isNewer('summaries', restores, 'created_at')}`,
+      WHERE ${isNewer('summaries', restores, 'created_at')} OR (excluded.deleted = 0 AND summaries.deleted = 0
+      AND excluded.model IS NOT NULL AND (summaries.model IS NULL
+        OR (excluded.created_at = summaries.created_at AND excluded.content > summaries.content)))`,
     params: [
       summary.id,
       userId,
@@ -441,7 +454,8 @@ const summaryStatements = (
       summary.createdAt,
       Number(summary.deleted),
     ],
-  }))
+  })),
+]
 
 /**
  * Two devices that began with the same feeds have the same folders under different ids. The oldest one of each name

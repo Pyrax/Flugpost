@@ -531,11 +531,22 @@ test('hides what a new rule names, also when the app was closed while the rule a
   expect(await phone.titles()).toEqual(['Three', 'One'])
 })
 
-const writeSummary = ({ engine }: Device, name: string, time: number) =>
+const writeSummary = (
+  { engine }: Device,
+  name: string,
+  time: number,
+  model: string | null = null,
+) =>
   engine.system.db.run(
-    `INSERT INTO summaries (id, user_id, kind, title, content, sources, articles, starts_at, ends_at, created_at)
-        VALUES ('day', 'local', 'day', ?, ?, ?, 1, 0, 1, ?)`,
-    [name, `${name} [1]`, JSON.stringify([{ id: name, title: name, outlet: '', url: null }]), time],
+    `INSERT INTO summaries (id, user_id, kind, title, content, sources, model, articles, starts_at, ends_at, created_at)
+        VALUES ('day', 'local', 'day', ?, ?, ?, ?, 1, 0, 1, ?)`,
+    [
+      name,
+      `${name} [1]`,
+      JSON.stringify([{ id: name, title: name, outlet: '', url: null }]),
+      model,
+      time,
+    ],
   )
 
 test('a device that was away for most of a year learns what was removed', async () => {
@@ -727,6 +738,19 @@ test('the later daily summary comes with its own sources', async () => {
       content: 'Late [1]',
       sources: [{ title: 'Late' }],
     })
+})
+
+test('what an AI wrote stays when a device without one puts together the same summary later', async () => {
+  const { laptop, phone, rounds } = await pair()
+  const now = laptop.engine.system.now()
+  await writeSummary(laptop, 'By an AI', now - 2, 'large')
+  await writeSummary(phone, 'A list', now - 1)
+  await rounds()
+  for (const { client } of [laptop, phone])
+    expect(await client.call('summaries.list', {})).toMatchObject([{ title: 'By an AI' }])
+  // An older version only looks at the time.
+  const [sent] = (await laptop.client.call('data.export', {})).summaries
+  expect(sent?.createdAt).toBeGreaterThan(now - 1)
 })
 
 test('what a backup brings back also comes back on the other device', async () => {
