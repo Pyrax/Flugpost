@@ -13,7 +13,10 @@ use tauri_plugin_http::reqwest::{
 /// One for all pages, because getting ready for encryption takes a while too.
 static CLIENT: LazyLock<Client> = LazyLock::new(|| {
     // The engine follows redirects itself, because a key must not go to another website.
-    let client = Client::builder().redirect(Policy::none());
+    let client = Client::builder()
+        .redirect(Policy::none())
+        // An AI may think for minutes, but a connection is there soon or never.
+        .connect_timeout(Duration::from_secs(20));
     #[cfg(target_os = "linux")]
     let client = if knows_proxy() {
         client

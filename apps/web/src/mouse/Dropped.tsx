@@ -4,6 +4,7 @@ import { toast } from '@flugpost/app/toast'
 import { useEffect, useRef, useState } from 'react'
 import { siteOffer } from '../app/arrivals.ts'
 import { navigate } from '../app/router.ts'
+import { textOf } from '../client/text.ts'
 
 /** Dropped there, an address is a text like any other. */
 const isField = (target: EventTarget | null) =>
@@ -15,7 +16,7 @@ export function Dropped() {
   const file = useRef<Blob>(undefined)
   const { load } = useOpml(
     // More than this is no list of feeds.
-    async () => file.current?.slice(0, 5_000_000).text(),
+    async () => file.current && textOf(file.current.slice(0, 5_000_000)),
     () => {},
   )
   const latest = useRef(load)

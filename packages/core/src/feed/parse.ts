@@ -19,7 +19,7 @@ import { inParagraphs, inSentences, teaserFrom } from './teaser.ts'
  * To be raised when the same file gives another title or text than before. Then the first visit after the update takes
  * the difference quietly, instead of telling people that the website has edited its articles.
  */
-const parserVersion = 3
+const parserVersion = 4
 export const readWith = `${parserVersion}:`
 
 export interface ParsedFeed {
@@ -196,7 +196,7 @@ const productOf = (url: string): string | undefined =>
 
 /** Many projects call a release only "v19.2.5". Outside of their own page nobody would know what that is. */
 function withProduct(title: string, feed: string, product?: string): string {
-  const isNumber = /^(?:version |release )?v?\d+(?:\.\d+)+(?:[-+.]?\w)*$/i.test(title)
+  const isNumber = /^(?:version |release )?v?\d+\.\d(?:[-+.]?\w)*$/i.test(title)
   const name = product ?? (isNumber ? feed : '')
   const plain = (text: string) => text.toLowerCase().replace(/[\s_.-]+/g, '')
   return name && !plain(title).includes(plain(name)) ? `${name} ${title}` : title

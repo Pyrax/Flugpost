@@ -1,8 +1,17 @@
 // Studies have a number, the DOI. Crossref knows what stands behind it, and which studies were withdrawn.
 const { html } = flugpost
+/** Old websites write ö as %F6, which nothing can read. It must not keep the rest from being read. */
+const readable = (text) =>
+  text.replace(/(?:%[\da-f]{2})+/gi, (signs) => {
+    try {
+      return decodeURI(signs)
+    } catch {
+      return signs
+    }
+  })
 
 function find({ url, markdown }) {
-  const text = decodeURI(`${url ?? ''} ${markdown}`.replace(/%(?![\da-f]{2})/gi, '%25'))
+  const text = readable(`${url ?? ''} ${markdown}`)
   const found = (text.match(/\b10\.\d{4,9}\/[^\s"'<>[\]|\\]+/g) ?? []).map((doi) => {
     // A closing bracket belongs to the number only if it was opened in it.
     let clean = doi.replace(/[?#].*$/, '').replace(/[.,;:*_]+$/, '')

@@ -6,7 +6,8 @@ import { type Translation, useTranslation } from '@flugpost/app/translation'
 import type { Article } from '@flugpost/core'
 import { isFromBefore } from '@flugpost/core/content/whole'
 import { ChevronsDown } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type MouseEvent, type ReactNode, useState } from 'react'
+import { drawn, say } from '../app/wait.ts'
 import { Button, cx, Spinner } from '../ui/index.tsx'
 import { ArticleText, isFromBeforeEdit, useVersion, WithEdits } from './Change.tsx'
 import { Content } from './Content.tsx'
@@ -144,6 +145,20 @@ function Text({
   )
 }
 
+/** The button goes with that. Whoever uses keys or a screen reader goes on at what has come in its place. */
+async function press({ detail, currentTarget }: MouseEvent, load: Whole['load']): Promise<void> {
+  const before = (currentTarget.closest('p') ?? currentTarget).previousElementSibling
+  if (detail === 0) say(t('Loading the whole article'))
+  await load()
+  await drawn()
+  if (detail !== 0 || document.activeElement !== document.body) return
+  const next = before?.nextElementSibling
+  const place = next?.querySelector<HTMLElement>('button, .prose > *') ?? next
+  if (!(place instanceof HTMLElement)) return
+  if (place.tabIndex < 0) place.tabIndex = -1
+  place.focus({ preventScroll: true })
+}
+
 /** Below a teaser: the way to the whole article, that it is coming, or why it is not. */
 function More({
   article,
@@ -166,7 +181,7 @@ function More({
           <button
             type="button"
             className="ms-1 text-accent underline-offset-4 hover:underline"
-            onClick={() => void load()}
+            onClick={(event) => void press(event, load)}
           >
             {t('Try again')}
           </button>
@@ -180,7 +195,7 @@ function More({
       data-whole
       className="justify-self-start"
       disabled={state === 'loading'}
-      onClick={() => void load()}
+      onClick={(event) => void press(event, load)}
     >
       {state === 'loading' ? <Spinner /> : <ChevronsDown className="size-[1.1rem]" />}
       {t(state === 'loading' ? 'Loading the whole article' : 'Load the whole article')}

@@ -132,7 +132,7 @@ test('a plugin reaches a service of the person, and keeps what it wants to find 
   expect(await client.call('plugins.memory', { id: 'asker' })).toBeNull()
 })
 
-test('settings of a plugin survive an update', async () => {
+test('settings of a plugin survive an update, and it stays switched off', async () => {
   const { client } = await setup()
   const install = () =>
     client.call('plugins.install', { source: JSON.stringify(manifestOf('cite')) })
@@ -143,8 +143,11 @@ test('settings of a plugin survive an update', async () => {
       client.call('plugins.configure', { id: 'cite', values: { [name]: value } }),
     ),
   )
+  await client.call('plugins.enable', { id: 'cite', enabled: false })
   await install()
-  expect((await client.call('plugins.list', {}))[0]?.values).toEqual({ style: 'din', short: 'yes' })
+  expect(await client.call('plugins.list', {})).toMatchObject([
+    { values: { style: 'din', short: 'yes' }, enabled: false },
+  ])
 })
 
 test.each([
@@ -222,6 +225,19 @@ test('plugins show what they promise', async () => {
   expect(await run('cite', 'articleAction', { action: 'citation', article })).toBe(
     'copy: Lovelace, A. (2026, December 23). Old flaw is back. The News. https://news.example/flaw',
   )
+  const cite = (style: string, title: string, publishedAt = article.publishedAt) =>
+    run(
+      'cite',
+      'articleAction',
+      { action: 'citation', article: { ...article, title, publishedAt } },
+      {},
+      {},
+      { settings: { style } },
+    )
+  expect(await cite('mla', 'Is it over?', new Date(2026, 4, 5).getTime())).toBe(
+    'copy: Lovelace, Ada. “Is it over?” The News, 5 May 2026, https://news.example/flaw.',
+  )
+  expect(await cite('apa', 'Back in the U.S.')).toContain('23). Back in the U.S. The News. https')
 })
 
 test('news about the software someone uses', async () => {
@@ -304,7 +320,7 @@ test('facts about an outlet come from the entry with its website, and are kept',
 
 test('studies, projects, units and dates in an article', async () => {
   const markdown =
-    'See [the study](https://doi.org/10.1000/xyz123) and [the code](https://github.com/ada/engine/issues).'
+    'See [the study](https://doi.org/10.1000/xyz123) and [the code](https://github.com/ada/engine/issues), [Köln](https://old.example/?q=K%F6ln).'
   const withLinks = { article: { ...article, markdown } }
   const study = await run('studies', 'articlePanel', withLinks, {
     'https://api.crossref.org/works/10.1000%2Fxyz123': {

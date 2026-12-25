@@ -573,12 +573,16 @@ test('finds the author, the number and the picture in every kind of feed', () =>
 
 test('keeps a tag that a title is about, and drops those that format it', () => {
   const titleOf = (title: string) =>
-    parseFeed(rss('Blog', `<item><title>${title}</title></item>`), 'https://a.example/feed')
-      .articles[0]?.title
+    parseFeed(
+      rss('Blog', `<item><title>${title}</title><description>A text.</description></item>`),
+      'https://a.example/feed',
+    ).articles[0]?.title
   expect(titleOf('Use &lt;button&gt;, not &lt;/div&gt;')).toBe('Use <button>, not </div>')
   expect(titleOf('What &lt;a&gt; is for')).toBe('What <a> is for')
   expect(titleOf('&lt;b class="x"&gt;Bold&lt;/b&gt; &amp;amp; 1 &lt; 2')).toBe('Bold & 1 < 2')
   expect(titleOf('&lt;h2&gt;Role of &lt;scp&gt;DNA&lt;/scp&gt;&lt;/h2&gt;')).toBe('Role of DNA')
+  // One of signs that nobody sees would be an empty row in the lists.
+  expect(titleOf('&#8203;&#8206;')).toBe('A text.')
 })
 
 test('reads dates with the zones that feeds name, and takes an impossible one for none', () => {
@@ -622,15 +626,16 @@ test('takes an id for what it is, and tells articles apart that share one', () =
 
 test('reads feeds in old encodings, whatever they call them', async () => {
   const bytes = Buffer.from('<?xml version="1.0" encoding="ISO-8859-1"?>Züge', 'latin1')
-  const read = async (type: string) =>
+  const read = async (type: string, body: BodyInit = bytes) =>
     (
-      await httpOver(async () => new Response(bytes, { headers: { 'Content-Type': type } }))(
+      await httpOver(async () => new Response(body, { headers: { 'Content-Type': type } }))(
         'https://a.example/',
       )
     ).text
   expect(await read('text/xml')).toContain('Züge')
   expect(await read('text/xml; charset="Latin1"')).toContain('Züge')
   expect(await read('text/xml; charset=windows-1251')).toContain('Zьge')
+  expect(await read('text/xml', '<?xml version="1.0" encoding="utf-16"?>Züge')).toContain('Züge')
 })
 
 test('follows the channel itself and not one that it recommends', async () => {

@@ -94,7 +94,6 @@ export function Tree({ route }: { route: Route }) {
       {data.feeds.length > 0 && (
         <button
           type="button"
-          aria-pressed={isShort}
           className="tree-row mt-3 !text-sm"
           onClick={() => hidesRead.set(!isShort)}
         >

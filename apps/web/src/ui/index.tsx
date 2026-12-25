@@ -16,6 +16,7 @@ import {
 import { photoFrom } from '../app/photos.ts'
 import { platform } from '../app/platform.ts'
 import { navigate, pathOf, type Route, readRoute, useLayer } from '../app/router.ts'
+import { textOf } from '../client/text.ts'
 
 export const cx = (...names: (string | false | null | undefined)[]) =>
   names.filter(Boolean).join(' ')
@@ -247,6 +248,7 @@ export function Dialog({
           {children}
         </div>
       )}
+      <p role="status" aria-atomic={false} className="sr-only" />
     </dialog>
   )
 }
@@ -636,7 +638,7 @@ export const pickFiles = (accept: string, several = true) =>
         Promise.all(
           [...(input.files ?? [])].map(async (file) => ({
             name: file.name,
-            text: await file.text(),
+            text: await textOf(file),
           })),
         ),
       )

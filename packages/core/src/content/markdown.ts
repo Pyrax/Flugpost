@@ -1,6 +1,6 @@
 import { Marked } from 'marked'
 import { type Element, isBlock, isDropped, type Node, parseContent } from './nodes.ts'
-import { excerpt, inLine } from './text.ts'
+import { escapeHtml, excerpt, inLine } from './text.ts'
 
 /** Turns the safe node tree of an article into Markdown. */
 export const toMarkdown = (nodes: Node[]): string =>
@@ -22,8 +22,8 @@ const mayStayOpen = new Set('p li dt dd tr td th thead tbody tfoot caption optio
  * means no element. As one, the word would be missing, and often the rest of the text, because nothing ever closes it.
  */
 function wordsIn(markdown: string): (html: string, isInSentence?: boolean) => boolean {
-  // An example in code closes nothing outside of it.
-  const ends = markdown.matchAll(/(?<!`)(`+|~~~+)(?!`)[\s\S]*?\1|<\/([a-z][\w-]*)/gi)
+  // An example in code closes nothing outside of it. To look for the end of an endless mark would take as long.
+  const ends = markdown.matchAll(/(?<![`~])(`{1,50}|~{3,50})(?![`~])[\s\S]*?\1|<\/([a-z][\w-]*)/gi)
   const closed = new Set(Array.from(ends, ([, , name = '']) => name.toLowerCase()))
   const hasComments = markdown.includes('-->')
   return (html, isInSentence = false) => {
@@ -35,6 +35,45 @@ function wordsIn(markdown: string): (html: string, isInSentence?: boolean) => bo
   }
 }
 
+/**
+ * What an AI wrote, for other programs. They would take such a word for an element. Bold text between a sign and a
+ * letter would show its stars there, so the sign goes outside. Code and addresses stay as they are.
+ */
+export function withoutElements(markdown: string): string {
+  const isWord = wordsIn(markdown)
+  return markdown
+    .replace(boldOrCode, signsOutside)
+    .replace(
+      /(?<![`~])(`{1,50}|~{3,50})(?![`~])[\s\S]*?\1|<(?=[a-z/!?])(?!https?:|mailto:)/gi,
+      (found, code: string | undefined, at: number) =>
+        code || !isWord(markdown.slice(at), true) ? found : '&lt;',
+    )
+}
+
+/**
+ * Bold text that begins or ends with a sign. Between that sign and a letter, Markdown reads the stars as stars. But
+ * Japanese, Chinese and Korean have no space there, so an AI often writes **「this」**は. No bold text ends with (.
+ */
+const strong = /^\*\*(?![\s*])((?:\\.|`[^`]*`|\*(?!\*)|[^*`\\])+?)(?<![\s\p{Ps}\p{Pi}])\*\*(?!\*)/su
+
+const isLetter = (sign = '') => /[^\s\p{P}\p{S}]/u.test(sign)
+const signsBefore = (text: string) => /^[\p{P}\p{S}]*/u.exec(text)?.[0] ?? ''
+const signsBehind = (text: string) => /(?<![\p{P}\p{S}])[\p{P}\p{S}]*$/u.exec(text)?.[0] ?? ''
+
+/** Finds the same bold text as above. The end of one must not be taken for the beginning of the next. */
+const boldOrCode =
+  /(?<![`~])(`{1,50}|~{3,50})(?![`~])[\s\S]*?\1|(?<!\\)\*\*(?![\s*])((?:\\.|`[^`\n]*`|\*(?!\*)|[^*`\\\n])+?)(?<![\s\p{Ps}\p{Pi}])\*\*(?!\*)/gu
+
+function signsOutside(found: string, code: string, words: string, at: number, all: string): string {
+  if (code) return found
+  const start = isLetter(all[at - 1]) ? signsBefore(words) : ''
+  const rest = words.slice(start.length)
+  const end = isLetter(all[at + found.length]) ? signsBehind(rest) : ''
+  // A link, code or an element would lose its last sign, so only the stars go.
+  const isPart = /[\\`*_~=$<>[\]]/.test(start + end) || (end.includes(')') && rest.includes(']('))
+  return isPart ? words : `${start}${around('**', rest.slice(0, rest.length - end.length))}${end}`
+}
+
 /** Markdown from an AI or a plugin takes the same safe route as article HTML. */
 export function fromMarkdown(markdown: string): Node[] {
   const isWord = wordsIn(markdown)
@@ -44,6 +83,12 @@ export function fromMarkdown(markdown: string): Node[] {
     tokenizer: {
       html: (rest) => (isWord(rest, /^<\w+>[ :,.]/.test(rest)) ? undefined : false),
       tag: (rest) => (isWord(rest, true) ? undefined : false),
+      emStrong(rest) {
+        const [raw, text] = strong.exec(rest) ?? []
+        return raw && text
+          ? { type: 'strong', raw, text, tokens: this.lexer.inlineTokens(text) }
+          : false
+      },
     },
     // The same words inside of other HTML.
     renderer: {
@@ -56,7 +101,34 @@ export function fromMarkdown(markdown: string): Node[] {
         'escaped' in token && token.escaped ? token.text.replaceAll('<', '&lt;') : false,
     },
   })
-  return parseContent(reader.parse(markdown, { async: false }))
+  try {
+    return parseContent(reader.parse(markdown, { async: false }))
+  } catch {
+    // A model that got stuck writes a quote in a quote in a quote, thousands of times, and the parser gives up.
+    return parseContent(escapeHtml(markdown))
+  }
+}
+
+/**
+ * A text by AI for a file or an email, without the pictures and links that it made up. The app never shows them, but
+ * other programs load a picture by themselves, and an article can ask an AI for one whose address tells a stranger what
+ * else someone reads. HTML and code that runs could do the same there, so they are written the way the app reads them.
+ */
+export function withoutAddresses(markdown: string): string {
+  // A picture without a usable address is none in the app, but a website may complete one such as //a.example/b.png.
+  let isChanged = /<[a-z!/?]|!\[|```|~~~|`\s*\$?=/i.test(markdown)
+  const clean = (nodes: Node[]): Node[] =>
+    nodes.flatMap((node) => {
+      if (typeof node === 'string') return [node]
+      const { tag, children } = node
+      const isLink = tag === 'a'
+      const isFile = /^(img|video|audio|embed)$/.test(tag)
+      isChanged ||= isLink || isFile
+      if (isFile) return []
+      return isLink ? clean(children) : [{ ...node, children: clean(children) }]
+    })
+  const nodes = clean(fromMarkdown(markdown))
+  return isChanged ? toMarkdown(nodes) : markdown
 }
 
 const paragraphs = (nodes: Node[]): string => nodes.map(block).filter(Boolean).join('\n\n')
@@ -103,9 +175,7 @@ const mixed = (nodes: Node[]) => (nodes.some(isBlock) ? paragraphs(nodes) : line
 const line = (nodes: Node[]) => escapeStart(words(nodes))
 
 const words = (nodes: Node[]) =>
-  nodes
-    .map(inline)
-    .join('')
+  joined(nodes)
     // Two spaces before the end of a line are its break.
     .replace(/[ \t]+(?!\n)/g, ' ')
     .replace(/\n /g, '\n')
@@ -114,6 +184,71 @@ const words = (nodes: Node[]) =>
 /** A heading or a cell is one line, whatever is in it. No list can begin in there. */
 const oneLine = (nodes: Node[]) => words(nodes).replace(/\s+/g, ' ')
 
+const marks: Partial<Record<string, string>> = { strong: '**', em: '*', s: '~~', mark: '==' }
+
+/** Spaces stay outside of the marks. */
+function around(mark: string, text: string): string {
+  const inner = text.trim()
+  const start = text.indexOf(inner)
+  return inner
+    ? `${text.slice(0, start)}${mark}${inner}${mark}${text.slice(start + inner.length)}`
+    : text
+}
+
+const joined = (nodes: Node[]) =>
+  readable(nodes)
+    .map((node, index, { [index + 1]: next }) => {
+      const text = inline(node)
+      // Directly behind a !, a link would be a picture.
+      return typeof next === 'object' && next.tag === 'a' ? text.replace(/!$/, '\\!') : text
+    })
+    .join('')
+
+/** What ends with a sign of its own in Markdown. */
+const hasSigns = (node?: Node) => typeof node === 'object' && /^(a|code|img)$/.test(node.tag)
+
+/**
+ * Two marks side by side would show their stars, and so would one between a sign and a letter, as in **this:**here. So
+ * the two become one, and the sign goes outside. Bold is left out where the sign belongs to a link or to code.
+ */
+function readable(nodes: Node[]): Node[] {
+  const all: Node[] = []
+  for (const node of nodes) {
+    const last = all.at(-1)
+    if (typeof node === 'string') {
+      if (typeof last === 'string') all[all.length - 1] = last + node
+      else all.push(node)
+    } else if (typeof last === 'object' && marks[node.tag] && node.tag === last.tag)
+      for (const child of node.children) last.children.push(child)
+    // The article itself stays as it is.
+    else all.push({ ...node, children: [...node.children] })
+  }
+  const isWord = (node: Node | undefined, at: number) =>
+    !!node && !hasSigns(node) && isLetter(plain([node]).at(at))
+  return all.flatMap((node, index) => {
+    if (typeof node === 'string' || !marks[node.tag]) return [node]
+    let { children } = node
+    let [start, end] = ['', '']
+    if (isWord(all[index - 1], -1)) {
+      const [first, ...rest] = children
+      if (hasSigns(first)) return children
+      if (typeof first === 'string') {
+        start = signsBefore(first)
+        children = [first.slice(start.length), ...rest]
+      }
+    }
+    if (isWord(all[index + 1], 0)) {
+      const last = children.at(-1)
+      if (hasSigns(last)) return [start, ...children]
+      if (typeof last === 'string') {
+        end = signsBehind(last)
+        children = [...children.slice(0, -1), last.slice(0, last.length - end.length)]
+      }
+    }
+    return [start, { ...node, children }, end]
+  })
+}
+
 function inline(node: Node): string {
   if (typeof node === 'string') return escapeSigns(node.replace(/\s+/g, ' '))
   const { tag, children } = node
@@ -121,17 +256,23 @@ function inline(node: Node): string {
   if (tag === 'img')
     return node.src ? `![${escapeSigns(node.alt ?? '')}](${address(node.src)})` : ''
   // Obsidian with Dataview runs code that begins with these signs.
-  if (tag === 'code')
-    return `\`${plain(children)
-      .replace(/`/g, "'")
-      .replace(/^(?=\$?=)/, ' ')}\``
-  const text = (tag === 'mfrac' ? inLine(node) : children).map(inline).join('')
+  if (tag === 'code') return code(plain(children).replace(/^(?=\$?=)/, ' '))
+  const text = joined(tag === 'mfrac' ? inLine(node) : children)
   if (!text.trim()) return text
   if (tag === 'a') return node.href ? `[${text.trim()}](${address(node.href)})` : text
-  const mark = { strong: '**', em: '*', s: '~~', mark: '==' }[tag as string]
-  if (!mark) return text
-  const [, before = '', inner = '', after = ''] = /^(\s*)([\s\S]*?)(\s*)$/.exec(text) ?? []
-  return `${before}${mark}${inner}${mark}${after}`
+  const mark = marks[tag]
+  return mark ? around(mark, text) : text
+}
+
+/** More signs than stand side by side in the code, as in ``a`b``. */
+const ticks = (text: string, least: number) =>
+  '`'.repeat(
+    (text.match(/`+/g) ?? []).reduce((most, { length }) => Math.max(most, length + 1), least),
+  )
+
+function code(text: string): string {
+  const mark = ticks(text, 1)
+  return mark.length > 1 ? `${mark} ${text} ${mark}` : `${mark}${text}${mark}`
 }
 
 function list(node: Element, depth: number): string {
@@ -162,8 +303,10 @@ function table(node: Element): string {
   )
   const width = Math.max(0, ...cells.map((row) => row.length))
   if (width === 0) return ''
+  // One long row and thousands of short ones, made to fill the memory with empty cells, stay as short as they are.
+  const isHuge = width * cells.length > 1_000_000
   const show = (row: string[]) =>
-    `| ${Array.from({ length: width }, (_, i) => row[i] ?? '').join(' | ')} |`
+    `| ${Array.from({ length: isHuge ? row.length : width }, (_, i) => row[i] ?? '').join(' | ')} |`
   const [head = [], ...body] = cells
   return [show(head), `|${' --- |'.repeat(width)}`, ...body.map(show)].join('\n')
 }
@@ -186,9 +329,8 @@ const plain = (nodes: Node[]): string =>
     .join('')
 
 function fence(text: string): string {
-  const longest = Math.max(2, ...(text.match(/`{3,}/g) ?? []).map((run) => run.length))
-  const mark = '`'.repeat(longest + 1)
-  return `${mark}\n${text.replace(/\n+$/, '')}\n${mark}`
+  const mark = ticks(text, 3)
+  return `${mark}\n${text.trimEnd()}\n${mark}`
 }
 
 const prefix = (text: string, mark: string) =>
@@ -205,6 +347,7 @@ export function firstLine(markdown: string): string {
     if (/^\s*(#|\||```|([-*_]\s*){3,}$)/.test(line)) return []
     const text = line
       .replace(/\s*\[\d{1,3}(\s*[,–-]\s*\d{1,3})*\](\([^)]*\))?/g, '')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
       .replace(/^\s*(>\s*|[-*+]\s+|\d+[.)]\s+)+/, '')
       .replace(/[*_`]/g, '')
@@ -221,10 +364,17 @@ export const escapeText = (text: string) => escapeStart(escapeSigns(text))
 /** The same for a text that does not begin a line, such as a title behind its #. */
 export const escapeSigns = (text: string) =>
   text
-    .replace(/([\\`*_[\]])/g, '\\$1')
-    .replace(/(\w)\\_(\w)/g, '$1_$2')
+    // An address stays one, also with a _ in it.
+    .replace(
+      /(https?:\/\/[^\s\\`*[\]<]+)|([\\`*_[\]]|~(?=~)|(?<=~)~)/g,
+      (_, url, sign) => url ?? `\\${sign}`,
+    )
+    .replace(/(?<=\w)\\_(?=\w)/g, '_')
+    .replace(/&(?=#?\w+;)/g, '&amp;')
     .replace(/</g, '&lt;')
 
-/** What would make a heading or a list out of a line. A backslash only works before a sign, and not before a number. */
+/** What would make a heading, a list or a quote of a line. A backslash only works before a sign, not before a number. */
 const escapeStart = (text: string) =>
-  text.replace(/^( *)(#{1,6}|[-+])(?=\s)/gm, '$1\\$2').replace(/^( *\d+)([.)])(?=\s)/gm, '$1\\$2')
+  text
+    .replace(/^( *)((?:#{1,6}|[-+])(?=\s|$)|>|[-=]+ *$)/gm, '$1\\$2')
+    .replace(/^( *\d+)([.)])(?=\s|$)/gm, '$1\\$2')

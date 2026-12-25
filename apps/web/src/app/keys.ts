@@ -24,6 +24,7 @@ import {
   rowsInSight,
   useRoute,
 } from './router.ts'
+import { say } from './wait.ts'
 
 /** Whether a field takes this key itself. A switch only takes those that change it. */
 const needsKey = (field: HTMLElement, key: string) =>
@@ -183,12 +184,6 @@ const press = (button: string) => {
 /** Home stays hidden behind another page, and in a narrow window an article behind the assistant. */
 const inSight = (buttons: string) =>
   [...document.querySelectorAll<HTMLElement>(buttons)].filter((button) => button.checkVisibility())
-
-/** For whoever does not see the change. */
-function say(text: string): void {
-  const place = document.querySelector('#said')
-  if (place) place.textContent = text
-}
 
 /** One page down in the article, and at its end the next one. With Shift it goes up. */
 function turnPage(event: KeyboardEvent, openNext: () => void): void {
