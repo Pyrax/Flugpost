@@ -137,9 +137,12 @@ export async function prune(system: System): Promise<void> {
     },
     { sql: 'DELETE FROM notices WHERE created_at < ?', params: [now() - 60 * day] },
     staleDrafts(now()),
-    // Folders keep theirs, so that a file is never written over by another one.
+    // Folders keep theirs, so that a file is never written over by another one. What a service knows about a bookmark
+    // stays as long as the bookmark, or a note that is added later would bring the whole article there a second time.
     {
-      sql: "DELETE FROM deliveries WHERE target NOT LIKE 'folder:%' AND ifnull(sent_at, retry_at) < ?",
+      sql: `DELETE FROM deliveries WHERE target NOT LIKE 'folder:%' AND ifnull(sent_at, retry_at) < ? AND NOT EXISTS
+        (SELECT 1 FROM marks m WHERE error IS NULL AND m.user_id = deliveries.user_id AND m.article_id = item_id
+          AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL))`,
       params: [now() - 60 * day],
     },
     {
