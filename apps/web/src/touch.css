@@ -6,7 +6,7 @@
   touch-action: pan-y;
 }
 /* See ui/taps.ts. */
-[data-touch] :is(.row, .story, .reader):focus-visible {
+[data-touch] :is(.row, .story, .reader, button, a):focus-visible {
   outline: none;
 }
 .swipe {
@@ -49,14 +49,19 @@
 }
 .swipe-hint {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+  justify-content: end;
+  gap: 0 1rem;
   margin: 0.5rem 1.25rem;
   padding: 0.35rem 0.35rem 0.35rem 1rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   font-size: 0.875rem;
+}
+/* With very large text, the button goes below it. */
+.swipe-hint p {
+  flex: 1 1 9.5rem;
 }
 .swipe-hint span {
   display: block;
@@ -124,7 +129,7 @@
   display: none;
 }
 
-/* Holding an article opens its menu, and not the one of the system or a selection. Buttons have nothing to select. */
+/* Holding an article opens its menu, and not the one of the system or a selection. Bars and buttons have nothing to select. */
 @media (pointer: coarse) {
   /* A finger reaches them a little beside what one sees. */
   .icon-button,
@@ -140,6 +145,12 @@
   .filter::after {
     inset: -0.5rem -0.2rem;
   }
+  /* Words need the room more, and a finger can pull the list down. */
+  .pane-head:has(#search) > .check {
+    display: none;
+  }
+  .top,
+  .tabs,
   .row,
   .story,
   .whole-line,
@@ -150,6 +161,16 @@
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
+  }
+  /* An iPhone would show the address of a link of the app. */
+  a[href^="#"] {
+    -webkit-touch-callout: none;
+  }
+}
+/* It would also lift the link to drag it away. With a mouse, feeds are dragged into folders. */
+@media (pointer: coarse) and (not (any-hover: hover)) {
+  a[href^="#"] {
+    -webkit-user-drag: none;
   }
 }
 
@@ -256,8 +277,9 @@
     width: 48px;
     height: 48px;
   }
+  /* Names what steps aside. With only a :not() there, each focus would make the browser check all of the page again. */
   .menu-steps + hr,
-  .menu-body:has(.menu-steps > :focus:not(:focus-visible)) > :not(.menu-steps) {
+  .menu-body:has(.menu-steps > :focus:not(:focus-visible)) > :is(.menu-item:not(.menu-steps), hr) {
     display: none;
   }
 }

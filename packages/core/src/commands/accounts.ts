@@ -190,10 +190,11 @@ const setRole = command({
   effect: 'danger',
   access: 'owner',
   input: z.object({ id: z.string(), role: z.enum(['owner', 'member']) }),
-  async run({ db, changed }, { id, role }) {
+  async run({ db, changed, emit }, { id, role }) {
     if (role === 'member') await keepOneOwner(db, id)
     await db.run('UPDATE users SET role = ? WHERE id = ?', [role, id])
     changed('accounts')
+    emit({ type: 'changed', topics: ['accounts'], userId: id })
   },
 })
 

@@ -3,9 +3,10 @@ import { useData, useRun } from '@flugpost/app/data'
 import { editedFolder, wantedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { problemWith } from '@flugpost/app/languages'
+import { useMarkAll } from '@flugpost/app/lists'
 import { toast } from '@flugpost/app/toast'
-import type { AiChoices, Folder } from '@flugpost/core'
-import { Ellipsis, House, Pencil, Trash2 } from 'lucide-react'
+import type { AiChoices, Feed, Folder } from '@flugpost/core'
+import { CheckCheck, Ellipsis, House, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { leavePage, navigate } from '../app/router.ts'
 import {
@@ -20,6 +21,7 @@ import {
   useDraft,
 } from '../ui/index.tsx'
 import { Menu, type MenuEntry } from '../ui/menu.tsx'
+import { once } from '../ui/once.ts'
 
 /** What AI does in one feed or folder. An empty choice takes the setting from above. */
 export function AiOptions({
@@ -88,6 +90,7 @@ export function FolderMenu({
 }) {
   const run = useRun()
   const { data } = useData('feeds.list')
+  const markAll = useMarkAll()
   const [dialog, confirm] = useConfirm()
   const show = async () => {
     const home = !options.home
@@ -121,6 +124,12 @@ export function FolderMenu({
         trigger={<Ellipsis className="size-5" />}
         items={[
           { label: t('Edit'), icon: <Pencil />, run: () => editedFolder.set({ id }) },
+          {
+            label: t('Mark all as read'),
+            icon: <CheckCheck />,
+            disabled: !data?.feeds.some(({ folderId, unread }) => folderId === id && unread > 0),
+            run: () => void markAll({ folderId: id }),
+          },
           {
             label: t('Show on Home'),
             hint: t('A section with what is unread in it'),
@@ -172,14 +181,13 @@ function NewFolder({ feed }: { feed?: string }) {
   return (
     <form
       className="flex items-end gap-2"
-      onSubmit={async (event) => {
-        event.preventDefault()
+      onSubmit={once(async () => {
         const created = await run('folders.add', { name })
         if (!created) return
         if (feed) await run('feeds.update', { id: feed, folderId: created.id })
         // Stays open, because an empty folder is of no use yet.
         editedFolder.set({ id: created.id, made: { ...created, name, options: {}, unread: 0 } })
-      }}
+      })}
     >
       <Field
         className="min-w-0 flex-1"
@@ -187,6 +195,7 @@ function NewFolder({ feed }: { feed?: string }) {
         placeholder={t('Like Cooking')}
         value={name}
         required
+        maxLength={80}
         onChange={(event) => setName(event.target.value)}
       />
       <Button look="solid" type="submit" disabled={!name.trim()}>
@@ -200,8 +209,17 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
   const run = useRun()
   const { data } = useData('feeds.list')
   const [shownAt] = useState(Date.now)
+  /**
+   * What is in the folder stands above all others, and what is in none above what would leave another one. Nothing moves
+   * while someone chooses.
+   */
+  const [order] = useState(() => {
+    const rank = ({ folderId }: Feed) => (folderId === folder.id ? 0 : folderId ? 2 : 1)
+    return new Map(data?.feeds.map((feed) => [feed.id, rank(feed)]))
+  })
   /** The dialog grows with a new folder, and the second half of a double click would hit what appears there. */
   const isTooSoon = () => Date.now() - shownAt < 500
+  const byPlace = (a: Feed, b: Feed) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)
   const name = useDraft(
     folder.name,
     (next) => next.trim() && void run('folders.update', { id: folder.id, name: next }),
@@ -212,12 +230,12 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
     !isTooSoon() && void run('feeds.update', { id, folderId })
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-      <Field label={t('Name')} {...name} />
-      {data && (
+      <Field label={t('Name')} maxLength={80} {...name} />
+      {data && data.feeds.length > 0 && (
         <fieldset className="min-w-0">
           <legend className="mb-2 font-semibold text-[0.9375rem]">{t('Feeds in it')}</legend>
           <div className="choices">
-            {data.feeds.map((feed) => (
+            {data.feeds.toSorted(byPlace).map((feed) => (
               <Checkbox
                 key={feed.id}
                 checked={feed.folderId === folder.id}
@@ -248,9 +266,11 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
         />
         <AiOptions value={folder.options.ai ?? {}} onChange={(ai) => set({ ai })} />
       </div>
-      <Button look="solid" className="justify-self-end" onClick={() => !isTooSoon() && onClose()}>
-        {t('Done')}
-      </Button>
+      <div className="dialog-end">
+        <Button look="solid" onClick={() => !isTooSoon() && onClose()}>
+          {t('Done')}
+        </Button>
+      </div>
     </div>
   )
 }

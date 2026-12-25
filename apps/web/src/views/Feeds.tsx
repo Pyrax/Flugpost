@@ -10,14 +10,15 @@ import {
 } from '@flugpost/app/feeds'
 import { editedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
-import { useRefresh } from '@flugpost/app/lists'
-import { aboutChoice, mailWindow } from '@flugpost/app/mail'
+import { useMarkAll, useRefresh } from '@flugpost/app/lists'
+import { aboutChoice, isMailAddress, mailWindow } from '@flugpost/app/mail'
 import { toast } from '@flugpost/app/toast'
 import type { Feed, Folder } from '@flugpost/core'
 import {
   Archive,
   ArrowDown,
   ArrowUp,
+  CheckCheck,
   Download,
   Ellipsis,
   FolderPlus,
@@ -33,7 +34,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { siteOffer } from '../app/arrivals.ts'
-import { leavePage, navigate, pathOf } from '../app/router.ts'
+import { cameBack, leavePage, navigate, pathOf } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
 import {
   Button,
@@ -105,6 +106,12 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
     setText(offer)
     void find(offer)
   }, [offer])
+  /** Such as name@example.org, which can also be someone on Mastodon. So it is looked for first. */
+  const isMail = Boolean(problem) && !stay && isMailAddress(text)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for every address that was looked for in vain
+  useEffect(() => {
+    if (isMail) mailWindow.set({ address: text.trim(), isConnecting: true })
+  }, [isMail])
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <form
@@ -132,6 +139,7 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
         </Button>
       </form>
       <Found finder={finder} />
+      {!finder.found && <ServicesFor text={text} open={stay ? undefined : openFeed} />}
       {problem && !isAddress(text) && !text.includes('@') && (
         <NewsAbout
           finder={finder}
@@ -139,7 +147,6 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
           open={stay ? undefined : openFeed}
         />
       )}
-      {!finder.found && <ServicesFor text={text} open={stay ? undefined : openFeed} />}
     </div>
   )
 }
@@ -150,11 +157,15 @@ export const useOpmlFiles = () =>
     (name, text) => saveFile(name, text, 'text/x-opml'),
   )
 
+/** What the list was filtered for. Whoever comes back from one of its feeds finds the same list. */
+let lastFilter = ''
+
 function YourFeeds({ isNew }: { isNew: boolean }) {
   const { data, error } = useData('feeds.list')
   const opml = useOpmlFiles()
   const packages = usePackageFile()
-  const [filter, setFilter] = useState('')
+  const [filter, setFilter] = useState(() => (cameBack() ? lastFilter : ''))
+  lastFilter = filter
   const [editing, setEditing] = useState<Feed>()
   const [looking, setLooking] = useState<Feed>()
   const bringBack = useBringBack()
@@ -260,13 +271,15 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
           ) : (
             <p className="py-3 text-muted text-sm">
               {t('This folder is empty.')}{' '}
-              <button
-                type="button"
-                className="link"
-                onClick={() => editedFolder.set({ id: folder.id })}
-              >
-                {t('Choose feeds')}
-              </button>
+              {data.feeds.length > 0 && (
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => editedFolder.set({ id: folder.id })}
+                >
+                  {t('Choose feeds')}
+                </button>
+              )}
             </p>
           )}
         </section>
@@ -310,12 +323,19 @@ function FeedMenu({ feed, onEdit, onLook, onGone }: FeedActions) {
   const refresh = useRefresh()
   const remove = useUnsubscribe()
   const setAside = useSetAside()
+  const markAll = useMarkAll()
   return (
     <Menu
       label={t('Options for {name}', { name: feed.title })}
       trigger={<Ellipsis className="size-5" />}
       items={[
         { label: t('Edit'), icon: <Pencil />, run: onEdit },
+        {
+          label: t('Mark all as read'),
+          icon: <CheckCheck />,
+          disabled: feed.unread === 0,
+          run: () => void markAll({ feedId: feed.id }),
+        },
         { label: t('Check now'), icon: <RefreshCw />, run: () => void refresh(feed.id) },
         Boolean(feed.error && !feed.groupId && !feed.mail) && {
           label: t('Look for a new address'),
@@ -448,12 +468,14 @@ function EditFeed({
     (next) => void run('feeds.update', { id: feed.id, title: next }),
   )
   const set = (options: Feed['options']) => void run('feeds.update', { id: feed.id, options })
+  const inherited = folders.find(({ id }) => id === feed.folderId)?.options
   return (
     <Dialog title={feed.title} open onClose={onClose}>
       <div className="grid gap-4">
         <Field
           label={t('Name')}
           hint={!feed.mail && t('Empty brings back the name of the publisher.')}
+          maxLength={200}
           {...title}
         />
         <div className="field">
@@ -487,7 +509,7 @@ function EditFeed({
           )}
           <Switch
             label={t('Include in notifications')}
-            checked={feed.options.notify ?? true}
+            checked={feed.options.notify ?? inherited?.notify ?? true}
             onChange={(notify) => set({ notify })}
           />
           {feed.mail && (
@@ -510,7 +532,7 @@ function EditFeed({
         {(!feed.mail || feed.options.outside) && (
           <AiOptions
             value={feed.options.ai ?? {}}
-            folder={folders.find(({ id }) => id === feed.folderId)?.options.ai ?? undefined}
+            folder={inherited?.ai ?? undefined}
             onChange={(ai) => set({ ai })}
           />
         )}
@@ -530,13 +552,11 @@ function EditFeed({
           <FeedAddress feed={feed} url={url} onChange={setUrl} onClose={onClose} />
         )}
         {/* A new address waits for its own button. */}
-        <Button
-          look="solid"
-          className={cx('justify-self-end', url.trim() !== feed.url && 'invisible')}
-          onClick={onClose}
-        >
-          {t('Done')}
-        </Button>
+        <div className={cx('dialog-end', url.trim() !== feed.url && 'invisible')}>
+          <Button look="solid" onClick={onClose}>
+            {t('Done')}
+          </Button>
+        </div>
       </div>
     </Dialog>
   )
@@ -566,6 +586,7 @@ function FeedAddress({
         if (moved === false) return
         toast(t('The address is changed'))
         onClose()
+        leavePage(feed.id, moved.id)
       }}
     >
       <Field

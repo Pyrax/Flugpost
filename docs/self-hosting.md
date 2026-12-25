@@ -54,14 +54,14 @@ Some websites tell Flugpost about a new article within moments ([WebSub](https:/
 
 ### On your phone
 
-The Android app looks for news about every 30 minutes while it is closed. If it [syncs with your server](sync.md), the server can tell it about alerts, new articles and summaries as soon as it finds them. That is off until you turn on “At once from” your server under Settings, Notifications and alerts on the phone.
+The Android app looks for news about every 30 minutes while it is closed. If it [syncs with your server](sync.md), the server can tell it about alerts and summaries as soon as they are there, and about new articles as often as you chose. That is off until you turn on “At once from” your server under Settings, Notifications and alerts on the phone.
 
 Android lets no app wait for messages all the time, so a push service passes them on:
 
-- **Google**, on phones with Google Play. You need no account with Firebase, and the app has no code of Google for it.
+- **Google**, on phones with Google Play. You need no account with Firebase, and the app has no closed code of Google for it.
 - **Another app that you choose**, such as [ntfy](https://docs.ntfy.sh/). Install it before you turn this on. Flugpost finds it through [UnifiedPush](https://unifiedpush.org/users/distributors/), and Android asks when there are several. A server of your own for it needs an address with `https://`. If it is in your own network, allow it with `FLUGPOST_ALLOW_PRIVATE_NETWORK`.
 
-The phone then leaves messages about new articles to the server. It still tells you itself about emails that only it knows, about alerts that it finds first, and about new articles when the server says nothing for too long. Some websites refuse servers, so news from them can come later.
+The phone then leaves messages about new articles to the server. It still tells you itself about emails that only it knows, about alerts that it finds first, and about new articles when the server says nothing for too long. Some websites refuse servers. Messages about new articles then leave them out, unless the server has said nothing for a while.
 
 What these services can see is written under [Privacy](privacy.md#messages-from-your-server).
 
@@ -87,14 +87,14 @@ The folder has to belong to the user of the container: `mkdir -p vault && sudo c
 
 | Name                                                                                   | What it does                                                                                                                                            |
 | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FLUGPOST_URL`                                                                         | The address people open. Used for links in e-mails and invitations, and by websites that tell the server about new articles.                            |
+| `FLUGPOST_URL`                                                                         | The address people open. Used for links in emails and invitations, and by websites that tell the server about new articles.                             |
 | `FLUGPOST_SETUP_CODE`                                                                  | The code for the first account. Without it, a new one is shown in the log.                                                                              |
 | `FLUGPOST_TRUST_PROXY`                                                                 | `yes` when a proxy is in front. The limit for wrong passwords then counts the visitor and not the proxy.                                                |
 | `FLUGPOST_DATA`                                                                        | The folder of the database. `/data` in Docker, `apps/server/data` otherwise.                                                                            |
 | `FLUGPOST_FOLDER`                                                                      | A folder on the server for [Markdown files](markdown.md). Members write into `people/<name>` below it.                                                  |
 | `FLUGPOST_PROGRAMS`                                                                    | AI programs that the server may start, such as `claude-code,codex`. See [AI](ai.md).                                                                    |
 | `FLUGPOST_ALLOW_PRIVATE_NETWORK`                                                       | The hosts in your own network that everyone may use, such as `ollama:11434, dtrack.lan`. `yes` opens all of it, and then members can look around in it. |
-| `SMTP_URL`, `MAIL_FROM`                                                                | Notifications by e-mail, for example `smtps://name:password@mail.example.org` and `Flugpost <news@example.org>`.                                        |
+| `SMTP_URL`, `MAIL_FROM`                                                                | Notifications by email, for example `smtps://name:password@mail.example.org` and `Flugpost <news@example.org>`.                                         |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `DROPBOX_CLIENT_ID`, `MICROSOFT_CLIENT_ID` | Accounts on this server can also sync through Google Drive, Dropbox or OneDrive, see [Sync](sync.md#registration).                                      |
 | `BIND`, `PORT`                                                                         | Docker: where the computer opens Flugpost. `127.0.0.1` and `4400` by default. `0.0.0.0` opens it to your home network.                                  |
 | `HOST`, `PORT`                                                                         | Without Docker: where the server listens. `0.0.0.0` and `4400` by default. On `127.0.0.1` no setup code is needed.                                      |

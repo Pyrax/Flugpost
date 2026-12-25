@@ -5,6 +5,7 @@ import { Ellipsis, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Button, Checkbox, Dialog, Field, Switch, useConfirm } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
+import { once } from '../../ui/once.ts'
 import { Waiting } from '../../ui/Waiting.tsx'
 import { isLocal, Section, ToCopy } from './parts.tsx'
 
@@ -180,8 +181,7 @@ function Invite({
     <Dialog title={t('Invite someone')} open={open} onClose={onClose}>
       <form
         className="grid gap-3"
-        onSubmit={async (event) => {
-          event.preventDefault()
+        onSubmit={once(async () => {
           const result = await run('accounts.invite', {
             name,
             role: owner ? 'owner' : 'member',
@@ -192,7 +192,7 @@ function Invite({
           setOwner(false)
           setJoins([])
           onDone(name, result.code)
-        }}
+        })}
       >
         <Field
           label={t('User name')}
@@ -247,10 +247,9 @@ function EditGroup({
     <Dialog title={group?.name ?? t('New group')} open onClose={onClose}>
       <form
         className="grid gap-4"
-        onSubmit={async (event) => {
-          event.preventDefault()
+        onSubmit={once(async () => {
           if (await run('groups.save', { id: group?.id, name, members, feeds })) onClose()
-        }}
+        })}
       >
         <Field
           label={t('Name')}

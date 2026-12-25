@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { explain, isGone } from '../src/feed/health.ts'
-import { rss, setup, start } from './setup.ts'
+import { redirected, rss, setup, start } from './setup.ts'
 
 const alpha = 'https://alpha.example/feed'
 const beta = 'https://beta.example/feed'
@@ -53,6 +53,50 @@ test('tells feeds that are gone from those that are only down', async () => {
   pass(90 * 24 * 60)
   await client.call('feeds.refresh', {})
   expect((await state()).toSorted()[0]).toEqual(['alpha', noAnswer, false])
+})
+
+test('looks for news soon after the device was offline, however long that was', async () => {
+  const net = { isOnline: true }
+  const { client, engine, pass } = await setup(
+    { [alpha]: rss('Alpha', [{ title: 'One' }]), [beta]: rss('Beta', [{ title: 'Two' }]) },
+    { kind: 'phone' },
+    web(net),
+  )
+  await client.call('feeds.import', { opml: opml(alpha, beta) })
+  await client.call('feeds.refresh', {})
+  net.isOnline = false
+  for (let hour = 0; hour < 12; hour++) {
+    pass(60)
+    await engine.tick()
+  }
+  net.isOnline = true
+  pass(6)
+  // The page has to hear that they work again, although they bring nothing new.
+  const changed: string[] = []
+  engine.subscribe((event) => event.type === 'changed' && changed.push(...event.topics))
+  await engine.tick()
+  expect(changed).toContain('feeds')
+  expect((await client.call('feeds.list', {})).feeds.map(({ error }) => error)).toEqual([
+    null,
+    null,
+  ])
+})
+
+test('visits all feeds of a person at once on a phone, and a part of them on a server', async () => {
+  const urls = Array.from({ length: 50 }, (_, at) => `https://paper${at}.example/feed`)
+  const pages = Object.fromEntries(urls.map((url) => [url, rss('Paper', [{ title: url }])]))
+  for (const [kind, visits] of [
+    ['phone', 50],
+    ['server', 40],
+  ] as const) {
+    const { client, engine, requests, pass } = await setup(pages, { kind })
+    await client.call('feeds.import', { opml: opml(...urls) })
+    await client.call('feeds.refresh', {})
+    pass(24 * 60)
+    requests.length = 0
+    await engine.tick()
+    expect(requests.filter(({ url }) => url.endsWith('/feed'))).toHaveLength(visits)
+  }
 })
 
 test('gives up on a feed when it is silent for a month while others work', () => {
@@ -123,6 +167,64 @@ test('sets a feed aside and brings it back with everything that belongs to it', 
   const all = await client.call('articles.list', { feedId: id, view: 'all' })
   expect(all.articles.map(({ title }) => title).toSorted()).toEqual(['Four', 'One', 'Two'])
   expect((await client.call('articles.get', { id: saved })).noteText).toBe('Keep')
+})
+
+test('a feed that someone follows again starts like a new one', async () => {
+  const items = Array.from({ length: 9 }, (_, index) => ({
+    title: `Report ${index}`,
+    age: 24 * 20,
+  }))
+  const { client, engine, pages, pass } = await setup({ [alpha]: rss('Alpha', items) })
+  await client.call('rules.save', { kind: 'alert', name: 'Reports', spec: { terms: ['report'] } })
+  const state = async () => {
+    const [feed] = (await client.call('feeds.list', {})).feeds
+    const { articles } = await client.call('articles.list', { view: 'all' })
+    const alerts = await client.call('notices.list', {})
+    return [feed?.error, feed?.unread, articles.length, alerts.length]
+  }
+  const { id } = await client.call('feeds.add', { url: alpha })
+  const first = await state()
+  expect(first).toEqual([null, 5, 9, 0])
+
+  // It broke, and the clean-up took its articles away. Now it works again.
+  const file = pages[alpha] ?? ''
+  delete pages[alpha]
+  await client.call('feeds.refresh', { id })
+  await client.call('feeds.remove', { id })
+  pass(3 * 24 * 60)
+  await engine.prune()
+  pages[alpha] = file
+  await client.call('feeds.add', { url: alpha })
+  expect(await state()).toEqual(first)
+  await engine.tick()
+  expect(await state()).toEqual(first)
+})
+
+test('knows a feed that moved by both addresses, and goes back when the new one is gone', async () => {
+  const moved = 'https://moved.example/feed'
+  let isMoved = true
+  const web = { [moved]: rss('Alpha', [{ title: 'One' }]) }
+  const { client, pages, pass } = await setup(web, {}, (url) =>
+    url === alpha && isMoved ? redirected(moved, pages[moved], true) : undefined,
+  )
+  await client.call('feeds.import', { opml: opml(alpha) })
+  await client.call('feeds.refresh', {})
+  const file = await client.call('feeds.export', {})
+  expect(file.opml).toContain(moved)
+  expect(await client.call('feeds.import', file)).toEqual({ added: 0, skipped: 1 })
+  expect(await client.call('feeds.add', { url: moved })).toMatchObject({ isNew: false })
+  expect((await client.call('feeds.list', {})).feeds.map(({ url }) => url)).toEqual([alpha])
+
+  delete pages[moved]
+  isMoved = false
+  pass(60)
+  await client.call('feeds.refresh', {})
+  const state = async () => (await client.call('feeds.list', {})).feeds[0]?.error
+  expect(await state()).toBe('The website cannot find this feed.')
+  pages[alpha] = rss('Alpha', [{ title: 'Two' }])
+  await client.call('feeds.refresh', {})
+  expect(await state()).toBe(null)
+  expect((await client.call('feeds.export', {})).opml).toContain(alpha)
 })
 
 test('a feed that never brought an article also waits for years', async () => {

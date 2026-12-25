@@ -8,9 +8,11 @@ import type { Provider } from './providers.ts'
 /** The models of a service that can write. This also shows whether the address and the key are right. */
 export async function listModels(
   context: Context,
-  provider: Provider,
+  known: Provider,
   connection: Connection,
 ): Promise<string[]> {
+  // In a list it is “Another service”, but not when something is said about it.
+  const provider = known.id === 'custom' ? { ...known, name: 'The service' } : known
   if (provider.id === 'claude-code') return ['haiku', 'sonnet', 'opus']
   if (provider.kind === 'program' || provider.kind === 'device') return []
   const target = { provider, connection }
@@ -46,8 +48,14 @@ async function listClaude(context: Context, target: Service): Promise<string[]> 
   return models
 }
 
+/** An address may take the question and never answer it, such as the one of a computer that sleeps. */
+const asking = (target: Service) => ({
+  headers: headersOf(target),
+  signal: AbortSignal.timeout(20_000),
+})
+
 async function request({ host }: Context, target: Service, url: string): Promise<Response> {
-  const response = await host.fetch(url, { headers: headersOf(target) })
+  const response = await host.fetch(url, asking(target))
   if (!response.ok) throw refusal(target.provider, response.status, await detailOf(response))
   return response
 }
@@ -58,8 +66,8 @@ const noText = ['image', 'embedding', 'moderation', 'rerank', 'audio', 'transcri
 async function listOpenAi(context: Context, target: Service): Promise<string[]> {
   const { provider } = target
   if (provider.checkUrl) {
-    const headers = headersOf(target)
-    const check = await context.host.fetch(provider.checkUrl, { headers }).catch(() => undefined)
+    const { host } = context
+    const check = await host.fetch(provider.checkUrl, asking(target)).catch(() => undefined)
     if (check?.status === 401 || check?.status === 403) throw refusal(provider, check.status)
   }
   const response = await request(context, target, urlOf(target, '/models'))
@@ -119,9 +127,7 @@ async function listOllama(context: Context, target: Service): Promise<string[]> 
  * loaded. Nothing for versions before 0.4, which do not have it.
  */
 async function listLmStudio({ host }: Context, target: Service): Promise<string[] | undefined> {
-  const response = await host.fetch(urlBeside(target, '/api/v1/models'), {
-    headers: headersOf(target),
-  })
+  const response = await host.fetch(urlBeside(target, '/api/v1/models'), asking(target))
   const { models } = (response.ok ? await response.json().catch(() => ({})) : {}) as {
     models?: { type: string; key: string; loaded_instances?: unknown[] }[]
   }

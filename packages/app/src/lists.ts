@@ -1,4 +1,5 @@
 import type { ArticleRow, Output } from '@flugpost/core'
+import { dayOf } from '@flugpost/core/search'
 import { type InfiniteData, useQuery } from '@tanstack/react-query'
 import {
   knownArticle,
@@ -60,7 +61,8 @@ export function useVisit() {
 
 /**
  * Checks one feed or all of them, and says what came of it. Some feeds are always down for a while, so among many only
- * their own page tells about it. It is worth an error when nothing could be loaded at all.
+ * their own page tells about it. It is worth an error when most of them failed, such as without a connection. Those that
+ * were checked a moment ago were not asked again.
  */
 export function useRefresh(showBroken?: () => void) {
   const visit = useVisit()
@@ -78,14 +80,20 @@ export function useRefresh(showBroken?: () => void) {
       ? 1
       : queries.getQueryData<Output<'feeds.list'>>(['feeds.list', {}])?.feeds.length
     const [first] = broken
-    if (!first || broken.length !== count)
+    if (!first || !count || added > 0 || broken.length * 2 <= count)
       return toast(
         added > 0 ? plural(added, '{n} new article', '{n} new articles') : t('Nothing new'),
       )
     toast(
       count === 1
         ? t('{name} could not be loaded: {problem}', { name: first.title, problem: first.error })
-        : t('None of your feeds could be loaded.'),
+        : broken.length === count
+          ? t('None of your feeds could be loaded.')
+          : plural(
+              broken.length,
+              '{n} feed could not be loaded.',
+              '{n} feeds could not be loaded.',
+            ),
       {
         tone: 'error',
         action: showBroken && !id ? { label: t('Show'), run: showBroken } : undefined,
@@ -168,6 +176,15 @@ export function useAges() {
   }
 }
 
+/** Nobody needs to know exactly how many more there are. */
+const newerLimit = 20
+
+/** The words on the button for them. */
+export const newerLabel = (count: number): string =>
+  count < newerLimit
+    ? plural(count, '{n} new article', '{n} new articles')
+    : t('{n}+ new articles', { n: newerLimit })
+
 /**
  * Tells whether something newer than the list has arrived, without moving the list under the reader. With `all` of its
  * articles, late ones count too: a slow feed may bring something that is older than the first article.
@@ -183,7 +200,7 @@ export function useNewer(
   const isWatched = newest && !input.query && input.view !== 'bookmarks'
   const { data } = useQuery({
     queryKey: ['head', input],
-    queryFn: () => client.call('articles.list', { ...input, limit: 20 }),
+    queryFn: () => client.call('articles.list', { ...input, limit: newerLimit }),
     enabled: Boolean(top) && isWatched,
     staleTime: Number.POSITIVE_INFINITY,
   })
@@ -222,11 +239,7 @@ export function useEmptyReason({ view, id }: Route): {
 export function useSearchHint(search = ''): string | undefined {
   const { data } = useData('feeds.list')
   const [, date] = /(?:^|\s)-?(?:after|before):(\S+)/i.exec(search) ?? []
-  if (
-    date &&
-    !/^(?:today|yesterday|week|month|year)$/i.test(date) &&
-    Number.isNaN(Date.parse(date))
-  )
+  if (date && Number.isNaN(dayOf(date)))
     return t('Write a date such as 2026-12-01, or yesterday, week or month.')
   const [, phrase, word] = /(?:^|\s)folder:(?:"([^"]+)"|(\S+))/i.exec(search) ?? []
   const name = phrase ?? word

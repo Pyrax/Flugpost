@@ -57,6 +57,9 @@ interface Due {
   wasPartial: number
 }
 
+const phoneMark = 'phone:'
+const isPhone = (target: string) => target.startsWith(phoneMark)
+
 async function targetsOf(context: Context, settings: Settings): Promise<Target[]> {
   const { host, now } = context
   const { markdown, notifications } = settings
@@ -78,7 +81,7 @@ async function targetsOf(context: Context, settings: Settings): Promise<Target[]
     })
   for (const phone of await phonesOf(context))
     targets.push({
-      id: `phone:${phone.device}`,
+      id: phoneMark + phone.device,
       ...pushed(phone.at),
       timeZone: phone.timeZone,
       maxTries: Number.POSITIVE_INFINITY, // After a day, a notice is given up anyway.
@@ -191,7 +194,7 @@ function folderTarget(context: Context, settings: Settings): Target {
   }
 }
 
-/** Nobody saw it here, and nobody read the article on another device. */
+/** Nobody saw it here, and nobody read the article on another device, before the message could go to a phone. */
 const isUnread = `status = 'new' AND NOT EXISTS
   (SELECT 1 FROM marks m WHERE m.user_id = n.user_id AND m.article_id = n.article_id AND m.read = 1)`
 
@@ -203,9 +206,9 @@ function dueFor({ db, userId, now }: Context, { id, parts, updates }: Target): P
     if (what !== 'bookmarks' && what !== 'summaries') {
       // Old news is no news. After a day, a message is only sent when it was tried before.
       params.push(now() - day, userId, since, what)
-      return `SELECT 'notice' AS kind, id, created_at AS time, (created_at > ?${isUnseen ? ` AND ${isUnread}` : ''}) AS is_new
+      return `SELECT 'notice' AS kind, id, created_at AS time, (created_at > ?${isUnseen ? " AND status = 'new'" : ''}) AS is_new
         FROM notices n WHERE user_id = ? AND created_at > ? AND status IN ('new', 'seen') AND kind = ?
-        ${id === 'push' ? '' : `AND ${mayAnnounce('n', 'n.user_id')}`}`
+        ${id === 'push' ? '' : `AND ${mayAnnounce('n', 'n.user_id')}`} ${isPhone(id) ? `AND ${isUnread}` : ''}`
     }
     params.push(userId, since)
     if (what === 'bookmarks')

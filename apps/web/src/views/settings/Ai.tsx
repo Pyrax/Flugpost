@@ -10,10 +10,11 @@ import {
   sharedUse,
   useAiTrouble,
   useConnect,
+  useDisconnect,
   useModelChoice,
 } from '@flugpost/app/ai'
 import { useData, useRun } from '@flugpost/app/data'
-import { number, plural, t } from '@flugpost/app/language'
+import { number, t } from '@flugpost/app/language'
 import { problemWith } from '@flugpost/app/languages'
 import { choices, useSettings } from '@flugpost/app/settings'
 import type { AiRole } from '@flugpost/core'
@@ -40,6 +41,7 @@ import {
   useDraft,
   WebLink,
 } from '../../ui/index.tsx'
+import { once } from '../../ui/once.ts'
 import { Waiting } from '../../ui/Waiting.tsx'
 import { DeviceAi } from './DeviceAi.tsx'
 import { Section } from './parts.tsx'
@@ -54,7 +56,7 @@ const privacyIcons: Record<Provider['privacy'], ReactNode> = {
 
 const Privacy = ({ kind }: { kind: Provider['privacy'] }) => (
   <span
-    className={`inline-flex items-center gap-1.5 text-sm [&_svg]:size-4 ${kind === 'training' ? 'text-alert' : 'text-muted'}`}
+    className={`inline-flex items-center gap-1.5 text-sm [&_svg]:size-4 [&_svg]:flex-none ${kind === 'training' ? 'text-alert' : 'text-muted'}`}
   >
     {privacyIcons[kind]} {t(privacyTexts[kind])}
   </span>
@@ -79,7 +81,7 @@ export function Ai() {
         {trouble && <p className="py-3 text-alert">{trouble}</p>}
         {ai.shared.connections.length > 0 && (
           <p className="py-3 text-muted text-[0.9375rem]">
-            {t('Shared by your administrator: {names}', {
+            {t('Shared with everyone: {names}', {
               names: ai.shared.connections.map(({ name }) => name).join(', '),
             })}
             {sharedUse(ai) && <span className="block">{sharedUse(ai)}</span>}
@@ -104,7 +106,7 @@ export function Ai() {
                   n: number(ai.used),
                 })}
                 value={settings.ai.monthlyTokens}
-                options={choices.tokens()}
+                options={choices.tokens(settings.ai.monthlyTokens)}
                 onChange={(monthlyTokens) => void set({ ai: { monthlyTokens } })}
               />
               <Usage rows={ai.usage} />
@@ -134,7 +136,7 @@ export function Ai() {
               label={t('Limit for each person')}
               hint={t('For each month. Someone who reached it can connect an AI of their own.')}
               value={ai.shared.monthlyTokens}
-              options={choices.tokens()}
+              options={choices.tokens(ai.shared.monthlyTokens)}
               onChange={(monthlyTokens) => void run('ai.limitShared', { monthlyTokens })}
             />
           )}
@@ -152,7 +154,7 @@ export function Ai() {
 }
 
 function Connections({ state, shared }: { state: AiState; shared: boolean }) {
-  const run = useRun()
+  const disconnect = useDisconnect(state, shared)
   const [dialog, confirm] = useConfirm()
   // The AI of this phone has a place of its own above.
   const { connections, roles } = shared ? state.shared : state.own
@@ -181,7 +183,7 @@ function Connections({ state, shared }: { state: AiState; shared: boolean }) {
                   text: t('The key is deleted. Texts written so far stay.'),
                   action: t('Disconnect'),
                 })
-                if (yes) await run('ai.disconnect', { id: connection.id, shared })
+                if (yes) await disconnect(connection)
               }}
             >
               <Trash2 className="size-[1.1rem]" />
@@ -244,18 +246,14 @@ function PickModel({
   onClose: () => void
 }) {
   const choice = useModelChoice(role, state, shared)
-  const { connections, models, isUnknown } = choice
-  /** What was typed narrows the list down. Choosing from it leaves the list as it is. */
-  const [query, setQuery] = useState('')
-  const matching = models.filter((name) => name.toLowerCase().includes(query.trim().toLowerCase()))
+  const { connections, rows, isUnknown, hint } = choice
   return (
     <Dialog title={title} open onClose={onClose}>
       <form
         className="grid gap-4"
-        onSubmit={async (event) => {
-          event.preventDefault()
+        onSubmit={once(async () => {
           if (await choice.save()) onClose()
-        }}
+        })}
       >
         {connections.length === 0 ? (
           <p className="text-muted">{t('Connect an AI of your own to choose a model.')}</p>
@@ -265,40 +263,29 @@ function PickModel({
               label={t('Connection')}
               value={choice.connection}
               options={connections.map(({ id, name }) => [id, name])}
-              onChange={(next) => {
-                setQuery('')
-                choice.setConnection(next)
-              }}
+              onChange={choice.setConnection}
             />
             {choice.hasModels && (
               <>
                 <Field
                   label={t('Model')}
-                  placeholder={choice.loading ? t('Loading the models') : t('The usual one')}
+                  placeholder={choice.placeholder}
                   value={choice.model}
                   spellCheck={false}
                   autoCapitalize="none"
-                  hint={
-                    choice.problem ??
-                    (isUnknown
-                      ? t('{name} does not list this model.', {
-                          name: connections.find(({ id }) => id === choice.connection)?.name ?? '',
-                        })
-                      : models.length > 0 &&
-                        plural(
-                          models.length,
-                          '{n} model to choose from',
-                          '{n} models to choose from',
-                        ))
-                  }
-                  onChange={(event) => {
-                    setQuery(event.target.value)
-                    choice.setModel(event.target.value)
+                  hint={hint}
+                  onChange={(event) => choice.type(event.target.value)}
+                  onKeyDown={(event) => {
+                    const [first] = choice.rows.filter(Boolean)
+                    if (event.key !== 'Enter' || !isUnknown || !first) return
+                    // It was typed to find one, and is no model itself.
+                    event.preventDefault()
+                    choice.setModel(first)
                   }}
                 />
-                {matching.length > 0 && (
+                {rows.length > 0 && (
                   <div className="choices !p-1">
-                    {matching.map((name) => (
+                    {rows.map((name) => (
                       <button
                         key={name}
                         type="button"
@@ -306,7 +293,9 @@ function PickModel({
                         aria-pressed={name === choice.model}
                         onClick={() => choice.setModel(name)}
                       >
-                        <span className="wrap-anywhere min-w-0 flex-1">{name}</span>
+                        <span className="wrap-anywhere min-w-0 flex-1">
+                          {name || t('The usual one')}
+                        </span>
                         {name === choice.model && <Check className="size-4 flex-none" />}
                       </button>
                     ))}
@@ -316,16 +305,18 @@ function PickModel({
             )}
           </>
         )}
-        <div className="flex justify-end gap-2">
-          {choice.isOn && (
-            <Button onClick={async () => (await choice.switchOff()) && onClose()}>
-              {t('Switch off')}
+        {choice.connection && (
+          <div className="flex flex-wrap justify-end gap-2">
+            {choice.isOn && (
+              <Button onClick={async () => (await choice.switchOff()) && onClose()}>
+                {t(choice.hasStandIn ? 'The same as for titles' : 'Switch off')}
+              </Button>
+            )}
+            <Button look="solid" type="submit">
+              {t(isUnknown ? 'Use it anyway' : 'Use it')}
             </Button>
-          )}
-          <Button look="solid" type="submit" disabled={!choice.connection}>
-            {t(isUnknown ? 'Use it anyway' : 'Use this model')}
-          </Button>
-        </div>
+          </div>
+        )}
       </form>
     </Dialog>
   )
@@ -409,7 +400,9 @@ function Usage({ rows }: { rows: AiState['usage'] }) {
       <thead>
         <tr>
           <th scope="col">{t('Model')}</th>
-          <th scope="col">{t('For')}</th>
+          <th scope="col" className="max-sm:hidden">
+            {t('For')}
+          </th>
           <th scope="col">{t('Tokens')}</th>
           {hasCosts && <th scope="col">{t('Cost')}</th>}
         </tr>
@@ -417,10 +410,11 @@ function Usage({ rows }: { rows: AiState['usage'] }) {
       <tbody>
         {rows.map((row) => (
           <tr key={`${row.model} ${row.purpose}`}>
-            <th scope="row" className="break-all">
+            <th scope="row" className="wrap-anywhere">
               {row.model}
+              <span className="block text-muted text-sm sm:hidden">{t(row.purpose)}</span>
             </th>
-            <td>{t(row.purpose)}</td>
+            <td className="max-sm:hidden">{t(row.purpose)}</td>
             <td>{number(row.input + row.output)}</td>
             {hasCosts && (
               <td>{row.cost > 0 ? `$${row.cost.toFixed(row.cost < 0.1 ? 4 : 2)}` : ''}</td>
@@ -453,7 +447,13 @@ function Connect({
   return (
     <Dialog
       wide={!provider}
-      title={provider ? t('Connect {name}', { name: provider.name }) : t('Connect an AI')}
+      title={
+        !provider
+          ? t('Connect an AI')
+          : provider.id === 'custom'
+            ? t('Connect another service')
+            : t('Connect {name}', { name: provider.name })
+      }
       open={Boolean(open)}
       onClose={onClose}
       onBack={provider && (() => onChoose('choose'))}
@@ -537,7 +537,7 @@ function ConnectForm({
       )}
       {form.takesKey && (
         <Field
-          label={t('API key')}
+          label={provider.keyUrl ? t('API key') : t('{label} (optional)', { label: t('API key') })}
           type="password"
           autoComplete="off"
           required={Boolean(provider.keyUrl)}

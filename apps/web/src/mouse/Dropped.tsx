@@ -44,7 +44,8 @@ export function Dropped() {
       if (file.current) void latest.current()
       else if (url.startsWith('http')) {
         siteOffer.set(url)
-        navigate({ view: 'feeds', id: 'add' })
+        // The first page has a field for it too.
+        if (!document.querySelector('[data-kind="welcome"]')) navigate({ view: 'feeds', id: 'add' })
       } else toast(t('This is not the address of a website.'), { tone: 'error' }) // WebKit does not hand out files.
     }
     const listeners = new AbortController()

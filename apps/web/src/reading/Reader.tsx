@@ -37,6 +37,7 @@ import {
   Volume2,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { smooth } from '../app/platform.ts'
 import { goBack, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
@@ -164,7 +165,7 @@ function Body({ article, list }: { article: Article; list: Route }) {
           <h1 className="reader-title head" lang={langOf(head, 'title')} dir="auto">
             {head.title || t('Untitled')}
           </h1>
-          <div className="mt-3 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.9375rem] text-muted">
+          <div className="wrap-anywhere mt-3 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.9375rem] text-muted">
             <a
               href={pathOf({ view: 'feed', id: article.feedId })}
               className="font-semibold text-ink hover:underline"
@@ -307,16 +308,18 @@ function Note({ article }: { article: Article }) {
   }
   const text = draft ?? article.noteText
   const box = useRef<HTMLTextAreaElement>(null)
-  const editButton = useRef<HTMLButtonElement>(null)
   /** Where someone was in the text before they wrote a note. */
   const place = useRef(0)
   useEffect(() => {
     if (open) {
       place.current = readerBox()?.scrollTop ?? 0
-      box.current?.focus()
+      // Safari and the Linux app would scroll to it by themselves, and only as far as its first line.
+      box.current?.focus({ preventScroll: true })
       // Notes grow at the end.
       box.current?.setSelectionRange(box.current.value.length, box.current.value.length)
-      box.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      // On the way there, a translation that is still growing would push it out of sight.
+      const isGrowing = document.querySelector('.coming')
+      box.current?.scrollIntoView({ block: 'center', behavior: isGrowing ? 'instant' : smooth() })
     }
   }, [open])
   const keep = async () => {
@@ -343,9 +346,9 @@ function Note({ article }: { article: Article }) {
     noteEditor.set(undefined)
     requestAnimationFrame(() => {
       // The keys j, k and s work again without a click.
-      const next = editButton.current ?? readerBox()
-      next?.focus({ preventScroll: true })
-      readerBox()?.scrollTo(0, place.current)
+      const reader = readerBox()
+      reader?.focus({ preventScroll: true })
+      reader?.scrollTo(0, place.current)
     })
   }
   return (
@@ -377,12 +380,7 @@ function Note({ article }: { article: Article }) {
       ) : (
         <>
           <AiText text={article.noteText} />
-          <Button
-            ref={editButton}
-            small
-            className="mt-3"
-            onClick={() => noteEditor.set(article.id)}
-          >
+          <Button small className="mt-3" onClick={() => noteEditor.set(article.id)}>
             {t('Edit the note')}
           </Button>
         </>

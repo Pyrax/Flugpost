@@ -112,8 +112,10 @@
       --on-scene-accent: var(--accent);
     }
     .brand {
-      width: calc(var(--sky) - var(--gutter) + 0.6rem);
       color: var(--on-scene);
+      @media (min-width: 820.02px) {
+        width: calc(var(--sky) - var(--gutter) + 0.6rem);
+      }
     }
     /* Its name lies on the sky, and the names of the pages never do. */
     @media (min-width: 820.02px) {
@@ -203,16 +205,20 @@
     padding-block: 0.9rem;
     border-top: 1px solid var(--line);
   }
+  .story-small .story-text {
+    flex: 1;
+    min-width: 0;
+  }
   .story-small .photo {
     flex: none;
-    width: 6.2rem;
+    width: min(6.2rem, 28vw);
     aspect-ratio: 4 / 3;
   }
   .section-stories {
     --column: 40%;
   }
   .latest {
-    margin-inline: -1.25rem;
+    margin-inline: max(-1.25rem, var(--gutter) * -1);
   }
 
   @container (max-width: 1080px) {
@@ -262,13 +268,17 @@
       --column: 22%;
     }
   }
-  /* Beside the assistant, the sky gives way, and in a narrow window it stands above the news like on a phone. */
+  /* Beside the assistant, the sky gives way, and in a narrow window it stands above the news like on a phone.
+     How narrow depends on the size of the text, which only the query of a container knows. */
   @media (min-width: 820.02px) {
     &:has(.chat-panel) {
       --sky: clamp(320px, 31.5vw - 8.5rem, max(500px, 18vw - 5rem));
     }
+    .app[data-kind="home"]:has(> .chat-panel) {
+      container: app / inline-size;
+    }
   }
-  @media (min-width: 820.02px) and (max-width: 1250px) {
+  @container app (max-width: 54rem) {
     .app[data-kind="home"]:has(> .chat-panel) {
       > .scene {
         width: 100%;

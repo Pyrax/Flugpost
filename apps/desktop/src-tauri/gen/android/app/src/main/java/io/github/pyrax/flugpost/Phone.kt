@@ -78,12 +78,9 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
-    /** The page has shown these itself. */
+    /** The page tells this itself, unless the server has told it already. */
     @Command
-    fun noteTold(invoke: Invoke) {
-        Notes.isKnown(activity, invoke.getArgs())
-        invoke.resolve()
-    }
+    fun noteTold(invoke: Invoke) = invoke.resolveObject(Notes.isKnown(activity, invoke.getArgs()))
 
     /** "yes", "ask" while Android would still show its question, and "no" when only its settings help. */
     @Command
@@ -124,7 +121,11 @@ class Phone(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
-    fun pushState(invoke: Invoke) = invoke.resolve(Push.address(activity))
+    fun pushState(invoke: Invoke) {
+        val address = Push.address(activity)
+        // Tauri makes an empty object of null.
+        if (address == null) invoke.resolve() else invoke.resolve(address)
+    }
 
     @Command
     fun pushOff(invoke: Invoke) {
@@ -174,9 +175,6 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         Folders.write(activity, folder, args.getString("path"), args.getString("content"))
         null
     }
-
-    @Command
-    fun listFiles(invoke: Invoke) = inFolder(invoke) { folder, _ -> Folders.list(activity, folder) }
 
     private fun inFolder(invoke: Invoke, work: (String, JSObject) -> Any?) = later(invoke) {
         val args = invoke.getArgs()

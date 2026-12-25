@@ -3,7 +3,6 @@ import { openCloud, SignedOutError } from './clouds/index.ts'
 import { type SharedFile, type SharedFolder, wholeFile } from './clouds/types.ts'
 import { webdavFolder } from './clouds/webdav.ts'
 import { type Context, UserError } from './context.ts'
-import { first } from './db.ts'
 import { hashId, newId } from './id.ts'
 import { applyMutes } from './muting.ts'
 import { isEmpty, isLongAgo, lately, namesOf, without } from './parts.ts'
@@ -16,7 +15,7 @@ import {
   readProgress,
   stateKey,
 } from './places.ts'
-import { markOldRead } from './refresh.ts'
+import { markOldRead } from './readers.ts'
 import { readValue, saveValue } from './settings.ts'
 import { checkSnapshot, type Snapshot, takeSnapshot } from './snapshot.ts'
 import { mergeSnapshot } from './sync.ts'
@@ -273,19 +272,14 @@ export async function bringIn(
         [userId],
       )
     ).map(({ id }) => id)
-  const rules = () =>
-    first<{ state: string }>(
-      db,
-      "SELECT count(*) || ' ' || total(updated_at) AS state FROM rules WHERE user_id = ?",
-      [userId],
-    )
-  const before = await rules()
   const known = new Set(await visited())
-  if (!(await mergeSnapshot(context, snapshot, restores))) return
+  const hasNews = await mergeSnapshot(context, snapshot, restores)
   // Someone else on this server follows the feed for long, so its first visit is over.
-  for (const id of await visited()) if (!known.has(id)) await markOldRead(context, id, userId)
-  const after = await rules()
-  if (before?.state !== after?.state) await applyMutes(context)
+  if (hasNews)
+    for (const id of await visited()) if (!known.has(id)) await markOldRead(context, id, userId)
+  // Also without news, because the app may have been closed before this was done the last time.
+  await applyMutes(context)
+  if (!hasNews) return
   // What comes back is no recent change, so the other devices only learn of it when they are told everything.
   if (restores)
     await db.run(

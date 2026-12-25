@@ -29,7 +29,7 @@ export function Button({
   look = 'line',
   small,
   busy,
-  disabled,
+  onClick,
   className,
   children,
   ...props
@@ -38,7 +38,9 @@ export function Button({
     <button
       type="button"
       aria-busy={busy || undefined}
-      disabled={busy || disabled}
+      // One that is `disabled` would lose the focus of the keyboard.
+      aria-disabled={busy || undefined}
+      onClick={busy ? (event) => event.preventDefault() : onClick}
       {...props}
       className={cx('button', `button-${look}`, small && 'button-small', className)}
     >
@@ -121,7 +123,7 @@ export function Problem({ error, retry }: { error: Error; retry?: () => void }) 
         )
       }
     >
-      {error.message}
+      {messageOf(error)}
     </Empty>
   )
 }
@@ -209,8 +211,8 @@ export function Dialog({
                 <ArrowLeft className="size-5" />
               </IconButton>
             )}
-            <h2 className="head hyphens-auto wrap-anywhere min-w-0 flex-1 text-2xl">{title}</h2>
-            <IconButton label={t('Close')} className="flex-none" onClick={onClose}>
+            <h2 className="head hyphens-auto wrap-anywhere min-w-0 flex-1">{title}</h2>
+            <IconButton label={t('Close')} className="-me-2.5 flex-none" onClick={onClose}>
               <X className="size-5" />
             </IconButton>
           </header>
@@ -247,7 +249,7 @@ export function useConfirm(): [ReactNode, (question: Question) => Promise<boolea
       onClose={() => finish(false)}
     >
       {question?.text && <p className="text-muted">{question.text}</p>}
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button onClick={() => finish(false)}>{t('Cancel')}</Button>
         <Button look="danger" onClick={() => finish(true)}>
           {question?.action}
@@ -257,6 +259,15 @@ export function useConfirm(): [ReactNode, (question: Question) => Promise<boolea
     ask,
   ]
 }
+
+/** Explains a field or a switch, and is read aloud with it. */
+const Hint = ({ id, children }: { id: string; children: ReactNode }) =>
+  children && (
+    <div id={`${id}-hint`} className="hint wrap-anywhere">
+      {children}
+    </div>
+  )
+const hintOf = (id: string, hint: ReactNode) => (hint ? `${id}-hint` : undefined)
 
 export function Switch({
   label,
@@ -274,12 +285,13 @@ export function Switch({
   const id = useId()
   return (
     <div className="setting">
-      <div className="min-w-0 flex-1">
+      <div className="max-w-full flex-1">
         <label htmlFor={id}>{label}</label>
-        {hint && <div className="hint">{hint}</div>}
+        <Hint id={id}>{hint}</Hint>
       </div>
       <input
         id={id}
+        aria-describedby={hintOf(id, hint)}
         type="checkbox"
         role="switch"
         className="switch"
@@ -307,12 +319,14 @@ export function Choice<Value extends string | number>({
   const id = useId()
   return (
     <div className="setting">
-      <div className="min-w-0 flex-1">
+      {/* Where little would be left for these words, the choice goes below them. */}
+      <div className={cx('min-w-0 max-w-full flex-1', hint ? 'basis-40' : 'basis-28')}>
         <label htmlFor={id}>{label}</label>
-        {hint && <div className="hint">{hint}</div>}
+        <Hint id={id}>{hint}</Hint>
       </div>
       <Select
         id={id}
+        aria-describedby={hintOf(id, hint)}
         value={String(value)}
         onChange={(event) => {
           const found = options.find(([option]) => String(option) === event.target.value)
@@ -407,8 +421,8 @@ export function Field({
   return (
     <div className={cx('field', className)}>
       <label htmlFor={id}>{label}</label>
-      <input id={id} {...props} className="input" />
-      {hint && <div className="hint">{hint}</div>}
+      <input id={id} aria-describedby={hintOf(id, hint)} {...props} className="input" />
+      <Hint id={id}>{hint}</Hint>
     </div>
   )
 }
@@ -423,8 +437,8 @@ export function TextArea({
   return (
     <div className={cx('field', className)}>
       <label htmlFor={id}>{label}</label>
-      <textarea id={id} {...props} className="input" />
-      {hint && <div className="hint">{hint}</div>}
+      <textarea id={id} aria-describedby={hintOf(id, hint)} {...props} className="input" />
+      <Hint id={id}>{hint}</Hint>
     </div>
   )
 }
@@ -442,7 +456,7 @@ export const SearchField = ({
 )
 
 /** The back button takes a field away while someone is still in it. What they typed is not lost. */
-export function useOnLeave(finish: () => void) {
+function useOnLeave(finish: () => void) {
   const latest = useRef(finish)
   latest.current = finish
   useEffect(() => () => latest.current(), [])
@@ -502,6 +516,8 @@ export function Photo({
   eager?: boolean
 }) {
   const [broken, setBroken] = useState<string>()
+  // It may only have been the connection. Home stays as it is behind other pages, so it tries again when someone leaves it.
+  useEffect(() => () => void (navigator.onLine && setBroken(undefined)), [])
   if (!src || broken === src || missing.has(src)) return null
   return (
     <img
@@ -562,9 +578,33 @@ export const pickFiles = (accept: string, several = true) =>
     input.click()
   })
 
-/** Copies a text. Browsers offer the new way only over https, but many people open their server at home over http. */
-export async function toClipboard(text: string): Promise<boolean> {
+/**
+ * Copies a text, or one that the engine still has to write, which may fail and be nothing then. Browsers offer the new
+ * way only over https, but many people open their server at home over http.
+ */
+export async function toClipboard(coming: string | Promise<string | undefined>): Promise<boolean> {
+  const { copy } = platform()
   try {
+    if (!copy && typeof coming !== 'string' && navigator.clipboard && 'ClipboardItem' in window) {
+      // Safari allows copying only in the moment of a tap, but the text itself may follow later. Without a text this has
+      // to fail, or it would empty the clipboard. Safari would copy a reason, so there is none.
+      const blob = coming.then((text) =>
+        text === undefined ? Promise.reject() : new Blob([text], { type: 'text/plain' }),
+      )
+      const isDone = await navigator.clipboard
+        .write([new ClipboardItem({ 'text/plain': blob })])
+        .then(
+          () => true,
+          () => false,
+        )
+      if (isDone) return true
+    }
+    const text = await coming
+    if (text === undefined) return false
+    if (copy) {
+      await copy(text)
+      return true
+    }
     if (navigator.clipboard) {
       await navigator.clipboard.writeText(text)
       return true
@@ -582,7 +622,7 @@ export async function toClipboard(text: string): Promise<boolean> {
     before?.focus()
     if (done) return true
   } catch {}
-  toast(t('The browser did not allow copying. Select the text and copy it yourself.'), {
+  toast(t('Copying did not work. Select the text and copy it yourself.'), {
     tone: 'error',
   })
   return false

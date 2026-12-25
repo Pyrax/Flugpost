@@ -6,6 +6,12 @@ import { memo } from 'react'
 import { pathOf, type Route } from '../app/router.ts'
 import { cx, Photo } from '../ui/index.tsx'
 
+/** How many outlets report on it, when it is more than one. */
+function outletsOf({ feedId, others }: ArticleRow): string | undefined {
+  const { size } = new Set([feedId, ...others.map((other) => other.feedId)])
+  return size > 1 ? plural(size, '{n} outlet', '{n} outlets') : undefined
+}
+
 /**
  * Outlet, time and everything special about an article. It stays one line, so nothing below it moves when a bookmark or
  * the time to read comes later. A long name of an outlet is cut, and what does not fit after it is not seen.
@@ -24,14 +30,13 @@ export function Meta({
   time?: boolean | 'clock'
   minutes?: boolean
 }) {
-  const outlets = new Set(article.others.map(({ feedId }) => feedId))
-  outlets.delete(article.feedId)
+  const outlets = outletsOf(article)
   return (
     <div className="meta one-line">
       <span>
         {alert && <span className="alert">{t('Alert')}</span>}
         {outlet && (
-          <span className="truncate">
+          <span className="truncate" dir="auto">
             {outlet}
             {time && ', '}
           </span>
@@ -59,7 +64,7 @@ export function Meta({
       {article.editedSinceRead && <span className="edited">{t('Edited')}</span>}
       {article.ai.title && <span className="ai">{t('AI title')}</span>}
       {!article.ai.title && article.ai.excerpt && <span className="ai">{t('AI summary')}</span>}
-      {outlets.size > 0 && <span>{plural(outlets.size + 1, '{n} outlet', '{n} outlets')}</span>}
+      {outlets && <span>{outlets}</span>}
       {minutes && article.minutes && (
         <span className="minutes">{t('{n} min', { n: article.minutes })}</span>
       )}
@@ -97,6 +102,8 @@ export const Row = memo(function Row({
     outlet,
     shortTime(article.publishedAt),
     article.editedSinceRead && t('Edited'),
+    article.ai.title ? t('AI title') : article.ai.excerpt && t('AI summary'),
+    outletsOf(article),
     article.bookmarked && t('Bookmarked'),
     article.note && t('Has a note'),
     article.read && t('Already read'),

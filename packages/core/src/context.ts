@@ -26,7 +26,7 @@ export interface Host {
   deviceAi?: DeviceAi
   /** Some hosts allow only a few requests each time they wake up. This many feeds and this many pages are visited then. */
   visitsAtOnce?: number
-  /** A phone wakes the app only now and then, so each time it looks at every feed that is due. */
+  /** A phone wakes the app only now and then, and ends it after some minutes, see `work` in engine.ts. */
   wakesRarely?: boolean
   /**
    * Whether nobody has seen the app at some moment since this time. Android then takes the network away from it and

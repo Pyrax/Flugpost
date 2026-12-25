@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { readDecisions } from '../src/ai/decide.ts'
 import { readCalls } from '../src/ai/program.ts'
-import type { Host } from '../src/index.ts'
+import { type Host, UserError } from '../src/index.ts'
 import { fakeAi, rss, setup } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
@@ -181,6 +181,14 @@ test('says why an AI service cannot be connected', async () => {
   // On a phone, what needs a computer comes last.
   const { providers } = await client.call('ai.state', {})
   expect(providers.slice(-2).map(({ id }) => id)).toEqual(['ollama', 'lm-studio'])
+
+  refuse(401)
+  await expect(connect('custom', 'https://ai.example/v1')).rejects.toThrow('The service did not')
+  // The numbers of the computer are enough.
+  refuse(200, { models: [{ name: 'gemma4' }] })
+  await connect('ollama', '192.168.1.20')
+  const [{ baseUrl } = {}] = (await client.call('ai.state', {})).own.connections
+  expect(baseUrl).toBe('http://192.168.1.20:11434/v1')
 })
 
 test('asks the models of Cloudflare each in their own way', async () => {
@@ -257,6 +265,10 @@ test('tells when an AI sends nothing usable, and does not pay for it again', asy
   await expect(client.call('summaries.create', { period: 'day' })).rejects.toThrow(
     'no usable answer',
   )
+  // Whoever took the advice and chose another model does not read about the one of before.
+  const [{ id } = { id: '' }] = (await client.call('ai.state', {})).own.connections
+  await client.call('ai.assign', { role: 'texts', connection: id, model: 'other' })
+  expect((await client.call('ai.state', {})).trouble).toBeUndefined()
 })
 
 test('asks an AI before an alert with a question', async () => {
@@ -392,6 +404,36 @@ test('tells a no from something that failed', async () => {
   ])
 })
 
+test('takes a question back that got no answer, so that it can be asked again', async () => {
+  let isBusy = true
+  const { client } = await withAi(() => {
+    if (isBusy) throw new TypeError('fetch failed')
+    return 'Hello.'
+  })
+  const ask = (text: string, chatId?: string) => client.call('chat.send', { text, chatId })
+  await expect(ask('Hi')).rejects.toThrow('could not be reached')
+  expect(await client.call('chat.list', {})).toEqual([])
+  isBusy = false
+  const { chatId } = await ask('Hi')
+  isBusy = true
+  await expect(ask('And now?', chatId)).rejects.toThrow('could not be reached')
+  const { messages } = await client.call('chat.get', { id: chatId })
+  expect(messages.map(({ text }) => text)).toEqual(['Hi', 'Hello.'])
+})
+
+test('stops an answer when the person has read enough, and keeps what is written', async () => {
+  const ai = fakeAi(() => 'The trains', new Promise(() => {}))
+  const { client } = await setup({}, { fetch: ai.fetch })
+  await client.call('ai.connect', { provider: 'custom', baseUrl: 'https://ai.example/v1' })
+  const written = new Promise<string>((done) =>
+    client.subscribe((event) => event.type === 'chat' && event.text && done(event.chatId)),
+  )
+  const answer = client.call('chat.send', { text: 'What is new?' })
+  await client.call('chat.stop', { id: await written })
+  const { messages } = await client.call('chat.get', { id: (await answer).chatId })
+  expect(messages.map(({ text }) => text)).toEqual(['What is new?', 'The trains'])
+})
+
 test('only administrators of a server let it start programs', async () => {
   const ran: string[] = []
   const runProgram: Host['runProgram'] = async (program) => {
@@ -511,18 +553,54 @@ test('waits with the daily summary while the AI cannot be reached', async () => 
   expect((await client.call('summaries.list', {}))[0]).toMatchObject({ model: null })
 })
 
+test('does not wait for hours with the daily summary for an AI that is too slow', async () => {
+  const tooSlow = new UserError('The AI did not answer within five minutes.', 504)
+  const host = {
+    isAway: false,
+    wasAway: async () => host.isAway,
+    fetch: async (url: string) => {
+      if (url.endsWith('/models')) return Response.json({ data: [{ id: 'small' }] })
+      throw tooSlow
+    },
+  }
+  const pages = { [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]) }
+  const { client, engine, pass } = await setup(pages, host)
+  await client.call('ai.connect', { provider: 'custom', baseUrl: 'https://ai.example/v1' })
+  await client.call('feeds.add', { url: feed })
+  await engine.tick()
+  // Android puts an app to sleep that nobody looks at, and then the AI is not to blame.
+  host.isAway = true
+  pass(20 * 60)
+  for (let time = 0; time < 60; time += 10) {
+    await engine.tick()
+    pass(10)
+  }
+  expect(await client.call('summaries.list', {})).toEqual([])
+  host.isAway = false
+  for (let time = 0; time < 30; time += 10) {
+    await engine.tick()
+    pass(10)
+  }
+  expect((await client.call('summaries.list', {}))[0]).toMatchObject({ model: null })
+})
+
 test('writes the first summary on the same day when its time is still to come', async () => {
   const { client, engine, pass } = await setup({
-    [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]),
+    [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }, { title: '国会で予算案が可決' }]),
   })
   await client.call('feeds.add', { url: feed })
-  await client.call('settings.update', { digests: { at: '20:00', topics: ['Budget', 'Rockets'] } })
+  const topics = ['Budget', 'Rockets', '予算案']
+  await client.call('settings.update', { digests: { at: '20:00', topics } })
   await engine.tick()
   expect(await client.call('summaries.list', {})).toEqual([])
   pass(9 * 60)
   await engine.tick()
   const written = await client.call('summaries.list', {})
-  expect(written.map(({ title }) => title).sort()).toEqual(['Budget', 'Wednesday 23 December'])
+  expect(written.map(({ title }) => title).sort()).toEqual([
+    'Budget',
+    'Wednesday 23 December',
+    '予算案',
+  ])
 })
 
 test('reads the answers of all three kinds of decision models', () => {

@@ -51,7 +51,9 @@ export async function lastTold(context: Context): Promise<number | undefined> {
   if (!context.host.push) return undefined
   const joined = await readJoined(context)
   const address = joined && (await context.host.push.current())
-  return address ? Math.max(joined.since, address.heardAt ?? 0) : undefined
+  // A later time is from a clock that was ahead for a while.
+  const times = [joined?.since ?? 0, address?.heardAt ?? 0].filter((time) => time <= context.now())
+  return address ? Math.max(0, ...times) : undefined
 }
 
 /** Signs this phone up with its push service, and tells the server how to reach it there. */

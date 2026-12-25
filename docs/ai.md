@@ -90,7 +90,7 @@ The assistant can use the same commands as the app itself. For example:
 - “Unsubscribe from everything about football, and switch to dark mode.”
 - “Alert me about security flaws, but only from the feeds in Tech.”
 
-It asks before every change to your feeds, folders, articles, notes, rules, summaries and settings. A task with many changes is one question. It names everything that would change, and says what is there now, so you can say no before anything happens. Writing something else instead of an answer means no as well.
+It asks before every change to your feeds, folders, articles, notes, alerts, filters, summaries and settings. A task with many changes is one question. It names everything that would change, and says what is there now, so you can say no before anything happens. Writing something else instead of an answer means no as well.
 
 Without a question it only looks things up, looks for new articles, loads the text of an article and syncs, which Flugpost also does by itself. It asks before it opens an address that you did not type, and before it exports your feeds.
 

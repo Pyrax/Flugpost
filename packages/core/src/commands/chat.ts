@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { type Chat, confirm, readChat, send } from '../ai/chat.ts'
+import { type Chat, confirm, readChat, send, stop } from '../ai/chat.ts'
 import { type Command, command, UserError } from '../context.ts'
 import { first } from '../db.ts'
 
@@ -49,6 +49,13 @@ export const chatCommandsOf = (registry: () => Record<string, Command>) => ({
     access: 'person',
     input: z.object({ chatId: z.string(), callIds: z.array(z.string()) }),
     run: (context, { chatId, callIds }) => confirm(context, registry(), chatId, callIds),
+  }),
+  'chat.stop': command({
+    summary: 'End the answer that the assistant is writing in a chat',
+    effect: 'write',
+    access: 'person',
+    input: z.object({ id: z.string() }),
+    run: async (context, { id }) => stop(context, id),
   }),
   'chat.remove': command({
     summary: 'Delete a chat',

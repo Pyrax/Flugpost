@@ -23,7 +23,7 @@ test('says whether AI is on, whoever connected it', () => {
     'You decide below what AI changes and which model does what. Keys stay on this device.',
   )
   expect(about(mine, { services: ['all'], roles: both })).toBe(about(mine))
-  expect(about({}, { services: ['all'], roles: both })).toContain('what your administrator shares')
+  expect(about({}, { services: ['all'], roles: both })).toContain('what is shared with everyone')
   // It is connected, but each of its jobs is switched off.
   expect(about({ services: ['demo'] })).toMatch(/^AI is off, because no model/)
   expect(aboutAi(stateOf(mine), true)).toContain('Keys stay on this server.')

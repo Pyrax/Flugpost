@@ -6,7 +6,11 @@ import { useData } from './data.ts'
 interface Connection {
   type?: string
 }
-const connection = (navigator as { connection?: Connection & EventTarget }).connection
+let connection = (navigator as { connection?: Connection & EventTarget }).connection
+/** An app may know more than its page, see client/phone.ts of the web app. */
+export const setConnection = (next: Connection & EventTarget) => {
+  connection = next
+}
 
 export const tellsNetwork = ({ type = 'unknown' }: Connection = connection ?? {}) =>
   type !== 'unknown'

@@ -33,7 +33,11 @@ export interface Live {
   answers: { id: string; text: string }[]
   isBusy: boolean
 }
-const live = store<Live | undefined>(undefined)
+/** One for each chat, because another one can begin while the assistant still writes. */
+const lives = store<(Live & { key: number })[]>([])
+let asked = 0
+const change = (key: number, next: (now: Live) => Partial<Live>) =>
+  lives.set((list) => list.map((now) => (now.key === key ? { ...now, ...next(now) } : now)))
 
 export const openChat = (next: Omit<Panel, 'open'> = {}) =>
   chatPanel.set((panel) => ({
@@ -77,22 +81,23 @@ const readChat = (chatId?: string) =>
 /** The chat that is open. */
 export function useChat() {
   const { chatId, articleId } = chatPanel.use()
-  const now = live.use()
+  const now = lives.use().find((live) => live.chatId === chatId)
   const { data: chat } = useData('chat.get', { id: chatId ?? '' }, { enabled: Boolean(chatId) })
-  const isHere = now?.chatId === chatId
   return {
     chatId,
     about: chat?.articleId ?? articleId,
-    turns: turnsOf((chatId && chat?.messages) || [], isHere ? now : undefined),
-    isLoading: Boolean(chatId) && !chat && !isHere,
+    turns: turnsOf((chatId && chat?.messages) || [], now),
+    isLoading: Boolean(chatId) && !chat && !now,
     isBusy: Boolean(now?.isBusy),
   }
 }
 
 /** A new chat gets its id with the first sign of an answer. From then on its stored messages can be read. */
 function nameChat(chatId: string) {
-  if (!live.get() || live.get()?.chatId) return
-  live.set((now) => now && { ...now, chatId })
+  const list = lives.get()
+  const mine = list.find((live) => !live.chatId)
+  if (!mine || list.some((live) => live.chatId === chatId)) return
+  change(mine.key, () => ({ chatId }))
   chatPanel.set((panel) => ({ ...panel, chatId }))
 }
 
@@ -101,18 +106,18 @@ export function useChatEvents(): void {
   useEffect(
     () =>
       client.subscribe((event) => {
-        if (event.type !== 'chat' || !live.get()?.isBusy) return
+        if (event.type !== 'chat') return
         nameChat(event.chatId)
-        live.set((now) => {
-          if (now?.chatId !== event.chatId) return now
-          const { messageId: id, text } = event
-          const last = now.answers.at(-1)
+        const mine = lives.get().find((live) => live.isBusy && live.chatId === event.chatId)
+        if (!mine) return
+        const { messageId: id, text } = event
+        change(mine.key, ({ answers }) => {
+          const last = answers.at(-1)
           return {
-            ...now,
             answers:
               last?.id === id
-                ? now.answers.with(-1, { id, text: last.text + text })
-                : [...now.answers, { id, text }],
+                ? answers.with(-1, { id, text: last.text + text })
+                : [...answers, { id, text }],
           }
         })
       }),
@@ -123,9 +128,20 @@ export function useChatEvents(): void {
 /** Shows what comes back while the assistant works. Holds false when that failed. */
 async function follow<T>(start: Pick<Live, 'chatId' | 'question'>, work: () => Promise<T | false>) {
   const before = turnsOf(readChat(start.chatId)).length
-  live.set({ ...start, before, answers: [], isBusy: true })
+  const key = ++asked
+  lives.set((list) => [
+    ...list.filter(({ isBusy, chatId }) => isBusy && chatId !== start.chatId),
+    { ...start, key, before, answers: [], isBusy: true },
+  ])
   const result = await work()
-  live.set((now) => (result === false ? undefined : now && { ...now, isBusy: false }))
+  if (result !== false) {
+    change(key, () => ({ isBusy: false }))
+    return result
+  }
+  const chatId = lives.get().find((live) => live.key === key)?.chatId
+  lives.set((list) => list.filter((live) => live.key !== key))
+  // The question is back in its field then, so a new chat starts anew. Whoever went on to another chat stays there.
+  chatPanel.set((panel) => (panel.chatId === chatId ? { ...panel, chatId: start.chatId } : panel))
   return result
 }
 
@@ -136,9 +152,15 @@ export function useSend() {
     const input = { chatId, articleId: chatId ? undefined : articleId, text }
     const result = await follow({ chatId, question: text }, () => run('chat.send', input))
     if (result) nameChat(result.chatId)
-    // The question is back in its field then, so a new chat starts anew as well.
-    else chatPanel.set((panel) => ({ ...panel, chatId }))
     return Boolean(result)
+  }
+}
+
+export function useStop() {
+  const run = useRun()
+  return () => {
+    const id = chatPanel.get().chatId
+    if (id) void run('chat.stop', { id })
   }
 }
 

@@ -2,6 +2,7 @@ import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import type { ComponentType } from 'react'
+import { platform } from '../../app/platform.ts'
 import { goBack, pathOf } from '../../app/router.ts'
 import { Button, cx } from '../../ui/index.tsx'
 import { Waiting } from '../../ui/Waiting.tsx'
@@ -25,6 +26,7 @@ const hints: Record<string, string> = {
   Connections: 'Notion, Todoist, Telegram and others',
   'Markdown and Obsidian': 'Bookmarks and notes as files',
   Plugins: 'Extras to add',
+  Demo: 'What the full app does, and how to reset the demo',
 }
 /** Pages that begin a new group in the list: what is read, where it is kept and what it works with. */
 const groups = new Set(['sync', 'connections'])
@@ -45,6 +47,7 @@ function Sync() {
 export function SettingsView({ id }: { id?: string }) {
   const { data: me } = useData('accounts.me')
   const onServer = me?.host === 'server'
+  const { page: own, Note } = platform()
   const sections: Page[] = [
     ['appearance', 'Appearance', Appearance],
     ['reading', 'Reading', Reading],
@@ -61,6 +64,7 @@ export function SettingsView({ id }: { id?: string }) {
     ['markdown', 'Markdown and Obsidian', MarkdownSettings],
     ['plugins', 'Plugins', Plugins],
     ['about', 'About', About],
+    ...(own ? [own] : []),
   ]
   const open = sections.find(([name]) => name === id)
   const [current, title, Body] = open ?? (sections[0] as Page)
@@ -91,7 +95,7 @@ export function SettingsView({ id }: { id?: string }) {
                   </span>
                 )}
               </span>
-              <ChevronRight className="ms-auto size-4 opacity-50 md:hidden" />
+              <ChevronRight className="ms-auto size-4 flex-none opacity-50 md:hidden" />
             </a>
           ))}
         </nav>
@@ -109,6 +113,7 @@ export function SettingsView({ id }: { id?: string }) {
         <div className="pane-scroll" key={current}>
           <div className="settings-body">
             <h1 className="head text-3xl">{t(title)}</h1>
+            {Note && <Note page={current} />}
             <Body />
           </div>
         </div>

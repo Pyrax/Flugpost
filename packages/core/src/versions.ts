@@ -44,9 +44,13 @@ interface Known {
 }
 
 type Text = Known & {
+  /** The title and what the feed sent, or nothing when a bookmark brought only the whole article. */
+  feed: string
+  /** The whole article, or nothing when it was not loaded. */
+  page: string
   /**
-   * What the feed sent is from before an edit, and the whole article from after it. A device has that when it loads an
-   * article before it visits the feed again.
+   * What the feed sent is unknown, or from before an edit while the whole article is from after it. A device has that
+   * when it loads an article before it visits the feed again.
    */
   isMixed: boolean
 }
@@ -71,35 +75,46 @@ function printOf({ title, content, whole }: Pick<Version, 'title' | 'content' | 
   return print
 }
 
-/** A device that has not loaded the whole article still has the same text as one that has. */
-function isSame(a: string, b: string): boolean {
-  const [title, text, whole] = a.split(' ')
-  const [otherTitle, otherText, otherWhole] = b.split(' ')
-  if (title !== otherTitle) return false
-  if (text === otherText) return !whole || !otherWhole || whole === otherWhole
-  // A bookmark from another device has the whole article in place of what the feed sent.
-  return (!whole && text === otherWhole) || (!otherWhole && otherText === whole)
-}
+const titleOf = ({ print }: Known) => print.split(' ')[0]
 
 /** Takes apart what comes from the feed and what comes from the website. */
-const halvesOf = ({ print }: Known) => print.split(/ (?=\S*$)/) as [string, string]
-
-function isMixed(one: Known, all: Known[]): boolean {
-  const [feed, whole] = halvesOf(one)
-  if (!whole) return false
-  const others = all.map(halvesOf)
-  return (
-    others.some((other) => other[0] === feed && other[1] && other[1] !== whole) &&
-    others.some((other) => other[0] !== feed && other[1] === whole)
-  )
+function partsOf(known: Known[]): Text[] {
+  const prints = known.map(({ print }) => print.split(' '))
+  // Many feeds send all of an article. Then its text is the one of the feed, wherever it comes from.
+  const pages = new Set(prints.flatMap(([, text, whole]) => (whole && whole !== text ? whole : [])))
+  const texts = known.map((one) => {
+    const [title, text = '', whole] = one.print.split(' ')
+    // A bookmark from another device has the whole article in place of what the feed sent.
+    const isPage = pages.has(text)
+    return { ...one, feed: isPage ? '' : `${title} ${text}`, page: whole || (isPage ? text : '') }
+  })
+  // The title of a bookmark can be newer than its text as well.
+  const isMixed = (one: Omit<Text, 'isMixed'>) =>
+    one.feed === ''
+      ? texts.some((other) => other.feed && titleOf(other) === titleOf(one))
+      : one.page !== '' &&
+        texts.some((other) => other.feed === one.feed && other.page && other.page !== one.page) &&
+        texts.some((other) => other.feed && other.feed !== one.feed && other.page === one.page)
+  return texts.map((one) => ({ ...one, isMixed: isMixed(one) }))
 }
+
+/** A device that has not loaded the whole article still has the same text as one that has. */
+const isSame = (a: Text, b: Text): boolean =>
+  a.feed && b.feed
+    ? a.feed === b.feed && (!a.page || !b.page || a.page === b.page)
+    : a.page !== '' && a.page === b.page && titleOf(a) === titleOf(b)
 
 /** SQL for since when an article has the text that is here, for its alias `a`. */
 const hereSince = (a: string) => `coalesce(${a}.edited_at, max(${a}.fetched_at,
   CASE WHEN ${a}.full_content IS NULL OR ${a}.full_outdated = 1 THEN 0 ELSE ifnull(${a}.full_at, 0) END))`
 
-/** The text that counts now, for the article alias `a`. A whole text from before the last edit belongs to the older version. */
-const present = `a.id, a.title, a.content, CASE WHEN a.full_outdated = 1 THEN NULL ELSE a.full_content END AS whole,
+/**
+ * The text that counts now, for the article alias `a`. A whole text from before the last edit belongs to the older
+ * version. That of a bookmark from another device can do so as well, although this device has seen no edit.
+ */
+const present = `a.id, a.title, a.content, CASE WHEN a.full_outdated = 1 OR (a.full_outdated = 2 AND a.full_at IS NULL
+    AND EXISTS (SELECT 1 FROM versions v WHERE v.article_id = a.id AND v.full_content = a.full_content AND v.content <> a.content))
+  THEN NULL ELSE a.full_content END AS whole,
   ${hereSince('a')} AS at`
 
 /** All that this person's devices know of these articles. `isBrief` leaves out the texts themselves. */
@@ -130,28 +145,48 @@ async function knownOf(db: Db, userId: string, ids: string[], isBrief = false): 
 /** Besides the first one, only so many of the newest ones stay. A live blog changes a hundred times a day. */
 const newest = 11
 
+const firstOf = (texts: Text[]) => Math.min(...texts.map(({ at }) => at))
+
+/**
+ * A device can load an article again before its feed brings the edit, or have it only from a bookmark. When another
+ * device had the edit from the feed by then, without the whole article, the two belong together.
+ */
+function editOf(loaded: Text[], all: Text[][]): Text[] | undefined {
+  const [one] = loaded
+  if (!one?.page || one.print.split(' ')[1] === one.page) return undefined
+  const older = all.filter((texts) => texts !== loaded && texts[0]?.feed === one.feed).map(firstOf)
+  const since = one.feed ? Math.min(...older) : 0
+  return all
+    .filter(
+      (texts) =>
+        texts[0] &&
+        texts.every(({ page }) => !page) &&
+        (one.feed || titleOf(texts[0]) === titleOf(one)) &&
+        firstOf(texts) > since &&
+        firstOf(texts) <= firstOf(loaded),
+    )
+    .sort((a, b) => firstOf(b) - firstOf(a))[0]
+}
+
 /** Puts the same texts together. */
 function textsOf(known: Known[]): Text[][] {
   const texts: Text[][] = []
   // Those with the whole article come first. One without it may be the same as several, and then it is the oldest.
-  const rank = ({ print, isMixed }: Text) => (print.endsWith(' ') ? 2 : Number(isMixed))
-  const sorted = known
-    .map((one): Text => ({ ...one, isMixed: isMixed(one, known) }))
-    .sort((a, b) => rank(a) - rank(b) || a.at - b.at)
-  for (const one of sorted) {
-    const same = texts.find(
-      ([first]) =>
-        first &&
-        (isSame(first.print, one.print) ||
-          (one.isMixed && halvesOf(first)[1] === halvesOf(one)[1])),
-    )
+  const rank = ({ print, feed, isMixed }: Text) =>
+    print.endsWith(' ') ? 2 : Number(isMixed || !feed)
+  for (const one of partsOf(known).sort((a, b) => rank(a) - rank(b) || a.at - b.at)) {
+    const same =
+      texts.find(([first]) => first && isSame(first, one)) ??
+      texts.find(([first]) => one.isMixed && first?.page === one.page)
     if (same) same.push(one)
     else texts.push([one])
   }
-  return texts
+  for (const loaded of texts) {
+    const edit = editOf(loaded, texts)
+    if (edit) edit.push(...loaded.splice(0).map((one) => ({ ...one, isMixed: true })))
+  }
+  return texts.filter(({ length }) => length > 0)
 }
-
-const firstOf = (texts: Text[]) => Math.min(...texts.map(({ at }) => at))
 
 /** When each text came back after another one, as far as the devices noticed. */
 function returnsOf(all: Text[][]): Map<Text[], number[]> {
@@ -215,16 +250,19 @@ function historyOf(known: Known[]): { at: number; texts: Text[] }[] {
     : history
 }
 
-/** Of the same texts, the one that says the most. */
-const bestOf = (texts: Text[]): Text | undefined =>
-  texts
+/** Of the same texts, the one that says the most. The whole article may be from another one. */
+function bestOf(texts: Text[]): Text | undefined {
+  const [best, ...others] = texts
     .filter(({ title }) => title !== null)
-    .toSorted(
+    .sort(
       (a, b) =>
+        Number(a.isMixed || !a.feed) - Number(b.isMixed || !b.feed) ||
         Number(b.whole !== null) - Number(a.whole !== null) ||
-        Number(a.isMixed) - Number(b.isMixed) ||
         Number(b.isHere) - Number(a.isHere),
-    )[0]
+    )
+  const whole = best?.whole ?? others.find(({ whole }) => whole !== null)?.whole ?? null
+  return best && { ...best, whole }
+}
 
 /** Keeps the texts of these articles, which are about to be replaced. */
 export async function keepVersions(db: Db, ids: string[]): Promise<Statement[]> {

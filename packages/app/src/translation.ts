@@ -1,7 +1,10 @@
 import { type Article, type Client, UserError } from '@flugpost/core'
 import { useEffect, useState } from 'react'
 import { messageOf, queries, useClient } from './data.ts'
+import { t } from './language.ts'
+import { isOriginal } from './original.ts'
 import { store } from './store.ts'
+import { during } from './toast.ts'
 
 /** A translation that is on its way. */
 interface Coming {
@@ -52,7 +55,8 @@ const articleOf = (id: string) => queries.getQueryData<Article>(['articles.get',
 function afterBreak(error: unknown, wasHidden: boolean, tries: number): Partial<Coming> {
   const status = error instanceof UserError ? error.status : 500
   if (status === 409) return { isPaused: true }
-  if (status === 503 && (wasHidden || (tries > 0 && tries < mostTries)))
+  const isCutOff = status === 503 || (status === 504 && wasHidden)
+  if (isCutOff && (wasHidden || (tries > 0 && tries < mostTries)))
     return { isPaused: true, tries: wasHidden ? 1 : tries + 1 }
   return { problem: messageOf(error) }
 }
@@ -79,6 +83,10 @@ async function translate(client: Client, id: string): Promise<void> {
   try {
     const article = await client.call('articles.translate', { id })
     queries.setQueryData(['articles.get', { id }], article)
+    // The title in the lists belongs to the version that was chosen before there was a title to choose.
+    const original = isOriginal(id)
+    if (article.change?.title && article.change.hidden !== original)
+      void client.call('articles.showOriginal', { id, original }).catch(() => {})
     // The screen shows the article a moment later, and until then nothing may be missing.
     const text = article.change?.content ?? ''
     // The whole text may have come in the meantime. Then its rest is next, unless the website has edited the article.
@@ -93,6 +101,22 @@ async function translate(client: Client, id: string): Promise<void> {
   }
   // Whoever opens the article again later gets a new try.
   remember(id, open === id ? end : undefined)
+}
+
+/** The article as someone wants to read it, for whoever cannot follow while it is translated. */
+export async function translated(client: Client, article: Article): Promise<Article> {
+  const { id } = article
+  const now = articleOf(id) ?? article
+  const { translateInto: language, change } = now
+  // One from before an edit stays until someone wants another.
+  if (!language || (change?.content && change.isOutdated)) return now
+  const work = comingOf(id)?.isRunning
+    ? client.call('articles.translate', { id }).catch(() => now)
+    : translate(client, id).then(() => articleOf(id) ?? now)
+  const next = await during(t('Translating into {language}', { language }), work)
+  // The whole article may have come while its teaser was translated.
+  const isNext = next.translateInto && next.change?.content !== change?.content
+  return isNext ? translated(client, next) : next
 }
 
 export interface Translation extends Coming {

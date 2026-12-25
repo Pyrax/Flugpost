@@ -2,7 +2,7 @@ import { parseRoute } from '@flugpost/app/route'
 import { store } from '@flugpost/app/store'
 import type { Input } from '@flugpost/core'
 import { closeLayers, navigate, stepBack } from './router.ts'
-import { shell } from './shell.ts'
+import { androidShell, shell } from './shell.ts'
 
 /** A website that another app shared with Flugpost. The field for new feeds takes it and looks for a feed. */
 export const siteOffer = store<string | undefined>(undefined)
@@ -10,8 +10,10 @@ export const siteOffer = store<string | undefined>(undefined)
 /** A server that wants to be connected, from the code that its settings show. The person still has to agree. */
 export const serverOffer = store<{ url: string; token: string } | undefined>(undefined)
 
-/** What a message of the server was about, which this phone may not have yet, and why it did not come. See told.ts. */
-export const toldOffer = store<(Input<'push.bring'> & { problem?: Error }) | undefined>(undefined)
+/** What a message of the server was about, which this phone may not have yet, and why it did not come. */
+export type Told = Input<'push.bring'> & { problem?: Error }
+/** The messages that someone has tapped on, see told.ts. */
+export const toldOffers = store<readonly Told[]>([])
 
 /** Any website can open "flugpost://connect?url=…&key=…", so nothing happens by itself. */
 function readServer(path: string) {
@@ -21,20 +23,19 @@ function readServer(path: string) {
   return /^https?:\/\//.test(url) && token ? { url, token } : undefined
 }
 
-/** Goes where a notification, a link or another app wants to, see Arrival.kt in apps/desktop. */
-function arrive(path: string): void {
+/** Goes where a notification, a link or another app wants to, see Arrival.kt and Arrival.swift in apps/desktop. */
+export function arrive(path: string): void {
   if (!path) return
   closeLayers()
   // As an own step, so that "Back" leads to Home. While the page loads, a new hash would take the place of the first one.
   if (path.startsWith('#/')) {
     const [place = '', feedId] = path.split('?feed=')
     const route = parseRoute(place)
-    if (feedId !== undefined)
-      toldOffer.set({
-        feedId,
-        articleId: route.article,
-        summaryId: route.view === 'summaries' ? route.id : undefined,
-      })
+    if (feedId !== undefined) {
+      const articleId = route.article
+      const summaryId = route.view === 'summaries' ? route.id : undefined
+      toldOffers.set((all) => [...all.slice(-9), { feedId, articleId, summaryId }])
+    }
     navigate(route)
   } else if (path.startsWith('add:')) {
     siteOffer.set(path.slice(4))
@@ -46,8 +47,13 @@ function arrive(path: string): void {
 }
 
 if (shell) {
-  arrive(shell.takePath())
+  // An iPhone cannot answer at once, so client/desktop.ts asks it.
+  if (androidShell) arrive(androidShell.takePath())
   // Plugins can call the shell too, so what arrives later comes to this page alone.
-  addEventListener('arrival', (event) => arrive((event as CustomEvent<string>).detail))
+  addEventListener('arrival', (event) => {
+    // An iPhone keeps the path until somebody has taken it.
+    event.preventDefault()
+    arrive((event as CustomEvent<string>).detail)
+  })
   Object.assign(window, { stepBack })
 }

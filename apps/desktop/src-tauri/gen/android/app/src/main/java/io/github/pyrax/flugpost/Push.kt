@@ -59,7 +59,7 @@ class Push : PushService() {
         // The app fetches what it does not have yet, see arrivals.ts.
         val more = "?feed=${Uri.encode(told.word("feedId").orEmpty())}"
         val note = JSONObject()
-            .put("id", article ?: summary ?: "news")
+            .put("id", article ?: summary ?: told.word("id") ?: "news")
             .put("title", title)
             .put("body", told.word("body").orEmpty())
             .put("alert", told.word("kind") == "alert")

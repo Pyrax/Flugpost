@@ -10,10 +10,10 @@ import type { ArticleRow } from '@flugpost/core'
 import { ArrowUp, ScrollText, Volume2 } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AiText } from '../app/late.tsx'
-import { navigate, pathOf } from '../app/router.ts'
+import { cameBack, navigate, pathOf } from '../app/router.ts'
 import { Meta, Row } from '../reading/Row.tsx'
 import { SwipeHint } from '../reading/Swipes.tsx'
-import { cx, Photo } from '../ui/index.tsx'
+import { cx, Photo, Problem } from '../ui/index.tsx'
 import { FoldersHere } from './FoldersHere.tsx'
 
 export const storyPath = (article: ArticleRow) => pathOf({ view: 'home', article: article.id })
@@ -82,6 +82,20 @@ export function useCompare() {
     navigate({ view: 'home', article: article.id })
     if (ai?.ready.chat) openChat({ articleId: article.id, send: compareQuestion() })
   }
+}
+
+/**
+ * A new visit and newer articles begin with the top story again, wherever someone was before. Whoever comes back from an
+ * article goes on where they were.
+ */
+export function useBeginning({ latest }: HomeModel, begin: () => void) {
+  const newest = latest[0]?.id
+  const before = useRef(newest)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what to do is another function each time
+  useLayoutEffect(() => {
+    if (!cameBack() || before.current !== newest) begin()
+    before.current = newest
+  }, [newest])
 }
 
 /** An AI may take a while to write something. Then it makes its room softly instead of pushing the page down. */
@@ -173,17 +187,18 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
   const { hasMore, loadMore } = home
   const more = useRef(loadMore)
   more.current = loadMore
+  // biome-ignore lint/correctness/useExhaustiveDependencies: whoever is at the end again already gets the next ones too
   useEffect(() => {
     if (!hasMore || !end.current) return
     const observer = new IntersectionObserver(
-      ([entry]) => entry?.isIntersecting && more.current(),
+      (entries) => entries.at(-1)?.isIntersecting && more.current(),
       {
         rootMargin: '900px',
       },
     )
     observer.observe(end.current)
     return () => observer.disconnect()
-  }, [hasMore])
+  }, [hasMore, articles.length])
   if (articles.length === 0) return null
   let day = dayName(Date.now())
   // The new ones stand first. A list that begins with the oldest articles has no such place.
@@ -215,6 +230,7 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
           </Fragment>
         )
       })}
+      {home.problem && <Problem error={home.problem} retry={loadMore} />}
       <div ref={end} />
     </section>
   )

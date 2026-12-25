@@ -23,19 +23,16 @@ import { type ArticleRow, articleCommands } from './articles.ts'
 
 const day = 86_400_000
 const home = command({
-  summary:
-    'Overview: unread count, what is new since the last visit and the stories most outlets report on',
+  summary: 'Overview: unread count, and what is new since the last visit',
   effect: 'read',
   input: z.object({ at: z.number().optional().describe('Answer for this time instead of now') }),
   async run({ db, userId, now }, { at = now() }) {
     // Found out by SQLite, because a phone answers one question sooner than two.
     const visit = `(SELECT iif(? - (value ->> 'last') > ${visitGap}, value ->> 'last', value ->> 'since') FROM settings
       WHERE user_id = ? AND key = '${visitKey}')`
-    const mine = `FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
-      LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id WHERE ifnull(m.muted, 0) = 0`
     // A feed that was just added brings its past along, which is not news, and neither is anything two days older.
     const isNew = `(a.fetched_at > s.added_at + 60000 OR a.published_at > v.since) AND a.published_at > v.since - ${2 * day}`
-    const [unread, counts, stories] = await Promise.all([
+    const [unread, counts] = await Promise.all([
       first<{ count: number }>(
         db,
         `SELECT sum(${unreadCount}) AS count FROM subscriptions s JOIN feeds f ON f.id = s.feed_id ${joinReadCounts}
@@ -46,15 +43,10 @@ const home = command({
         db,
         `WITH v AS MATERIALIZED (SELECT before, ifnull(before, ?) AS since FROM (SELECT ${visit} AS before))
           SELECT v.before, n.* FROM v, (SELECT ifnull(sum(ifnull(m.read, 0) = 0), 0) AS fresh, count(*) AS arrived
-          FROM v CROSS JOIN subscriptions s CROSS JOIN articles a ON a.feed_id = s.feed_id
+          FROM v CROSS JOIN articles a CROSS JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
           LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
-          WHERE s.user_id = ? AND s.deleted = 0 AND ifnull(m.muted, 0) = 0 AND a.fetched_at > v.since AND ${isNew}) n`,
+          WHERE a.fetched_at > v.since AND ${isNew} AND ifnull(m.muted, 0) = 0) n`,
         [at - day, at, userId, userId],
-      ),
-      db.all<{ storyId: string; id: string; title: string; outlets: number; publishedAt: number }>(
-        `SELECT a.story_id AS storyId, a.id, a.title, count(DISTINCT a.feed_id) AS outlets, max(a.published_at) AS publishedAt
-          ${mine} AND a.published_at > ? GROUP BY a.story_id HAVING outlets > 1 ORDER BY outlets DESC, publishedAt DESC LIMIT 5`,
-        [userId, at - 1.5 * day],
       ),
     ])
     const before = counts?.before ?? undefined
@@ -64,7 +56,6 @@ const home = command({
       fresh: before ? (counts?.fresh ?? 0) : 0,
       /** New since the last visit, read or not. */
       arrived: before ? (counts?.arrived ?? 0) : 0,
-      stories,
     }
   },
 })
@@ -156,9 +147,10 @@ const listRules = command({
   input: z.object({}),
   async run({ db, userId }): Promise<Rule[]> {
     const rows = await db.all<Omit<Rule, 'spec' | 'enabled'> & { spec: string; enabled: number }>(
-      'SELECT id, kind, name, spec, enabled FROM rules WHERE user_id = ? AND deleted = 0 ORDER BY kind, name COLLATE NOCASE',
+      'SELECT id, kind, name, spec, enabled FROM rules WHERE user_id = ? AND deleted = 0',
       [userId],
     )
+    rows.sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name))
     return rows.flatMap((row) => {
       const spec = readSpec(row.spec)
       return spec ? [{ ...row, spec, enabled: row.enabled === 1 }] : []
@@ -246,7 +238,7 @@ export interface Notice {
   summaryId: string | null
   status: string
   createdAt: number
-  /** Other articles that tell the same story, with spaces between them. */
+  /** With those that are new: other articles that tell the same story, with spaces between them. */
   others?: string | null
 }
 
@@ -256,12 +248,16 @@ const listNotices = command({
   input: z.object({
     status: z.enum(['new', 'any']).default('any'),
     limit: z.number().int().min(1).max(100).default(30),
-    others: z.boolean().default(false).describe('Also name other articles of the same story'),
   }),
-  run: ({ db, userId, isForOthers }, { status, limit, others }) =>
+  run: ({ db, userId, isForOthers }, { status, limit }) =>
     db.all<Notice>(
       `SELECT id, kind, title, ${isForOthers ? `${saysOutside('n', 'n.user_id')} AS body` : 'body'}, article_id AS articleId, summary_id AS summaryId, status, created_at AS createdAt
-        ${others ? `, (SELECT group_concat(o.id, ' ') FROM articles a JOIN articles o ON o.story_id = a.story_id WHERE a.id = n.article_id AND o.id <> a.id) AS others` : ''} FROM notices n
+        ${
+          status === 'new'
+            ? `, (SELECT group_concat(o.id, ' ') FROM articles a JOIN articles o ON o.story_id = a.story_id WHERE a.id = n.article_id AND o.id <> a.id
+          AND NOT EXISTS (SELECT 1 FROM notices x WHERE x.user_id = n.user_id AND x.article_id = o.id AND x.status IN ('new', 'seen', 'held') AND x.created_at > n.created_at - ${2 * day})) AS others`
+            : ''
+        } FROM notices n
         WHERE ${isForOthers ? `${mayAnnounce('n', 'n.user_id')} AND ` : ''}user_id = ? AND status IN (${status === 'new' ? "'new'" : "'new', 'seen', 'held', 'unsure'"}) ORDER BY created_at DESC LIMIT ?`,
       [userId, limit],
     ),
@@ -295,16 +291,17 @@ const exportData = command({
 })
 
 const countKept = async ({ db, userId }: Context) =>
-  (await first<{ feeds: number; bookmarks: number }>(
+  (await first<{ feeds: number; bookmarks: number; rules: number }>(
     db,
     `SELECT (SELECT count(*) FROM subscriptions WHERE user_id = ? AND deleted = 0) AS feeds,
-      (SELECT count(*) FROM marks WHERE user_id = ? AND bookmarked_at IS NOT NULL) AS bookmarks`,
-    [userId, userId],
-  )) ?? { feeds: 0, bookmarks: 0 }
+      (SELECT count(*) FROM marks WHERE user_id = ? AND bookmarked_at IS NOT NULL) AS bookmarks,
+      (SELECT count(*) FROM rules WHERE user_id = ? AND deleted = 0) AS rules`,
+    [userId, userId, userId],
+  )) ?? { feeds: 0, bookmarks: 0, rules: 0 }
 
 const importData = command({
   summary:
-    'Import a file made by the export. Newer entries win, nothing is deleted, and what was removed since then comes back. Returns how many feeds and bookmarks came along.',
+    'Import a file made by the export. Newer entries win, nothing is deleted, and what was removed since then comes back. Returns how many feeds, bookmarks and rules came along.',
   effect: 'danger',
   access: 'person',
   input: z.object({ data: z.unknown() }),
@@ -313,7 +310,11 @@ const importData = command({
     const before = await countKept(context)
     await bringIn(context, snapshot, true)
     const after = await countKept(context)
-    return { feeds: after.feeds - before.feeds, bookmarks: after.bookmarks - before.bookmarks }
+    return {
+      feeds: after.feeds - before.feeds,
+      bookmarks: after.bookmarks - before.bookmarks,
+      rules: after.rules - before.rules,
+    }
   },
 })
 

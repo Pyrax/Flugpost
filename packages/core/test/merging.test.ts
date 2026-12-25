@@ -63,6 +63,25 @@ const stateOf = async ({ client }: Device, id: string) => {
   return { read, bookmarked, noteText }
 }
 
+test('what was read on another device is no news on this one', async () => {
+  const { laptop, phone, passAll } = await pair()
+  await phone.client.call('settings.update', {
+    notifications: { enabled: true, quiet: false },
+    digests: { daily: false },
+  })
+  await phone.engine.tick()
+  const items = [{ title: 'Four', age: -30 }, { title: 'Five', age: -30 }, { title: 'One' }]
+  laptop.pages[alpha] = rss('Alpha', items)
+  passAll(31 * hour)
+  await laptop.client.call('feeds.refresh', {})
+  await laptop.client.call('articles.markAllRead', {})
+  await laptop.sync()
+  // A website that gives no answer holds up neither the sync nor what comes after it.
+  await phone.engine.tick()
+  expect(await phone.titles('unread')).toEqual([])
+  expect(await phone.client.call('notices.list', {})).toEqual([])
+})
+
 test('reading an article on one device leaves the bookmark and the note of another alone', async () => {
   const { laptop, phone, rounds, passAll } = await pair()
   const [one, two] = [await laptop.idOf('One'), await laptop.idOf('Two')]
@@ -283,7 +302,9 @@ test('a rule does not bookmark again what was removed on another device', async 
   await laptop.client.call('articles.mark', { ids: [id], bookmarked: false })
   await laptop.sync()
   phone.pass(hour)
-  await phone.client.call('feeds.refresh', {})
+  // A visit to all feeds would look at the other devices, too.
+  const { feeds } = await phone.client.call('feeds.list', {})
+  for (const { id } of feeds) await phone.client.call('feeds.refresh', { id })
   expect(await stateOf(phone, id)).toMatchObject({ bookmarked: true })
   for (const one of [phone, laptop, phone]) await one.sync()
   for (const one of [laptop, phone])
@@ -389,12 +410,16 @@ test('hides what a new rule names, also when the app was closed while the rule a
   await laptop.sync()
   const { db } = phone.engine.system
   const { batch } = db
-  db.batch = (statements) =>
-    statements.some(({ sql }) => sql.includes('INTO articles '))
-      ? Promise.reject(new Error('closed'))
-      : batch.call(db, statements)
-  await phone.client.call('sync.now', {})
-  db.batch = batch
+  const closeAt = async (step: string) => {
+    db.batch = (statements) =>
+      statements.some(({ sql }) => sql.includes(step))
+        ? Promise.reject(new Error('closed'))
+        : batch.call(db, statements)
+    await phone.client.call('sync.now', {})
+    db.batch = batch
+  }
+  await closeAt('INTO articles ')
+  await closeAt('SET muted')
   await phone.sync()
   expect(await phone.titles()).toEqual(['Three', 'One'])
 })

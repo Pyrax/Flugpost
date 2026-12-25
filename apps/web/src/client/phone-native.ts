@@ -8,7 +8,7 @@ import {
 } from '@flugpost/core'
 import { invoke } from '@tauri-apps/api/core'
 
-/** Asks Android for something, see Phone.kt in apps/desktop. This works in the window and in the worker of the engine. */
+/** Asks the phone for something, see Phone.kt and Phone.swift in apps/desktop. This works in the window and in the worker of the engine. */
 export async function ask<T>(name: string, values: Record<string, unknown> = {}): Promise<T> {
   try {
     return await invoke<T>(`plugin:phone|${name}`, values)
@@ -28,12 +28,12 @@ export const noteOf = (
   path = '',
 ) => ({ id, title, body, path, alert: kind === 'alert', about: aboutOf(rest) })
 
-/** Files in a folder that the person chose. Its "folder" is an address of Android and no path. */
+/** Files in a folder that the person chose. Its "folder" is an address that only the phone knows. */
 export const files: Host['files'] = {
   read: async (folder, path) =>
     (await ask<string | null>('read_file', { folder, path })) ?? undefined,
   write: (folder, path, content) => ask('write_file', { folder, path, content }),
-  list: (folder) => ask('list_files', { folder }),
+  list: () => Promise.reject(new UserError('This device cannot sync with a folder.')),
 }
 
 /** Messages of the server while the app is closed, see Push.kt in apps/desktop. */
@@ -49,9 +49,11 @@ const silent = (patience: number) =>
     setTimeout(() => done({ state: 'later', isAwake: true }), patience),
   )
 
+export const isAndroid = /Android/.test(navigator.userAgent)
+
 /** The AI that the phone brings along, see Ai.kt and Ai.swift in apps/desktop. */
 export const deviceAi: DeviceAi = {
-  provider: /Android/.test(navigator.userAgent) ? 'gemini-nano' : 'apple-intelligence',
+  provider: isAndroid ? 'gemini-nano' : 'apple-intelligence',
   look: () => Promise.race([ask<DeviceState>('ai_look'), silent(10_000)]),
   load: () => ask('ai_load'),
   stayAwake: (on) =>

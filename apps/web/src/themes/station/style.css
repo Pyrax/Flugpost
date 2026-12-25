@@ -186,11 +186,13 @@
     padding-block: 1rem;
   }
   .story-lead .story-title {
-    font-size: clamp(1.9rem, 0.9rem + 2.15cqw, 3.1rem);
+    font-size: clamp(1.9rem, 0.9rem + 2.13cqw, 3.1rem);
     text-decoration-thickness: 1px !important;
   }
   .story-lead .story-excerpt {
-    max-width: 40rem;
+    @media (min-width: 820.02px) {
+      max-width: 40rem;
+    }
     margin-top: 0.8rem;
     color: var(--muted);
     font-size: 1.0625rem;
@@ -210,7 +212,7 @@
   }
   .story-small .photo {
     flex: none;
-    width: 6.4rem;
+    width: min(6.4rem, 28vw);
     aspect-ratio: 3 / 2;
   }
   :is(.story-small, .story-brief) .photo {
@@ -350,7 +352,7 @@
       font-size: 2rem;
     }
     .latest {
-      margin-inline: -20px;
+      margin-inline: calc(var(--gutter) * -1);
     }
     .page-panel {
       border-radius: 0;

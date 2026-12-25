@@ -1,7 +1,7 @@
 import { guessLanguage, langOf, lengthChange } from '@flugpost/app/content'
-import { useRun } from '@flugpost/app/data'
+import { patchArticles, queries, useRun } from '@flugpost/app/data'
 import { longTime, t } from '@flugpost/app/language'
-import { preferOriginal, useIsOriginal } from '@flugpost/app/original'
+import { inVersion, preferOriginal, useIsOriginal } from '@flugpost/app/original'
 import { store } from '@flugpost/app/store'
 import { type Article, parseContent, toText } from '@flugpost/core'
 import { ChevronDown } from 'lucide-react'
@@ -38,6 +38,19 @@ const Prompt = ({ text }: { text: string }) => (
   </details>
 )
 
+/** Changes the title and the summary to those of one version, also in the lists that are open already. */
+function useTitles(id: string) {
+  const run = useRun()
+  return async (original: boolean) => {
+    if ((await run('articles.showOriginal', { id, original })) === false) return
+    const article = queries.getQueryData<Article>(['articles.get', { id }])
+    if (!article) return
+    const { title, excerpt, ai, change } = inVersion(article, original)
+    const patch = { title, excerpt, ai, change }
+    patchArticles([id], patch)
+  }
+}
+
 /** The line below a title that AI has changed, with everything needed to judge the change. */
 export function TitleChange({
   article,
@@ -47,7 +60,7 @@ export function TitleChange({
   /** The switch above the text also changes the title. */
   hasSwitch: boolean
 }) {
-  const run = useRun()
+  const setTitles = useTitles(article.id)
   const [open, setOpen] = useState(false)
   const { change } = article
   const { title, excerpt, originalTitle = '', originalExcerpt = '', hidden } = change ?? {}
@@ -76,11 +89,7 @@ export function TitleChange({
           {t(open ? 'Hide the changes' : 'Show the changes')}
         </button>
         {!hasSwitch && (
-          <button
-            type="button"
-            className="link"
-            onClick={() => void run('articles.showOriginal', { id: article.id, original: !hidden })}
-          >
+          <button type="button" className="link" onClick={() => void setTitles(!hidden)}>
             {t(
               hidden
                 ? title
@@ -199,7 +208,7 @@ export function ArticleText({
   /** The original. */
   children: ReactNode
 }) {
-  const run = useRun()
+  const setTitles = useTitles(article.id)
   // Its last paragraph comes when nothing is on its way any more. Later, the whole text is just there.
   const [wasComing, setWasComing] = useState(false)
   if (wasComing !== Boolean(coming) && (coming || version !== 'ai')) setWasComing(!wasComing)
@@ -233,8 +242,7 @@ export function ArticleText({
       preferOriginal(id, isOriginal)
     })
     // The lists show the title of the same version.
-    if (change?.title || change?.excerpt)
-      void run('articles.showOriginal', { id, original: isOriginal })
+    if (change?.title || change?.excerpt) void setTitles(isOriginal)
   }
   return (
     <>

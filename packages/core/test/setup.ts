@@ -53,6 +53,16 @@ const wrongCounts = (db: Db) =>
       LEFT JOIN read_counts r ON r.user_id = u.user_id AND r.feed_id = f.id WHERE kept <> counted`,
   )
 
+/** What comes from a website that leads to another address, for the time being or for good. */
+export const redirected = async (url: string, text = '', isPermanent = false) => ({
+  ok: text !== '',
+  status: text === '' ? 404 : 200,
+  url,
+  movedTo: isPermanent ? url : undefined,
+  text,
+  headers: new Headers(),
+})
+
 /** An engine in memory whose web consists of the given pages. `service` may answer first. */
 export async function setup(
   pages: Record<string, string> = {},
@@ -99,6 +109,8 @@ export async function setup(
 /** Answers like an OpenAI-compatible service. Each reply is either text or a list of tool calls. */
 export function fakeAi(
   reply: (body: any, url: string) => string | { name: string; input: unknown }[] | object,
+  /** Holds back the end of what is written word for word. */
+  whole?: Promise<void>,
 ) {
   const bodies: any[] = []
   const fetch: Host['fetch'] = async (url, init) => {
@@ -122,9 +134,16 @@ export function fakeAi(
     const lines = [{ choices: [{ delta }] }, { choices: [], usage }].map(
       (chunk) => `data: ${JSON.stringify(chunk)}\n\n`,
     )
-    return new Response(`${lines.join('')}data: [DONE]\n\n`, {
-      headers: { 'Content-Type': 'text/event-stream' },
+    const encoder = new TextEncoder()
+    const stream = new ReadableStream({
+      async start(controller) {
+        for (const line of lines) controller.enqueue(encoder.encode(line))
+        await whole
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
     })
+    return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } })
   }
   return { fetch, bodies }
 }

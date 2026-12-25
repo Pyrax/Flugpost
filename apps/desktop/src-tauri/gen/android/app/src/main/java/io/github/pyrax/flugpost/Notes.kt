@@ -51,8 +51,8 @@ object Notes {
             .setContentTitle(note.getString("title"))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            // Whoever has the app open sees it there, and only needs to find it later.
-            .setSilent(MainActivity.current?.get()?.isVisible == true)
+            // Whoever has the app open sees there what the server tells, and only needs to find it later.
+            .setSilent(isFromServer && MainActivity.current?.get()?.isVisible == true)
         // Android bundles several of them. Without this one, a tap on the bundle would only open the app.
         val list = path.split('/').take(2).joinToString("/")
         val bundle = build(context, channel, list, list).setGroupSummary(true)
@@ -67,7 +67,7 @@ object Notes {
 
     /**
      * The server of this phone may find the same article or summary, see Push.kt. Whoever comes second is silent. The page
-     * also asks this when it has told something itself.
+     * also asks this before it tells something itself.
      */
     @Synchronized
     fun isKnown(context: Context, note: JSONObject, isFromServer: Boolean = false): Boolean {

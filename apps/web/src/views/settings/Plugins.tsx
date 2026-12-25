@@ -31,9 +31,14 @@ const read = async (file: string) => {
   return response.text()
 }
 
+/** Kept for the next visit, so that the page does not grow again under the hand. */
+let kept: Card[] | undefined
+
+/** Nothing while it loads, and none if that fails. */
 function useGallery() {
-  const [cards, setCards] = useState<Card[]>([])
+  const [cards, setCards] = useState(kept)
   useEffect(() => {
+    if (kept) return
     let isOpen = true
     void read('index.json')
       .then((text) =>
@@ -42,8 +47,11 @@ function useGallery() {
         ),
       )
       .then((loading) => Promise.all(loading))
-      .then((loaded) => isOpen && setCards(loaded))
-      .catch(() => {})
+      .then((loaded) => {
+        kept = loaded
+        if (isOpen) setCards(loaded)
+      })
+      .catch(() => isOpen && setCards([]))
     return () => {
       isOpen = false
     }
@@ -139,7 +147,7 @@ export function Plugins() {
       {plugins && plugins.length > 0 && (
         <Section title={t('Installed')}>
           {plugins.map((plugin) => {
-            const newer = gallery.find(
+            const newer = gallery?.find(
               ({ id, version }) =>
                 id === plugin.id && plugin.source === 'flugpost' && version !== plugin.version,
             )
@@ -183,10 +191,10 @@ export function Plugins() {
           })}
         </Section>
       )}
-      {plugins && gallery.some(isNew) && (
+      {plugins && gallery?.some(isNew) && (
         <Gallery cards={gallery.filter(isNew)} busy={busy} onAdd={add} />
       )}
-      <FromElsewhere install={install} />
+      {plugins && gallery && <FromElsewhere install={install} />}
       <Dialog title={set?.name ?? ''} open={Boolean(set)} onClose={() => setOpen(undefined)}>
         {set?.settings.map((setting) => (
           <PluginSetting
@@ -299,7 +307,7 @@ function FromElsewhere({ install }: { install: Install }) {
           }}
         >
           <Field
-            className="min-w-56 flex-1"
+            className="min-w-[min(14rem,100%)] flex-1"
             label={t('Address of a plugin')}
             placeholder="https://example.com/plugin.json"
             spellCheck={false}

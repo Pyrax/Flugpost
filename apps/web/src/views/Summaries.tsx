@@ -32,7 +32,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSingle } from '../app/platform.ts'
-import { closeLayers, goBack, navigate, pathOf } from '../app/router.ts'
+import { cameBack, closeLayers, goBack, navigate, pathOf } from '../app/router.ts'
 import { useComing } from '../app/told.ts'
 import { canShare, useFiles } from '../reading/actions.ts'
 import { AiText } from '../reading/Content.tsx'
@@ -49,12 +49,20 @@ import {
 } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 
+/** What the list showed last. An article of a summary takes the place of this page, and the way back leads here. */
+let last: { filter: SummaryFilter; limit?: number } = { filter: 'every' }
+
 export function Summaries({ id }: { id?: string }) {
-  const [filter, setFilter] = useState<SummaryFilter>('every')
+  const [{ filter, limit }, setShown] = useState<typeof last>(() =>
+    cameBack() ? last : { filter: 'every' },
+  )
+  useEffect(() => {
+    last = { filter, limit }
+  }, [filter, limit])
   const [creating, setCreating] = useState(false)
   const trouble = useAiTrouble()
   const kind = filter === 'every' ? undefined : filter
-  const { data, error, refetch } = useData('summaries.list', { kind }, { keep: true })
+  const { data, error, refetch } = useData('summaries.list', { kind, limit }, { keep: true })
   const { data: settings } = useData('settings.get')
   const { data: feeds } = useData('feeds.list')
   // Nothing arrives without feeds, so there is nothing to write about either.
@@ -82,7 +90,7 @@ export function Summaries({ id }: { id?: string }) {
             label={t('Which summaries')}
             value={filter}
             options={summaryFilters()}
-            onChange={setFilter}
+            onChange={(filter) => setShown({ filter })}
             className="segments-small"
           />
           {settings && hasFeeds && (
@@ -98,7 +106,14 @@ export function Summaries({ id }: { id?: string }) {
           )}
         </div>
         <div className="pane-scroll">
-          {trouble && <p className="border-line border-b px-5 py-3 text-alert">{trouble}</p>}
+          {trouble && (
+            <p className="border-line border-b px-5 py-3 text-alert">
+              {trouble}{' '}
+              <a className="link reach inline-block" href={pathOf({ view: 'settings', id: 'ai' })}>
+                {t('AI settings')}
+              </a>
+            </p>
+          )}
           {error ? (
             <Problem error={error} retry={() => void refetch()} />
           ) : !data ? (
@@ -148,6 +163,13 @@ export function Summaries({ id }: { id?: string }) {
                 </span>
               </a>
             ))
+          )}
+          {data && data.length >= (limit ?? 40) && (
+            <div className="grid justify-items-center p-5">
+              <Button onClick={() => setShown({ filter, limit: data.length + 100 })}>
+                {t('Show older ones')}
+              </Button>
+            </div>
           )}
         </div>
       </section>
@@ -268,6 +290,9 @@ function SummaryView({ id }: { id: string }) {
   )
 }
 
+/** The summary whose sources are unfolded. Whoever comes back from one of them goes on with the next. */
+let unfolded: string | undefined
+
 function Sources({ summary }: { summary: Summary }) {
   const { named, others } = sourcesOf(summary)
   const show = (sources: Source[]) => (
@@ -285,7 +310,13 @@ function Sources({ summary }: { summary: Summary }) {
     </ol>
   )
   return (
-    <details className="mt-10 border-line border-t pt-4">
+    <details
+      className="mt-10 border-line border-t pt-4"
+      open={unfolded === summary.id}
+      onToggle={({ currentTarget }) => {
+        unfolded = currentTarget.open ? summary.id : undefined
+      }}
+    >
       <summary className="cursor-pointer font-semibold">
         {plural(summary.sources.length, '{n} source', '{n} sources')}
       </summary>

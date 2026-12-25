@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useClient, useData, useRun } from './data.ts'
 import { reloadHome } from './home.ts'
 import { plural, t } from './language.ts'
+import { numbers } from './settings.ts'
 import { toast } from './toast.ts'
 
 export type RuleKind = Rule['kind']
@@ -33,48 +34,66 @@ export const ruleKinds: Record<
     about: 'Matching articles are hidden, also those that are already here.',
     add: 'Mute something',
     example: 'horoscope, transfer rumours',
-    remove: 'Delete the rule {name}?',
+    remove: 'Delete the filter {name}?',
     removed: 'The articles it hid come back.',
   },
   save: {
     title: 'Bookmarked automatically',
     about: 'Matching articles become bookmarks, and Markdown files if you save those.',
-    add: 'New rule',
+    add: 'New filter',
     example: 'SQLite',
-    remove: 'Delete the rule {name}?',
+    remove: 'Delete the filter {name}?',
     removed: 'The bookmarks it made stay.',
   },
 }
 
 /** The folders and feeds that a rule can be limited to. */
 function usePlaces() {
-  const { data } = useData('feeds.list')
-  return [
-    ...(data?.folders.map(({ id, name }) => ({ id, name, isFolder: true })) ?? []),
-    ...(data?.feeds.map(({ id, title }) => ({ id, name: title, isFolder: false })) ?? []),
+  const { folders = [], feeds = [], aside = [] } = useData('feeds.list').data ?? {}
+  const places = [
+    ...folders.map(({ id, name }) => ({ id, name, isFolder: true })),
+    ...feeds.map(({ id, title }) => ({ id, name: title, isFolder: false })),
   ]
+  // A rule for a feed that is set aside counts again as soon as the feed is back.
+  const names = new Map(places.map(({ id, name }) => [id, name]))
+  for (const { id, title } of aside) names.set(id, title)
+  return { places, names }
 }
+
+type Place = ReturnType<typeof usePlaces>['places'][number]
+const namesOf = (places: Place[], ids: string[]) =>
+  places.filter(({ id }) => ids.includes(id)).map(({ name }) => name)
+
+/** What a rule is called as long as nobody gives it a name: its words or, without any, the feeds it is about. */
+export const usualNameOf = (words: string[], places: Place[], where: string[]) =>
+  (words.length > 0 ? words : namesOf(places, where)).slice(0, 3).join(', ').slice(0, 80).trim()
 
 /** The rules of one kind, each with a line that says what it does. */
 export function useRules(kind: RuleKind) {
   const { data: rules } = useData('rules.list')
-  const names = new Map(usePlaces().map(({ id, name }) => [id, name]))
-  const describe = ({ name, spec, enabled }: Rule) =>
-    [
+  const { names } = usePlaces()
+  const placesOf = ({ feeds, folders }: Rule['spec']) => {
+    const ids = [...feeds, ...folders]
+    const known = ids.flatMap((id) => names.get(id) ?? [])
+    // It finds nothing any more, and must not look like a rule for every feed.
+    return ids.length > 0 && known.length === 0 && names.size > 0
+      ? t('Only in feeds that are gone')
+      : known.join(', ')
+  }
+  const describe = ({ name, spec, enabled }: Rule) => {
+    const where = placesOf(spec)
+    const parts = [
       !enabled && t('Paused'),
       // Most rules are named after their words. Saying them twice helps nobody.
       spec.terms.join(', ') !== name &&
         spec.terms.join(spec.match === 'all' ? ` ${t('and')} ` : ', '),
-      [...spec.feeds, ...spec.folders]
-        .map((id) => names.get(id))
-        .filter(Boolean)
-        .join(', '),
+      where !== name && where,
       spec.question !== name && spec.question,
       kind === 'alert' && t('At most {n} a day', { n: spec.maxPerDay }),
     ]
-      .filter(Boolean)
-      .join('. ')
-      .replace(/([?!.])\. /g, '$1 ') || t('In every feed')
+    const text = parts.filter(Boolean).join('. ')
+    return text.replace(/([?!.])\. /g, '$1 ') || t(where ? 'Every article' : 'In every feed')
+  }
   return rules
     ?.filter((rule) => rule.kind === kind)
     .map((rule) => ({ rule, about: describe(rule) }))
@@ -90,21 +109,26 @@ export const splitTerms = (text: string) =>
 export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Article) {
   const run = useRun()
   const { remove } = useRuleActions()
-  const places = usePlaces()
+  const { places, names } = usePlaces()
   const { data: ai } = useData('ai.state')
-  const [form, setForm] = useState({
-    name: rule?.name ?? '',
-    terms: rule?.spec.terms.join(', ') ?? '',
-    match: rule?.spec.match ?? ('any' as const),
-    where: [...(rule?.spec.folders ?? []), ...(rule?.spec.feeds ?? [])],
-    perDay: rule?.spec.maxPerDay ?? 3,
-    question: rule?.spec.question ?? '',
+  const [form, setForm] = useState(() => {
+    const { terms = [], folders = [], feeds = [] } = rule?.spec ?? {}
+    const where = [...folders, ...feeds]
+    return {
+      // A name that only repeats the words goes on following them.
+      name: rule && rule.name !== usualNameOf(terms, places, where) ? rule.name : '',
+      terms: terms.join(', '),
+      match: rule?.spec.match ?? ('any' as const),
+      where,
+      perDay: rule?.spec.maxPerDay ?? 3,
+      question: rule?.spec.question ?? '',
+    }
   })
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const words = splitTerms(form.terms)
   const folderIds = new Set(places.flatMap(({ id, isFolder }) => (isFolder ? [id] : [])))
-  const usualName = words.slice(0, 3).join(', ')
+  const usualName = usualNameOf(words, places, form.where)
   const change = (patch: Partial<typeof form>) => {
     setProblem('')
     setForm((now) => ({ ...now, ...patch }))
@@ -142,7 +166,17 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
     problem,
     busy,
     canAsk: kind === 'alert' && Boolean(ai?.ready.decisions || ai?.ready.texts),
-    places,
+    places: [
+      // First, so that nobody overlooks what is gone, and it can be taken out.
+      ...form.where
+        .filter((id) => !places.some((place) => place.id === id))
+        .map((id) => ({
+          id,
+          name: names.get(id) ?? t('No longer in your list'),
+          isFolder: false,
+        })),
+      ...places,
+    ],
     async save() {
       if (words.length === 0 && form.where.length === 0) {
         setProblem(t('Enter at least one word, or choose feeds below.'))
@@ -153,7 +187,7 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
       const result = await run('rules.save', {
         id: rule?.id,
         kind,
-        name: form.name.trim() || usualName || question.slice(0, 60) || t('Rule'),
+        name: form.name.trim() || usualName || t(ruleKinds[kind].title),
         enabled: rule?.enabled ?? true,
         spec: {
           ...spec,
@@ -170,7 +204,12 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
   }
 }
 
-export const perDayChoices = [1, 2, 3, 5, 10, 25, 100].map((n): [number, string] => [n, String(n)])
+export const perDayChoices = (now: number) =>
+  numbers(
+    [1, 2, 3, 5, 10, 25, 100].map((n) => [n, String(n)]),
+    now,
+    String,
+  )
 
 /** Says how many articles a change of the mute rules has hidden or brought back. */
 function tellMuted({ hidden, back }: { hidden: number; back: number }, undo?: () => void): void {

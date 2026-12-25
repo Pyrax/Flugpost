@@ -6,6 +6,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App.tsx'
+import { renewPage } from './app/parts.tsx'
 import { setPlatform, web } from './app/platform.ts'
 import { shell } from './app/shell.ts'
 import { applyLook, look } from './app/theme.ts'
@@ -35,10 +36,11 @@ function Local({ start }: { start: () => Promise<Client> }) {
   useEffect(() => {
     start().then(setClient, (error) => {
       setError(error)
+      renewPage(error)
       shell?.ready()
     })
   }, [])
-  if (error) return <Problem error={error} />
+  if (error) return <Problem error={error} retry={() => location.reload()} />
   return client ? <Ready client={client} /> : <Loading />
 }
 

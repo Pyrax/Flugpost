@@ -8,21 +8,26 @@ import {
   type Turn,
   useChat,
   useSend,
+  useStop,
 } from '@flugpost/app/chat'
 import { langOf } from '@flugpost/app/content'
 import { useData, useRun } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
+import { store } from '@flugpost/app/store'
 import { useWriting } from '@flugpost/app/writing'
-import { ArrowUp, Check, History, Maximize2, Plus, Trash2, X } from 'lucide-react'
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowUp, Check, History, Maximize2, Plus, Square, Trash2, X } from 'lucide-react'
+import { Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { Confirm } from '../app/parts.tsx'
-import { isTouch, useNarrow } from '../app/platform.ts'
+import { isTouch, smooth, useNarrow, useSingle } from '../app/platform.ts'
 import { navigate, pathOf, readRoute, useLayer } from '../app/router.ts'
 import { drawn } from '../app/wait.ts'
 import { AiText } from '../reading/Content.tsx'
 import { isPrivate, PrivateEmail } from '../reading/Email.tsx'
 import { Button, cx, IconButton, Spinner, useConfirm } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
+
+/** What someone has typed. It stays when they close the assistant, or go to the settings after an error. */
+const draft = store('')
 
 function Chat({ page }: { page?: boolean }) {
   const { send: waiting } = chatPanel.use()
@@ -34,7 +39,8 @@ function Chat({ page }: { page?: boolean }) {
     { enabled: Boolean(about) },
   )
   const send = useSend()
-  const [text, setText] = useState('')
+  const stop = useStop()
+  const text = draft.use()
   const talk = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const ready = Boolean(ai?.ready.chat)
@@ -50,7 +56,7 @@ function Chat({ page }: { page?: boolean }) {
   useLayoutEffect(() => {
     const isNew = isBusy && turns.length > 1
     const top = turns.length && talk.current?.scrollHeight
-    talk.current?.scrollTo({ top, behavior: isNew ? 'smooth' : 'instant' })
+    talk.current?.scrollTo({ top, behavior: isNew ? smooth() : 'instant' })
   }, [chatId, turns.length])
 
   // Whoever has a keyboard writes on, also after a button took the focus with it.
@@ -61,15 +67,15 @@ function Chat({ page }: { page?: boolean }) {
 
   const submit = async (value: string) => {
     if (!value.trim() || isBusy) return
-    setText('')
+    draft.set('')
     // The keyboard of a phone would cover the answer.
     if (isTouch() && document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    if (!(await send(value.trim()))) setText(value)
+    if (!(await send(value.trim()))) draft.set((now) => now || value)
   }
 
   if (ai && !ready)
     return (
-      <div className="grid gap-4 p-6">
+      <div className={cx('grid gap-4 p-6', page && 'mx-auto w-full max-w-3xl')}>
         <p className="head text-xl">{t('Connect an AI to use the assistant')}</p>
         <p className="text-muted leading-relaxed">
           {t(
@@ -146,10 +152,10 @@ function Chat({ page }: { page?: boolean }) {
             ref={field}
             aria-label={t('Your question')}
             placeholder={t('Ask or tell me what to change')}
-            className="input !min-h-10 resize-none"
+            className="input !min-h-10 resize-none placeholder:truncate"
             rows={1}
             value={text}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => draft.set(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()
@@ -157,15 +163,21 @@ function Chat({ page }: { page?: boolean }) {
               }
             }}
           />
-          <Button
-            look="solid"
-            type="submit"
-            aria-label={t('Send')}
-            disabled={!text.trim() || isBusy}
-            className="!px-2.5"
-          >
-            <ArrowUp className="size-5" />
-          </Button>
+          {isBusy ? (
+            <Button aria-label={t('Stop')} className="!px-2.5" onClick={stop}>
+              <Square className="size-5 scale-75 fill-current" />
+            </Button>
+          ) : (
+            <Button
+              look="solid"
+              type="submit"
+              aria-label={t('Send')}
+              disabled={!text.trim()}
+              className="!px-2.5"
+            >
+              <ArrowUp className="size-5" />
+            </Button>
+          )}
         </div>
       </form>
     </div>
@@ -188,12 +200,13 @@ function Answer({ text, steps, pending, isWriting = false }: Turn['answers'][num
   const shown = useWriting(text, isWriting)
   const isWhole = shown === text
   return (
-    <div className="grid grid-cols-1 gap-3">
+    // Read aloud once when all of it is there, and not again with every word.
+    <div className="grid grid-cols-1 gap-3" aria-busy={isWriting || !isWhole}>
       {shown ? (
         <AiText text={shown} small />
       ) : (
         isWriting && (
-          <span role="status" className="flex items-center gap-2 text-muted">
+          <span className="flex items-center gap-2 text-muted">
             <Spinner /> {t('Thinking')}
           </span>
         )
@@ -292,15 +305,22 @@ function ChatTools({ page }: { page?: boolean }) {
 
 /** The assistant next to the article, so both stay visible. */
 export function ChatPanel() {
-  // On a phone it covers everything, so the back button and links close it. Beside a page it leaves both alone.
+  const title = useRef<HTMLHeadingElement>(null)
+  // On a phone it covers everything, so the back button and links close it. Beside a page it leaves both alone, but on a
+  // phone that lies on its side, the back button still closes what was opened last.
   const coversAll = useNarrow()
-  useLayer(coversAll, closeChat)
-  // Before the field in it takes the focus.
+  useLayer(useSingle(), closeChat)
+  // Before the field in it takes the focus. On a phone it does not, because of the keyboard.
+  const before = useRef<Element>(null)
   useLayoutEffect(() => {
-    const before = document.activeElement
+    before.current ??= document.activeElement
+    if (isTouch()) title.current?.focus({ preventScroll: true })
     return () => {
       // On a phone the page is still hidden behind the assistant. A focus in there now would leave it hidden for good.
-      if (before instanceof HTMLElement) void drawn().then(() => before.focus())
+      void drawn().then(() => {
+        const isGone = !document.querySelector('.chat-panel')
+        if (isGone && before.current instanceof HTMLElement) before.current.focus()
+      })
     }
   }, [])
   return (
@@ -319,7 +339,9 @@ export function ChatPanel() {
       }}
     >
       <header className="pane-head">
-        <h2 className="head flex-1 text-lg">{t('Assistant')}</h2>
+        <h2 ref={title} tabIndex={-1} className="head flex-1 text-lg outline-none">
+          {t('Assistant')}
+        </h2>
         <ChatTools />
         <IconButton label={t('Close')} onClick={closeChat}>
           <X className="size-5" />

@@ -19,6 +19,8 @@ export function ThemePicker() {
   const size = useNarrow() ? 'phone' : 'wide'
   if (!settings) return null
   const own = plugins?.filter(({ enabled, theme }) => enabled && theme) ?? []
+  /** Those of plugins that have no picture stand among the ones without. */
+  const hasPicture = (plugin: (typeof own)[number]) => plugin.theme?.picture !== false
   const options = [
     ...themes.map((theme) => ({
       id: theme.id as string,
@@ -27,7 +29,7 @@ export function ThemePicker() {
       theme,
       colors: {},
     })),
-    ...own.flatMap((plugin) => {
+    ...own.filter(hasPicture).flatMap((plugin) => {
       const theme = themes.find(({ id }) => id === plugin.theme?.base)
       return theme
         ? [
@@ -41,6 +43,22 @@ export function ThemePicker() {
           ]
         : []
     }),
+  ]
+  const plain = [
+    ...palettes.map(({ id, name, about, ...palette }) => ({
+      id: id as string,
+      name,
+      about,
+      colors: { ...themeOf('altitude')[now], ...palette[now] },
+    })),
+    ...own
+      .filter((plugin) => !hasPicture(plugin))
+      .map(({ id, name, description, theme }) => ({
+        id,
+        name,
+        about: description,
+        colors: { ...themeOf(theme?.base ?? 'altitude')[now], ...theme?.[now] },
+      })),
   ]
   return (
     <fieldset className="grid grid-cols-2 gap-3 py-3 min-[560px]:max-[820px]:grid-cols-3 min-[821px]:grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] min-[821px]:gap-4">
@@ -77,30 +95,22 @@ export function ThemePicker() {
       })}
       <h3 className="col-span-full mt-2 font-semibold">{t('Without pictures, only colors')}</h3>
       <div className="palettes col-span-full">
-        {palettes.map((palette) => {
-          const chosen = settings.theme === palette.id
+        {plain.map(({ id, name, about, colors }) => {
+          const chosen = settings.theme === id
           return (
-            <label
-              key={palette.id}
-              className={cx('palette', chosen && 'palette-chosen')}
-              title={palette.about}
-            >
+            <label key={id} className={cx('palette', chosen && 'palette-chosen')} title={about}>
               <input
                 type="radio"
                 name="theme"
                 className="sr-only"
                 checked={chosen}
-                onChange={() => void set({ theme: palette.id })}
+                onChange={() => void set({ theme: id })}
               />
-              <span
-                aria-hidden
-                className="palette-colors"
-                style={colorsOf({ ...themeOf('altitude')[now], ...palette[now] })}
-              >
+              <span aria-hidden className="palette-colors" style={colorsOf(colors)}>
                 <i />
                 <b>Aa</b>
               </span>
-              {palette.name}
+              {name}
               {chosen && <Check aria-hidden className="size-4 text-accent" />}
             </label>
           )
@@ -123,6 +133,7 @@ export function Appearance() {
             value={settings.mode}
             options={choices.mode()}
             onChange={(mode) => void set({ mode })}
+            className="segments-tabs"
           />
         </div>
         <Choice
@@ -158,9 +169,11 @@ export function Appearance() {
               step={0.05}
               defaultValue={settings.volume}
               className="w-52 max-w-full accent-accent"
-              onChange={(event) => {
-                const volume = Number(event.target.value)
-                void set({ volume }).then(() => preview(look.get().theme))
+              // With `onChange` every step on the way would be saved and heard, all sounds at once.
+              ref={(slider) => {
+                if (!slider) return
+                slider.onchange = () =>
+                  void set({ volume: Number(slider.value) }).then(() => preview(look.get().theme))
               }}
             />
           </div>

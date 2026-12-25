@@ -3,13 +3,14 @@ use tauri_build::{Attributes, DefaultPermissionRule, InlinedPlugin};
 fn main() {
     #[cfg(target_os = "macos")]
     link_swift();
-    // The commands of Phone.kt, which answers the page on Android. An iPhone knows some of them, see ios/Sources.
+    // The commands of Phone.kt and Phone.swift. Each of them leaves out what its phone does in another way.
     let phone = InlinedPlugin::new()
         .commands(&[
             "read_aloud",
             "rest",
             "pace",
             "hush",
+            "say",
             "note",
             "may_note",
             "ask_to_note",
@@ -19,7 +20,6 @@ fn main() {
             "pick_folder",
             "read_file",
             "write_file",
-            "list_files",
             "pick_files",
             "save_file",
             "ai_look",
@@ -30,6 +30,12 @@ fn main() {
             "push_on",
             "push_state",
             "push_off",
+            "take_path",
+            "bars",
+            "ready",
+            "network",
+            "worked",
+            "copy",
         ])
         .default_permission(DefaultPermissionRule::AllowAllCommands);
     tauri_build::try_build(Attributes::new().plugin("phone", phone))

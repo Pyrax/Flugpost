@@ -84,6 +84,7 @@ export async function phonesOf(context: Context): Promise<Phone[]> {
 export const busy = 503
 
 interface Message {
+  id: string
   kind: 'news' | 'alert' | 'summary'
   title: string
   articleId: string | null
@@ -102,7 +103,7 @@ interface Told extends Message {
 const readNotice = ({ db, userId }: Context, id: string) =>
   first<Told>(
     db,
-    `SELECT n.kind, n.title, n.article_id AS articleId, n.summary_id AS summaryId, a.feed_id AS feedId, n.body,
+    `SELECT n.id, n.kind, n.title, n.article_id AS articleId, n.summary_id AS summaryId, a.feed_id AS feedId, n.body,
       ${saysOutside('n', 'n.user_id')} AS outside, ${mayAnnounce('n', 'n.user_id')} AS isOpen, n.created_at AS createdAt
       FROM notices n LEFT JOIN articles a ON a.id = n.article_id WHERE n.user_id = ? AND n.id = ?`,
     [userId, id],
@@ -112,10 +113,10 @@ const readNotice = ({ db, userId }: Context, id: string) =>
 async function send(
   { host }: Context,
   { endpoint, keys }: PushSubscription,
-  { kind, title, articleId, summaryId, feedId }: Message,
+  { id, kind, title, articleId, summaryId, feedId }: Message,
   body: string,
 ): Promise<boolean> {
-  const message = { kind, title: title.slice(0, 200), articleId, summaryId, feedId }
+  const message = { id, kind, title: title.slice(0, 200), articleId, summaryId, feedId }
   const payload = JSON.stringify({ ...message, body: body.slice(0, 300) })
   return (await host.sendPush?.({ endpoint, keys }, payload, kind === 'alert')) ?? true
 }

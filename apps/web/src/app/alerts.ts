@@ -1,8 +1,9 @@
 import { useClient, useData } from '@flugpost/app/data'
+import type { Notice } from '@flugpost/core'
 import { useEffect, useRef } from 'react'
 import { inTurn, keepTold, placeOf, sortNotices, toldBefore } from './notices.ts'
 import { platform } from './platform.ts'
-import { readRoute, useRoute } from './router.ts'
+import { useRoute } from './router.ts'
 import { canPlay, play } from './sound.ts'
 
 /** As many as the engine lists at once. */
@@ -35,16 +36,12 @@ export function useAlerts() {
       const before = isPhone ? undefined : toldBefore()
       // Another tab may know a newer one already, so what it wrote stays.
       keepTold(before ? new Set([...before, ...told].slice(-300)) : told)
-      // What is open already needs no sound. The article may have come only because someone tapped on a message.
-      const { article } = readRoute()
-      const late = fresh.filter(
-        ({ id, articleId }) => !before?.has(id) && (!articleId || articleId !== article),
-      )
+      const late = fresh.filter(({ id }) => !before?.has(id))
       if (isStart || late.length === 0) return
-      platform().keepTold?.(late)
-      play(late.some(({ kind }) => kind === 'alert') ? 'alert' : 'news')
       // On a phone, a notification would come with a second sound, for something that is on the screen already.
-      if (isPhone || !channels.includes('app')) return
+      if (isPhone) return void ringHere(late)
+      ring(late)
+      if (!channels.includes('app')) return
       void (channels.includes('push') ? isPushedHere() : Promise.resolve(false)).then(
         (isPushed) => {
           if (isPushed) return // Once is enough.
@@ -79,6 +76,17 @@ export function useAlerts() {
     document.addEventListener('visibilitychange', see)
     return () => document.removeEventListener('visibilitychange', see)
   }, [route.view, route.article, notices, alerts, client])
+}
+
+const ring = (notices: Notice[]) =>
+  play(notices.some(({ kind }) => kind === 'alert') ? 'alert' : 'news')
+
+/** The server of a phone may have told some of them already, see client/phone.ts. */
+async function ringHere(notices: Notice[]): Promise<void> {
+  const { keepTold: isTold } = platform()
+  const known = await Promise.all(notices.map(async (notice) => (await isTold?.(notice)) ?? false))
+  const late = notices.filter((_, i) => !known[i])
+  if (late.length > 0) ring(late)
 }
 
 /** How many alerts nobody has seen yet. */

@@ -1,16 +1,16 @@
 import { t } from '@flugpost/app/language'
-import { type Heard, setVoice, type Voice } from '@flugpost/app/speech'
+import { setConnection } from '@flugpost/app/pictures'
+import { type Heard, pause, sayInParts, setVoice, type Voice } from '@flugpost/app/speech'
 import { toast } from '@flugpost/app/toast'
 import { isMail } from '@flugpost/core/mail/privacy'
 import { type Platform, setPlatform } from '../app/platform.ts'
+import { isIphone } from '../app/shell.ts'
 import { aboutOf, ask, noteOf } from './phone-native.ts'
 
 type NoticeState = 'yes' | 'ask' | 'no'
 let notices: NoticeState = 'ask'
 
 export const report = (error: unknown) => console.error('Flugpost:', error)
-
-const save = (name: string, text: string) => ask<void>('save_file', { name, text })
 
 const phone: Platform = {
   kind: 'phone',
@@ -23,15 +23,16 @@ const phone: Platform = {
       .split(':')
       .at(-1) || address,
   files: {
-    save,
+    save: (name, text) => ask('save_file', { name, text }),
     pick: (several) => ask('pick_files', { several }),
   },
   openLink: (address) =>
     void ask<boolean>('open_link', { address }).then((isOpen) => {
       if (!isOpen) toast(t('No app on this phone can open this.'), { tone: 'error' })
     }, report),
-  notify: (notice, path) => void ask('note', noteOf(notice, path)).catch(report),
-  keepTold: (notices) => void ask('note_told', { about: notices.flatMap(aboutOf) }).catch(report),
+  // Whoever tells about news in the background waits until the phone has it.
+  notify: (notice, path) => ask<void>('note', noteOf(notice, path)).catch(report),
+  keepTold: (notice) => ask<boolean>('note_told', { about: aboutOf(notice) }).catch(() => false),
   noticeState: () => notices,
   async renewNoticeState() {
     notices = await ask('may_note')
@@ -72,26 +73,67 @@ function listenToAndroid({ detail }: CustomEvent<string>) {
 const share: Navigator['share'] = ({ title, text, url } = {}) =>
   ask('share', { text: [title, text, url].filter(Boolean).join('\n') })
 
-/** An iPhone lends its voices and its share menu to the page itself. */
 const iphone: Platform = {
-  kind: 'phone',
-  files: { save },
-  openLink: phone.openLink,
-  // The app stands still as soon as nobody sees it, so it would never have any.
-  notify() {},
-  noticeState: () => 'never',
-  mayNotify: async () => false,
+  ...phone,
+  // "<id>/Vault", see Folders.swift.
+  nameFolder: (address) => address.slice(address.indexOf('/') + 1),
+  copy: (text) => ask('copy', { text }),
+  // No server can reach it while the app is closed.
+  keepTold: undefined,
 }
 
+/** An iPhone tells its page nothing about the network, but it tells the app. */
+function watchNetwork(): void {
+  const network = Object.assign(new EventTarget(), { type: 'unknown' })
+  const change = (type: string) => {
+    network.type = type
+    network.dispatchEvent(new Event('change'))
+  }
+  setConnection(network)
+  addEventListener('network', (event) => change((event as CustomEvent<string>).detail))
+  void ask<string>('network').then(change, report)
+}
+
+/** The voice of the page itself is silent when the screen is dark, and this one is not, see Voice.swift. */
+const iphoneVoice = sayInParts(
+  (text, lang = '', rate) => ask<boolean>('say', { text, lang, rate }),
+  () => void ask('hush').catch(report),
+)
+
 /** What the page can do in the app on a phone. */
-export function startPhone(isIphone: boolean): void {
-  if (isIphone) {
-    setPlatform(iphone)
+export function startPhone(): void {
+  setPlatform(isIphone ? iphone : phone)
+  setVoice(isIphone ? iphoneVoice : voice)
+  void phone.renewNoticeState?.().catch(report)
+  if (!isIphone) {
+    addEventListener('voice', (event) => listenToAndroid(event as CustomEvent<string>))
+    Object.assign(navigator, { share })
     return
   }
-  setPlatform(phone)
-  setVoice(voice)
-  addEventListener('voice', (event) => listenToAndroid(event as CustomEvent<string>))
-  Object.assign(navigator, { share })
-  void phone.renewNoticeState?.().catch(report)
+  // A page that iOS had to load again reads nothing aloud yet, but the app may still do.
+  iphoneVoice.stop()
+  watchNetwork()
+  // Someone calls, for example, or the headphones are gone.
+  addEventListener('hush', () => pause(true))
+}
+
+/** Where someone wants to go who started the app on an iPhone from a notification or a link. */
+export const takePath = () => ask<string>('take_path')
+
+/**
+ * An iPhone wakes the hidden app now and then to look for news, and waits until it is done, see Refresh.swift. It may
+ * leave only half a minute for it.
+ */
+export function onWork(work: (isShort: boolean) => Promise<unknown>): void {
+  let last = ''
+  addEventListener('work', (event) => {
+    const { detail } = event as CustomEvent<string>
+    // The app repeats the number of a round until the round is over.
+    if (detail === last) return
+    last = detail
+    void work(detail.endsWith('short')).finally(() => {
+      // iOS may have stopped this round long ago, and now another one is running.
+      if (detail === last) ask('worked').catch(report)
+    })
+  })
 }

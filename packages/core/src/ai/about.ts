@@ -45,7 +45,7 @@ const mainPages: Page[] = [
   [
     'feeds',
     'Feeds',
-    '**Your feeds**: add a website or feed by its address, **New folder**, and behind the three dots **Follow emails**, **Import feeds** and **Export feeds** (without any feed yet, the button **Import from another reader**). The three dots of a feed or folder have **Edit** (name, folder, own choices for AI and notifications), those of a folder also **Show on Home**, and those of a feed also **Unsubscribe** and **Set aside**, which pauses it until **Bring back**.',
+    '**Your feeds**: add a website or feed by its address, **New folder**, and behind the three dots **Follow emails**, **Import feeds** and **Export feeds** (without any feed yet, the button **Import from another reader**). The three dots of a feed or folder have **Edit** (name, folder, own choices for AI and notifications) and **Mark all as read**, those of a folder also **Show on Home**, and those of a feed also **Unsubscribe** and **Set aside**, which pauses it until **Bring back**.',
   ],
   [
     'feeds/discover',
@@ -72,7 +72,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'reading',
     'Reading',
-    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (**Load whole articles by themselves** is on at first. Without it, a button loads the rest, which saves mobile data), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never. Title pictures always load, others with a tap. Only Android knows about Wi-Fi, so other devices always load them), how often to **Check feeds** (**Automatically** fits each feed) and how long read articles stay. With **Open articles on their website**, a click opens the website, and the menu of the article still opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
+    'what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (**Load whole articles by themselves** is on at first. Without it, a button loads the rest, which saves mobile data), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never. Title pictures always load, others with a tap. Only Android and the iPhone app know about Wi-Fi, so others always load them), how often to **Check feeds** (**Automatically** fits each feed) and how long read articles stay. With **Open articles on their website**, a click opens the website, and the menu of the article still opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.',
   ],
   [
     'notifications',
@@ -145,10 +145,11 @@ const places: Record<Host['kind'], string> = {
     'This is the Android app. Everything is in a database on this phone. While it is closed, Android lets Flugpost look for news about every 30 minutes. A Flugpost server that it syncs with can tell it at once, if the person switches that on in [Settings, Notifications and alerts](page:settings/notifications). **Read aloud** goes on while the screen is locked or shows another app, with buttons in a notification.',
   server:
     'This Flugpost runs on a server that the person or somebody they know looks after. Everything is in a database there. It looks for news all the time, in busy feeds every 5 minutes, and some websites tell it at once.',
-  browser: 'This is the demo with invented news. It forgets everything when the page is reloaded.',
+  browser:
+    'This is the demo with invented news. Changes stay in this browser, until they are reset under Settings, Demo.',
 }
 const placeOnIphone =
-  'This is the first version of an app for iPhones. Everything is in a database on this phone. It looks for news only while it is open. Unlike the other apps, it cannot send notifications or write into a folder yet.'
+  'This is the app for iPhones, which is still new. Everything is in a database on this phone. While it is closed, iOS decides when Flugpost may look for news. That can be hours apart, and never happens after the person swiped the app away or turned off Background App Refresh in the settings of the iPhone. **Read aloud** goes on while the phone is locked or shows another app.'
 
 const mails: Record<Host['kind'], string> = {
   desktop: 'This app can read emails from a mailbox as feeds, while it runs.',
@@ -180,7 +181,7 @@ ${pagesOf(surroundings)
 On a wide screen, the bar at the top has Home, Unread, Bookmarks, Summaries and Feeds. On a phone, the bar at the bottom has them without Unread, and a line at the top of Home switches between **Front page**, Unread, each folder, All articles and Alerts, and ends with **New folder**. The icons at the top right are the search, you (speech bubble) and the settings (gear). The clock above this chat opens **Earlier chats**.
 Above a list are **Mark all as read** (when much is old, it asks whether to keep the newest days unread) and **Layout of the list** (what each entry shows, the order and, in a feed or folder, **Only unread**). **Check for new articles** is at the top right, and on a phone it is pulling the page down. A dot in lists and a line in **Latest** mark what is new since the last visit. Read ones are paler, with a check.
 An open article comes without the menus, comments and ads of its website, so nobody needs an ad blocker. It has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article** (or **Look for a newer version**, once it is there), **Save as Markdown file**, **Text size** and more. Below a title that AI changed are the original, **Show the changes** and, unless the text was changed too, **Use the original title**. Above a text that AI rewrote or translated are **AI version** and **Original**, which also change the title, and **Compare**, which shows the original small at each paragraph. So does **Compare with the original** at the top of the article. A tap or click on a picture shows it alone and larger. When a website has changed the words of an article later, **Edited** or **Edited since you read it** stands below the title and leads to **Current**, **Older** and **Changes**. In lists, **Edited** marks those that changed after the person had read them.
-With a finger, swiping an article to the right marks it as read, to the left bookmarks it, and holding it opens a menu. With a mouse, buttons for that show at the article. It also drags a feed into another folder, a website onto the window, or the edge of a list.${surroundings.host.kind === 'desktop' ? ' The right button opens the same menu, and the middle one the website.' : ''} On a keyboard, ? shows all keys, such as j and k for the next and previous article.
+With a finger, swiping an article to the right marks it as read, to the left bookmarks it, and holding it opens a menu. With a mouse, buttons for that show. It also drags a feed into another folder, a website onto the window, or the edge of a list.${surroundings.host.kind === 'desktop' ? ' The right button opens the same menu, and the middle one the website.' : ''} On a keyboard, ? shows all keys, such as j and k for the next and previous article.
 
 Emails
 - ${mails[surroundings.host.kind]}
@@ -193,14 +194,14 @@ Emails
 Files and formats
 - Feeds can be RSS, Atom, RDF or JSON Feed. Many websites without a feed work too: Flugpost then reads the list of articles on the page.
 - OPML holds feeds and folders, for moving from or to another reader.
-- **Export everything** writes one JSON file with feeds, folders, rules, settings, bookmarked articles, notes, summaries, what was read and the versions of edited articles that the person opened. Other articles, keys, connections and plugins are not in it. **Import** adds such a file to what is here and brings back what was removed since, except summaries. The newer entry wins.
+- **Export everything** writes one JSON file with feeds, folders, alerts, filters, settings, bookmarked articles, notes, summaries, what was read and the versions of edited articles that the person opened. Other articles, keys, connections and plugins are not in it. **Import** adds such a file to what is here and brings back what was removed since, except summaries. The newer entry wins.
 - Markdown files are in the folders Articles and Summaries. Those of articles have title, source, author, publisher, published, saved and tags as properties at the top, then the note and the article. Those of summaries have title, date, kind, topic and tags, then the text and its sources. Flugpost never touches a file that somebody changed, moved or deleted.
 - Only a Flugpost server has an HTTP API and MCP for other programs.
 
 Where things are saved
 - ${isIphone(surroundings) ? placeOnIphone : places[surroundings.host.kind]}
 - There is no Flugpost company, account or tracking.
-- Read articles are deleted after the time set under Reading, usually 3 months, and unread ones after a year. Bookmarks and notes stay, also when their feed is gone. Of an edited article, the first version and the newest ones stay as long as the article. Changed dates, counters and links are no edit, and what a website changed before Flugpost first fetched the article is not known.
+- Read and unread articles are deleted after the times set under Reading, usually 3 months and a year. Bookmarks and notes stay, also when their feed is gone. Of an edited article, the first version and the newest ones stay as long as the article. Changed dates, counters and links are no edit, and what a website changed before Flugpost first fetched the article is not known.
 - Keys and passwords are in the same database. They are never synced or exported, and you never see them.
 - Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries and what was read. Each device keeps two files in the chosen place and reads those of the others about every five minutes. Flugpost does not encrypt these files, so the provider of a storage could read them. With a Flugpost server, there are none. The latest change wins.
 - Sync is for one person and would mix up what several read. Each person needs an app of their own, which works without an account, or an account on a Flugpost server.

@@ -3,6 +3,7 @@ import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
 import type { Output } from '@flugpost/core'
 import { type RefObject, useEffect, useRef } from 'react'
+import { platform } from '../app/platform.ts'
 import { parseRoute } from '../app/router.ts'
 
 const feedAt = (target: EventTarget | null) => {
@@ -38,6 +39,15 @@ export function useDrag(tools: RefObject<HTMLElement | null>): void {
         : t('{feed} is now in no folder', { feed: feed.title })
       toast(text, { undo: () => void move(id, before, true) })
     }
+    let scrolling: ReturnType<typeof setInterval> | undefined
+    /** Scrolls while a feed is held at the upper or lower edge. Browsers do that by themselves, but not a bare WebKit. */
+    const scrollAt = (y?: number) => {
+      clearInterval(scrolling)
+      if (y === undefined || platform().kind !== 'desktop') return
+      const { top, bottom } = box.getBoundingClientRect()
+      const step = y < top + 40 ? -9 : y > bottom - 40 ? 9 : 0
+      if (step) scrolling = setInterval(() => box.scrollBy(0, step), 20)
+    }
     const onStart = ({ target, dataTransfer }: DragEvent) => {
       dragged = feedAt(target)
       if (dragged && dataTransfer) dataTransfer.effectAllowed = 'move'
@@ -45,6 +55,7 @@ export function useDrag(tools: RefObject<HTMLElement | null>): void {
     const onOver = (event: DragEvent) => {
       const next = event.target instanceof Element && event.target.closest('[data-folder]')
       mark(dragged && next instanceof HTMLElement ? next : undefined)
+      if (dragged) scrollAt(event.clientY)
       if (!goal) return
       event.preventDefault()
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
@@ -56,6 +67,7 @@ export function useDrag(tools: RefObject<HTMLElement | null>): void {
     }
     const onEnd = () => {
       mark()
+      scrollAt()
       dragged = undefined
     }
     const listeners = new AbortController()
@@ -65,6 +77,9 @@ export function useDrag(tools: RefObject<HTMLElement | null>): void {
     box.addEventListener('dragover', onOver, { signal })
     box.addEventListener('drop', onDrop, { signal })
     box.addEventListener('dragend', onEnd, { signal })
-    return () => listeners.abort()
+    return () => {
+      onEnd()
+      listeners.abort()
+    }
   }, [tools])
 }

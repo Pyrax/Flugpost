@@ -5,7 +5,7 @@ import { fetch as fetchOverTauri } from '@tauri-apps/plugin-http'
 import type { Place } from './engine.ts'
 import { mailOver } from './mail.ts'
 import { fetchOver, loadPage } from './page.ts'
-import { deviceAi, files, push } from './phone-native.ts'
+import { deviceAi, files, isAndroid, push } from './phone-native.ts'
 
 /**
  * The engine of the desktop app, in a worker, so that the window can answer while feeds are read. Only the window can
@@ -90,17 +90,35 @@ const computer: Pick<Host, 'kind' | 'files' | 'runProgram'> = {
     }),
 }
 
-const isAndroid = /Android/.test(navigator.userAgent)
+/** The window of an iPhone also works while nobody sees it, see Refresh.swift. */
+const isIphone = place === 'phone' && !isAndroid
+
+/** iOS can stop the hidden app at any moment and let it go on hours later. */
+let beat = Date.now()
+let stoodStillAt = 0
+function feel(): void {
+  const now = Date.now()
+  if (now - beat > 5000) stoodStillAt = now
+  beat = now
+}
+if (isIphone) setInterval(feel, 1000)
+async function wasAway(since: number): Promise<boolean> {
+  if (!isIphone) return invoke('was_away', { since })
+  feel()
+  return stoodStillAt >= since
+}
 
 const host: Host = {
-  ...(place === 'desktop' ? computer : { kind: 'phone', ...(isAndroid && { files, push }) }),
+  ...(place === 'desktop'
+    ? computer
+    : { kind: 'phone', files, push: isAndroid ? push : undefined }),
   // It answers only while the app is on the screen.
   deviceAi: place === 'phone' ? deviceAi : undefined,
   fetch: place === 'background' ? fetchOver(invoke) : (url, init) => fetchOverTauri(url, init),
   openMail: mailOver(invoke),
   clouds: __CLOUDS__,
-  wakesRarely: place === 'background',
-  wasAway: place === 'phone' ? (since) => invoke('was_away', { since }) : undefined,
+  wakesRarely: place === 'background' || isIphone,
+  wasAway: place === 'phone' ? wasAway : undefined,
 }
 
 // A page that was loaded anew waits for nothing yet, but the app may still think so.

@@ -14,6 +14,7 @@ import { isAboutMail, isMailAddress, mailWindow } from '@flugpost/app/mail'
 import type { FeedCandidate } from '@flugpost/core'
 import { CircleAlert } from 'lucide-react'
 import { useCallback, useState } from 'react'
+import { smooth } from '../app/platform.ts'
 import { navigate } from '../app/router.ts'
 import { Button, cx, Dialog, Field } from '../ui/index.tsx'
 import { PackagesDialog, usePackageFile } from './Packages.tsx'
@@ -44,12 +45,14 @@ export function Sources({ query, language }: { query: string; language: Language
         language={language}
         open={openFeed}
       />
-      <p className="packages text-muted text-sm">
-        {t('Building something? Follow the new versions of all its packages.')}{' '}
-        <button type="button" className="link" onClick={() => void packages.load()}>
-          {t('Choose its package.json, SBOM or requirements.txt')}
-        </button>
-      </p>
+      {(!query || sources.some(({ group }) => group === 'Development')) && (
+        <p className="packages text-muted text-sm">
+          {t('Building something? Follow the new versions of all its packages.')}{' '}
+          <button type="button" className="link text-start" onClick={() => void packages.load()}>
+            {t('Choose its package.json, SBOM or requirements.txt')}
+          </button>
+        </p>
+      )}
       <PackagesDialog packages={packages} />
     </section>
   )
@@ -85,7 +88,9 @@ export function NewsAbout({ finder, ...where }: Where & { finder: ReturnType<typ
   return (
     <>
       <Button className="max-w-full justify-self-start" onClick={() => setOpen(true)}>
-        <span className="truncate">{t('Follow “{name}” on Google News', { name })}</span>
+        <span className="wrap-anywhere min-w-0 whitespace-normal">
+          {t('Follow “{name}” on Google News', { name })}
+        </span>
       </Button>
       {isOpen && (
         <Dialog title={source.name} open onClose={() => setOpen(false)}>
@@ -152,7 +157,7 @@ function SourceForm({
 }: Where & { source: Source; start?: string; onDone: () => void }) {
   const finder = useSource(source, language, open, start)
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <p className="text-muted leading-relaxed">{t(source.about)}</p>
       <form
         className="flex flex-wrap items-end gap-2"
@@ -162,7 +167,7 @@ function SourceForm({
         }}
       >
         <Field
-          className="min-w-52 flex-1"
+          className="min-w-[min(13rem,100%)] flex-1"
           label={t(source.label)}
           placeholder={source.example}
           value={finder.text}
@@ -190,7 +195,7 @@ export function Found({
 }) {
   // The answer may come up below the edge of the screen, or behind the button of the first start.
   const answer = useCallback((element: HTMLElement | null) => {
-    element?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    element?.scrollIntoView({ block: 'nearest', behavior: smooth() })
   }, [])
   if (problem)
     return (
@@ -249,7 +254,7 @@ export function FoundFeeds({
           <div className="min-w-0 flex-1">
             <div className="truncate font-medium">{feed.title}</div>
             <div className={cx('text-muted text-sm', !feed.isPage && 'truncate')}>
-              {foundAbout(feed)}
+              {foundAbout(feed, feeds)}
             </div>
             <Amount feed={feed} />
           </div>

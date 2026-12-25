@@ -56,7 +56,8 @@ const call = (name, input = {}) => post(`/api/call/${name}`, input)
 const publish = async (title, text) => {
   items.push([title, text, 0])
   const time = Date.now()
-  await call('feeds.refresh')
+  // The server asks a feed only now and then, but this one now.
+  await call('feeds.refresh', { id: (await call('feeds.list')).feeds[0].id })
   return time
 }
 
@@ -270,9 +271,17 @@ await step('an alert arrives while the app is closed', async () => {
 await step('the phone itself does not tell it again', async () => {
   shell('service call notification 1')
   const before = shown().length
+  // The phone looks at a feed every 30 minutes at most.
+  shell('settings put global auto_time 0')
+  const seconds = Number(shell('date +%s'))
+  shell(`date @${seconds + 35 * 60}`)
+  log('clock', shell('date'))
   await refresh()
   log(before, shown(), told())
-  check(shown().filter((line) => line.includes('comes home')).length === 1, 'it is there twice')
+  shell(`date @${seconds + 20}; settings put global auto_time 1`)
+  log('clock', shell('date'))
+  check(/name="phone"/.test(told()), 'the phone found nothing')
+  check(!shown().some((line) => /comes home|harbour/.test(line)), 'the phone told it again')
 })
 await step('a tap opens an article that the phone does not have yet', async () => {
   await leave(true)

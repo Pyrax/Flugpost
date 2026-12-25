@@ -15,6 +15,7 @@ const patienceWithPhone = 13 * 60_000
 
 /** Asks one model. All kinds of services share this one shape, so the rest of the app never tells them apart. */
 export function ask(system: System, target: Model, question: Question): Promise<Answer> {
+  question.signal?.throwIfAborted()
   const askOne = {
     device: askDevice,
     program: askProgram,
@@ -35,13 +36,19 @@ export function ask(system: System, target: Model, question: Question): Promise<
     wait = () => {
       clearTimeout(timer)
       timer = setTimeout(() => {
-        reject(new UserError('The AI did not answer within five minutes.', 503))
+        reject(new UserError('The AI did not answer within five minutes.', 504))
         // A model on the own computer would go on with an answer that nobody waits for.
         ending.abort()
       }, patience)
     }
     wait()
   })
+  const stopped = new Promise<never>((_, reject) =>
+    question.signal?.addEventListener('abort', () => {
+      reject(new UserError('This was stopped.'))
+      ending.abort()
+    }),
+  )
   const { onText } = question
   const asked: Question = {
     ...question,
@@ -51,9 +58,8 @@ export function ask(system: System, target: Model, question: Question): Promise<
     onSign: () => ending.signal.aborted || wait(),
     signal: ending.signal,
   }
-  return Promise.race([askOne[target.provider.kind](system, target, asked), tooLong]).finally(() =>
-    clearTimeout(timer),
-  )
+  const answer = askOne[target.provider.kind](system, target, asked)
+  return Promise.race([answer, tooLong, stopped]).finally(() => clearTimeout(timer))
 }
 
 /** Asks the model a person chose for a job, within their monthly limit, and records what it used. */

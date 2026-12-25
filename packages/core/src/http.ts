@@ -75,6 +75,8 @@ export const mayShow = (url: string, feed: string, { pictures }: { pictures?: st
 function decodeBody(bytes: Uint8Array, contentType?: string | null): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes)
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf)
+    return new TextDecoder().decode(bytes)
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, 1024))
   const declared =
     /charset=["']?([\w-]+)/i.exec(contentType ?? '')?.[1] ??
@@ -202,3 +204,12 @@ async function readLimited(
   }
   return bytes
 }
+
+/** Node names what is wrong with a certificate in the cause, and the apps do so in the text. */
+export const isUntrusted = (error: unknown): boolean =>
+  /certificate|CERT_|_CERT|_SIGNATURE|CertPath|self.signed|UnknownIssuer|altname/i.test(
+    `${error} ${(Object(error) as { cause?: { code?: string } }).cause?.code}`,
+  )
+
+export const noTrust = (host: string) =>
+  `${host} has a certificate that Flugpost does not trust. It needs one from a public authority.`

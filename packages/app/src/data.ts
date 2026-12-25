@@ -24,7 +24,7 @@ import { t } from './language.ts'
 import { followChanges } from './pace.ts'
 
 import { pathOf } from './route.ts'
-import { during, rememberUndo, toast } from './toast.ts'
+import { during, rememberUndo, settle, toast } from './toast.ts'
 
 export const ClientContext = createContext<Client | undefined>(undefined)
 
@@ -68,6 +68,7 @@ const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'chat.get': ['chats'],
   'ai.state': ['ai'],
   'ai.device': ['ai'],
+  'accounts.me': ['accounts'],
   'accounts.list': ['accounts'],
   'groups.list': ['accounts', 'feeds'],
   'sync.state': ['settings'],
@@ -144,7 +145,14 @@ export const queryOf = <Name extends CommandName>(
 })
 
 /** These change without telling, such as with every article that was read, so their pages load them each time they open. */
-const changing = new Set<CommandName>(['ai.state', 'ai.device', 'accounts.list', 'stats.reading'])
+const changing = new Set<CommandName>([
+  'ai.state',
+  'ai.device',
+  'ai.models',
+  'accounts.list',
+  'accounts.devices',
+  'stats.reading',
+])
 
 export function useData<Name extends CommandName>(
   name: Name,
@@ -179,7 +187,7 @@ type ListPage = Output<'articles.list'>
 const articlesQuery = (client: Client, input: ListInput) => ({
   queryKey: ['articles.list', input],
   queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
-    client.call('articles.list', { ...input, cursor: pageParam }),
+    readPage(client, { ...input, cursor: pageParam }),
   initialPageParam: undefined as string | undefined,
   getNextPageParam: (page: ListPage) => page.cursor,
   gcTime,
@@ -234,7 +242,9 @@ export function useRun() {
   ): Promise<Output<Name> | false> => {
     try {
       const work = client.call(name, input)
-      return await (wait ? during(wait, work) : work)
+      const result = await (wait ? during(wait, work) : work)
+      settle(name)
+      return result
     } catch (error) {
       play('error')
       // Only the settings of AI help when its limit is reached.
@@ -245,14 +255,31 @@ export function useRun() {
           location.hash = pathOf({ view: 'settings', id: 'ai' })
         },
       }
-      toast(messageOf(error), { tone: 'error', action: action || undefined })
+      toast(messageOf(error), { tone: 'error', action: action || undefined, of: name })
       return false
     }
   }
 }
 
-export const messageOf = (error: unknown) =>
-  error instanceof Error && error.message ? error.message : t('Something went wrong. Try it again.')
+/** What SQLite says about the file with everything in it, in words that help. */
+const fileProblems: [RegExp, string][] = [
+  [/disk is full/, 'The disk is full. Free some space and try again.'],
+  [
+    /readonly database|unable to open database/,
+    'Flugpost may not write to the folder of its data.',
+  ],
+  [
+    /malformed|not a database/,
+    'The file flugpost.db with your data is damaged. Put a copy of it back, or move it away to start again.',
+  ],
+]
+
+export function messageOf(error: unknown): string {
+  const text = error instanceof Error && error.message
+  if (!text) return t('Something went wrong. Try it again.')
+  const known = fileProblems.find(([words]) => words.test(text))
+  return known ? t(known[1]) : text
+}
 
 /** Changes rows in every loaded list at once, before the engine has answered. */
 export function patchArticles(ids: string[], patch: Partial<ArticleRow>): void {
@@ -294,6 +321,18 @@ export const knownArticle = (id: string): ArticleRow | undefined =>
 
 /** Marks on their way to the engine. What it says about their articles may be older than the screen. */
 const marking = new Set<Input<'articles.mark'>>()
+/** The last ones that it has. A list that was asked for earlier does not know them, such as in a new tab. */
+let marked: { input: Input<'articles.mark'>; at: number }[] = []
+
+/** A page of a list, with everything that was marked since it was asked for. */
+export async function readPage(client: Client, input: ListInput): Promise<ListPage> {
+  const start = Date.now()
+  const page = await client.call('articles.list', input)
+  const newer = [...marked.filter(({ at }) => at >= start).map(({ input }) => input), ...marking]
+  const renew = (row: ArticleRow) =>
+    Object.assign({}, row, ...newer.map(({ ids, ...patch }) => ids.includes(row.id) && patch))
+  return { ...page, articles: page.articles.map(renew) }
+}
 
 export function useMarks() {
   const run = useRun()
@@ -301,6 +340,7 @@ export function useMarks() {
     marking.add(input)
     const answer = await run('articles.mark', input)
     marking.delete(input)
+    if (answer !== false) marked = [...marked.slice(-9), { input, at: Date.now() }]
     return answer !== false
   }
   const read = async (ids: string[], read = true) => {

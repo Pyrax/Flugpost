@@ -128,13 +128,13 @@ function Amounts({ feeds, most, half, days }: Stats) {
         <tbody>
           {feeds.map(({ feed, received, opened }) => (
             <tr key={feed.id}>
-              <th scope="row">
+              <th scope="row" className="whole-line">
                 <a
                   href={pathOf({ view: 'feed', id: feed.id })}
                   className="flex items-center gap-2.5 hover:underline"
                 >
                   <FeedIcon feed={feed} />
-                  <span className="min-w-0 truncate">{feed.title}</span>
+                  <span className="wrap-anywhere min-w-0">{feed.title}</span>
                 </a>
                 <span
                   aria-hidden

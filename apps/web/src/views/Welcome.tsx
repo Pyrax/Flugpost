@@ -27,6 +27,7 @@ export function Welcome({
 }) {
   const [step, setStep] = useState<'feeds' | 'look'>('feeds')
   useLayer(step === 'look', () => setStep('feeds'))
+  // Lives here, so that whoever comes back finds the topics as they were.
   const feeds = useFirstFeeds(languageFrom(navigator.languages))
   useShell(true)
   const visit = useVisit()
@@ -105,7 +106,7 @@ function Step({
         <p className="mt-2 text-muted leading-relaxed">{about}</p>
       </div>
       {children}
-      <div className="sticky bottom-0 -mx-1 -mb-3 flex justify-end border-line border-t bg-panel px-1 pt-4 pb-[calc(0.75rem+var(--inset-bottom))]">
+      <div className="sticky bottom-0 -mx-1 -mb-3 flex justify-end gap-1 border-line border-t bg-panel px-1 pt-4 pb-[calc(0.75rem+var(--inset-bottom))]">
         {back}
         <span className="flex-1" />
         {action}
@@ -151,7 +152,7 @@ function ChooseFeeds({
         value={feeds.language}
         options={languages.map((code) => [code, languageNames[code]])}
         onChange={feeds.setLanguage}
-        className="justify-self-start"
+        className="segments-tabs justify-self-start max-[520px]:justify-self-stretch"
       />
       <div className="flex flex-wrap gap-2">
         {feeds.topics.map((topic) => {

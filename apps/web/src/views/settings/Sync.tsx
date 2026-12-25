@@ -1,5 +1,6 @@
 import { useData, useRun } from '@flugpost/app/data'
 import { longTime, t } from '@flugpost/app/language'
+import { useVisit } from '@flugpost/app/lists'
 import {
   aboutMissing,
   aboutSync,
@@ -131,8 +132,10 @@ function ConnectPlace({
   onClose: () => void
 }) {
   const run = useRun()
+  const visit = useVisit()
   // Someone who has to sign in again only types the new password.
   const { url = '', user = '' } = state.kind === kind ? state : {}
+  const isAgain = url ? true : undefined
   const [offer] = useState(kind === 'server' ? serverOffer.get() : undefined)
   const [fields, setFields] = useState({
     folder: '',
@@ -167,7 +170,10 @@ function ConnectPlace({
           setBusy(true)
           const isConnected = await connect()
           setBusy(false)
-          if (isConnected) onClose()
+          if (!isConnected) return
+          // The feeds are here now, but not yet their articles.
+          void visit()
+          onClose()
         }}
       >
         {kind === 'webdav' && (
@@ -224,6 +230,7 @@ function ConnectPlace({
                 ? 'Is this your server? Your feeds, bookmarks and notes go there.'
                 : 'Create one in the browser on your server, under Settings, Devices and account.',
             )}
+            data-first={isAgain}
             {...field('token')}
           />
         )}
@@ -235,6 +242,7 @@ function ConnectPlace({
               type="password"
               autoComplete="off"
               hint={t(storage.hint)}
+              data-first={isAgain}
               {...field('password')}
             />
           </>

@@ -1,7 +1,7 @@
 import { complete } from '../address.ts'
 import { type Context, UserError } from '../context.ts'
 import { type Fields, fieldsOf } from '../fields.ts'
-import type { HttpResponse } from '../http.ts'
+import { type HttpResponse, isUntrusted, noTrust } from '../http.ts'
 import { cut } from './texts.ts'
 import type { Request } from './types.ts'
 
@@ -24,11 +24,7 @@ export async function ask(
         'The key or a header has a sign that cannot be sent, such as … or a curly quotation mark. Copy it again.',
       )
     const { host } = new URL(address)
-    const { code } = ((error as Error).cause ?? {}) as { code?: string }
-    if (/CERT_|_CERT|_SIGNATURE|CertPath/.test(`${code} ${(error as Error).message}`))
-      throw new UserError(
-        `${host} has a certificate that Flugpost does not trust. It needs one from a public authority.`,
-      )
+    if (isUntrusted(error)) throw new UserError(noTrust(host))
     // The desktop app says cancelled, the others say timeout. The request may well have arrived.
     const isLate = /abort|cancel|timeout|timed out/i.test(String(error))
     throw new UserError(

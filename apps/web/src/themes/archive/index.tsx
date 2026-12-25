@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from 'react'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { Meta } from '../../reading/Row.tsx'
 import { Photo } from '../../ui/index.tsx'
-import { Hold, Story, storyPath } from '../parts.tsx'
+import { Hold, Story, storyPath, useBeginning } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
 /** The photos on the walls. The hall stays the same while someone moves through the app. */
@@ -194,7 +194,7 @@ function TimeBar({
 }
 
 /** Where the time bar stands. At 0 the page shows the top story, further back the story of that time. */
-function useTravel() {
+function useTravel(home: HomeModel) {
   const [at, setAt] = useState(0)
   const [isNew, setNew] = useState(false)
   const [tall, setTall] = useState(0)
@@ -209,12 +209,16 @@ function useTravel() {
     setTall(Math.max(tall, front.current?.offsetHeight ?? 0))
     setAt(next)
   }
+  useBeginning(home, () => {
+    setAt(0)
+    setTall(0)
+  })
   // For whoever comes back to Home the story is there already, so it arrives only once.
   return { at, move, front, isNew, settle: () => setNew(false), tall }
 }
 
 function Home({ home }: { home: HomeModel }) {
-  const { at, move, front: place, isNew, settle, tall } = useTravel()
+  const { at, move, front: place, isNew, settle, tall } = useTravel(home)
   const { latest, lead: top } = home
   const { take, rest, sections } = places(home)
   const photos = [...new Set(home.features.flatMap(({ imageUrl }) => imageUrl ?? []))].slice(0, 16)
@@ -240,6 +244,7 @@ function Home({ home }: { home: HomeModel }) {
               key={front.id}
               href={storyPath(front)}
               className="story story-lead"
+              data-id={front.id}
               data-read={front.read}
               data-plain={!front.imageUrl}
               data-new={isNew}

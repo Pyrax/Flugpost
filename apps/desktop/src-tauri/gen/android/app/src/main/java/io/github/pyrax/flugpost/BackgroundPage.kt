@@ -12,7 +12,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.content.ContextCompat
-import org.json.JSONArray
 import org.json.JSONObject
 import java.net.InetAddress
 import java.util.concurrent.Executors
@@ -84,7 +83,6 @@ class BackgroundPage(private val context: Context, private val onEnd: () -> Unit
             Folders.read(context, args.getString("folder"), args.getString("path"))?.let(JSONObject::quote) ?: "null"
         "plugin:phone|write_file" ->
             Folders.write(context, args.getString("folder"), args.getString("path"), args.getString("content")).let { "null" }
-        "plugin:phone|list_files" -> JSONArray(Folders.list(context, args.getString("folder"))).toString()
         "plugin:phone|note" -> Notes.show(context, args).let { "null" }
         "plugin:phone|push_state" -> Push.address(context)?.toString() ?: "null"
         "plugin:phone|push_off" -> Push.stop(context).let { "null" }

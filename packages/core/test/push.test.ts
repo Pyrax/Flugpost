@@ -21,7 +21,11 @@ async function pair() {
         const answer = answers.get(endpoint)
         if (answer) throw answer
         if (answer === false) return false
-        if (payload !== '{}') sent.push({ endpoint, message: JSON.parse(payload), isUrgent })
+        const message = JSON.parse(payload)
+        if (payload !== '{}') sent.push({ endpoint, message, isUrgent })
+        // Push.kt remembers it.
+        if (message.kind === 'news' && address?.endpoint === endpoint)
+          address = { ...address, heardAt: own.engine.system.now() }
         return true
       },
     },
@@ -88,6 +92,10 @@ async function pair() {
     await phone.engine.tick()
   }
   const items: { title: string; age: number }[] = [{ title: 'Old one', age: 1 }]
+  const write = (title: string) => {
+    items.push({ title, age: (start - own.engine.system.now()) / (60 * minute) })
+    pages[site] = rss('Orbit', items)
+  }
   return {
     ...ada,
     server: { ...own, client: ada.client },
@@ -110,11 +118,10 @@ async function pair() {
       if (address) address = { ...address, ...change }
     },
     isSignedUp: () => address !== undefined,
+    write,
     /** Something new on the website, which the server finds some hours later. */
     publish: async (title: string) => {
-      const now = own.engine.system.now()
-      items.push({ title, age: (start - now) / (60 * minute) })
-      pages[site] = rss('Orbit', items)
+      write(title)
       own.pass(5 * 60)
       phone.pass(5 * 60)
       await own.engine.tick()
@@ -126,11 +133,11 @@ async function pair() {
       await db.batch([noticeStatement({ ...message, now: now(), title, ...notice })])
     },
     titles: () => sent.splice(0).map(({ message }) => message.title),
-    /** The messages of the phone itself. */
+    /** What the phone itself tells about new articles, the latest first. */
     ownNews: async () =>
-      (await phone.client.call('notices.list', { limit: 100 })).filter(
-        ({ kind }) => kind === 'news',
-      ),
+      (await phone.client.call('notices.list', { status: 'new', limit: 100 }))
+        .filter(({ kind }) => kind === 'news')
+        .map(({ body }) => body),
   }
 }
 
@@ -349,24 +356,22 @@ test('each phone gets what it missed, in its own time', async () => {
 })
 
 test('either the server or the phone tells about new articles', async () => {
-  const { client, phone, pages, hidden, connect, move, pass, publish, sent, ownNews } = await pair()
+  const { client, phone, hidden, connect, pass, publish, sent, ownNews } = await pair()
   await client.call('feeds.add', { url: site })
   await connect()
   await pass(1)
   const { db, now } = phone.engine.system
-  const texts = async () => (await ownNews()).map(({ body }) => body)
 
   // Off: the phone tells, as it always did.
   await publish('First')
   await pass(1)
-  expect(await texts()).toEqual(['First (Orbit)'])
+  expect(await ownNews()).toEqual(['First (Orbit)'])
   await phone.client.call('push.join', {})
   await pass(1)
   sent.length = 0
   // On: the server does, for days.
   for (const title of ['Second', 'Third', 'Fourth', 'Fifth']) {
     await publish(title)
-    move({ heardAt: now() })
     for (let round = 0; round < 5; round++) await pass(30)
   }
   const news = sent.filter(({ message }) => message.kind === 'news')
@@ -376,7 +381,7 @@ test('either the server or the phone tells about new articles', async () => {
     'Fourth (Orbit)',
     'Fifth (Orbit)',
   ])
-  expect(await texts()).toEqual(['First (Orbit)'])
+  expect(await ownNews()).toEqual(['First (Orbit)'])
 
   // The server knows nothing of the emails on the phone.
   const mail = `mail-${'a'.repeat(24)}`
@@ -396,14 +401,94 @@ test('either the server or the phone tells about new articles', async () => {
     },
   ])
   await pass(1)
-  expect(await texts()).toEqual(['Your bill (Bank)', 'First (Orbit)'])
+  expect(await ownNews()).toEqual(['Your bill (Bank)', 'First (Orbit)'])
 
   // A website that refuses servers: after its time and one more hour, the phone no longer waits for the server.
   hidden.add(site)
   await publish('Sixth')
   await pass(1)
-  expect(await texts()).toHaveLength(2)
+  expect(await ownNews()).toHaveLength(2)
   for (let round = 0; round < 3; round++) await pass(30)
-  expect(await texts()).toEqual(['Sixth (Orbit)', 'Your bill (Bank)', 'First (Orbit)'])
-  expect(pages[site]).toContain('Sixth')
+  expect(await ownNews()).toEqual(['Sixth (Orbit)', 'Your bill (Bank)', 'First (Orbit)'])
+})
+
+test('the phone takes over from a silent server, and repeats nothing', async () => {
+  const { client, phone, hidden, connect, pass, write, publish, sent, ownNews } = await pair()
+  const rounds = async (hours: number) => {
+    for (let round = 0; round < 2 * hours; round++) await pass(30)
+  }
+  const everyMinutes = 60
+  await client.call('settings.update', { notifications: { everyMinutes } })
+  await client.call('feeds.add', { url: site })
+  await connect()
+  await phone.client.call('push.join', {})
+  await rounds(1)
+  await publish('First')
+  expect(sent.splice(0).map(({ message }) => message.body)).toEqual(['First (Orbit)'])
+  await rounds(6)
+  expect(await ownNews()).toEqual([])
+
+  // This one comes soon after the last message of the server, which then finds nothing any more.
+  hidden.add(site)
+  write('Second')
+  await rounds(8)
+  expect(await ownNews()).toEqual(['Second (Orbit)'])
+
+  hidden.clear()
+  await rounds(24)
+  sent.length = 0
+  await publish('Third')
+  expect(sent.map(({ message }) => message.body)).toEqual(['Third (Orbit)'])
+  await pass(1)
+  await phone.client.call('push.leave', {})
+  await rounds(6)
+  expect(await ownNews()).toEqual(['Second (Orbit)'])
+  write('Fourth')
+  await rounds(6)
+  expect(await ownNews()).toEqual(['Fourth (Orbit)', 'Second (Orbit)'])
+})
+
+test('a service on the phone hears of all news, which the phone then does not show twice', async () => {
+  const { client, phone, connect, pass, publish, ownNews } = await pair()
+  await client.call('feeds.add', { url: site })
+  await connect()
+  await phone.client.call('push.join', {})
+  const sends = { bookmarks: false, summaries: false, alerts: false, news: true }
+  const values = { url: 'https://hook.example/in' }
+  await phone.client.call('connections.save', { connector: 'webhook', values, sends, test: false })
+  await pass(1)
+  await publish('First')
+  await pass(1)
+  expect(await ownNews()).toEqual([])
+  const told = phone.requests.filter(({ url }) => url === values.url)
+  expect(told.map(({ body }) => JSON.parse(body ?? '{}').title)).toEqual(['1 new article'])
+})
+
+test('an alert names the other articles of its story, unless they have one themselves', async () => {
+  const { client, phone, pages, connect, pass, write } = await pair()
+  const comet = 'https://comet.example/feed'
+  pages[comet] = rss('Comet', [{ title: 'Older one' }])
+  await client.call('feeds.add', { url: site })
+  await client.call('feeds.add', { url: comet })
+  await client.call('rules.save', rockets)
+  await connect()
+  await pass(1)
+  write('Giant rocket explodes over the harbour of Bremen')
+  const title = 'Giant rocket explodes over harbour of Bremen, evacuation begins'
+  pages[comet] = rss('Comet', [{ title, age: -1 }])
+  await pass(24 * 60)
+  const alerts = async () =>
+    (await phone.client.call('notices.list', { status: 'new' }))
+      .filter(({ kind }) => kind === 'alert')
+      .map(({ articleId, others }) => ({ articleId, others }))
+  const [alert, ...more] = await alerts()
+  expect(more).toEqual([])
+  const { articles } = await phone.client.call('articles.list', { query: 'rocket' })
+  const ids = articles.map(({ id }) => id)
+  expect([alert?.articleId, alert?.others].sort()).toEqual(ids.sort())
+
+  const { db, now } = phone.engine.system
+  const told = { userId: 'local', kind: 'alert', title, body: '', status: 'new' } as const
+  await db.batch([noticeStatement({ ...told, articleId: alert?.others ?? '', now: now() })])
+  expect((await alerts()).map(({ others }) => others)).toEqual([null, null])
 })

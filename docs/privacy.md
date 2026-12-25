@@ -4,7 +4,7 @@ Flugpost is a program that runs on your own device or on a server of your own. T
 
 ## What stays with you
 
-Your feeds, folders, rules, settings, bookmarks, notes, summaries, what you have read and older versions of articles that a website edited are in one database on your device or your server. The statistics in the app are made from it and shown only to you. Keys for AI and other services and the passwords of mailboxes are in the same database and are never synced.
+Your feeds, folders, alerts, filters, settings, bookmarks, notes, summaries, what you have read and older versions of articles that a website edited are in one database on your device or your server. The statistics in the app are made from it and shown only to you. Keys for AI and other services and the passwords of mailboxes are in the same database and are never synced.
 
 ## Who your device talks to
 
@@ -31,12 +31,12 @@ Emails that you [read as feeds](connectors.md#emails) are more private than news
 
 ## Messages from your server
 
-If you let your server tell a browser or the Android app about news while Flugpost is closed there, a push service passes these messages on. For a browser, its maker runs that service, such as Google for Chrome and Mozilla for Firefox. For the Android app, it is Google or an app that you chose, such as ntfy.
+If you let your server tell a browser or the Android app about news while Flugpost is closed there, a push service passes these messages on. For a browser, its maker runs that service, such as Google for Chrome and Mozilla for Firefox. For the Android app, it is Google or the server of an app that you chose, such as ntfy.
 
 - **It cannot read them.** Your server encrypts each message for this one browser or phone, as the [standard](https://www.rfc-editor.org/rfc/rfc8291) for push asks. So it learns no title, no website and no summary.
-- **It sees** which phone or browser gets a message, when, how large it is and whether it is urgent, which alerts are. It also sees the IP address of your server, the address in `FLUGPOST_URL` and, on a phone, that the messages are for Flugpost. Google may also know whose phone it is.
+- **It sees** which phone or browser gets a message, when, how large it is and whether it is urgent, which alerts are. It also sees the IP addresses of your server and of the phone or browser, the address in `FLUGPOST_URL` and, on a phone, that the messages are for Flugpost. Google may also know whose phone it is.
 - **Private emails stay out** of what goes to the phone. A message about new articles then only says that there is a private email.
-- **To stop**, switch it off on the phone or in the browser. If your server cannot be reached at that moment, it stops after two weeks at the latest.
+- **To stop**, switch it off on the phone or in the browser. If your server cannot be reached at that moment, it forgets a phone after two weeks at the latest. A browser shows an error then, so try it again later.
 - **If a phone is lost**, sign it out on your server under Settings, Devices and account. The server then sends nothing more to the app there, but what is already on its way can still arrive for a day. A browser gets messages until someone switches them off in it.
 
 Without a server, or while this is off, none of it happens.
@@ -45,7 +45,7 @@ Without a server, or while this is off, none of it happens.
 
 If you sync through one of these, Flugpost asks for one permission: a folder of its own. It cannot see, change or delete any other file in your storage.
 
-- **What is stored there:** two files for each of your devices, with your feeds, folders, rules, settings, bookmarks with their text, notes, summaries, texts an AI wrote for you, which articles you read, when and for how long, and the versions of those that a website edited. Never a password or a key of a service. The address of a private feed can have a key in it, and then that is in the file as well.
+- **What is stored there:** two files for each of your devices, with your feeds, folders, alerts, filters, settings, bookmarks with their text, notes, summaries, texts an AI wrote for you, which articles you read, when and for how long, and the versions of those that a website edited. Never a password or a key of a service. The address of a private feed can have a key in it, and then that is in the file as well.
 - **What it is used for:** only to keep your own devices the same. It is not passed on, sold, used for advertising or used to train an AI, and no person reads it.
 - **How it gets there:** straight from your device to the storage over HTTPS, or from your server if you connected the storage there. The files are not encrypted beyond that, so the provider could read them, as with any other file you keep there.
 - **The sign-in:** you sign in on the page of the provider. Flugpost never sees your password. It keeps a token on your device or server, which opens only this folder.
