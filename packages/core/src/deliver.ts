@@ -26,8 +26,8 @@ interface Target {
   id: string
   /** What it gets, and from when on, so that a new connection does not start with hundreds of old bookmarks. */
   parts: Part[]
-  /** Sends an item again after its note changed. */
-  updates: boolean
+  /** What it gets again after a change: an article with another note, or a summary that an AI wrote in place of a list. */
+  updates: Due['kind'][]
   /** Rings or lights up, so it waits during quiet hours. */
   isLoud: boolean
   /** How often a failed item is tried before it is given up. */
@@ -66,7 +66,7 @@ async function targetsOf(context: Context, settings: Settings): Promise<Target[]
     targets.push({
       id: 'push',
       parts: kinds.map((what) => ({ what, since: now() - day, isUnseen: true })),
-      updates: false,
+      updates: [],
       isLoud: true,
       maxTries: 4,
       send: ({ id }) => pushOut(context, id),
@@ -83,7 +83,7 @@ async function targetsOf(context: Context, settings: Settings): Promise<Target[]
           what: what === 'alerts' ? 'alert' : what,
           since: Math.max(connection.since?.[what] ?? connection.createdAt, now() - 30 * day),
         })),
-      updates: takesLateNotes(connector),
+      updates: takesLateNotes(connector) ? ['article'] : [],
       isLoud: isLoud(connector),
       maxTries: 60, // With pauses of up to six hours, that is two weeks.
       async send(entry) {
@@ -155,7 +155,7 @@ function folderTarget(context: Context, settings: Settings): Target {
       { what: 'bookmarks', since: 0 },
       ...(markdown.summaries ? [{ what: 'summaries' as const, since: 0 }] : []),
     ],
-    updates: true,
+    updates: ['article', 'summary'],
     isLoud: false,
     maxTries: Number.POSITIVE_INFINITY, // A drive that is not plugged in comes back one day.
     async send({ kind, id: item }) {
@@ -201,7 +201,7 @@ function dueFor({ db, userId, now }: Context, { id, parts, updates }: Target): P
   return db.all<Due>(
     `SELECT x.kind, x.id, x.time, ifnull(d.tries, 0) AS tries, d.version IS NOT NULL AS isAgain, ifnull(d.error LIKE '%answered with error 424%', 0) AS wasPartial
       FROM (${selects.join(' UNION ALL ')}) x LEFT JOIN deliveries d ON d.user_id = ? AND d.target = ? AND d.item_id = x.id
-      WHERE (d.item_id IS NULL AND x.is_new) OR d.retry_at <= ? ${updates ? "OR (x.kind = 'article' AND d.error IS NULL AND d.version < x.time)" : ''}
+      WHERE (d.item_id IS NULL AND x.is_new) OR d.retry_at <= ? OR (x.kind IN (${updates.map((kind) => `'${kind}'`)}) AND d.error IS NULL AND d.version < x.time)
       ORDER BY x.time LIMIT 20`,
     [...params, userId, id, now()],
   )
