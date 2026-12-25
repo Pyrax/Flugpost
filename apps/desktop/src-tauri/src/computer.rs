@@ -26,6 +26,9 @@ const TRAY: &str = "tray";
 /// Set from the moment someone quits until the app is gone.
 static LEAVING: AtomicBool = AtomicBool::new(false);
 
+/// Whether the window has been there since the start.
+static STARTED: AtomicBool = AtomicBool::new(false);
+
 fn show(app: &AppHandle) {
     // Whoever starts it again in that moment keeps this one.
     LEAVING.store(false, Relaxed);
@@ -232,6 +235,36 @@ fn drawing_script() -> &'static str {
     }
 }
 
+/// The web process dies when memory runs out or WebKit crashes. The page then comes back by itself, also in the tray,
+/// where nobody would see that Flugpost no longer looks for news.
+#[cfg(target_os = "linux")]
+fn revive(window: &WebviewWindow) -> tauri::Result<()> {
+    use std::{cell::Cell, time::Instant};
+    use webkit2gtk::WebViewExt;
+
+    let (page, home) = (window.clone(), window.url()?);
+    window.with_webview(move |view| {
+        let last = Cell::new(None::<(Instant, u64)>);
+        view.inner().connect_web_process_terminated(move |_, _| {
+            // It may be the open article that crashes WebKit. So a page that lived for less than a minute begins again on
+            // Home, and later each time.
+            let wait = match last.get() {
+                Some((began, wait)) if began.elapsed().as_secs() < 60 => (wait * 2).clamp(5, 60),
+                _ => 0,
+            };
+            last.set(Some((Instant::now() + Duration::from_secs(wait), wait)));
+            let (page, home) = (page.clone(), home.clone());
+            thread::spawn(move || {
+                if wait == 0 {
+                    return page.reload();
+                }
+                thread::sleep(Duration::from_secs(wait));
+                page.navigate(home)
+            });
+        });
+    })
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
@@ -312,7 +345,8 @@ pub fn run() {
                     // Started together with the computer, Flugpost stays out of the way.
                     let is_quiet = env::args().any(|arg| arg == "--hidden")
                         && window.state::<Options>().read().background;
-                    if load.event() == PageLoadEvent::Finished && !is_quiet {
+                    let is_done = load.event() == PageLoadEvent::Finished;
+                    if is_done && !STARTED.swap(true, Relaxed) && !is_quiet {
                         let _ = window.show();
                     }
                 });
@@ -325,7 +359,10 @@ pub fn run() {
                 }
                 options.zoom
             };
-            builder.build()?.set_zoom(zoom)?;
+            let window = builder.build()?;
+            window.set_zoom(zoom)?;
+            #[cfg(target_os = "linux")]
+            revive(&window)?;
 
             start_clock(app.handle());
             Ok(())

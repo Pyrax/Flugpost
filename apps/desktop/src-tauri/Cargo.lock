@@ -1049,6 +1049,7 @@ dependencies = [
  "tauri-utils",
  "tokio",
  "tokio-rustls",
+ "webkit2gtk",
  "webpki-roots",
 ]
 
