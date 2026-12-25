@@ -84,17 +84,25 @@ function renderElement(element: Element, options: Options): ReactNode {
   }
 }
 
+/** The page of a player. The player alone would not open in the app of YouTube. */
+function pageOf(src: string): string {
+  const [, id] = src.match(/youtube(?:-nocookie)?\.com\/embed\/([\w-]*)/) ?? []
+  if (id === undefined) return src
+  const values = new URL(src).searchParams
+  const list = values.get('list')
+  const channel = values.get('channel')
+  if (id === 'live_stream' && channel)
+    return `https://www.youtube.com/channel/${encodeURIComponent(channel)}/live`
+  if (id && !['live_stream', 'videoseries'].includes(id))
+    return `https://www.youtube.com/watch?v=${id}`
+  return list ? `https://www.youtube.com/playlist?list=${encodeURIComponent(list)}` : src
+}
+
 function Embed({ src }: { src: string }) {
   const host = new URL(src).hostname.replace(/^www\./, '')
   const video = /youtube|vimeo/.test(host)
-  const id = src.match(/youtube(?:-nocookie)?\.com\/embed\/([\w-]+)/)?.[1]
   return (
-    <a
-      href={id ? `https://www.youtube.com/watch?v=${id}` : src}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="embed"
-    >
+    <a href={pageOf(src)} target="_blank" rel="noopener noreferrer" className="embed">
       {video ? <Play className="size-5" /> : <ExternalLink className="size-5" />}
       {video ? t('Watch on {host}', { host }) : t('Open on {host}', { host })}
     </a>
