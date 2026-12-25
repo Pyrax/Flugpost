@@ -432,6 +432,7 @@ await step('fills the whole screen, and the back button ends that', async () => 
   const place = await ask(() => location.hash)
   // Android explains the way back the first time, and that covers everything.
   shell('settings put secure immersive_mode_confirmations confirmed')
+  await sleep(1000)
   await ask(() => document.querySelector('.reader-text').requestFullscreen())
   await sleep(2500)
   await snap('m16-whole')

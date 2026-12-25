@@ -351,6 +351,11 @@ await step('a list scrolls, and keeps its place', async () => {
   })
   const top = await ask(() => document.querySelector('.list > .pane-scroll').scrollTop)
   log('list at', top, 'frames', await ask(() => window.frames_.length))
+  if (top <= 200)
+    log(
+      'its way',
+      await ask(() => window.frames_.filter(([, at], i) => at !== window.frames_[i - 1]?.[1])),
+    )
   check(top > 200, 'the list did not scroll')
   await snap('d1-list')
   const { x: at, y } = await ask(() => {

@@ -7,6 +7,7 @@ import {
   connect,
   fill,
   finish,
+  go,
   leave,
   log,
   open,
@@ -203,12 +204,24 @@ const filmNow = () =>
     const film = document.querySelector('.reader video')
     return { at: film.currentTime, isPaused: film.paused, width: film.videoWidth }
   })
+/** What the app has asked Android for, so that other apps are silent or go on later. */
 const focus = () =>
-  shell('dumpsys audio')
-    .split(/\n(?=Audio Focus stack|\s*Audio Focus stack)/)[1]
-    ?.split('\n')
+  (
+    /Audio Focus stack entries[^\n]*\n([\s\S]*?)\n\s*\n/.exec(
+      `${shell('dumpsys audio')}\n\n`,
+    )?.[1] ?? ''
+  )
+    .split('\n')
     .filter((line) => line.includes(`pack: ${app} `))
-    .map((line) => /gain: \S+/.exec(line)?.[0]) ?? []
+    .map((line) => /gain: \S+/.exec(line)?.[0])
+/** After a step that failed, the app starts anew and shows Home. */
+const inArticle = async () => {
+  if (await ask(() => Boolean(document.querySelector('.reader-text')))) return
+  await go('#/unread')
+  await tap('.list a[href]')
+  await until(() => Boolean(document.querySelector('.reader-text')))
+  await sleep(1500)
+}
 const readAloud = async () => {
   await tap('.reader-tools button[aria-label="More"]')
   await sleep(1000)
@@ -217,8 +230,9 @@ const readAloud = async () => {
   await sleep(5000)
 }
 await step('a film stays silent too, also when the voice only pauses', async () => {
+  await inArticle()
   await ask(async () => {
-    document.querySelector('.reader audio').remove()
+    document.querySelector('.reader audio')?.remove()
     const canvas = Object.assign(document.createElement('canvas'), { width: 320, height: 180 })
     const paint = canvas.getContext('2d')
     const painting = setInterval(() => {
@@ -231,7 +245,8 @@ await step('a film stays silent too, also when the voice only pauses', async () 
     tone.connect(out)
     tone.start()
     const tracks = [canvas.captureStream(10), out.stream].flatMap((one) => one.getTracks())
-    const recorder = new MediaRecorder(new MediaStream(tracks))
+    const type = 'video/webm;codecs=vp8,opus'
+    const recorder = new MediaRecorder(new MediaStream(tracks), { mimeType: type })
     const parts = []
     recorder.ondataavailable = ({ data }) => parts.push(data)
     const isOver = new Promise((done) => {
@@ -244,7 +259,7 @@ await step('a film stays silent too, also when the voice only pauses', async () 
     clearInterval(painting)
     await studio.close()
     const film = Object.assign(document.createElement('video'), { controls: true, loop: true })
-    film.src = URL.createObjectURL(new Blob(parts, { type: recorder.mimeType }))
+    film.src = URL.createObjectURL(new Blob(parts, { type: 'video/webm' }))
     document.querySelector('.reader-text').prepend(film)
     await film.play()
     return true
@@ -268,8 +283,9 @@ await step('a film stays silent too, also when the voice only pauses', async () 
   check(after.isPaused, 'the film began again at the end')
 })
 await step('gives the sound back to other apps when the voice pauses', async () => {
+  await inArticle()
   await ask(() => {
-    document.querySelector('.reader video').remove()
+    document.querySelector('.reader video')?.remove()
     return true
   })
   await sleep(2000)
@@ -288,6 +304,7 @@ await step('gives the sound back to other apps when the voice pauses', async () 
   check(paused.length === 0, 'it keeps the sound')
 })
 await step('waits for a connection, and says so', async () => {
+  await inArticle()
   shell('cmd connectivity airplane-mode enable')
   await sleep(6000)
   log('is online', await ask(() => navigator.onLine))
