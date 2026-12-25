@@ -175,11 +175,14 @@ test('what was read on another device raises no alert, whichever comes first', a
     await laptop.client.call('articles.mark', { ids: [await laptop.idOf(title)], read: true })
     await rounds()
   }
+  const bell = async () => (await phone.client.call('feeds.list', {})).alerts
   await readOnLaptop('A night train')
   expect(await alerts('new')).toEqual([])
+  expect(await bell()).toBe(0)
   await readOnLaptop('A fast train')
   await phone.client.call('feeds.refresh', {})
   expect(await alerts('new')).toEqual([])
+  expect(await bell()).toBe(0)
   expect((await alerts('any')).sort()).toEqual(['A fast train', 'A night train'])
 })
 
