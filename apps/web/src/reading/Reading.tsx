@@ -43,7 +43,7 @@ export function Reading({ route, hero }: { route: Route; hero: Hero }) {
   useLayoutEffect(() => {
     // Whoever has just deleted it here is on the way to Home already.
     if (!isGone || readRoute().id !== route.id) return
-    const before = last.current?.id === route.id ? last.current.name : undefined
+    const before = last.current?.id === route.id ? last.current?.name : undefined
     // A device that has just joined may bring a folder of the same name, and only one of the two is left.
     const twin = data?.folders.find(({ name }) => name.toLowerCase() === before?.toLowerCase())
     if (before && !twin) toast(t('The folder {name} is gone', { name: before }))
