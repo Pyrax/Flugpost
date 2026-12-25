@@ -9,6 +9,7 @@ import { migrate } from '@flugpost/core/schema'
 import { openNodeDb } from '@flugpost/core/sqlite-node'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.ts'
+import { visitorOf } from '../src/limit.ts'
 import { createFetch, isPrivate } from '../src/network.ts'
 import { programs } from '../src/programs.ts'
 import { createPush } from '../src/push.ts'
@@ -129,6 +130,22 @@ describe('the door of the server', () => {
     expect((await post('/api/login', { name: 'Ben', password: 'a wrong one' })).status).toBe(403)
     // Sixteen passwords take their time on purpose, on a busy computer more than the usual five seconds.
   }, 20_000)
+
+  it('counts all addresses of one home as one visitor', () => {
+    for (const address of ['2001:db8:1:2::1', '2001:db8:1:2:aaaa:bbbb:cccc:dddd'])
+      expect(visitorOf(address)).toBe('2001:db8:1:2')
+    expect(visitorOf('2001:db8::1')).toBe('2001:db8:0:0')
+    expect(visitorOf('2001::2:3:4:5:6:7')).toBe('2001:0:2:3')
+    // These have no such network of their own.
+    for (const address of [
+      '203.0.113.5',
+      '::ffff:203.0.113.5',
+      '::ffff:cb00:7105',
+      '::1',
+      'unknown',
+    ])
+      expect(visitorOf(address)).toBe(address)
+  })
 
   it('turns an invitation into an account that manages nobody', async () => {
     const { post, cookieOf } = await open()

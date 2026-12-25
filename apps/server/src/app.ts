@@ -22,7 +22,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { streamSSE } from 'hono/streaming'
 import type { Hubs } from './hubs.ts'
-import { createLimit } from './limit.ts'
+import { createLimit, visitorOf } from './limit.ts'
 import { answerMcp } from './mcp.ts'
 
 export interface AppOptions {
@@ -102,7 +102,8 @@ function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: A
 
   /** Only wrong answers count. The limit for the name comes with the address, so nobody locks out someone else. */
   const guard = (c: Context, name: string) => {
-    const visitor = addressOf(c)
+    const address = addressOf(c)
+    const visitor = visitorOf(address)
     const both = `${visitor} ${name.trim().toLowerCase()}`
     const isFree = visitors.take(visitor)
     if (!isFree || !guesses.take(both)) {
@@ -115,7 +116,7 @@ function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: A
         guesses.giveBack(both)
       },
       /** For tools such as fail2ban, and for whoever wonders why a sign-in fails. */
-      failed: () => console.warn(`Flugpost: Failed sign-in from ${visitor}`),
+      failed: () => console.warn(`Flugpost: Failed sign-in from ${address}`),
     }
   }
 
