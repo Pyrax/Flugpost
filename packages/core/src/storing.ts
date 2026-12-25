@@ -10,7 +10,13 @@ import { isPage } from './feed/page.ts'
 import { articleId, type ParsedArticle, type ParsedFeed } from './feed/parse.ts'
 import { mayShow } from './http.ts'
 import { hashId, realId } from './id.ts'
-import { announceRulings, followNewMutes, withBefore, withTitles } from './judging.ts'
+import {
+  announceRulings,
+  followNewMutes,
+  followNewTitles,
+  withBefore,
+  withTitles,
+} from './judging.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
 import { bothNotes } from './moving.ts'
 import { longestKeep } from './prune.ts'
@@ -158,6 +164,7 @@ export async function storeArticles(
   const store = async () => {
     await runAll(db, statements)
     if (judged.length > 0) await followNewMutes(system, feed.id, rules, judged)
+    await followNewTitles(system, rules, titled)
     // On a device, nobody else can have brought one.
     const adopted = fresh.length > 0 && host.kind === 'server' ? await adoptCopies(db, feed) : []
     // The versions of a new article or bookmark may have come from another device before.

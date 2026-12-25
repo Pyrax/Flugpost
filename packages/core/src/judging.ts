@@ -64,6 +64,22 @@ export async function withTitles(db: Db, rules: Rule[], news: Fresh[]): Promise<
   return news.map((article) => ({ ...article, written: written.get(article.id) }))
 }
 
+/** Sync did not find the article that was still being stored when it brought a title for it. */
+export async function followNewTitles(system: System, rules: Rule[], before: Judged[]) {
+  const titled = await withTitles(system.db, rules, before)
+  const late = titled.flatMap(({ id, written = [] }, index) => {
+    const known = before[index]?.written ?? []
+    return written
+      .filter(({ userId }) => !known.some((text) => text.userId === userId))
+      .map(({ userId }) => ({ id, userId }))
+  })
+  for (const [userId, articles] of Map.groupBy(late, ({ userId }) => userId))
+    await muteAgain(
+      forUser(system, userId),
+      articles.map(({ id }) => id),
+    )
+}
+
 /** Whoever changed a filter since the rules were read did so for all articles, also for these. */
 export async function followNewMutes(
   system: System,
