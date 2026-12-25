@@ -22,6 +22,9 @@ test('drops everything from article HTML that could run or track', () => {
     { tag: 'p', children: ['Hi ', { tag: 'a', children: ['you'] }] },
     { tag: 'img', children: [], src: 'https://site.example/a.jpg' },
   ])
+  // Next.js writes a size of 0 to photos that fill their place, and other websites hide one until a script loads it.
+  const photos = `<img src="/1" width="0" height="0" sizes="100vw" srcset="/1?w=640 640w"><img src="/2" width="0" height="0" style="width:100%;height:auto"><img data-src="/3" style="display:none">`
+  expect(parseContent(photos, 'https://site.example')).toHaveLength(3)
   // Some feeds cut their text off in the middle of a tag.
   expect(parseContent('Hi <div class="')).toEqual([{ tag: 'p', children: ['Hi '] }])
 })
