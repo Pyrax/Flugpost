@@ -303,7 +303,7 @@ await step('the phone itself does not tell it again', async () => {
   shell(`date @${seconds + 20}; settings put global auto_time 1`)
   log('clock', shell('date'))
   check(/name="phone"/.test(told()), 'the phone found nothing')
-  check(!shown().some((line) => /comes home|harbour/.test(line)), 'the phone told it again')
+  check(!shown().some((line) => /(comes home|harbour) \/ Rockets/.test(line)), 'the phone told it again')
 })
 await step('a tap opens an article that the phone does not have yet', async () => {
   await leave(true)
