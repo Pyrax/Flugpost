@@ -1,4 +1,8 @@
+import { messageOf } from '@flugpost/app/data'
+import { plural, t } from '@flugpost/app/language'
+import { pathOf } from '@flugpost/app/route'
 import { store } from '@flugpost/app/store'
+import { during, toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
 import { type Disk, type FileLog, writeCarefully } from '@flugpost/core/careful'
 import { useEffect } from 'react'
@@ -51,6 +55,10 @@ const diskOf = (folder: Folder): Disk => {
 const folderName = store<string | undefined>(undefined)
 /** Everything saved before this time is already in the folder. */
 const savedUntil = store(0, 'folder-until')
+/** Why nothing gets there, and whether a click changes that. */
+const folderProblem = store<{ text: string; canAllow: boolean } | undefined>(undefined)
+/** When someone was told that the permission is missing, unless it was there again since then. */
+const askedAt = store(0, 'folder-asked')
 
 export function useBrowserFolder() {
   const name = folderName.use()
@@ -63,6 +71,7 @@ export function useBrowserFolder() {
   return {
     supported: Boolean(picker),
     name,
+    problem: folderProblem.use(),
     async choose(): Promise<boolean> {
       try {
         const folder = await picker?.({ mode: 'readwrite', id: 'flugpost' })
@@ -83,7 +92,50 @@ export function useBrowserFolder() {
 export async function forgetFolder() {
   await values('readwrite', (store) => store.clear())
   folderName.set(undefined)
+  folderProblem.set(undefined)
   savedUntil.set(0)
+  askedAt.set(0)
+}
+
+/** A browser takes the permission back when it is closed, and gives it again only after a click. */
+export async function allowFolder(client: Client): Promise<void> {
+  const state = await (await chosen())?.requestPermission?.({ mode: 'readwrite' })
+  if (state === 'granted') return fillFolder(client)
+  // After a no, the browser does not ask again, and another message says what to do then.
+  if (state === 'denied') askedAt.set(0)
+  await saveToBrowserFolder(client)
+}
+
+/** Saves for someone who waits for it, and says what came of it. */
+export async function fillFolder(client: Client): Promise<void> {
+  try {
+    const count = await during(t('Saving the files'), saveToBrowserFolder(client))
+    toast(
+      count > 0
+        ? plural(count, '{n} file saved', '{n} files saved')
+        : t('New files will appear in the folder'),
+    )
+  } catch (error) {
+    toast(messageOf(error), { tone: 'error' })
+  }
+}
+
+/** The settings always say what is missing. A message says it once a day, and not with every article. */
+function missPermission(client: Client, { name }: Folder, canAllow: boolean): void {
+  const text = canAllow
+    ? t('New files are not written into {name} until you allow it again.', { name })
+    : t('Your browser does not let Flugpost write into {name}. Choose the folder again.', { name })
+  folderProblem.set({ text, canAllow })
+  if (document.hidden || Date.now() - askedAt.get() < 24 * 60 * 60_000) return
+  askedAt.set(Date.now())
+  const openSettings = () => {
+    location.hash = pathOf({ view: 'settings', id: 'markdown' })
+  }
+  toast(text, {
+    action: canAllow
+      ? { label: t('Allow'), run: () => void allowFolder(client) }
+      : { label: t('Settings'), run: openSettings },
+  })
 }
 
 let busy = false
@@ -95,7 +147,13 @@ export async function saveToBrowserFolder(client: Client): Promise<number> {
   let count = 0
   try {
     const folder = await chosen()
-    if (!folder || (await folder.queryPermission?.({ mode: 'readwrite' })) !== 'granted') return 0
+    if (!folder) return 0
+    const state = await folder.queryPermission?.({ mode: 'readwrite' })
+    if (state !== 'granted') {
+      missPermission(client, folder, state !== 'denied')
+      return 0
+    }
+    askedAt.set(0)
     const disk = diskOf(folder)
     for (;;) {
       const { files, until, more } = await client.call('markdown.changes', {
@@ -103,8 +161,14 @@ export async function saveToBrowserFolder(client: Client): Promise<number> {
       })
       for (const file of files) if (await writeCarefully(disk, log, file)) count++
       savedUntil.set(until)
-      if (!more) return count
+      if (more) continue
+      folderProblem.set(undefined)
+      return count
     }
+  } catch (error) {
+    // Such as a folder that was moved or is on a disk that is not there.
+    folderProblem.set({ text: messageOf(error), canAllow: false })
+    throw error
   } finally {
     busy = false
   }
