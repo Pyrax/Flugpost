@@ -305,16 +305,10 @@ await step('a podcast goes on while the screen is off', async () => {
   await sleep(2000)
   check(media() === 'nothing', `without its article it is ${media()}`)
 })
-await step('comes back to the article after Android ended the app', async () => {
-  if (!(await ask(() => location.hash.startsWith('#/unread/')))) {
-    await go('#/unread')
-    await tap('.list a[href*="unread/"]')
-    await until(() => Boolean(document.querySelector('.reader-text')))
-  }
-  const place = await ask(() => location.hash)
-  check(place.startsWith('#/unread/'), place)
+/** Android ends the app a while after someone has left it, and then they open it again. */
+const endAndStart = async (seconds) => {
   shell('input keyevent 3')
-  await sleep(3000)
+  await sleep(seconds * 1000)
   shell(`for i in $(seq 20); do am kill ${app}; sleep 1; pidof ${app} || break; done`, 60_000)
   check(!shell(`pidof ${app}`), 'Android did not end it')
   shell(
@@ -322,13 +316,60 @@ await step('comes back to the article after Android ended the app', async () => 
     60_000,
   )
   await connect()
+  await until(() => Boolean(document.querySelector('.app a')))
+  await sleep(2500)
+}
+/** Where the page is, and how far down its list and its article are. */
+const whereabouts = () =>
+  ask(() => [
+    location.hash,
+    ...['.list > .pane-scroll', '.reader'].map((name) =>
+      Math.round(document.querySelector(name)?.scrollTop ?? -1),
+    ),
+  ])
+await step('comes back to the article after Android ended the app', async () => {
+  await go('#/home')
+  await go('#/unread')
+  await until(() => document.querySelectorAll('.list a[href*="unread/"]').length > 8)
+  await sleep(1000)
+  await ask(() => {
+    document.querySelector('.list > .pane-scroll').scrollTop = 500
+  })
+  await sleep(1000)
+  const list = (await whereabouts())[1]
+  await ask(() => {
+    const isIn = (row) => row.getBoundingClientRect().top > innerHeight * 0.4
+    ;[...document.querySelectorAll('.list a[href*="unread/"]')].find(isIn).click()
+  })
   await until(() => Boolean(document.querySelector('.reader-text')))
-  log(place, await ask(() => location.hash))
-  await snap('m9-again', 1500)
-  check((await ask(() => location.hash)) === place, 'another place')
-  back()
   await sleep(1500)
-  log('after going back', await ask(() => location.hash))
+  await ask(() => {
+    document.querySelector('.reader').scrollTop = 300
+  })
+  await sleep(1500)
+  const [place, , text] = await whereabouts()
+  log('left', place, 'list', list, 'article', text)
+  check(place.startsWith('#/unread/') && list > 100, 'the step did not get there')
+  await endAndStart(8)
+  const again = await whereabouts()
+  await snap('m9-again')
+  log('again', again)
+  check(again[0] === place, 'another place')
+  check(Math.abs(again[2] - text) < 40, 'another line of the article')
+  back()
+  await until(() => location.hash === '#/unread')
+  await sleep(1500)
+  const behind = await whereabouts()
+  await snap('m9-list')
+  log('its list', behind)
+  check(Math.abs(behind[1] - list) < 80, 'another place in the list')
+  // Whether that also works when it happens at once. Android itself waits longer.
+  await go('#/bookmarks')
+  await endAndStart(2)
+  log('ended after two seconds on Bookmarks', await whereabouts())
+  await go('#/unread')
+  await tap('.list a[href*="unread/"]')
+  await until(() => Boolean(document.querySelector('.reader-text')))
 })
 await step('saves the feeds as a file and reads it back', async () => {
   await go('#/feeds')
