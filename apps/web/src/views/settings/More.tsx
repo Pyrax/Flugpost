@@ -392,6 +392,7 @@ export function Data() {
 
 export const shortcuts: [string[], string][] = [
   [['j', 'k'], 'Next and previous article'],
+  [['→', '←'], 'Next and previous while reading'],
   [['↓', '↑'], 'Through a list without opening'],
   [['Enter'], 'Open'],
   [['Esc'], 'Back to the list'],
@@ -426,6 +427,7 @@ const windowShortcuts: typeof shortcuts = [
   [['Alt ←', 'Alt →'], 'Back and forward'],
   [['Ctrl +', 'Ctrl −', 'Ctrl 0'], 'Larger, smaller, normal size'],
   [['F11'], 'Full screen'],
+  [['Ctrl', ','], 'Settings'],
   [['Ctrl', 'P'], 'Print'],
   [['Ctrl', 'W'], 'Close the window'],
   [['Ctrl', 'Q'], 'Quit'],
