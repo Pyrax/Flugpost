@@ -158,13 +158,16 @@ class MainActivity : TauriActivity() {
         isVisible = false
         timesAway++
         super.onPause()
+        // Tauri has just told the web view to stop what it can. A podcast goes on.
+        if (!Sound.isPaused) web?.onResume()
     }
 
     override fun onDestroy() {
         super.onDestroy()
         if (!isChangingConfigurations) exitProcess(0)
-        // Android makes this window anew, with a page and an engine of its own. That page knows nothing of the voice.
+        // Android makes this window anew, with a page and an engine of its own. That page knows nothing of what is heard.
         Voice.stop()
+        Sound.end()
         web?.destroy()
         web = null
     }
