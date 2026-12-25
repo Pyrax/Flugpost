@@ -388,6 +388,29 @@ test('does not try to read a page that would take forever', () => {
   expect(extractArticle(`<!-- <script> -->${nested(5000)}`, 'https://a.example/')).toBeUndefined()
 })
 
+test('leaves out what blogs put around headings and code, and finds captions', () => {
+  const read = (html: string) => toHtml(parseContent(html, 'https://a.example/post/'))
+  const heading = '<h2>Why<a class="anchor" id="why" href="#why">#</a></h2>'
+  expect(read(`${heading}<p><a href="#why">Up</a></p>`)).toBe(
+    '<h2 id="why">Why</h2><p><a href="https://a.example/post/#why">Up</a></p>',
+  )
+  expect(read('<h2><a href="#why">Why</a> C#</h2>')).toContain('Why</a> C#')
+  const numbered = (code: string) =>
+    `<table><tr>\n<td><pre>1\n2\n</pre></td>\n<td><pre><code>${code}</code></pre></td></tr></table>`
+  expect(read(numbered('a\nb'))).toBe('<pre><code>a\nb</code></pre>')
+  const sum = '<table><tr><td>1</td><td>2</td></tr></table>'
+  expect(read(sum)).toBe(sum)
+  const photo = '<img src="https://a.example/1.jpg">'
+  expect(read(`<figure><div>${photo}</div><div>A rover <a href="/n">NASA</a></div></figure>`)).toBe(
+    `<figure>${photo}<figcaption>A rover <a href="https://a.example/n">NASA</a></figcaption></figure>`,
+  )
+  const framed = `<figure>${photo}<span>Reuters</span><figcaption>A rover</figcaption></figure>`
+  expect(read(framed)).toBe(`<figure>${photo}<figcaption>A rover Reuters</figcaption></figure>`)
+  const share =
+    '<div class="sharedaddy sd-sharing-enabled"><h3>Share this:</h3><img src="/x"></div>'
+  expect(read(`<p>One</p>${share}<p>Two</p>`)).toBe('<p>One</p><p>Two</p>')
+})
+
 test('begins a teaser with the article, and not with what programs write around it', () => {
   const teaserOf = (text: string, title = 'One') =>
     parseFeed(

@@ -20,8 +20,8 @@ const all = new RegExp(added.map(({ source }) => source).join('|'), 'gimu')
 const clean = (nodes: Node[]) =>
   excerpt(toText(nodes).replace(/ {2,}/g, ' ').replace(all, '')).replace(/ ?\[(?:…|\.\.\.)\]$/, '…')
 
-const aside = new Set<string>(['h2', 'h3', 'h4', 'pre', 'figure'])
+const aside = new Set<string>(['h2', 'h3', 'h4', 'pre', 'figure', 'table'])
 
-/** The first sentences of an article, for lists. Headings, code and what is below a photo tell little on their own. */
+/** The first sentences of an article, for lists. Headings, code, tables and what is below a photo tell little on their own. */
 export const teaserFrom = (nodes: Node[]): string =>
   clean(nodes.filter((node) => typeof node === 'string' || !aside.has(node.tag))) || clean(nodes)

@@ -19,7 +19,7 @@ import { teaserFrom } from './teaser.ts'
  * To be raised when the same file gives another title or text than before. Then the first visit after the update takes
  * the difference quietly, instead of telling people that the website has edited its articles.
  */
-const parserVersion = 1
+const parserVersion = 2
 export const readWith = `${parserVersion}:`
 
 export interface ParsedFeed {
@@ -234,12 +234,18 @@ export function readDate(date: string | null | undefined, now: number): number |
   return time > 0 ? Math.min(time, now) : undefined
 }
 
+/** Reddit puts a picture and the links below it into a table, which would be drawn with its lines. */
+const withoutFrame = (html: string) =>
+  /^\s*<table> <tr><td> <a href="https:\/\/www\.reddit\.com\//.test(html)
+    ? html.replace(/<\/?(?:table|tr|td)>/g, '')
+    : html
+
 /** Turns what a feed says about an article into one shape. */
 export function normalize(item: RawItem, base: string, now: number): ParsedArticle | undefined {
   const url = safeUrl(item.url, base)
   const guid = item.guid ?? (url && withoutTracking(url)) ?? item.title
   if (!guid) return undefined
-  const body = item.content || item.summary || ''
+  const body = withoutFrame(item.content || item.summary || '')
   const nodes = parseContent(body, url ?? base)
   const text = toText(nodes)
   const title = titleToLine(item.title ?? '') || excerpt(text, 90) || (url ? hostOf(url) : guid)
