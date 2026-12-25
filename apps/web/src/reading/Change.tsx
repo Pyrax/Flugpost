@@ -324,6 +324,7 @@ export function Edited({ article: { id, editedAt, editedSinceRead } }: { article
       type="button"
       className="link"
       data-edits
+      title={`${t('What the website has changed')} (e)`}
       aria-expanded={isOpen}
       onClick={async () => {
         await Versions.prepare()?.catch(() => {})
