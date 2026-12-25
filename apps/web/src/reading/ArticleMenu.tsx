@@ -35,7 +35,7 @@ function nameAt(target: EventTarget | null): string | undefined {
     (part) => part.textContent?.trim() && !(part instanceof Element && !part.checkVisibility()),
   )
   if (!button || hasWords) return undefined
-  return button.title.replace(/ \(.\)$/, '') || button.ariaLabel || undefined
+  return button.title.replace(/ \((?:Shift\+)?.\)$/, '') || button.ariaLabel || undefined
 }
 
 function useHold(): void {
