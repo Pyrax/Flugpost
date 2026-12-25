@@ -34,7 +34,7 @@ A newsletter has no feed, but it has your address. Under Feeds, Discover, choose
 | Posteo, mailbox.org, freenet and most others | Your usual password. Flugpost finds the server by itself or asks for its name. It has to offer IMAP over TLS, usually at port 993.                             |
 | Outlook.com, Hotmail, Proton, Tuta           | Does not work yet. They let no other program in with a password.                                                                                               |
 
-In the app for Linux, a mail server on the same computer may have a certificate that it made itself, so Proton works through Proton Mail Bridge: choose SSL for IMAP there, and enter `127.0.0.1` with its port as the mail server.
+In the app for Linux, a mail server on the same computer may have a certificate that it made itself, so Proton works through Proton Mail Bridge: choose SSL for IMAP there, and enter its address as the mail server, such as `127.0.0.1:1143`.
 
 ## Send things out
 

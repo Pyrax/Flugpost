@@ -147,7 +147,7 @@ async fn reach(host: &str, port: u16) -> io::Result<TcpStream> {
     TcpStream::connect(&four[..]).await
 }
 
-/// Nothing that is said to this computer itself ever leaves it, so nobody can listen or answer in the place of the server.
+/// What is said to this computer itself never leaves it, so nobody on the way can listen or answer for the server.
 /// Another name that leads here proves itself like all others.
 fn is_at_home(host: &str, stream: &TcpStream) -> bool {
     let is_named = host

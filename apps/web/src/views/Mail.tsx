@@ -111,12 +111,12 @@ function Connect({
       />
       {hint && (
         <p className="rounded-ui bg-raised px-4 py-3 text-[0.9375rem] leading-relaxed">
-          {hint.text}
-          {bridge &&
-            ` ${t(
-              '{bridge} on this computer can stand in for it. Choose SSL for IMAP there, and enter 127.0.0.1 with its port and its password here.',
-              { bridge },
-            )}`}
+          {bridge
+            ? t(
+                'This mailbox needs {bridge} on this computer. Choose SSL for IMAP there. Then enter its mail server here, such as 127.0.0.1:1143, and its password.',
+                { bridge },
+              )
+            : hint.text}
           {hint.link && (
             <WebLink className="wrap-anywhere mt-1.5 flex items-center gap-1.5" href={hint.link}>
               {t('Open {site}', { site: hostOf(hint.link) })}{' '}
