@@ -261,6 +261,8 @@ export const migrations: string[][] = [
       WHERE options ->> 'aside'`,
     forwardTrigger('subscriptions', 'aside'),
   ],
+  // When this device saw a feed for the first time. What was in it by then is its past and no news.
+  ['ALTER TABLE feeds ADD COLUMN first_at INTEGER'],
 ]
 
 async function versionOf(db: Db): Promise<number> {
