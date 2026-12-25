@@ -9,6 +9,7 @@ import { inVersion } from './content/version.ts'
 import { shownText } from './content/whole.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
+import { hashId } from './id.ts'
 import { assertAllOpen, isMail, mayLeave, mayTell } from './mail/privacy.ts'
 import { readSettings, type Settings } from './settings.ts'
 import { getSummary } from './summaries.ts'
@@ -156,6 +157,8 @@ export async function summaryItem(
     articles: summary.articles,
     tags,
     ai_model: summary.model,
+    // There may be several of the same day, see careful.ts.
+    flugpost: id,
   })
   const sources = summary.sources.map(
     (source, index) =>
@@ -180,7 +183,7 @@ export async function summaryItem(
     publishedAt: summary.createdAt,
     file: {
       path: `${name}.md`,
-      otherPath: `${name} (${kind}).md`,
+      otherPath: `${name} (${kind}, ${hashId(id).slice(0, 4)}).md`,
       content: `${paragraphs(front, `# ${escapeSigns(title)}`, body)}\n`,
       source: { kind: 'summary', id },
     },

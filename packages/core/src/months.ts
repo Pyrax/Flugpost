@@ -5,7 +5,8 @@ import { readBookmarks, type Snapshot } from './snapshot.ts'
 /**
  * The texts of bookmarks are nearly all of what a person has, and they hardly ever change. So they do not travel every
  * day with the rest: the bookmarks of each month in which the articles appeared have a file of their own. It is only
- * written again when one of them comes or goes. Its form is that of a snapshot, also for older versions of Flugpost.
+ * written again when one of them comes or goes, or when an AI writes about it. Its form is that of a snapshot, also for
+ * older versions of Flugpost.
  */
 export interface Month {
   /** What the name of its file ends with. */
@@ -23,9 +24,10 @@ const nameOf = (time: number) => {
 type Kept = Pick<Snapshot, 'bookmarks' | 'feeds' | 'marks'>
 
 /**
- * What the file of a month holds, without the texts and whatever may change for a feed. Only a feed that someone leaves
- * counts, or years later the file would bring it back. Of a mark, it is when the article was kept: whoever does that a
- * second time may have devices that have deleted its text in between, and they only read a file that is new.
+ * What the file of a month holds, without the texts and whatever may change for a feed. Of a text by an AI, it is when
+ * that was written. Only a feed that someone leaves counts, or years later the file would bring it back. Of a mark, it is
+ * when the article was kept: whoever does that a second time may have devices that have deleted its text in between, and
+ * they only read a file that is new.
  */
 export const printOfMonth = ({ bookmarks, feeds, marks }: Kept) => {
   const times = new Map(
@@ -47,6 +49,7 @@ export const printOfMonth = ({ bookmarks, feeds, marks }: Kept) => {
         one.author,
         one.imageUrl,
         one.words,
+        ...(one.ai ? [one.ai.createdAt] : []),
       ]),
       feeds.map(({ url, deleted }) => [url, deleted]),
     ]),

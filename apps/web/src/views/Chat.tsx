@@ -16,7 +16,7 @@ import { store } from '@flugpost/app/store'
 import { useWriting } from '@flugpost/app/writing'
 import type { Article } from '@flugpost/core'
 import { ArrowUp, Check, History, Maximize2, Plus, Square, Trash2, X } from 'lucide-react'
-import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef } from 'react'
+import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Careful, Confirm } from '../app/parts.tsx'
 import { isTouch, smooth, useNarrow, useSingle } from '../app/platform.ts'
 import { navigate, pathOf, readRoute, useLayer, useRoute } from '../app/router.ts'
@@ -304,6 +304,8 @@ function ChatTools({ page }: { page?: boolean }) {
   const { chatId } = chatPanel.use()
   const run = useRun()
   const [dialog, confirm] = useConfirm()
+  // A slow phone would take a while to draw years of them.
+  const [shown, setShown] = useState(20)
   const show = (next: Partial<Panel>) => chatPanel.set(({ open }) => ({ open, ...next }))
   return (
     <>
@@ -337,12 +339,20 @@ function ChatTools({ page }: { page?: boolean }) {
         trigger={<History className="size-[1.15rem]" />}
         items={
           chats?.length
-            ? chats.slice(0, 20).map((chat) => ({
-                label: chat.title,
-                hint: shortTime(chat.updatedAt),
-                checked: chat.id === chatId,
-                run: () => show({ chatId: chat.id, articleId: chat.articleId ?? undefined }),
-              }))
+            ? [
+                ...chats.slice(0, shown).map((chat) => ({
+                  id: chat.id,
+                  label: chat.title,
+                  hint: shortTime(chat.updatedAt),
+                  checked: chat.id === chatId,
+                  run: () => show({ chatId: chat.id, articleId: chat.articleId ?? undefined }),
+                })),
+                chats.length > shown && {
+                  label: t('Older chats'),
+                  stays: true,
+                  run: () => setShown(shown + 100),
+                },
+              ]
             : [{ heading: t('No earlier chats') }]
         }
       />

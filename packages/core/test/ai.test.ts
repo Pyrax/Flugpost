@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { readDecisions } from '../src/ai/decide.ts'
 import { readCalls } from '../src/ai/program.ts'
 import { type Host, UserError } from '../src/index.ts'
-import { fakeAi, type Item, rss, setup } from './setup.ts'
+import { fakeAi, type Item, rss, setup, start } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
 
@@ -797,6 +797,29 @@ test('writes a summary today as well when a later time is chosen', async () => {
   expect(await written()).toEqual(['topic-budget-2026-12-23', 'day-2026-12-23'])
 })
 
+test('writes the summary of a late evening also when the phone slept past midnight', async () => {
+  const { client, engine, pass, pages } = await setup({ [feed]: rss('Alpha', [{ title: 'Snow' }]) })
+  await client.call('feeds.add', { url: feed })
+  await client.call('settings.update', { digests: { at: '23:45' }, timeZone: 'UTC' })
+  const at = async (time: string) => {
+    pass((Date.parse(`2026-12-${time}Z`) - engine.system.now()) / 60_000)
+    await engine.tick()
+    const written = await client.call('summaries.list', {})
+    return written.map(({ id, title, endsAt }) => [id, title, new Date(endsAt).toISOString()])
+  }
+  expect(await at('23T23:40')).toEqual([])
+  const first = ['day-2026-12-23', 'Wednesday 23 December', '2026-12-23T23:59:00.000Z']
+  expect(await at('24T00:20')).toEqual([first])
+  expect(await at('24T00:50')).toEqual([first])
+  // After a night without the phone, the next evening counts.
+  pages[feed] = rss('Alpha', [{ title: 'Rain', age: -34 }])
+  expect(await at('25T03:10')).toEqual([first])
+  expect(await at('25T03:20')).toEqual([first])
+  pages[feed] = rss('Alpha', [{ title: 'Fog', age: -58 }])
+  await at('25T23:40')
+  expect((await at('25T23:50')).map(([id]) => id)).toEqual(['day-2026-12-25', 'day-2026-12-23'])
+})
+
 test('writes a summary itself that another device put together without an AI', async () => {
   const disk = new Map<string, string>()
   const files: Host['files'] = {
@@ -994,4 +1017,28 @@ test('what one person had rewritten never reaches others who share the AI', asyn
   await vera.call('feeds.add', { url: feed })
   await engine.tick()
   expect((await vera.call('articles.list', {})).articles[0]?.title).toBe('Said plainly')
+})
+
+test('a story that many outlets reported weeks ago is in the summary of a busy month', async () => {
+  const outlets = ['alpha', 'beta', 'gamma'].map((name) => `https://${name}.example/feed`)
+  const story = [{ title: 'Parliament votes for the new government', age: 15 * 24 }]
+  const { client, engine } = await setup(
+    Object.fromEntries(outlets.map((url) => [url, rss(url.slice(8, 13), story)])),
+  )
+  for (const url of outlets) await client.call('feeds.add', { url })
+  const { db } = engine.system
+  await db.run("UPDATE articles SET story_id = 'votes'")
+  await db.run(
+    `WITH RECURSIVE n (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM n WHERE n < 2000)
+      INSERT INTO articles (id, feed_id, guid, title, excerpt, content, published_at, fetched_at, story_id)
+      SELECT 'a' || n, (SELECT id FROM feeds), n, 'Report ' || n, '', '', ? - n, ?, 'a' || n FROM n`,
+    [start, start],
+  )
+  const { content, articles, sources } = await client.call('summaries.create', { period: 'month' })
+  expect(articles).toBe(2003)
+  expect(content).toMatch(
+    /several outlets\s+- Parliament votes for the new government \[1\]\[2\]\[3\]/,
+  )
+  // Of equal ones, the newest.
+  expect(sources[3]?.title).toBe('Report 1')
 })

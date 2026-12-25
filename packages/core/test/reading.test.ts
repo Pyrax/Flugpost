@@ -206,7 +206,9 @@ test('nobody is told about what a filter hides, unless another one bookmarks it'
 
 test('an article in two feeds of one outlet is shown once, however short its title is', async () => {
   const items = ['Endspiel!', '北京大学宣布新的研究计划'].map((title) => ({ title }))
-  const { client } = await setup({ [alpha]: rss('Top', items), [beta]: rss('Sports', items) })
+  // The second feed may bring it days later.
+  const early = items.map(({ title }) => ({ title, age: 64 }))
+  const { client } = await setup({ [alpha]: rss('Top', early), [beta]: rss('Sports', items) })
   for (const url of [alpha, beta]) await client.call('feeds.add', { url })
   const { articles } = await client.call('articles.list', {})
   expect(articles.map(({ others }) => others.length)).toEqual([1, 1])
@@ -1009,6 +1011,86 @@ test('never hides or removes what someone keeps, and keeps unread articles for a
   expect(await titles()).toHaveLength(left.length + 1)
 })
 
+test('what outlets bring every day is a new story after a few days, with an alert of its own', async () => {
+  const { client, engine, pass, pages } = await setup({
+    [alpha]: rss('Alpha', [{ title: 'Bread', guid: '0' }]),
+    [beta]: rss('Beta', [{ title: 'Trains', guid: '0' }]),
+  })
+  for (const url of [alpha, beta]) await client.call('feeds.add', { url })
+  await client.call('rules.save', { kind: 'alert', name: 'Hints', spec: { terms: ['wordle'] } })
+  const { db } = engine.system
+  let days = 0
+  const nextDays = async (count: number) => {
+    for (const last = days + count; days < last; ) {
+      pass(24 * 60)
+      days++
+      const today = { guid: `${days}`, age: -24 * days }
+      pages[alpha] = rss('Alpha', [{ ...today, title: 'Wordle today: Answer and hints' }])
+      pages[beta] = rss('Beta', [{ ...today, title: 'Wordle hints and answer for today' }])
+      await engine.tick()
+    }
+    return await db.all<{ from: number; to: number }>(
+      `SELECT min(CAST(guid AS INTEGER)) AS "from", max(CAST(guid AS INTEGER)) AS "to" FROM articles WHERE guid > 0 GROUP BY story_id ORDER BY 1`,
+    )
+  }
+  expect(await nextDays(6)).toEqual([
+    { from: 1, to: 3 },
+    { from: 4, to: 6 },
+  ])
+  const notices = await client.call('notices.list', {})
+  expect(notices.filter(({ kind }) => kind === 'alert')).toHaveLength(2)
+
+  // One that an older version let go on for months, and whose beginning was cleaned up, ends as well.
+  await db.run("UPDATE articles SET story_id = 'cleaned up'")
+  expect(await nextDays(1)).toEqual([
+    { from: 1, to: 6 },
+    { from: 7, to: 7 },
+  ])
+})
+
+test('what someone has just read or kept is not cleaned up, however old it is', async () => {
+  const feed = 'https://many.example/rss'
+  const newest = Array.from({ length: 10 }, (_, n) => ({ title: `New ${n}` }))
+  const old = ['Read', 'Kept', 'For later', 'Seen long ago'].map((title, n) => ({
+    title,
+    age: 400 * 24 + n,
+  }))
+  const { client, engine, pass } = await setup({ [feed]: rss('Many', [...newest, ...old]) })
+  await client.call('feeds.add', { url: feed })
+  const { articles } = await client.call('articles.list', { limit: 200 })
+  const idOf = (name: string) => articles.find(({ title }) => title === name)?.id ?? ''
+  const left = async () => {
+    await engine.prune()
+    const { articles } = await client.call('articles.list', { limit: 200 })
+    return articles.map(({ title }) => title).filter((title) => !title.startsWith('New'))
+  }
+  await client.call('articles.mark', { ids: [idOf('Read'), idOf('Kept')], read: false })
+  await client.call('articles.mark', { ids: [idOf('Kept')], bookmarked: true })
+  await client.call('articles.mark', { ids: [idOf('Read'), idOf('For later')], read: true })
+  // Whoever marks one as unread again wants to read it later.
+  await client.call('articles.mark', { ids: [idOf('For later')], read: false })
+  expect(await left()).toEqual(['Read', 'Kept', 'For later'])
+  pass(80 * 24 * 60)
+  expect(await left()).toEqual(['Read', 'Kept', 'For later'])
+  pass(11 * 24 * 60)
+  expect(await left()).toEqual(['Kept', 'For later'])
+
+  // Nobody follows the feed any more, and a tap has taken the bookmark away. It can still be put back.
+  await client.call('feeds.remove', {
+    id: (await client.call('feeds.list', {})).feeds[0]?.id ?? '',
+  })
+  pass(3 * 24 * 60)
+  await client.call('articles.mark', { ids: [idOf('Kept')], bookmarked: false })
+  await engine.prune()
+  await client.call('articles.mark', { ids: [idOf('Kept')], bookmarked: true })
+  const { articles: kept } = await client.call('articles.list', { view: 'bookmarks' })
+  expect(kept.map(({ title }) => title)).toEqual(['Kept'])
+  await client.call('articles.mark', { ids: [idOf('Kept')], bookmarked: false })
+  pass(2 * 24 * 60)
+  await engine.prune()
+  await expect(client.call('articles.get', { id: idOf('Kept') })).rejects.toThrow()
+})
+
 test('unread articles stay for a year, or as long as someone wants, but not shorter than read ones', async () => {
   const feed = 'https://many.example/rss'
   const ages = [100, 200, 300, 400]
@@ -1017,9 +1099,8 @@ test('unread articles stay for a year, or as long as someone wants, but not shor
     [feed]: rss('Many', [...newest, ...ages.map((days) => ({ title: `${days}`, age: days * 24 }))]),
   })
   await client.call('feeds.add', { url: feed })
-  // What a new feed brings along from earlier counts as read.
-  const { articles } = await client.call('articles.list', { limit: 200 })
-  await client.call('articles.mark', { ids: articles.map(({ id }) => id), read: false })
+  // What a new feed brings along from earlier counts as read. Here nobody has touched it since it was new.
+  await engine.system.db.run('UPDATE marks SET read = 0')
   const left = async (keep: { keepDays?: number; keepUnreadDays?: number }) => {
     await client.call('settings.update', keep)
     await engine.prune()
