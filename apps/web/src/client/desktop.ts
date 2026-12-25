@@ -1,11 +1,11 @@
-import { messageOf } from '@flugpost/app/data'
+import { messageOf, storageProblem } from '@flugpost/app/data'
 import { earlyClient } from '@flugpost/app/front'
+import { isFree } from '@flugpost/app/pictures'
 import { sayInParts, setVoice } from '@flugpost/app/speech'
 import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
 import { type InvokeArgs, type InvokeOptions, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { fetch as send } from '@tauri-apps/plugin-http'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { arrive } from '../app/arrivals.ts'
 import { platform, setPlatform } from '../app/platform.ts'
@@ -17,6 +17,7 @@ import { followTimeZone } from '../app/zone.ts'
 import { startWorker } from './engine.ts'
 import { closeFront, keepFront, openFront } from './front.ts'
 import { onWork, report, startPhone, takePath } from './phone.ts'
+import { fetchOut } from './proxy.ts'
 import { inTurn, takeChanges, workAndTell } from './tell.ts'
 
 const isPhone = Boolean(shell)
@@ -43,7 +44,13 @@ async function startEngine(): Promise<Client> {
         ? wasAway(args as { since: number })
         : invoke(command, args as InvokeArgs, options as InvokeOptions),
   )
-  const keep = () => keepFront(client, (address) => send(address)).catch(report)
+  /** Whether something has changed since Home was kept. */
+  let isBehind = true
+  /** On a phone, photos wait until someone leaves the app, and after that for Wi-Fi. */
+  const keep = (mayLoad = !isPhone || (document.hidden && isFree())) => {
+    isBehind = false
+    return keepFront(client, fetchOut, mayLoad).catch(report)
+  }
   /** What the page in the background has stored while this one was there or not, see background.ts. */
   const hearBackground = () => {
     const topics = isPhone ? takeChanges() : []
@@ -62,9 +69,22 @@ async function startEngine(): Promise<Client> {
     const isHidden = () => document.hidden
     return workAndTell(turn, client, platform().notify, isHidden, isShort ? 20_000 : undefined)
   }
+  let told: string | undefined
+  /** Nobody asked for this round. So it only says once what the person has to do something about, such as a full disk. */
+  const tellOnce = (error: unknown) => {
+    report(error)
+    const problem = storageProblem(error)
+    if (!problem || problem === told) return
+    told = problem
+    toast(problem, { tone: 'error' })
+  }
   const work = (isShort = false) =>
-    // In a short round, a slow photo comes later. The text is kept before the photos.
-    round(isShort).then(() => (isShort ? Promise.race([keep(), wait(3000)]) : keep()), report)
+    round(isShort).then(() => {
+      // Most minutes bring nothing, and to read and write all of Home again would only cost power.
+      if (isPhone && !document.hidden && !isBehind) return
+      // In a short round, a slow photo comes later. The text is kept before the photos.
+      return isShort ? Promise.race([keep(), wait(3000)]) : keep()
+    }, tellOnce)
   // On a phone that shows something else, the phone says when to look for news. On Android that is in background.ts.
   const isAsleep = () => isPhone && document.hidden
   if (isIphone)
@@ -72,12 +92,28 @@ async function startEngine(): Promise<Client> {
       await followTimeZone(client).catch(report)
       await work(isShort)
     })
-  await listen('tick', () => void (isAsleep() || work()))
+  const onTick = () => void (isAsleep() || work())
+  // While a podcast goes on out of sight, Android keeps the clock but not the page. Then all missed minutes come at once.
+  let lastTick = 0
+  let cleanedAt = Number.POSITIVE_INFINITY
+  const clean = () => {
+    cleanedAt = Date.now()
+    void prune().catch(() => {})
+  }
+  await listen('tick', () => {
+    if (Math.abs(Date.now() - lastTick) < 30_000) return
+    lastTick = Date.now()
+    onTick()
+    // A computer or a phone may keep the app open for weeks.
+    if (lastTick - cleanedAt > 86_400_000) clean()
+  })
+  // A new connection may need a moment, and nobody should wait a minute for the news after a tunnel.
+  addEventListener('online', () => setTimeout(onTick, 1000))
   await listen('refresh', () => void client.call('feeds.refresh', {}).catch(() => {}))
   // What happened before this page was there is in what it loads anyway.
   takeChanges()
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return void keep()
+    if (document.hidden) return void keep(navigator.onLine)
     hearBackground()
     // The clock may need another minute.
     if (isPhone) setTimeout(() => void (isAsleep() || work()), 1000)
@@ -85,12 +121,13 @@ async function startEngine(): Promise<Client> {
   let timer: ReturnType<typeof setTimeout>
   client.subscribe(({ type }) => {
     if (type !== 'changed') return
+    isBehind = true
     clearTimeout(timer)
-    timer = setTimeout(keep, 1500)
+    timer = setTimeout(() => void (isBehind && keep()), 1500)
   })
   if (!isPhone) await handOver(client)
   setTimeout(() => void (isAsleep() || work()), 2_000)
-  setTimeout(() => void prune().catch(() => {}), 60_000)
+  setTimeout(clean, 60_000)
   return client
 }
 
@@ -111,7 +148,7 @@ async function handOver(client: Client): Promise<void> {
     if (!kind || signedOut) return
     isAhead = false
     last = Date.now()
-    await client.call('sync.now', {})
+    await client.call('sync.now', { isAsked: false })
   }
   addEventListener('blur', () => {
     if (Date.now() - last > 60_000) sync().catch(() => {})
@@ -139,6 +176,13 @@ const isSeen = () =>
     document.addEventListener('visibilitychange', look)
   })
 
+/** Takes a notification or a link that somebody has clicked on this computer, also before this page was there. */
+async function goOn(): Promise<void> {
+  const path = await invoke<string | null>('take_path')
+  if (path?.startsWith('#')) location.hash = path
+  else if (path) arrive(path)
+}
+
 /** Whether this computer cannot show any notifications. */
 let isSilent = false
 
@@ -149,6 +193,15 @@ function startWindow(): void {
     const useful = 'input, textarea, .reader img, .large img'
     const isUseful = event.target instanceof Element && event.target.closest(useful)
     if (!isUseful && !getSelection()?.toString()) event.preventDefault()
+  })
+  // An email can name another website than the one it leads to. A click opens this address, see onLink.
+  addEventListener('mouseover', ({ target }) => {
+    const link = target instanceof Element && target.closest('.prose a[target="_blank"]')
+    if (!(link instanceof HTMLAnchorElement)) return
+    link.title = link.dataset.goal ? '' : link.href
+    // The words of a picture would hide it, and could themselves look like an address.
+    if (target instanceof HTMLImageElement && target.title && !target.title.startsWith(link.title))
+      target.title = `${link.title}\n${target.title}`
   })
   if (navigator.userAgent.includes('Linux'))
     addEventListener('keydown', (event) => {
@@ -170,6 +223,13 @@ function startWindow(): void {
       void root.offsetWidth
       root.dataset.theme = theme
     })
+  // WebKitGTK draws sixty times a second, for as long as Home is open, when something that moves with the scrolling is
+  // there while the app starts.
+  root.toggleAttribute('data-starting', true)
+  addEventListener('scroll', () => root.removeAttribute('data-starting'), {
+    capture: true,
+    once: true,
+  })
   addEventListener('pointerdown', () => root.toggleAttribute('data-pointer', true), true)
   addEventListener('keydown', () => root.removeAttribute('data-pointer'), true)
 
@@ -213,9 +273,10 @@ export async function startDesktop(): Promise<Client> {
       openLink,
       notify: ({ title, body }, path) =>
         void invoke('notify', { title, body, path }).catch((error) => {
-          // Once is enough to know why nothing arrives.
-          if (!isSilent) toast(messageOf(error), { tone: 'error' })
+          // Once is enough to know why nothing arrives. Only a test, which has no path, always gets an answer.
+          if (path && isSilent) return
           isSilent = true
+          toast(messageOf(error), { tone: 'error' })
         }),
       mayNotify: async () => true,
       noticeState: () => 'yes',
@@ -232,7 +293,8 @@ export async function startDesktop(): Promise<Client> {
 
   // Links to websites open in the browser of the person, never inside this window.
   const onLink = (event: MouseEvent) => {
-    if (event.button > 1) return
+    // A link to a place in the article has led there already.
+    if (event.button > 1 || event.defaultPrevented) return
     const link = (event.target as Element | null)?.closest?.('a[href]')
     if (!(link instanceof HTMLAnchorElement)) return
     // All places of the app are on this one page. An article could name another file of the app, such as plugin.html.
@@ -247,12 +309,11 @@ export async function startDesktop(): Promise<Client> {
     return null
   }
 
-  await Promise.all([
-    listen<string | null>('open', ({ payload }) => {
-      if (payload) location.hash = payload
-    }),
-    isIphone && takePath().then(arrive, report),
-  ])
+  if (isIphone) await takePath().then(arrive, report)
+  if (!isPhone) {
+    await listen('open', goOn)
+    await goOn()
+  }
 
   // iOS also starts the app to look for news. With its screens, that would count as a visit and ask the AI for a briefing.
   const early = isIphone && document.hidden ? startEngine() : undefined

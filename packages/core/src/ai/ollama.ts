@@ -1,5 +1,13 @@
 import type { System } from '../context.ts'
-import { type Answer, estimate, problemOf, type Question, reported, send } from './answer.ts'
+import {
+  type Answer,
+  answerIn,
+  estimate,
+  problemOf,
+  type Question,
+  reported,
+  send,
+} from './answer.ts'
 import type { Model } from './connections.ts'
 import { detailOf, headersOf, linesOf, toolsOf, urlBeside } from './openai.ts'
 
@@ -47,7 +55,7 @@ export async function askOllama(
   // A whole answer is one line, a stream has one for each part.
   if (response.body)
     for await (const line of linesOf(response.body, question.onSign))
-      if (line.trim()) take(answer, JSON.parse(line), question.onText)
+      if (line.trim()) take(answer, answerIn(line), question.onText)
   return answer
 }
 

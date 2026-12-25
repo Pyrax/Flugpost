@@ -2,6 +2,7 @@ import type { Feed, Output } from '@flugpost/core'
 import { providerOf } from '@flugpost/core/mail/servers'
 import { useEffect, useState } from 'react'
 import { messageOf, queries, useClient, useData } from './data.ts'
+import { useAttempt, useKept } from './drafts.ts'
 import { play } from './feedback.ts'
 import { t } from './language.ts'
 import type { MailChoice } from './mail.ts'
@@ -16,15 +17,17 @@ export function passwordHint(address: string):
       /** Where the password is made. */
       link?: string
       isClosed?: boolean
+      bridge?: string
       isForApps?: boolean
     }
   | undefined {
   const provider = providerOf(address)
   if (!provider) return undefined
-  const { name, needs, help, isClosed } = provider
+  const { name, needs, help, isClosed, bridge } = provider
   if (isClosed)
     return {
       isClosed,
+      bridge,
       text: t(
         '{name} does not let other programs read a mailbox with a password, so Flugpost cannot connect it yet.',
         { name },
@@ -52,25 +55,26 @@ export function passwordHint(address: string):
 /** Connects a mailbox, or takes a new password for one. */
 export function useMailboxForm(known: Partial<Mailbox> = {}, onDone: (id: string) => void) {
   const client = useClient()
-  const [address, setAddress] = useState(known.address ?? '')
-  const [password, setPassword] = useState('')
-  const [server, setServer] = useState(known.server ?? '')
-  const [user, setUser] = useState(known.user ?? '')
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
+  const draft = known.id ? undefined : `mailbox ${known.address ?? ''}`
+  const { value, change, forget } = useKept(draft, () => ({
+    address: known.address ?? '',
+    password: '',
+    server: known.server ?? '',
+    user: known.user ?? '',
+  }))
+  const { address, password, server, user } = value
+  const { busy, problem, attempt } = useAttempt()
   const hint = passwordHint(address)
   /** No password helps, except at another server that stands in for the provider. */
   const isClosed = Boolean(hint?.isClosed) && !server.trim()
   return {
-    ...{ address, setAddress, password, setPassword, server, setServer, user, setUser },
-    ...{ busy, problem, hint, isClosed },
+    ...value,
+    ...{ change, busy, problem, hint, isClosed },
     /** Nobody knows the provider and something went wrong, so the server may be the reason. */
     needsServer: Boolean(problem) && !providerOf(address),
     isComplete: /^[^@\s]+@[^@\s]+$/.test(address.trim()) && Boolean(password) && !isClosed,
-    async connect() {
-      setBusy(true)
-      setProblem('')
-      try {
+    connect: () =>
+      attempt(async () => {
         const { id } = await client.call('mail.connect', {
           id: known.id,
           address,
@@ -80,14 +84,10 @@ export function useMailboxForm(known: Partial<Mailbox> = {}, onDone: (id: string
         })
         // The next step needs to know it.
         await queries.refetchQueries({ queryKey: ['mail.list'] })
+        forget()
         play('save')
         onDone(id)
-      } catch (error) {
-        play('error')
-        setProblem(messageOf(error))
-      }
-      setBusy(false)
-    },
+      }),
   }
 }
 
@@ -109,6 +109,9 @@ const withTyped = (list: string[], typed: string) => {
   return text.length < 2 || list.includes(text) ? list : [...list, text]
 }
 
+/** People also paste a whole sender, such as The Paper <news@paper.example>. */
+const senderIn = (typed: string) => (/<([^<>\s]+@[^<>\s]+)>\s*$/.exec(typed)?.[1] ?? typed).trim()
+
 /** A name that tells feeds apart, also when several of them come from the same sender. */
 export function nameOf({ from, subject }: MailChoice, senders: Sender[], folder?: string): string {
   const known = senders.find(({ address }) => address === from[0])
@@ -124,7 +127,8 @@ export function useMailChoice(mailbox: string, feed?: Feed) {
   const [choice, setChoice] = useState<MailChoice>(
     feed?.mail ?? { mailbox, folder: 'INBOX', from: [], subject: [] },
   )
-  const [sender, setSender] = useState('')
+  const [typedSender, setSender] = useState('')
+  const sender = senderIn(typedSender)
   const [words, setWords] = useState('')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -136,25 +140,41 @@ export function useMailChoice(mailbox: string, feed?: Feed) {
   }
   const settled = useSettled(whole, 400)
   const folders = useData('mail.folders', { id: choice.mailbox })
-  const { data: found, error, isPlaceholderData } = useData('mail.look', settled, { keep: true })
+  const look = useData('mail.look', settled, { keep: true })
+  const { data: found, error, isPlaceholderData } = look
   const isSettled = JSON.stringify(settled) === JSON.stringify(whole)
   const folder = folders.data?.find(({ id }) => id === choice.folder)
-  const typed = sender.trim().toLowerCase()
+  /** Who sent something to this folder and is not chosen yet. */
+  const sendersWith = (text: string) =>
+    (found?.senders ?? []).filter(
+      ({ address, name }) =>
+        !choice.from.includes(address) &&
+        `${name} ${address}`.toLowerCase().includes(text.toLowerCase()),
+    )
+  /** The list finds this part of an address, but no email fits before the address is whole. */
+  const part = found?.unknown.find(
+    // What was added with Enter only matters as long as nothing fits.
+    (text) => (text === sender || found.found === 0) && sendersWith(text).length > 0,
+  )
   return {
-    ...{ choice, sender, setSender, words, setWords, name, setName, busy, problem },
+    ...{ choice, sender: typedSender, setSender, words, setWords, name, setName, busy, problem },
     folders: folders.data,
     found,
-    error: folders.error ?? error,
+    error,
+    /** Without the list of folders, the inbox can still be followed. */
+    folderError: error ? null : folders.error,
+    retry() {
+      if (error) void look.refetch()
+      if (folders.error) void folders.refetch()
+    },
     /** What is shown belongs to an earlier choice. */
     isLooking: !isSettled || isPlaceholderData || (!found && !error),
     /** A feed that is here already gets other emails than before. */
     isChanged: Boolean(feed?.mail) && JSON.stringify(whole) !== JSON.stringify(feed?.mail),
     usualName: nameOf(whole, found?.senders ?? [], folder?.name),
-    /** Who sent something to this folder and is not chosen yet. */
-    senders: (found?.senders ?? []).filter(
-      ({ address, name }) =>
-        !choice.from.includes(address) && `${name} ${address}`.toLowerCase().includes(typed),
-    ),
+    senders: sendersWith(sender || part || ''),
+    /** Only a part of an address was typed. */
+    isPart: Boolean(part),
     change: (patch: Partial<MailChoice>) => setChoice((now) => ({ ...now, ...patch })),
     addSender(address = sender) {
       setSender('')

@@ -10,14 +10,16 @@ import { shortTime, t } from '@flugpost/app/language'
 import { choices, useSettings } from '@flugpost/app/settings'
 import { toast } from '@flugpost/app/toast'
 import type { Settings } from '@flugpost/core'
+import { ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { askToNotify } from '../../app/notify.ts'
+import { signUpForPush } from '../../app/alerts.ts'
+import { askToNotify, mayNotify, useNoticeState } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
 import { pathOf } from '../../app/router.ts'
 import { isIphone } from '../../app/shell.ts'
 import { Button, Choice, cx, Switch } from '../../ui/index.tsx'
 import { Services, useConnectWindow } from './Connections.tsx'
-import { Section } from './parts.tsx'
+import { Section, TimeField } from './parts.tsx'
 import { Rules } from './Rules.tsx'
 
 type Channel = Settings['notifications']['channels'][number]
@@ -103,13 +105,11 @@ export function Notifications() {
             <span className="font-semibold text-[0.9375rem]">{t('From and to')}</span>
             <span className="flex flex-wrap items-center gap-2">
               {(['quietFrom', 'quietTo'] as const).map((name) => (
-                <input
+                <TimeField
                   key={name}
-                  type="time"
                   aria-label={t(name === 'quietFrom' ? 'From' : 'To')}
-                  className="input !w-auto"
                   value={notifications[name]}
-                  onChange={(event) => event.target.value && change({ [name]: event.target.value })}
+                  onSave={(time) => set({ notifications: { [name]: time } })}
                 />
               ))}
             </span>
@@ -131,22 +131,9 @@ export function Notifications() {
 
 /** Without the permission of the browser or the phone, nothing would ever show up. */
 export function Permission() {
-  const [state, setState] = useState(platform().noticeState())
+  const state = useNoticeState()
   const { kind, openNoticeSettings } = platform()
   const isPhone = kind === 'phone'
-  useEffect(() => {
-    const look = () =>
-      void platform()
-        .renewNoticeState?.()
-        .then(() => setState(platform().noticeState()))
-    look()
-    document.addEventListener('visibilitychange', look)
-    return () => document.removeEventListener('visibilitychange', look)
-  }, [])
-  const ask = async () => {
-    await askToNotify()
-    setState(platform().noticeState())
-  }
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pb-3 text-[0.9375rem]">
       {state === 'yes' ? (
@@ -176,7 +163,7 @@ export function Permission() {
             )}
           </span>
           {state === 'ask' && (
-            <Button small onClick={() => void ask()}>
+            <Button small onClick={() => void askToNotify()}>
               {t('Allow')}
             </Button>
           )}
@@ -221,6 +208,7 @@ function Messengers() {
                     {isBroken ? text : gets.join(', ') || t('Gets nothing on its own')}
                   </span>
                 </span>
+                <ChevronRight className="size-4 flex-none opacity-50" />
               </button>
             )
           })}
@@ -289,18 +277,14 @@ function Push({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }
     try {
       const worker = await navigator.serviceWorker.ready
       if (next) {
-        if (!(await platform().mayNotify()))
+        if (!(await mayNotify()))
           throw new Error(t('The browser blocks notifications for this page.'))
         const { key } = (await (await fetch('./api/push-key')).json()) as { key: string }
         const subscription = await worker.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: key,
         })
-        const { endpoint, keys } = subscription.toJSON()
-        await client.call('push.add', {
-          endpoint: endpoint ?? '',
-          keys: { p256dh: keys?.p256dh ?? '', auth: keys?.auth ?? '' },
-        })
+        await signUpForPush(client, subscription)
         if (!on) onChange(true)
       } else {
         const subscription = await worker.pushManager.getSubscription()

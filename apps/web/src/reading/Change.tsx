@@ -1,9 +1,10 @@
 import { guessLanguage, langOf, lengthChange } from '@flugpost/app/content'
-import { patchArticles, queries, useRun } from '@flugpost/app/data'
+import { queries, useRun } from '@flugpost/app/data'
 import { longTime, t } from '@flugpost/app/language'
-import { inVersion, preferOriginal, useIsOriginal } from '@flugpost/app/original'
+import { comparing, preferOriginal, showVersion, useIsOriginal } from '@flugpost/app/original'
 import { store } from '@flugpost/app/store'
 import { type Article, parseContent, toText } from '@flugpost/core'
+import { shownText } from '@flugpost/core/content/whole'
 import { ChevronDown } from 'lucide-react'
 import {
   type ReactNode,
@@ -44,10 +45,7 @@ function useTitles(id: string) {
   return async (original: boolean) => {
     if ((await run('articles.showOriginal', { id, original })) === false) return
     const article = queries.getQueryData<Article>(['articles.get', { id }])
-    if (!article) return
-    const { title, excerpt, ai, change } = inVersion(article, original)
-    const patch = { title, excerpt, ai, change }
-    patchArticles([id], patch)
+    if (article) showVersion(article, original)
   }
 }
 
@@ -135,8 +133,6 @@ export function TitleChange({
 
 type Version = 'ai' | 'original' | 'compare'
 
-/** The article whose versions someone compares right now. */
-const comparing = store<string | undefined>(undefined)
 export const useIsComparing = (id: string) => comparing.use() === id
 
 export function useVersion(id: string): Version {
@@ -180,6 +176,18 @@ function switchTo(show: () => void) {
   }
 }
 
+/** Shows one version alone. The lists show its title, too. */
+export function useChoice({ id, change }: Article) {
+  const setTitles = useTitles(id)
+  return (isOriginal: boolean) => {
+    switchTo(() => {
+      comparing.set(undefined)
+      preferOriginal(id, isOriginal)
+    })
+    if (change?.title || change?.excerpt) void setTitles(isOriginal)
+  }
+}
+
 /** Shows the original below each paragraph, or takes it away again. */
 export async function compare(id: string, isWanted: boolean): Promise<void> {
   await TextComparison.prepare()?.catch(() => {})
@@ -189,11 +197,16 @@ export async function compare(id: string, isWanted: boolean): Promise<void> {
   })
 }
 
+export const isFromBeforeEdit = ({ change, editedAt }: Article) =>
+  Boolean(change?.content) && (change?.createdAt ?? 0) < (editedAt ?? 0)
+
 /** The text of an article, and when AI has rewritten it, both versions and the difference between them. */
 export function ArticleText({
   article,
   version,
   coming,
+  start,
+  players,
   end,
   children: content,
 }: {
@@ -203,20 +216,24 @@ export function ArticleText({
    * A version that is still being written: what is there of it, and what to show until its first paragraph comes.
    */
   coming?: { text: string; until?: ReactNode }
+  /** What there is to know before one reads the AI version. */
+  start?: ReactNode
+  /** What the original has to hear or to watch. It stays there in the comparison, too. */
+  players: ReactNode
   /** What follows below the AI version. */
   end?: ReactNode
   /** The original. */
   children: ReactNode
 }) {
-  const setTitles = useTitles(article.id)
+  const choose = useChoice(article)
   // Its last paragraph comes when nothing is on its way any more. Later, the whole text is just there.
   const [wasComing, setWasComing] = useState(false)
   if (wasComing !== Boolean(coming) && (coming || version !== 'ai')) setWasComing(!wasComing)
   const { id, change } = article
   const { original, length } = useMemo(() => {
-    const original = change?.content ? parseContent(article.content, article.url) : []
+    const original = change?.content ? parseContent(shownText(article), article.url) : []
     return { original, length: lengthChange(toText(original), change?.content ?? '') }
-  }, [change?.content, article.content, article.url])
+  }, [change?.content, article])
   const text = coming ? coming.text : (change?.content ?? undefined)
   if (text === undefined) return content
   // The buttons for the versions come together with the text, because they would push down what someone is reading.
@@ -227,23 +244,14 @@ export function ArticleText({
         {end}
       </div>
     )
-  const isOld = (change?.createdAt ?? 0) < (article.editedAt ?? 0)
+  const isOld = !start && isFromBeforeEdit(article)
   // They are about the version that is there, and not about one that takes its place.
   const isAnew = change?.isOutdated && text !== change.content
+  const size = change?.lacksRest ? t('only the beginning') : length
   const facts =
     change?.content && !isAnew
-      ? [isOld && t('From before the edit'), change.contentModel, length].filter(Boolean).join(', ')
+      ? [isOld && t('From before the edit'), change.contentModel, size].filter(Boolean).join(', ')
       : undefined
-  const choose = (next: Version) => {
-    if (next === 'compare') return void compare(id, true)
-    const isOriginal = next === 'original'
-    switchTo(() => {
-      comparing.set(undefined)
-      preferOriginal(id, isOriginal)
-    })
-    // The lists show the title of the same version.
-    if (change?.title || change?.excerpt) void setTitles(isOriginal)
-  }
   return (
     <>
       <div className="versions">
@@ -255,14 +263,23 @@ export function ArticleText({
             ['original', t('Original')],
             ['compare', t('Compare'), !change?.content],
           ]}
-          onChange={choose}
+          onChange={(next) =>
+            next === 'compare' ? void compare(id, true) : choose(next === 'original')
+          }
         />
         {/* As high as one line from the start, because someone may be reading below it when the facts come. */}
         <span className={cx('facts', version === 'compare' && 'facts-shown')} title={facts}>
           {facts ?? '\u00a0'}
         </span>
       </div>
-      {version === 'original' && <div data-version>{content}</div>}
+      {version === 'original' ? (
+        <div data-version>{content}</div>
+      ) : (
+        <>
+          {start}
+          {players}
+        </>
+      )}
       {version === 'ai' && (
         <div className={cx('written', wasComing && 'coming')} data-version>
           <AiText text={text} />
@@ -307,6 +324,7 @@ export function Edited({ article: { id, editedAt, editedSinceRead } }: { article
       type="button"
       className="link"
       data-edits
+      title={`${t('What the website has changed')} (e)`}
       aria-expanded={isOpen}
       onClick={async () => {
         await Versions.prepare()?.catch(() => {})

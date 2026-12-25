@@ -1,10 +1,17 @@
+import type { Client } from '@flugpost/core'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { httpClient } from '../src/client/http.ts'
+import { httpClient, meet } from '../src/client/http.ts'
 
 // Some files look for the abilities of the browser as soon as they are loaded.
 vi.hoisted(() => vi.stubGlobal('window', {}))
 
-let sources: { onopen?: () => void; onmessage?: (message: { data: string }) => void }[]
+let sources: {
+  readyState?: number
+  close(): void
+  onerror?: () => void
+  onopen?: () => void
+  onmessage?: (message: { data: string }) => void
+}[]
 let store: Map<string, string>
 
 /** Answers each request. `undefined` stands for no connection. */
@@ -24,6 +31,7 @@ beforeEach(() => {
       constructor() {
         sources.push(this)
       }
+      close() {}
     },
   )
   vi.stubGlobal('fetch', async (_: string, { body }: { body: string }) => {
@@ -72,6 +80,19 @@ test('keeps every mark made without a connection until the server has it', async
   await vi.waitFor(() => expect(waiting()).toEqual([]))
 })
 
+test('keeps a note for whoever has to sign in again, and however much is read without a connection', async () => {
+  store.set('flugpost:person', 'Anna')
+  reply = () => Response.json({ error: 'Please sign in.' }, { status: 401 })
+  const client = httpClient('./api', () => {})
+  const note = { id: 'a', text: 'Milk', before: '' }
+  await expect(client.call('articles.note', note)).rejects.toThrow('Please sign in again.')
+  reply = () => undefined
+  for (let i = 0; i < 600; i++)
+    await client.call('articles.mark', { ids: [`${i}`], id: `${i}`, read: true } as never)
+  expect(waiting().slice(0, 2)).toEqual(['a', '100'])
+  expect(waiting()).toHaveLength(501)
+})
+
 test('shows what was marked since a list was kept, also after the page was loaded again', async () => {
   const kept = new Map<string, Response>()
   const cache = {
@@ -102,4 +123,116 @@ test('shows what was marked since a list was kept, also after the page was loade
     { id: 'c', read: true, bookmarked: false },
   ])
   now.mockRestore()
+})
+
+test('waits only once for a server that says nothing, and keeps every mark meanwhile', async () => {
+  vi.useFakeTimers()
+  const kept = new Map<string, Response>()
+  const cache = {
+    put: async (key: string, answer: Response) => void kept.set(key, answer),
+    match: async (key: string) => kept.get(key)?.clone(),
+  }
+  vi.stubGlobal('window', { caches: { open: async () => cache } })
+  vi.stubGlobal('caches', { open: async () => cache })
+  let isDead = false
+  vi.stubGlobal('fetch', async (_: string, { signal }: RequestInit) => {
+    if (!isDead) return Response.json({ text: 'Kept' })
+    return new Promise((_, reject) =>
+      signal?.addEventListener('abort', () => reject(signal.reason)),
+    )
+  })
+  const client = httpClient('./api', () => {})
+  const heard = vi.fn()
+  client.subscribe(heard)
+  await client.call('articles.get', { id: 'a' })
+  isDead = true
+  /** The seconds until there is an answer. */
+  const waitFor = async (work: Promise<unknown>) => {
+    const begin = Date.now()
+    let end = 0
+    void work.finally(() => {
+      end = Date.now()
+    })
+    while (!end) await vi.advanceTimersByTimeAsync(500)
+    return (end - begin) / 1000
+  }
+  expect(await waitFor(client.call('articles.get', { id: 'a' }))).toBeLessThan(21)
+  expect(await waitFor(client.call('articles.get', { id: 'a' }))).toBeLessThan(2)
+  const mark = { ids: ['a'], id: 'a', read: true }
+  expect(await waitFor(client.call('articles.mark', mark as never))).toBe(0)
+  expect(waiting()).toEqual(['a'])
+
+  // Nothing of what was shown meanwhile stays old.
+  isDead = false
+  expect(heard).not.toHaveBeenCalled()
+  await client.call('articles.get', { id: 'a' })
+  expect(heard).toHaveBeenCalledOnce()
+  vi.useRealTimers()
+})
+
+test('waits for an AI that writes the briefing longer than for the rest', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('fetch', (_: string, { signal }: RequestInit) => {
+    const answer = new Promise((done) => setTimeout(done, 90_000, Response.json({ text: 'News' })))
+    const end = new Promise((_, reject) =>
+      signal?.addEventListener('abort', () => reject(signal.reason)),
+    )
+    return Promise.race([answer, end])
+  })
+  const briefing = httpClient('./api', () => {}).call('summaries.visit', {})
+  const text = expect(briefing).resolves.toEqual({ text: 'News' })
+  await vi.advanceTimersByTimeAsync(90_000)
+  await text
+  vi.useRealTimers()
+})
+
+test('gives nothing of one person to the next one who signs in on this browser', async () => {
+  /** Whose cookie the browser has, and what the server took from whom. */
+  let signedIn = 'Anna'
+  const taken: string[] = []
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('fetch', async (_: string, { headers, body }: RequestInit) => {
+    if (signedIn === '') throw new TypeError('Failed to fetch')
+    const { 'X-Flugpost-Person': person } = headers as Record<string, string>
+    if (person !== signedIn) return Response.json({ error: 'Please sign in.' }, { status: 401 })
+    taken.push(`${signedIn}: ${JSON.parse(String(body)).text}`)
+    return Response.json(null)
+  })
+  const note = (client: Client, text: string) => client.call('articles.note', { id: 'a', text })
+  await meet('Anna')
+  const signedOut = vi.fn()
+  const old = httpClient('./api', signedOut)
+  await note(old, 'one')
+  signedIn = ''
+  await note(old, 'private')
+
+  // Her session has ended, and Ben signs in while her window is still open beside his.
+  signedIn = 'Ben'
+  old.subscribe(() => {})
+  sources[0]?.onopen?.()
+  await vi.waitFor(() => expect(signedOut).toHaveBeenCalled())
+  expect(waiting()).toEqual(['a'])
+  expect(await meet('Ben', true)).toBe(true)
+  const next = httpClient('./api', () => {})
+  await note(next, 'two')
+  await expect(note(old, 'more')).rejects.toThrow('Please sign in again.')
+  expect(taken).toEqual(['Anna: one', 'Ben: two'])
+  expect(waiting()).toEqual([])
+})
+
+test('loads the alerts and filters of another device again after the connection was gone', () => {
+  const topics: string[] = []
+  httpClient('./api', () => {}).subscribe(
+    (event) => event.type === 'changed' && topics.push(...event.topics),
+  )
+  const source = sources[0] as (typeof sources)[number]
+  source.onopen?.()
+  expect(topics).toEqual([])
+  source.readyState = 0
+  source.onerror?.()
+  source.onopen?.()
+  expect(topics).toContain('rules')
+  // Someone may be reading in an open list.
+  expect(topics).not.toContain('lists')
 })

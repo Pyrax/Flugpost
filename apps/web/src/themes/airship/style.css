@@ -55,7 +55,7 @@
     --calm: 45%;
   }
   .brand {
-    font-size: 1.75rem;
+    font-size: min(1.75rem, 11.5vw / var(--zoom));
     letter-spacing: -0.02em;
   }
   /* No text decoration, because it would leave out the name, which is a box of its own. */
@@ -282,6 +282,10 @@
     top: calc(50cqh - 291 * var(--unit));
     width: calc(710 * var(--unit));
     height: calc(460 * var(--unit));
+    /* In a wide window it is only so large that the whole board is seen. A phone on its side is too low for that. */
+    @media (min-height: 500.02px) {
+      --unit: clamp(100cqh / 330, 100cqw / 640, 100cqh / 300);
+    }
   }
 
   @container (max-width: 1100px) {
@@ -332,7 +336,7 @@
       height: 60vw;
     }
     .story-lead .story-title {
-      font-size: min(2.9rem, 14.5vw);
+      font-size: min(2.9rem, 14.5vw / var(--zoom));
     }
     .story-lead .story-excerpt {
       font-size: 1.0625rem;

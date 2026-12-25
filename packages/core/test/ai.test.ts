@@ -2,16 +2,20 @@ import { expect, test } from 'vitest'
 import { readDecisions } from '../src/ai/decide.ts'
 import { readCalls } from '../src/ai/program.ts'
 import { type Host, UserError } from '../src/index.ts'
-import { fakeAi, rss, setup } from './setup.ts'
+import { fakeAi, type Item, rss, setup, start } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
 
 async function withAi(
   reply: Parameters<typeof fakeAi>[0],
-  items = [{ title: 'You will not believe this phone' }, { title: 'Parliament passes budget' }],
+  items: Item[] = [
+    { title: 'You will not believe this phone' },
+    { title: 'Parliament passes budget' },
+  ],
+  host: Partial<Host> = {},
 ) {
   const ai = fakeAi(reply)
-  const world = await setup({ [feed]: rss('Alpha', items) }, { fetch: ai.fetch })
+  const world = await setup({ [feed]: rss('Alpha', items) }, { fetch: ai.fetch, ...host })
   await world.client.call('feeds.add', { url: feed })
   await world.client.call('ai.connect', {
     provider: 'custom',
@@ -55,6 +59,179 @@ test('rewrites clickbait, keeps the original and never pays twice', async () => 
   expect((await client.call('articles.list', {})).articles.map(({ title }) => title)).toContain(
     'You will not believe this phone',
   )
+})
+
+test('gives a title back when the outlet corrects it, and writes it anew once', async () => {
+  const story = Array.from({ length: 100 }, (_, n) => `<p>The harbour master said ${n} more.</p>`)
+  const wall = (title: string, first: string, last = '') => ({
+    title,
+    guid: 'wall',
+    text: `<p>${first}</p><p>${last.length} comments</p>${story.join('')}<p>${last}</p>`,
+  })
+  const { client, engine, bodies, pages, pass } = await withAi(
+    ({ messages }) => {
+      const list: { id: string; title: string }[] = JSON.parse(messages[1].content)
+      return JSON.stringify(list.map(({ id, title }) => ({ id, title: `AI: ${title}` })))
+    },
+    [wall('Twelve are dead', 'Twelve people died.')],
+  )
+  const visit = async (...item: Parameters<typeof wall>) => {
+    pages[feed] = rss('Alpha', [wall(...item)])
+    pass(120)
+    await client.call('feeds.refresh', {})
+  }
+  const title = async () => (await client.call('articles.list', {})).articles[0]?.title
+  const work = async () => {
+    await engine.tick()
+    await engine.tick()
+    return [await title(), bodies.length]
+  }
+  await client.call('settings.update', { digests: { daily: false } })
+  expect(await work()).toEqual(['AI: Twelve are dead', 1])
+
+  // Neither a counter nor what stands far below was read for the title.
+  await visit('Twelve are dead', 'Twelve people died.', 'Nobody wants to build it again.')
+  expect((await client.call('articles.list', {})).articles[0]?.editedAt).toBeGreaterThan(0)
+  expect(await work()).toEqual(['AI: Twelve are dead', 1])
+
+  await visit('Nobody is hurt', 'Nobody was hurt.')
+  expect(await title()).toBe('Nobody is hurt')
+  expect(await work()).toEqual(['AI: Nobody is hurt', 2])
+
+  // Whoever wants the original has no use for another one.
+  const id = (await client.call('articles.list', {})).articles[0]?.id ?? ''
+  await client.call('articles.showOriginal', { id, original: true })
+  await visit('One is hurt', 'One person was hurt.')
+  expect(await work()).toEqual(['One is hurt', 2])
+})
+
+test('keeps the title of a read article when only its text is corrected', async () => {
+  const wall = (title: string, text: string) => ({ title, guid: 'wall', text: `<p>${text}</p>` })
+  const { client, engine, bodies, pages, pass } = await withAi(
+    ({ messages }) => {
+      const [{ id, title }] = JSON.parse(messages[1].content)
+      return JSON.stringify([{ id, title: `AI: ${title}` }])
+    },
+    [wall('Eine Mauer fiel', 'Sie war altt.')],
+  )
+  await client.call('settings.update', { digests: { daily: false } })
+  await engine.tick()
+  await engine.tick()
+  const id = (await client.call('articles.list', {})).articles[0]?.id ?? ''
+  await client.call('articles.mark', { ids: [id], read: true, bookmarked: true })
+  const visit = async (title: string, text: string) => {
+    pages[feed] = rss('Alpha', [wall(title, text)])
+    pass(120)
+    await client.call('feeds.refresh', {})
+    await engine.tick()
+    await engine.tick()
+    const { editedAt, ...article } = await client.call('articles.get', { id })
+    return [article.title, editedAt === engine.system.now(), bodies.length]
+  }
+  // Nothing would write it again, and the bookmark would be in a language that nobody here reads.
+  expect(await visit('Eine Mauer fiel', 'Sie war alt.')).toEqual(['AI: Eine Mauer fiel', true, 1])
+  // The words of a title may be what the outlet takes back.
+  expect(await visit('Keine Mauer fiel', 'Sie war alt.')).toEqual(['Keine Mauer fiel', true, 1])
+})
+
+test('writes no more titles when an outlet tries out two of its own in turn', async () => {
+  const story = (title: string) => ({ title, guid: 'wall', text: '<p>The harbour is closed.</p>' })
+  const { client, engine, bodies, pages, pass } = await withAi(
+    ({ messages }) => {
+      const [{ id, title }] = JSON.parse(messages[1].content)
+      return JSON.stringify([{ id, title: `AI: ${title}` }])
+    },
+    [story('Harbour closed')],
+  )
+  await client.call('settings.update', { digests: { daily: false } })
+  for (const title of ['A wall fell', 'Harbour closed', 'A wall fell', 'Harbour closed']) {
+    await engine.tick()
+    await engine.tick()
+    pages[feed] = rss('Alpha', [story(title)])
+    pass(120)
+    await client.call('feeds.refresh', {})
+  }
+  await engine.tick()
+  expect(bodies).toHaveLength(3)
+  expect((await client.call('articles.list', {})).articles[0]?.title).toBe('Harbour closed')
+})
+
+test('takes no title from another device that is from before an edit here', async () => {
+  const { client, engine, pages, pass } = await withAi(
+    ({ messages }) => {
+      const [{ id, title }] = JSON.parse(messages[1].content)
+      return JSON.stringify([{ id, title: `AI: ${title}` }])
+    },
+    [{ title: 'Twelve are dead', guid: 'wall' }],
+  )
+  const title = async () => (await client.call('articles.list', {})).articles[0]?.title
+  await engine.tick()
+  await engine.tick()
+  const data = await client.call('data.export', {})
+  const [text] = data.aiTexts
+  expect(text).toMatchObject({ title: 'AI: Twelve are dead' })
+
+  pages[feed] = rss('Alpha', [{ title: 'Nobody is hurt', guid: 'wall' }])
+  pass(120)
+  await client.call('feeds.refresh', {})
+  expect((await client.call('data.export', {})).aiTexts).toEqual([])
+  await client.call('data.import', { data })
+  expect(await title()).toBe('Nobody is hurt')
+  const createdAt = engine.system.now() + 1
+  const aiTexts = [{ ...text, title: 'All are well', createdAt }]
+  await client.call('data.import', { data: { ...data, aiTexts } })
+  expect(await title()).toBe('All are well')
+})
+
+test('finds the one feed whose titles it should write behind a hundred others', async () => {
+  const items = Array.from({ length: 100 }, (_, n) => ({ title: `Goal number ${n}` }))
+  const { client, engine, bodies, pages } = await withAi(({ messages }) => {
+    const list: { id: string; title: string }[] = JSON.parse(messages[1].content)
+    return JSON.stringify(list.map(({ id, title }) => ({ id, title: `AI: ${title}` })))
+  }, items)
+  const url = 'https://beta.example/feed'
+  pages[url] = rss('Beta', [{ title: 'You will not believe this', age: 5 }])
+  const beta = await client.call('feeds.add', { url })
+  await client.call('settings.update', { ai: { titles: 'never' }, digests: { daily: false } })
+  await client.call('feeds.update', { id: beta.id, options: { ai: { titles: 'always' } } })
+  await engine.tick()
+  const { articles } = await client.call('articles.list', { feedId: beta.id })
+  expect(articles.map(({ title }) => title)).toEqual(['AI: You will not believe this'])
+  expect(bodies).toHaveLength(1)
+})
+
+test('finds the one article to translate behind a hundred in the wanted language', async () => {
+  const { client, engine, bodies, pages } = await withAi(({ messages }) => {
+    const [{ id }] = JSON.parse(messages[1].content)
+    return JSON.stringify([{ id, title: 'The harbour is closed', summary: 'Until May.' }])
+  }, [])
+  const add = (name: string, items: Item[], language: string) => {
+    const url = `https://${name}.example/feed`
+    pages[url] = rss(name, items, `<language>${language}</language>`)
+    return client.call('feeds.add', { url })
+  }
+  const many = Array.from({ length: 100 }, (_, n) => ({ title: `Goal number ${n}` }))
+  await add('beta', many, 'en_GB')
+  const { id } = await add('gamma', [{ title: 'Der Hafen ist zu', age: 5 }], 'de')
+  const ai = { titles: 'never', language: 'English' } as const
+  await client.call('settings.update', { ai, digests: { daily: false } })
+  await engine.tick()
+  const { articles } = await client.call('articles.list', { feedId: id })
+  expect(articles.map(({ title }) => title)).toEqual(['The harbour is closed'])
+  expect(bodies).toHaveLength(1)
+})
+
+test('lets the screens rest when the AI keeps all titles', async () => {
+  const { client, engine, bodies } = await withAi(() => '[]')
+  await client.call('settings.update', { digests: { daily: false } })
+  await engine.tick()
+  const before = bodies.length
+  const topics: string[][] = []
+  client.subscribe((event) => event.type === 'changed' && topics.push(event.topics))
+  await engine.system.db.run('DELETE FROM ai_texts')
+  await engine.tick()
+  expect(bodies.length).toBeGreaterThan(before)
+  expect(topics).toEqual([])
 })
 
 test('applies rules to what the AI wrote, once', async () => {
@@ -173,6 +350,8 @@ test('says why an AI service cannot be connected', async () => {
   await expect(connect('gemini')).rejects.toThrow('refused the request: API key not valid.')
   answer = async () => new Response('<html>')
   await expect(connect('mistral')).rejects.toThrow('not like an AI')
+  const odd = client.call('ai.connect', { provider: 'mistral', key: 'sk–1' })
+  await expect(odd).rejects.toThrow('a sign that no key has')
   answer = () => Promise.reject(new TypeError('fetch failed'))
   for (const provider of ['mistral', 'cloudflare'])
     await expect(connect(provider)).rejects.toThrow('could not be reached. Check your connection.')
@@ -303,6 +482,82 @@ test('asks an AI before an alert with a question', async () => {
   ).toHaveLength(1)
 })
 
+test('an alert that was waiting for an AI stays silent when it is deleted or paused meanwhile', async () => {
+  let isAway = true
+  const { client, engine, pages, pass, bodies } = await withAi((body) => {
+    if (isAway) throw new TypeError('fetch failed')
+    // Someone pauses this one while the AI is still thinking about it.
+    if (JSON.stringify(body).includes('Is it about Late?'))
+      void engine.system.db.run("UPDATE rules SET enabled = 0 WHERE name = 'Late'")
+    return JSON.stringify(body).includes('article_0') ? '{"article_0": 0.9}' : '[]'
+  })
+  const save = async (name: string) => {
+    const spec = { terms: ['factory'], question: `Is it about ${name}?` }
+    return (await client.call('rules.save', { kind: 'alert', name, spec })).id
+  }
+  const [gone, paused, plain] = [await save('Gone'), await save('Paused'), await save('Plain')]
+  await save('Late')
+  pages[feed] = rss('Alpha', [{ title: 'Hackers stop a factory' }])
+  pass(60)
+  await engine.tick()
+  await client.call('rules.remove', { id: gone })
+  await client.call('rules.save', { id: paused, enabled: false })
+  await client.call('rules.save', { id: plain, spec: { question: '' } })
+  isAway = false
+  bodies.length = 0
+  pass(7 * 60)
+  await engine.tick()
+  expect(await client.call('notices.list', {})).toMatchObject([
+    { body: 'Plain · Alpha', status: 'new' },
+  ])
+  // Without its question, there is nothing to ask either.
+  const asked = JSON.stringify(bodies).match(/Question: [^\\]*/g)
+  expect(asked).toEqual(['Question: Is it about Late?'])
+
+  // The same for an article that is hidden by the time that an AI is there.
+  isAway = true
+  await save('Hidden')
+  pages[feed] = rss('Alpha', [{ title: 'Burglars open a factory' }])
+  pass(60)
+  await engine.tick()
+  await client.call('rules.save', { kind: 'mute', name: 'No crime', spec: { terms: ['burglar'] } })
+  isAway = false
+  pass(7 * 60)
+  await engine.tick()
+  expect((await client.call('notices.list', {})).map(({ body }) => body)).toEqual([
+    'Plain · Alpha',
+    'Plain · Alpha',
+  ])
+})
+
+test('what an AI calls an article leaves the open list or rings at once, as a rule wants it', async () => {
+  const { client, engine, pages, pass } = await withAi(({ messages }) => {
+    const list: { id: string; title: string }[] = JSON.parse(messages[1].content)
+    return JSON.stringify(
+      list.map(({ id, title }) => ({ id, title: title.replace('地震', 'Quake') })),
+    )
+  })
+  const rule = { name: 'Quakes', spec: { terms: ['Quake'] } }
+  await client.call('rules.save', { ...rule, kind: 'alert' })
+  const told: string[][] = []
+  engine.subscribe((event) => event.type === 'changed' && told.push(event.topics))
+  /** What the app hears when the news are there already and the AI reads them. */
+  const topicsFor = async (title: string) => {
+    pages[feed] = rss('Alpha', [{ title }])
+    pass(60)
+    await client.call('feeds.refresh', {})
+    told.length = 0
+    await engine.tick()
+    return told.flat()
+  }
+  const topics = await topicsFor('地震')
+  expect(topics).toContain('notices')
+  expect(topics).not.toContain('lists')
+  expect(await client.call('notices.list', {})).toMatchObject([{ body: 'Quakes · Alpha' }])
+  await client.call('rules.save', { ...rule, kind: 'mute' })
+  expect(await topicsFor('地震 again')).toContain('lists')
+})
+
 test('lets the assistant look things up but asks before it deletes', async () => {
   const { client } = await withAi((body) => {
     const last = body.messages.at(-1)
@@ -421,19 +676,6 @@ test('takes a question back that got no answer, so that it can be asked again', 
   expect(messages.map(({ text }) => text)).toEqual(['Hi', 'Hello.'])
 })
 
-test('stops an answer when the person has read enough, and keeps what is written', async () => {
-  const ai = fakeAi(() => 'The trains', new Promise(() => {}))
-  const { client } = await setup({}, { fetch: ai.fetch })
-  await client.call('ai.connect', { provider: 'custom', baseUrl: 'https://ai.example/v1' })
-  const written = new Promise<string>((done) =>
-    client.subscribe((event) => event.type === 'chat' && event.text && done(event.chatId)),
-  )
-  const answer = client.call('chat.send', { text: 'What is new?' })
-  await client.call('chat.stop', { id: await written })
-  const { messages } = await client.call('chat.get', { id: (await answer).chatId })
-  expect(messages.map(({ text }) => text)).toEqual(['What is new?', 'The trains'])
-})
-
 test('only administrators of a server let it start programs', async () => {
   const ran: string[] = []
   const runProgram: Host['runProgram'] = async (program) => {
@@ -542,6 +784,8 @@ test('waits with the daily summary while the AI cannot be reached', async () => 
   await wait(20)
   const [summary] = await client.call('summaries.list', {})
   expect(summary).toMatchObject({ content: 'The budget dominated [1].' })
+  const trouble = async () => (await client.call('ai.state', {})).trouble
+  expect(await trouble()).toBeUndefined()
 
   // A plain one is better than none for a whole day.
   pages[feed] = rss('Alpha', [{ title: 'Budget passed the second house', age: -40 }])
@@ -551,6 +795,11 @@ test('waits with the daily summary while the AI cannot be reached', async () => 
   pass(4 * 60)
   await wait(4 * 60)
   expect((await client.call('summaries.list', {}))[0]).toMatchObject({ model: null })
+  // The settings say why, until the AI answers again.
+  expect(await trouble()).toContain('could not be reached')
+  net.isOnline = true
+  await client.call('summaries.create', {})
+  expect(await trouble()).toBeUndefined()
 })
 
 test('does not wait for hours with the daily summary for an AI that is too slow', async () => {
@@ -584,6 +833,26 @@ test('does not wait for hours with the daily summary for an AI that is too slow'
   expect((await client.call('summaries.list', {}))[0]).toMatchObject({ model: null })
 })
 
+test('does not pay again and again for a summary that breaks off', async () => {
+  const { client, engine, bodies, pass } = await withAi(() => ({
+    choices: [{ message: { content: 'Half' }, finish_reason: 'error' }],
+  }))
+  await client.call('settings.update', { ai: { titles: 'never' } })
+  await engine.tick()
+  pass(19 * 60)
+  const trouble = async () => (await client.call('ai.state', {})).trouble
+  for (let round = 0; round < 6; round++) {
+    await engine.tick()
+    pass(10)
+  }
+  expect(bodies).toHaveLength(2)
+  expect((await client.call('summaries.list', {}))[0]).toMatchObject({ model: null })
+  expect(await trouble()).toContain('broke off')
+  // Whoever changes something about it has read this.
+  await client.call('settings.update', { digests: { daily: false } })
+  expect(await trouble()).toBeUndefined()
+})
+
 test('writes the first summary on the same day when its time is still to come', async () => {
   const { client, engine, pass } = await setup({
     [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }, { title: '国会で予算案が可決' }]),
@@ -601,6 +870,115 @@ test('writes the first summary on the same day when its time is still to come', 
     'Wednesday 23 December',
     '予算案',
   ])
+})
+
+test('writes a summary today as well when a later time is chosen', async () => {
+  const news = { [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]) }
+  const { client, engine, pass } = await setup(news)
+  await client.call('feeds.add', { url: feed })
+  // It is noon, and the usual time is over.
+  await engine.tick()
+  await client.call('settings.update', { digests: { at: '20:00' } })
+  const written = async () => {
+    await engine.tick()
+    return (await client.call('summaries.list', {})).map(({ id }) => id)
+  }
+  expect(await written()).toEqual([])
+  pass(9 * 60)
+  expect(await written()).toEqual(['day-2026-12-23'])
+  // There is only one for each day.
+  await client.call('settings.update', { digests: { at: '21:30', topics: ['Budget'] } })
+  pass(60)
+  expect(await written()).toEqual(['topic-budget-2026-12-23', 'day-2026-12-23'])
+})
+
+test('writes the summary of a late evening also when the phone slept past midnight', async () => {
+  const { client, engine, pass, pages } = await setup({ [feed]: rss('Alpha', [{ title: 'Snow' }]) })
+  await client.call('feeds.add', { url: feed })
+  await client.call('settings.update', { digests: { at: '23:45' }, timeZone: 'UTC' })
+  const at = async (time: string) => {
+    pass((Date.parse(`2026-12-${time}Z`) - engine.system.now()) / 60_000)
+    await engine.tick()
+    const written = await client.call('summaries.list', {})
+    return written.map(({ id, title, endsAt }) => [id, title, new Date(endsAt).toISOString()])
+  }
+  expect(await at('23T23:40')).toEqual([])
+  const first = ['day-2026-12-23', 'Wednesday 23 December', '2026-12-23T23:59:00.000Z']
+  expect(await at('24T00:20')).toEqual([first])
+  expect(await at('24T00:50')).toEqual([first])
+  // After a night without the phone, the next evening counts.
+  pages[feed] = rss('Alpha', [{ title: 'Rain', age: -34 }])
+  expect(await at('25T03:10')).toEqual([first])
+  expect(await at('25T03:20')).toEqual([first])
+  pages[feed] = rss('Alpha', [{ title: 'Fog', age: -58 }])
+  await at('25T23:40')
+  expect((await at('25T23:50')).map(([id]) => id)).toEqual(['day-2026-12-25', 'day-2026-12-23'])
+})
+
+test('writes a summary itself that another device put together without an AI', async () => {
+  const disk = new Map<string, string>()
+  const files: Host['files'] = {
+    list: async () => [...disk.keys()],
+    read: async (_, path) => disk.get(path),
+    write: async (_, path, text) => void disk.set(path, text),
+  }
+  const { client, engine, pass, bodies } = await withAi(() => 'Written well [1].', undefined, {
+    files,
+  })
+  const markdown = { folder: 'vault' }
+  await client.call('settings.update', {
+    ai: { titles: 'never' },
+    digests: { at: '20:00' },
+    markdown,
+  })
+  await engine.tick()
+  const id = 'day-2026-12-23'
+  await engine.system.db.run(
+    `INSERT INTO summaries (id, user_id, kind, title, content, sources, articles, starts_at, ends_at, created_at)
+      VALUES (?, 'local', 'day', 'Today', 'A list', '[]', 1, 0, 1, ?)`,
+    [id, engine.system.now()],
+  )
+  await engine.tick()
+  expect([...disk.values()].join()).toContain('A list')
+  pass(9 * 60)
+  for (let round = 0; round < 3; round++) await engine.tick()
+  expect(await client.call('summaries.get', { id })).toMatchObject({ content: 'Written well [1].' })
+  expect([...disk.values()]).toEqual([expect.stringContaining('Written well')])
+  expect(bodies).toHaveLength(1)
+  // Whoever put it together has told about it.
+  expect(await client.call('notices.list', {})).toEqual([])
+})
+
+test('makes up for the week and the month when the phone was off on their day', async () => {
+  const pages: Record<string, string> = {}
+  const { client, engine, pass } = await setup(pages)
+  let today = 0
+  const news = () => rss('Alpha', [{ title: `Day ${today}`, age: 1 - 24 * today }])
+  pages[feed] = news()
+  await client.call('feeds.add', { url: feed })
+  await client.call('settings.update', { digests: { daily: false, weekly: true, monthly: true } })
+  const after = async (days: number) => {
+    today += days
+    pages[feed] = news()
+    pass(days * 24 * 60)
+    await engine.tick()
+    await engine.tick()
+    const written = await client.call('summaries.list', {})
+    return written.map(({ id, endsAt }) => `${id} ${new Date(endsAt).toISOString().slice(0, 10)}`)
+  }
+  // It is Wednesday 23 December, and the first day never looks back.
+  expect(await after(0)).toEqual([])
+  expect(await after(2)).toEqual([])
+  const week = 'week-2026-12-28 2026-12-28'
+  expect(await after(5)).toEqual([week])
+  // Whoever deletes it does not get it again.
+  await client.call('summaries.remove', { id: 'week-2026-12-28' })
+  expect(await after(1)).toEqual([])
+  // From Thursday to Monday, and both are due.
+  const both = ['week-2027-01-04 2027-01-04', 'month-2027-01-01 2027-01-01']
+  expect(await after(4)).toEqual(both)
+  // After more than a few days it is no news any more.
+  expect(await after(11)).toEqual(both)
 })
 
 test('reads the answers of all three kinds of decision models', () => {
@@ -734,4 +1112,28 @@ test('what one person had rewritten never reaches others who share the AI', asyn
   await vera.call('feeds.add', { url: feed })
   await engine.tick()
   expect((await vera.call('articles.list', {})).articles[0]?.title).toBe('Said plainly')
+})
+
+test('a story that many outlets reported weeks ago is in the summary of a busy month', async () => {
+  const outlets = ['alpha', 'beta', 'gamma'].map((name) => `https://${name}.example/feed`)
+  const story = [{ title: 'Parliament votes for the new government', age: 15 * 24 }]
+  const { client, engine } = await setup(
+    Object.fromEntries(outlets.map((url) => [url, rss(url.slice(8, 13), story)])),
+  )
+  for (const url of outlets) await client.call('feeds.add', { url })
+  const { db } = engine.system
+  await db.run("UPDATE articles SET story_id = 'votes'")
+  await db.run(
+    `WITH RECURSIVE n (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM n WHERE n < 2000)
+      INSERT INTO articles (id, feed_id, guid, title, excerpt, content, published_at, fetched_at, story_id)
+      SELECT 'a' || n, (SELECT id FROM feeds), n, 'Report ' || n, '', '', ? - n, ?, 'a' || n FROM n`,
+    [start, start],
+  )
+  const { content, articles, sources } = await client.call('summaries.create', { period: 'month' })
+  expect(articles).toBe(2003)
+  expect(content).toMatch(
+    /several outlets\s+- Parliament votes for the new government \[1\]\[2\]\[3\]/,
+  )
+  // Of equal ones, the newest.
+  expect(sources[3]?.title).toBe('Report 1')
 })

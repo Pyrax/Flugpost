@@ -12,12 +12,43 @@ use tauri_plugin_http::reqwest::{
 
 /// One for all pages, because getting ready for encryption takes a while too.
 static CLIENT: LazyLock<Client> = LazyLock::new(|| {
-    Client::builder()
-        // The engine follows redirects itself, because a key must not go to another website.
+    // The engine follows redirects itself, because a key must not go to another website.
+    let client = Client::builder()
         .redirect(Policy::none())
-        .build()
-        .expect("the network could not be prepared")
+        // An AI may think for minutes, but a connection is there soon or never.
+        .connect_timeout(Duration::from_secs(20));
+    #[cfg(target_os = "linux")]
+    let client = if knows_proxy() {
+        client
+    } else {
+        client.proxy(reqwest::Proxy::custom(|url| find_proxy(url.as_str())))
+    };
+    client.build().expect("the network could not be prepared")
 });
+
+/// The HTTP client takes a proxy from the environment by itself, and that one comes first.
+#[cfg(target_os = "linux")]
+fn knows_proxy() -> bool {
+    ["http_proxy", "https_proxy", "all_proxy"]
+        .iter()
+        .flat_map(|name| [name.to_string(), name.to_uppercase()])
+        .any(|name| std::env::var(name).is_ok_and(|proxy| !proxy.is_empty()))
+}
+
+/// The proxy that the settings of the desktop name for this address, with their exceptions. WebKit asks them by itself.
+#[cfg(target_os = "linux")]
+#[tauri::command(async)]
+pub fn find_proxy(url: &str) -> Option<String> {
+    use gio::{Cancellable, ProxyResolver, prelude::ProxyResolverExt};
+    if knows_proxy() {
+        return None;
+    }
+    // Some networks have a script for this, which has to be loaded first.
+    let find = || ProxyResolver::default().lookup(url, Cancellable::NONE);
+    let first = tokio::task::block_in_place(find).ok()?.into_iter().next()?;
+    // "direct://" stands for none.
+    first.starts_with("http").then(|| first.into())
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

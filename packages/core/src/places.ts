@@ -1,7 +1,6 @@
 import { clouds, FullError, SignedOutError } from './clouds/index.ts'
 import type { CloudKind, Tokens } from './clouds/types.ts'
 import { type Context, UserError } from './context.ts'
-import type { Db } from './db.ts'
 import { isUntrusted, noTrust } from './http.ts'
 import { newId } from './id.ts'
 import type { Told } from './parts.ts'
@@ -37,6 +36,8 @@ export type Problem = Pick<SyncState, 'error' | 'signedOut' | 'isFull'>
 
 export interface Progress extends Problem {
   at: number
+  /** Whether the place can be used, although something in the round may have failed. */
+  isReached?: boolean
   /** When everything last went to the place, and what the place has seen since. */
   told?: Told
   /**
@@ -46,36 +47,42 @@ export interface Progress extends Problem {
   prints?: Record<string, string[]>
   /** The versions of the files that are in this database already. */
   seen?: Record<string, string>
+  /** How often telling everything has failed, when it did last, and why. That is shown until it works. */
+  failed?: { at: number; count: number; problem: Problem }
 }
+
+type Status = Omit<Progress, 'told' | 'prints' | 'seen'> & { told?: Pick<Told, 'at'> }
+
+/**
+ * Telling everything can be megabytes, and a phone pays for them. So each time it fails, the pause is twice as long.
+ * What is new goes to the place meanwhile. Only a place that knows nothing yet does not have to wait for a day.
+ */
+export const isResting = ({ failed, told }: Pick<Progress, 'failed' | 'told'>, now: number) =>
+  failed !== undefined &&
+  now >= failed.at &&
+  now - failed.at < Math.min(10 * 60_000 * 2 ** (failed.count - 1), (told ? 24 : 1) * 3600_000)
 
 export const placeKey = 'secret:sync'
 export const stateKey = 'device:sync'
-
-const lines = new WeakMap<Db, Map<string, Promise<unknown>>>()
-
-/** Work of the same name happens one after the other for each person. */
-export function inTurn<Result>(
-  { db, userId }: Context,
-  name: string,
-  run: () => Promise<Result>,
-): Promise<Result> {
-  const line = lines.get(db) ?? new Map<string, Promise<unknown>>()
-  lines.set(db, line)
-  const key = `${name} ${userId}`
-  const result = (line.get(key) ?? Promise.resolve()).then(run, run)
-  line.set(key, result)
-  const leave = () => {
-    if (line.get(key) === result) line.delete(key)
-  }
-  result.then(leave, leave)
-  return result
-}
 
 export const readPlace = (context: Context) =>
   readValue<Place | null>(context.db, context.userId, placeKey)
 
 export const readProgress = (context: Context) =>
   readValue<Progress | null>(context.db, context.userId, stateKey)
+
+/**
+ * The same without what the place has seen. For someone who reads a lot, that is a megabyte, and whether a round is due
+ * is asked every minute.
+ */
+export async function readStatus({ db, userId }: Context) {
+  const [row] = await db.all<{ value: string }>(
+    `SELECT json_remove(value, '$.told.names', '$.told.own', '$.prints', '$.seen') AS value FROM settings
+      WHERE user_id = ? AND key = ?`,
+    [userId, stateKey],
+  )
+  return row && (JSON.parse(row.value) as Status | null)
+}
 
 /** Counts at once. A round that is on its way to the old place gives up. */
 export async function writePlace(
@@ -117,7 +124,7 @@ export const nameOf = (place: Place) =>
       : clouds[place.kind].name
 
 export async function syncState(context: Context): Promise<SyncState> {
-  const [place, progress] = await Promise.all([readPlace(context), readProgress(context)])
+  const [place, progress] = await Promise.all([readPlace(context), readStatus(context)])
   if (!place) return {}
   const { at, error, signedOut, isFull } = progress ?? {}
   return {
@@ -136,9 +143,12 @@ export const problemOf = (place: Place, error: unknown): Problem => ({
   error:
     error instanceof UserError
       ? error.message
-      : 'url' in place && isUntrusted(error)
-        ? noTrust(new URL(place.url).host)
-        : `${place.kind === 'webdav' ? 'The storage' : nameOf(place)} could not be reached.`,
+      : place.kind === 'folder' && typeof error === 'string'
+        ? // The app has put it into words, such as that the disk is full.
+          error
+        : 'url' in place && isUntrusted(error)
+          ? noTrust(new URL(place.url).host)
+          : `${place.kind === 'webdav' ? 'The storage' : nameOf(place)} could not be reached.`,
   signedOut: error instanceof SignedOutError || undefined,
   isFull: error instanceof FullError || undefined,
 })

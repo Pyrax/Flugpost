@@ -1,5 +1,6 @@
 import {
   askForWhole,
+  isComic,
   lookForEdits,
   readAloud,
   useReadOnOpen,
@@ -7,7 +8,15 @@ import {
 } from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { guessLanguage, langOf } from '@flugpost/app/content'
-import { knownArticle, queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
+import {
+  knownArticle,
+  patchArticles,
+  queries,
+  queryOf,
+  useClient,
+  useData,
+  useRun,
+} from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rule-about'
 import { rememberPlace, shown } from '@flugpost/app/shown'
@@ -25,7 +34,7 @@ import {
   FileDown,
   FileText,
   Link,
-  MailOpen,
+  Mail,
   MessageCircle,
   NotebookPen,
   Puzzle,
@@ -43,14 +52,15 @@ import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
 import { usePlugins } from '../plugins/enabled.ts'
 import { ArticlePanels, runArticleAction } from '../plugins/host.tsx'
-import { Button, cx, IconButton, Loading, Problem } from '../ui/index.tsx'
+import { Button, cx, Empty, IconButton, Loading, Problem } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { canShare, useArticleActions } from './actions.ts'
 import { compare, Edited, TitleChange, useIsComparing } from './Change.tsx'
 import { AiText } from './Content.tsx'
 import { isPrivate } from './Email.tsx'
+import { useJumps } from './jumps.ts'
 import { LargePicture } from './LargePicture.tsx'
-import { type Hero, noteEditor, sendTo, useTextSize } from './open.tsx'
+import { type Hero, noteEditor, sendTo, useSameLine, useTextSize } from './open.tsx'
 import { PullForMore } from './Pulls.tsx'
 import { Rewrite } from './Rewrite.tsx'
 import { neighbor, openNeighbor } from './shown.ts'
@@ -72,6 +82,9 @@ export function Reader({
   const { data: article, error, refetch } = useData('articles.get', { id })
   // A list has the title and the summary already, also when the text takes a while or does not come.
   const known = article ?? knownArticle(id)
+  // An article without a word may be a comic. Only its text tells, and nothing should come and go.
+  const mayHaveHero = article ? !isComic(article) : Boolean(known?.excerpt)
+  const hasHero = Boolean(known?.imageUrl) && mayHaveHero
   const scroller = useRef<HTMLElement>(null)
   useReadOnOpen(id)
   useEffect(() => {
@@ -80,6 +93,8 @@ export function Reader({
   usePageTitle(known?.title)
   useTracking(id)
   usePrefetchNext(id)
+  useJumps(scroller, id)
+  useSameLine(() => scroller.current)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: another article starts at its top
   useEffect(() => {
@@ -88,7 +103,11 @@ export function Reader({
     scroller.current?.focus({ preventScroll: true })
   }, [id])
 
-  const wait = error ? <Problem error={error} retry={() => void refetch()} /> : <Loading />
+  const wait = error ? (
+    <Missing id={id} list={list} error={error} retry={() => void refetch()} />
+  ) : (
+    <Loading />
+  )
   return (
     <article className="pane article">
       <Toolbar article={article} list={list} alone={alone} />
@@ -101,7 +120,7 @@ export function Reader({
       >
         {known ? (
           <div key={known.id} className="reader-body">
-            {known.imageUrl && <Hero article={known} />}
+            {hasHero && <Hero article={known} />}
             {article ? (
               <Body article={article} list={list} />
             ) : (
@@ -112,8 +131,44 @@ export function Reader({
           wait
         )}
       </section>
-      {article && <LargePicture photo={article.imageUrl} />}
+      {article && <LargePicture key={article.id} photo={article.imageUrl} />}
     </article>
+  )
+}
+
+/** A summary stays longer than most of its articles, and still knows where they were. */
+function Missing({
+  id,
+  list,
+  error,
+  retry,
+}: {
+  id: string
+  list: Route
+  error: Error
+  retry: () => void
+}) {
+  const isGone = (error as { status?: number }).status === 404
+  const enabled = isGone && list.view === 'summaries' && Boolean(list.id)
+  const { data } = useData('summaries.get', { id: list.id ?? '' }, { enabled })
+  const source = data?.sources.find((source) => source.id === id)
+  if (!source?.url) return <Problem error={error} retry={isGone ? undefined : retry} />
+  return (
+    <Empty
+      title={source.title}
+      action={
+        <a
+          className="button button-solid"
+          href={source.url}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {t('Read on the website')} <ExternalLink className="size-4" />
+        </a>
+      }
+    >
+      {t('Flugpost deletes articles after a while, but the website may still have this one.')}
+    </Empty>
   )
 }
 
@@ -228,7 +283,8 @@ function Others({ article, list }: { article: Article; list: Route }) {
   const [open, setOpen] = useState(false)
   const { data: feeds } = useData('feeds.list')
   const { data: ai } = useData('ai.state')
-  if (article.others.length === 0) return null
+  // Of an email, it is the same one in another feed.
+  if (article.others.length === 0 || article.mail) return null
   const names = new Map(feeds?.feeds.map(({ id, title }) => [id, title]))
   const [first, second] = article.others
   const name = (!second && names.get(first?.feedId ?? '')) || ''
@@ -259,13 +315,10 @@ function Others({ article, list }: { article: Article; list: Route }) {
               key={other.id}
               href={pathOf({ ...list, article: other.id })}
               className="grid grid-cols-1 gap-0.5 border-line py-2.5 not-first:border-t hover:underline"
+              lang={guessLanguage(other.title) ?? langOf(article)}
             >
               <span className="wrap-anywhere text-muted text-sm">{names.get(other.feedId)}</span>
-              <span
-                className="outside font-medium leading-snug"
-                lang={guessLanguage(other.title) ?? langOf(article)}
-                dir="auto"
-              >
+              <span className="outside wrap-anywhere font-medium leading-snug" dir="auto">
                 {other.title}
               </span>
             </a>
@@ -293,11 +346,16 @@ function Note({ article }: { article: Article }) {
   const run = useRun()
   const open = noteEditor.use() === article.id
   const [draft, setDraft] = useState<string>()
+  /** What the draft was written on: the note as it was then, or what was saved last. */
+  const [base, setBase] = useState('')
   const [known, setKnown] = useState(article.noteText)
   if (known !== article.noteText) {
+    const isThere = draft?.trim() === article.noteText.trim()
     setKnown(article.noteText)
-    // The article has the draft now, or something newer. Until then, without a connection, it is only here.
-    if (!open) setDraft(undefined)
+    if (draft !== undefined && isThere) setBase(draft)
+    // The article has the draft now, or something newer. In an open field, only what was typed since the last save stays.
+    // The same text stays as well, because the cursor may be in the middle of it.
+    if (!open || (draft === base && !isThere)) setDraft(undefined)
   }
   const text = draft ?? article.noteText
   const box = useRef<HTMLTextAreaElement>(null)
@@ -315,11 +373,22 @@ function Note({ article }: { article: Article }) {
       box.current?.scrollIntoView({ block: 'center', behavior: isGrowing ? 'instant' : smooth() })
     }
   }, [open])
+  const write = async (text: string, before: string) => {
+    const done = await run('articles.note', { id: article.id, text, before })
+    if (done === false) return false
+    // Without a connection, there is no answer yet. With one, it also has what another device wrote in the meantime.
+    const noteText = done?.text ?? text.trim()
+    patchArticles([article.id], { note: noteText !== '', noteText })
+    return true
+  }
   const keep = async () => {
-    if (text.trim() === article.noteText.trim()) return
-    if ((await run('articles.note', { id: article.id, text })) === false) return
-    play('save')
-    toast(t('Note saved'))
+    if (text === base || text.trim() === article.noteText.trim()) return
+    if (!(await write(text, base))) return
+    setBase(text)
+    const isGone = !text.trim()
+    play(isGone ? 'done' : 'save')
+    if (isGone) toast(t('Note removed'), { undo: () => void write(base, '') })
+    else toast(t('Note saved'))
   }
   const latest = useRef(keep)
   latest.current = keep
@@ -353,9 +422,13 @@ function Note({ article }: { article: Article }) {
             ref={box}
             className="input"
             aria-label={t('Your note')}
+            dir="auto"
             placeholder={t('Markdown works here')}
             value={text}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              if (draft === undefined) setBase(article.noteText)
+              setDraft(event.target.value)
+            }}
             onKeyDown={(event) => {
               if (
                 event.key === 'Escape' ||
@@ -392,8 +465,6 @@ function Compare({ id, isReady }: { id: string; isReady: boolean }) {
       data-compare
       aria-pressed={isOn}
       disabled={!isReady}
-      // After a click, the keys still scroll the text.
-      onMouseDown={(event) => event.preventDefault()}
       onClick={() => void compare(id, !isOn)}
     >
       <TextQuote className="size-[1.1rem]" />
@@ -425,6 +496,8 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
           )}
           <Button
             look="quiet"
+            // On a phone only the sign is seen. "Remove the bookmark" would be heard as if that was switched on.
+            aria-label={t(article.bookmarked ? 'Bookmarked' : 'Bookmark')}
             aria-pressed={article.bookmarked}
             className={cx(article.bookmarked && 'text-accent')}
             title={`${t(article.bookmarked ? 'Remove the bookmark' : 'Bookmark')} (s)`}
@@ -447,6 +520,7 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
           <Rewrite article={article} />
           <Menu
             label={t('More')}
+            shortcut="."
             trigger={<Ellipsis className="size-5" />}
             items={[
               textSize,
@@ -465,14 +539,14 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
               },
               {
                 label: t('Mark as unread'),
-                icon: <MailOpen />,
+                icon: <Mail />,
                 run: () => {
                   void actions.readStory(article, false)
                   goBack(list)
                 },
               },
               {
-                label: t('Write a note'),
+                label: t(article.noteText ? 'Edit the note' : 'Write a note'),
                 icon: <NotebookPen />,
                 run: () => noteEditor.set(article.id),
               },

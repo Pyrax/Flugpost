@@ -9,8 +9,12 @@ class SignedOut extends Error {}
 /** Marks made without a connection wait here and are sent when it is back. */
 const waitingKey = 'flugpost:waiting'
 const readWaiting = (): [string, unknown][] => JSON.parse(localStorage.getItem(waitingKey) ?? '[]')
-const wait = (name: string, input: unknown) =>
-  localStorage.setItem(waitingKey, JSON.stringify([...readWaiting(), [name, input]].slice(-500)))
+const wait = (name: string, input: unknown) => {
+  const all: [string, unknown][] = [...readWaiting(), [name, input]]
+  // However much someone reads on a long journey, what they wrote stays.
+  const kept = all.filter(([name], at) => name === 'articles.note' || at >= all.length - 500)
+  localStorage.setItem(waitingKey, JSON.stringify(kept))
+}
 
 /** What was marked here or on another device, and when. A list that was kept earlier does not know it. */
 type Marks = Record<string, Partial<Article> & { at: number }>
@@ -44,6 +48,18 @@ function renewed(answer: string, keptAt: number): unknown {
 /** Who is signed in on this browser, for all its windows. */
 export const personKey = 'flugpost:person'
 
+/**
+ * What was kept for one person, such as marks that still wait for the server, is not for the next one. Says whether
+ * there was someone else before.
+ */
+export async function meet(name: string, isNew = false): Promise<boolean> {
+  const before = localStorage.getItem(personKey)
+  const isOther = before !== name
+  if (isOther && (before || isNew)) await forgetPerson()
+  localStorage.setItem(personKey, name)
+  return isOther && Boolean(before)
+}
+
 /** Hears from the server, through one connection for all tabs where the browser can share it. */
 function listen(base: string, tell: (news: News) => void): () => void {
   // Hardly anyone has six tabs of it on a phone, so there each one keeps its own.
@@ -63,6 +79,53 @@ function listen(base: string, tell: (news: News) => void): () => void {
   return () => stop()
 }
 
+/** Whatever happened while the connection was gone is loaded again. Only open lists stay as they are. */
+const missed: EngineEvent = {
+  type: 'changed',
+  topics: [
+    'articles',
+    'feeds',
+    'notices',
+    'summaries',
+    'settings',
+    'chats',
+    'ai',
+    'rules',
+    'accounts',
+    'connections',
+  ],
+}
+
+/** Milliseconds until a server that says nothing counts as gone. */
+const patience = 20_000
+class NoAnswer extends TypeError {}
+
+/** Sends one question to the server. */
+async function ask(base: string, name: string, input: unknown, person: string | null) {
+  const body = JSON.stringify(input ?? {})
+  const ending = new AbortController()
+  // Every server is quick with these. What asks a website or an AI, as the briefing does, may take its time.
+  const isQuick = (kept.has(name) && name !== 'summaries.visit') || later.has(name)
+  const timer = isQuick && setTimeout(() => ending.abort(new NoAnswer()), patience)
+  const response = await fetch(`${base}/call/${name}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(person && { 'X-Flugpost-Person': encodeURIComponent(person) }),
+    },
+    body,
+    signal: ending.signal,
+    // What someone was writing when they closed the page. Browsers allow only little of it.
+    keepalive: globalThis.document?.hidden && body.length < 60_000,
+    // How long the answer itself takes depends on the connection.
+  }).finally(() => timer && clearTimeout(timer))
+  const { ok, status } = response
+  // The server itself sends JSON. What stands in front of it answers in another way while the server does not.
+  const isOurs = response.headers.get('Content-Type')?.includes('json')
+  if (!isOurs && (ok || status >= 500)) throw new TypeError(response.statusText)
+  return { ok, status, answer: isOurs ? await response.json() : undefined }
+}
+
 /** Talks to a Flugpost server. Reading works without a connection from what was loaded before. */
 export function httpClient(base: string, onSignedOut: () => void): Client {
   const listeners = new Set<(event: EngineEvent) => void>()
@@ -78,12 +141,7 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
       if (news.type === 'changed' && news.marks) keepMarks(news.marks)
       tell(news)
     } else {
-      // Whatever happened while the connection was gone is loaded again.
-      if (isBehind)
-        tell({
-          type: 'changed',
-          topics: ['articles', 'feeds', 'notices', 'summaries', 'settings', 'chats', 'ai'],
-        })
+      if (isBehind) tell(missed)
       isBehind = false
       void sendWaiting()
     }
@@ -97,20 +155,18 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
     onSignedOut()
   }
 
+  /** Whom this window is for. The server takes nothing from it any more once someone else has signed in beside it. */
+  let person: string | null = null
+  /** In a bad network, a browser can wait for minutes. Then nobody waits for an answer that was kept, until one comes. */
+  let isStuck = false
   const post = async (name: string, input: unknown) => {
-    const body = JSON.stringify(input ?? {})
-    const response = await fetch(`${base}/call/${name}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body,
-      // What someone was writing when they closed the page. Browsers allow only little of it.
-      keepalive: globalThis.document?.hidden && body.length < 60_000,
+    person ??= localStorage.getItem(personKey)
+    const { ok, status, answer } = await ask(base, name, input, person).catch((error) => {
+      if (error instanceof NoAnswer) isStuck = true
+      throw error
     })
-    const { ok, status } = response
-    // The server itself sends JSON. What stands in front of it answers in another way while the server does not.
-    const isOurs = response.headers.get('Content-Type')?.includes('json')
-    if (!isOurs && (ok || status >= 500)) throw new TypeError(response.statusText)
-    const answer = isOurs ? await response.json() : undefined
+    if (isStuck) tell(missed)
+    isStuck = false
     if (status === 401) {
       signedOut()
       throw new SignedOut(t('Please sign in again.'))
@@ -119,6 +175,21 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
     if (!ok) throw new UserError(answer?.error ?? problem, status)
     return answer
   }
+  const load = (name: string, input: unknown) => {
+    if (!kept.has(name)) return post(name, input)
+    const key = keyOf(name, input)
+    const asked = post(name, input).then((answer) => {
+      void remember(key, answer)
+      return answer
+    })
+    return isStuck ? soon(asked, key) : asked
+  }
+
+  /** Whoever has to sign in again finds there what they were writing, but nobody else who does it here. */
+  const mayWait = (name: string, error: unknown) =>
+    later.has(name) &&
+    (error instanceof TypeError ||
+      (error instanceof SignedOut && person === localStorage.getItem(personKey)))
 
   let isSending = false
   let failures = 0
@@ -146,32 +217,26 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
 
   return {
     async call(name, input) {
-      const isRead = kept.has(name)
-      const key = `${name} ${JSON.stringify(input)}`
       // In their order. Otherwise a bookmark that waits would come back after it was removed.
-      if (later.has(name) && readWaiting().length > 0) {
+      if (later.has(name) && (isStuck || readWaiting().length > 0)) {
         wait(name, input)
         void sendWaiting()
         return undefined as never
       }
       try {
-        const answer = await post(name, input)
-        if (isRead) void remember(key, answer)
-        if (renewing.has(name))
-          void remember(`articles.get ${JSON.stringify({ id: answer.id })}`, answer)
+        const answer = await load(name, input)
+        if (renewing.has(name)) void remember(keyOf('articles.get', { id: answer.id }), answer)
         void sendWaiting()
         return answer
       } catch (error) {
+        if (mayWait(name, error)) wait(name, input)
         // fetch() fails with a TypeError when there is no connection.
         if (!(error instanceof TypeError)) throw error
-        if (isRead) {
-          const old = await recall(key)
+        if (kept.has(name)) {
+          const old = await recall(keyOf(name, input))
           if (old !== undefined) return old as never
         }
-        if (later.has(name)) {
-          wait(name, input)
-          return undefined as never
-        }
+        if (later.has(name)) return undefined as never
         throw new UserError(t('There is no connection to your server.'), 503)
       }
     },
@@ -215,6 +280,18 @@ const later = new Set([
   'summaries.mark',
 ])
 
+/** What was kept, when there is something and no newer answer comes within a second. */
+const soon = async (asked: Promise<unknown>, key: string) => {
+  const isLate = new Promise((done) => setTimeout(done, 1000)).then(() => recall(key))
+  // Only the first of them counts. Someone still hears of a problem when nothing was kept.
+  const old: unknown = await Promise.race([isLate, asked.then(() => undefined)])
+  if (old === undefined) return asked
+  asked.catch(() => {})
+  return old
+}
+
+const keyOf = (name: string, input: unknown) => `${name} ${JSON.stringify(input)}`
+
 const cacheName = 'flugpost-answers'
 const timeHeader = 'X-Kept-At'
 const cacheUrl = (key: string) => `https://answers.invalid/${encodeURIComponent(key)}`
@@ -248,9 +325,10 @@ const forgetReading = async () => {
 
 /** Leaves nothing of the person who was signed in on this browser: answers, waiting marks, their folder and push. */
 export const forgetPerson = async () => {
+  await Promise.allSettled([forgetReading(), forgetFolder(), forgetPush()])
+  // Last, because another window may still have added a mark in the meantime.
   localStorage.removeItem(waitingKey)
   localStorage.removeItem('flugpost:started')
-  await Promise.allSettled([forgetReading(), forgetFolder(), forgetPush()])
 }
 
 async function forgetPush() {

@@ -11,13 +11,15 @@ AI is off until you connect one under Settings, AI. Feeds, alerts by words, sear
 | Ollama, LM Studio                   | desktop, server     | nothing                               | nothing                                              |
 | Claude Code, Codex, OpenCode        | desktop, server     | what your subscription or model costs | the text goes to the provider of the program         |
 | OpenRouter                          | everywhere          | many free models                      | the provider of a free model may learn from the text |
-| Google Gemini                       | everywhere          | has a free tier                       | on the free tier Google may learn from the text      |
+| Google Gemini                       | everywhere          | has a free plan                       | on the free plan Google may learn from the text      |
 | Mistral                             | everywhere          | has a free plan                       | on the free plan Mistral may learn from the text     |
 | Cloudflare Workers AI               | everywhere          | a free allowance each day             | the text goes to Cloudflare                          |
 | Anthropic, OpenAI                   | everywhere          | by use                                | the text goes to the provider                        |
 | Any OpenAI-compatible API or router | everywhere          | depends                               | the text goes to that service                        |
 
-A label at every connection says the same. Keys stay on the device or server where you typed them and are left out of sync and export.
+A label at every connection says the same. Keys stay on the device or server where you typed them and are left out of sync and export. “Change” in the menu of a connection takes a new key or address and keeps the models you chose.
+
+A service of your own that does not list its models needs the name of one. Type it when you connect it.
 
 For Cloudflare, open [Workers AI](https://dash.cloudflare.com/?to=/:account/ai/workers-ai) in the dashboard and choose “Use REST API”. The page makes the key, which it calls API token, and shows your account ID. Some of the models need a paid plan. The one Flugpost suggests does not.
 
@@ -70,10 +72,11 @@ You can set a limit for each month. Flugpost shows what was used and stops at th
 
 ## What AI changes
 
-- Titles can be rewritten always, only when they are clickbait, or never. Texts in other languages are rewritten rather than translated word by word.
-- With **Translate whole articles too** under Settings, AI, an article in another language is translated as soon as you open it. It is off at first, because it uses more than titles and summaries do. The paragraphs appear one after the other, and nothing moves that is already there. Original is one tap away from the first moment. When you leave the article or the connection breaks, it goes on later where it stopped. When the website edits an article, it is translated again the next time you open it, and while you are reading only when you ask for it. An article stays as it is when Flugpost is not sure about its language, for example because it has hardly any whole sentences and the feed does not name one.
+- Titles can be rewritten always, only when they are clickbait, or never. Texts in other languages are rewritten rather than translated word by word. When an outlet corrects its title or the beginning of its text, the original comes back and AI reads the article once more. An article that you have read, or that is older than three days, keeps what AI wrote about it, unless its title was corrected.
+- With **Translate whole articles too** under Settings, AI, an article in another language is translated as soon as you open it. It is off at first, because it uses more than titles and summaries do. The paragraphs appear one after the other, and nothing moves that is already there. Original is one tap away from the first moment. Films and sound stay above the text, and a line below it says when pictures, tables, formulas or code are only in the original. When you leave the article or the connection breaks, it goes on later where it stopped, and after a new start of the app with the part of a long article that was not finished. When the website edits an article, it is translated again the next time you open it, and while you are reading only when you ask for it. Main points and other versions that you asked for stay, and a line above them says so and offers a new one. An article stays as it is when Flugpost is not sure about its language, for example because it has hardly any whole sentences and the feed does not name one.
 - Every folder and feed can have choices and instructions of its own.
 - Everything AI wrote is marked. “Show the changes” below a title has the original, how the length differs, the reason, which model did it and with which instructions.
+- While AI rewrites an article, the menu with the wand has “Stop”. When you ask for another version in the meantime, only that one is written.
 - Above a rewritten article, “Original” brings back its title and its text, here and in the lists. “Compare” puts the original under each paragraph of a rewritten article, or beside it on a wide screen. The AI version stays the text to read. Where only some words differ, they are marked, a paragraph with nothing below it is unchanged, and what the AI left out is one tap away. Your device finds out which paragraphs belong together, without asking an AI again, also when the AI has changed their order. In a translation, it goes by names, numbers, the order and the length, so now and then a paragraph stands beside its neighbor, or a main point without its source.
 - The original is always kept.
 

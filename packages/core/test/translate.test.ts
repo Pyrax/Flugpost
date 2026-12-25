@@ -1,8 +1,9 @@
 import { expect, test, vi } from 'vitest'
 import type { DeviceAi } from '../src/ai/device.ts'
-import { fieldIn, goOn } from '../src/ai/draft.ts'
+import { draftFor, fieldIn, goOn } from '../src/ai/draft.ts'
 import { isForeign } from '../src/ai/language.ts'
 import { restOf } from '../src/ai/translate.ts'
+import type { Context } from '../src/context.ts'
 import type { EngineEvent, Host } from '../src/index.ts'
 import { type Item, rss, setup } from './setup.ts'
 
@@ -123,6 +124,13 @@ test('shows a translation paragraph by paragraph, below a title that is there fi
   expect(asked[0]?.system).toContain('Use “du”.')
   expect(titleThen).toBe('Schwimmbad schließt')
   expect(article.title).toBe('Schwimmbad schließt')
+  // What someone copies by hand is the version they see. The files that write themselves keep the original text.
+  const copy = async (version?: 'ai' | 'original') =>
+    (await client.call('markdown.get', { articleId: article.id, version })).content
+  expect(await copy('ai')).toMatch(/^# Schwimmbad schließt$[\s\S]*Für die Reparatur fehlt/m)
+  expect(await copy('original')).toMatch(/^# Pool closes$[\s\S]*The council of the city/m)
+  expect(await copy('original')).not.toContain('ai_model')
+  expect(await copy()).toMatch(/^# Schwimmbad schließt$[\s\S]*The council of the city/m)
   expect(article.change).toMatchObject({
     content: paragraphs.join('\n\n'),
     originalTitle: 'Pool closes',
@@ -246,12 +254,42 @@ test('goes on when a model reaches its longest answer, and never saves half an a
   })
 })
 
+test('a new start of the app still knows the finished parts of a long text', async () => {
+  const { engine } = await setup({})
+  const context = { ...engine.system, userId: 'me' } as Context
+  const { draft, keep, store } = await draftFor(context, 'Write in German.', 'Pool', 'Long text')
+  draft.texts.push('Erster Teil.')
+  keep()
+  await store()
+  vi.resetModules()
+  const started = await import('../src/ai/draft.ts')
+  const open = (text: string) => started.draftFor(context, 'Write in German.', 'Pool', text)
+  // An edit makes it another text.
+  await (await open('Edited text')).drop()
+  expect((await open('Edited text')).draft.texts).toEqual([])
+  const again = await open('Long text')
+  expect(again.draft.texts).toEqual(['Erster Teil.'])
+  await again.drop()
+  expect((await open('Long text')).draft.texts).toEqual([])
+})
+
 test('leaves out what a model says a second time in other words', () => {
   const before = 'Die Stadt schließt das alte Bad.\n\nIm Dach sind Risse.'
   const anew = 'Die Stadt macht das alte Bad zu.\n\nDas Dach hat Risse.'
   expect(goOn(before, anew)).toBe(before)
   expect(goOn(before, `${anew}\n\nEs fehlt an Geld.`)).toBe(`${before}\n\nEs fehlt an Geld.`)
   expect(goOn(before, 'Es fehlt an Geld.')).toBe(`${before}\n\nEs fehlt an Geld.`)
+})
+
+test('goes on with a forecast, in which each day sounds like the one before', () => {
+  const week = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag'].map(
+    (day, at) =>
+      `${day} wird es im Norden sonnig und im Süden kühl, bei höchstens ${11 + at} Grad.`,
+  )
+  for (const done of [1, 2, 3])
+    expect(goOn(week.slice(0, done).join('\n\n'), week.slice(done).join('\n\n'))).toBe(
+      week.join('\n\n'),
+    )
 })
 
 test('takes no title that a quotation mark has cut off, and none that stays the same', async () => {
@@ -542,4 +580,35 @@ test('reads a text in JSON that is still being written', () => {
   expect(fieldIn('{"text": "Eins\\', 'text')).toEqual({ text: 'Eins', isWhole: false })
   expect(fieldIn('{"text": "Eins\\u00', 'text')).toBeUndefined()
   expect(fieldIn('Eins', 'text')).toBeUndefined()
+})
+
+test('writes only what someone asked for last, and asks once for the same wish', async () => {
+  const slow = Promise.withResolvers<void>()
+  const { fetch, asked } = slowAi(async (system) => {
+    if (!system.includes('main points')) return JSON.stringify({ text: 'Kurz.' })
+    await slow.promise
+    return JSON.stringify({ text: '- Ein Punkt' })
+  })
+  const { client, read, idOf } = await withArticles({ fetch })
+  await client.call('settings.update', { ai: { titles: 'never' } })
+  await client.call('ai.connect', connect)
+  const id = idOf('Pool closes')
+  const rewrite = async (style: 'points' | 'shorten') =>
+    (await client.call('articles.rewrite', { id, style })).change?.content
+
+  const points = [rewrite('points'), rewrite('points')]
+  await vi.waitFor(() => expect(asked).toHaveLength(1))
+  expect(await rewrite('shorten')).toBe('Kurz.')
+  // They do not have to wait for the main points.
+  expect(await Promise.all(points)).toEqual(['Kurz.', 'Kurz.'])
+  expect(asked).toHaveLength(2)
+
+  const again = rewrite('points')
+  await vi.waitFor(() => expect(asked).toHaveLength(3))
+  await client.call('articles.stopRewrite', { id })
+  expect(await again).toBe('Kurz.')
+  slow.resolve()
+  await new Promise((done) => setTimeout(done, 20))
+  expect((await read('Pool closes')).change?.content).toBe('Kurz.')
+  expect(await rewrite('points')).toBe('- Ein Punkt')
 })

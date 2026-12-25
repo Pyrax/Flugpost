@@ -1,11 +1,12 @@
 import { z } from 'zod'
 import { dense, hasDense } from './content/dense.ts'
+import { readable } from './content/text.ts'
 import { compilePattern, type Pattern } from './pattern.ts'
 
 export const ruleSpec = z.object({
   terms: z
-    .array(z.string().trim().min(1).max(200))
-    .max(100)
+    .array(z.string().overwrite(readable).trim().min(1).max(200))
+    .max(100, 'At most 100 words fit into one alert or filter.')
     .default([])
     .describe(
       'Words or phrases to look for. Whole words only, and a word also finds its plural. Wrap in slashes for a regular expression without look-around and back-references, such as /CVE-\\d+/.',
@@ -23,7 +24,7 @@ export const ruleSpec = z.object({
     .min(1)
     .max(100)
     .default(3)
-    .describe('Alerts only. More matches wait for the next summary.'),
+    .describe('Alerts only. More matches are only listed under Alerts.'),
   question: z
     .string()
     .trim()
@@ -60,19 +61,19 @@ export function isUsable(term: string): boolean {
 }
 
 /** A word in the singular also finds its plural, and the other way round. The first ending that fits counts. */
-const forms: [ending: RegExp, forms: string][] = [
-  [/([^aeiou])y$/i, '$1(?:y|ies)'],
-  [/ies$/i, '(?:ies|ie|y)'],
-  [/(\p{L}{3}[^su])s$/iu, '$1s?'],
-  [/([sxz]|[cs]h)$/i, '$1(?:es)?'],
+const forms: [ending: RegExp, forms: string[]][] = [
+  [/([^aeiou])y$/i, ['$1y', '$1ies']],
+  [/(\p{L})ies$/iu, ['$1ies', '$1ie', '$1y']],
+  [/(\p{L}{3}[^su])s$/iu, ['$1s', '$1']],
+  [/([sxz]|[cs]h)$/i, ['$1', '$1es']],
   // The plural of many German words.
-  [/e$/i, 'e(?:s|n)?'],
-  [/([\p{L}])$/u, '$1s?'],
+  [/e$/i, ['e', 'es', 'en']],
+  [/([\p{L}])$/u, ['$1', '$1s']],
 ]
-function withPlural(word: string): string {
-  if (!/\p{L}{3}$/u.test(word)) return word
-  const [ending, form] = forms.find(([ending]) => ending.test(word)) ?? []
-  return ending && form ? word.replace(ending, form) : word
+export function formsOf(word: string): string[] {
+  const [ending, found] =
+    (/\p{L}{3}$/u.test(word) && forms.find(([ending]) => ending.test(word))) || []
+  return ending && found ? found.map((form) => word.replace(ending, form)) : [word]
 }
 
 /** Beside a word, it makes another word: "AI" is not in "said". Where people write without spaces, it says nothing. */
@@ -86,8 +87,12 @@ function matcher(term: string): Pattern {
     const custom = customPattern(term)
     const start = hasDense(term[0] ?? '') ? '' : `(?<!${letter})`
     const end = hasDense(term.at(-1) ?? '') ? '' : `(?!${letter})`
-    const literal = withPlural(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'))
-    pattern = (custom && compilePattern(custom)) || new RegExp(`${start}${literal}${end}`, 'iu')
+    const literal = formsOf(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'))
+      .join('|')
+      // Outlets write apostrophes and hyphens in other ways than a keyboard.
+      .replace(/['‘’´`]/g, "['‘’´`]")
+      .replace(/[-\u2010\u2011]/g, '[-\\u2010\\u2011]')
+    pattern = (custom && compilePattern(custom)) || new RegExp(`${start}(?:${literal})${end}`, 'iu')
     if (cache.size > 500) cache.clear()
     cache.set(term, pattern)
   }

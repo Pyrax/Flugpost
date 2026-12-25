@@ -4,7 +4,7 @@ import { chunk } from '../db.ts'
 import { packageKinds, readPackages, releasesOf } from '../feed/packages.ts'
 import { sources } from '../feed/sources.ts'
 import { startCalmly, subscribeAll } from '../subscribing.ts'
-import { folderNamed } from './feeds.ts'
+import { folderNamed } from './folders.ts'
 
 const findPackages = command({
   summary:

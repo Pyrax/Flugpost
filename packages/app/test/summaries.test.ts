@@ -1,5 +1,7 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { factsOf, scheduleLine, sourcesOf, toShare } from '../src/summaries.ts'
+
+vi.stubGlobal('navigator', { language: 'en-US' })
 
 const digests = {
   daily: true,
@@ -14,9 +16,21 @@ const digests = {
 const at = (hours: number) => new Date(2026, 11, 24, hours).getTime()
 
 test('says when the next summary comes', () => {
-  expect(scheduleLine(digests, 'every', at(5))).toBe('The next one comes today at 07:00.')
-  expect(scheduleLine(digests, 'every', at(9))).toBe('The next one comes tomorrow at 07:00.')
-  expect(scheduleLine({ ...digests, daily: false }, 'every', at(9))).toBe('None write themselves.')
+  expect(scheduleLine(digests, 'every', at(5))).toBe('The next one comes today at 07:00 AM.')
+  expect(scheduleLine(digests, 'every', at(9))).toBe('The next one comes tomorrow at 07:00 AM.')
+  expect(scheduleLine({ ...digests, daily: false }, 'every', at(9))).toBe(
+    'None come by themselves.',
+  )
+})
+
+test('does not promise a second one for the same day', () => {
+  const later = { ...digests, at: '20:00' }
+  expect(scheduleLine(later, 'every', at(9))).toBe('The next one comes today at 08:00 PM.')
+  const written = ['day-2026-12-24']
+  expect(scheduleLine(later, 'every', at(9), written)).toContain('tomorrow')
+  const withTopic = { ...later, topics: ['Linux'] }
+  expect(scheduleLine(withTopic, 'every', at(9), written)).toContain('today')
+  expect(scheduleLine(withTopic, 'day', at(9), written)).toContain('tomorrow')
 })
 
 test('looks only at the kind that is shown', () => {
@@ -45,6 +59,20 @@ const summary = {
 
 test('names a topic only in the title', () => {
   expect(factsOf(summary)[0]).toBe('Topic')
+})
+
+test('names the year of a summary from long ago', () => {
+  vi.setSystemTime(at(9))
+  const day = { ...summary, kind: 'day' as const, topic: null, title: 'Thursday, 24 December' }
+  expect(factsOf(day)).toEqual(['Day', '09:00 AM', '3 articles'])
+  vi.setSystemTime(new Date(2027, 0, 2))
+  expect(factsOf(day)).toHaveLength(3)
+  vi.setSystemTime(new Date(2027, 5, 2))
+  expect(factsOf(day)[1]).toBe('Dec 24, 2026')
+  expect(factsOf({ ...day, kind: 'week', startsAt: at(-7 * 24) })[1]).toBe(
+    'Dec 17, 2026 to Dec 24, 2026',
+  )
+  vi.useRealTimers()
 })
 
 test('tells the sources of the text from what was only read', () => {

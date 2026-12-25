@@ -92,6 +92,10 @@ export type Role = 'owner' | 'member'
 
 export type Topic =
   | 'articles'
+  /** A feed sends an article in another form, such as with another counter. Nobody has to hear of that but who reads it. */
+  | 'texts'
+  /** Which articles belong into the lists, or in which order, because someone chose something else. */
+  | 'lists'
   | 'feeds'
   | 'settings'
   | 'rules'
@@ -109,9 +113,20 @@ export type EngineEvent =
       topics: Topic[]
       userId?: string
       /** Which articles were marked how. Open lists take it over and stay as they are otherwise. */
-      marks?: { ids: string[]; read?: boolean; bookmarked?: boolean }
+      marks?: {
+        ids: string[]
+        read?: boolean
+        bookmarked?: boolean
+        note?: boolean
+        noteText?: string
+      }
+      /** What a filter hides since a moment ago. It leaves the open lists, and everything else in them stays. */
+      hidden?: string[]
     }
-  /** The next words of an answer. One without words says that the answer begins. */
+  /**
+   * The next words of an answer. One without words says that the answer begins, and one without a message that the
+   * question is stored.
+   */
   | { type: 'chat'; chatId: string; messageId: string; text: string; userId: string }
   /**
    * The paragraphs of a translation that are finished so far, all of them each time. A new title stands above them, so

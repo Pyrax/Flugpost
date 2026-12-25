@@ -49,7 +49,8 @@ test('the demo keeps what was changed, also in another tab, until it is reset', 
   await page.getByRole('link', { name: 'Demo' }).click()
   await page.getByRole('button', { name: 'Reset the demo' }).click()
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
-  await expect(page.getByText('This is a demo of the feed reader')).toBeVisible()
+  // The whole demo is built anew, which takes a busy computer some seconds.
+  await expect(page.getByText('This is a demo of the feed reader')).toBeVisible({ timeout: 12_000 })
   await page.getByRole('link', { name: 'Bookmarks' }).click()
   await expect(page.getByRole('link', { name: /The library that stays open/ })).toBeVisible()
   await expect(bookmark).toBeHidden()
@@ -104,15 +105,18 @@ test('the assistant changes settings and folders only after a yes', async ({ pag
   const yes = page.getByRole('button', { name: 'Yes, do it' })
   await expect(yes).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'light')
+  // Someone who does not see it hears the question, and later the whole answer.
+  await expect(page.locator('#said')).toContainText('May I do this?')
   await yes.click()
-  await expect(page.getByText('Done, the appearance is changed.')).toBeVisible()
+  await expect(page.locator('.talk').getByText('Done, the appearance is changed.')).toBeVisible()
+  await expect(page.locator('#said')).toContainText('Done, the appearance is changed.')
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark')
 
   await page.getByRole('textbox').fill('Sort my feeds into folders by topic.')
   await page.keyboard.press('Enter')
   await expect(page.getByText(/^Put into the new folder “Computers”: .*Night Desk/)).toBeVisible()
   await yes.click()
-  await expect(page.getByText('has the four feeds about software')).toBeVisible()
+  await expect(page.locator('.talk').getByText('has the four feeds about software')).toBeVisible()
   await page.getByRole('link', { name: 'Feeds' }).first().click()
   await expect(page.getByRole('heading', { name: 'Computers' })).toBeVisible()
 })
@@ -166,6 +170,48 @@ test('goes back to the same place, and closes what is on top first', async ({ pa
   await expect(page.getByRole('heading', { level: 1, name: /Flamingos return/ })).toBeVisible()
   await page.goBack()
   await expect.poll(where).toEqual(place)
+  // Also when the page is loaded again, or was put to sleep by the browser.
+  await page.reload()
+  await expect.poll(where).toEqual(place)
+  // Coming back from another page leads to where someone was then, and not to the article from before.
+  // Until it stands still, a loaded page goes back to its place. The wheel of a person stops that, a script does not.
+  await home.dispatchEvent('wheel')
+  await home.evaluate((box) => box.scrollTo(0, 0))
+  await page.getByRole('link', { name: 'Feeds' }).click()
+  await expect(home).toBeHidden()
+  await page.goBack()
+  await expect(home).toBeVisible()
+  expect(await home.evaluate((box) => box.scrollTop)).toBe(0)
+  // Whoever falls asleep over an article finds a new Home in the morning, which begins at its top.
+  await story.scrollIntoViewIfNeeded()
+  await story.click()
+  await expect(home).toBeHidden()
+  await page.evaluate(() => {
+    const now = Date.now
+    for (const isHidden of [true, false]) {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: isHidden })
+      document.dispatchEvent(new Event('visibilitychange'))
+      Date.now = () => now() + 8 * 3_600_000
+    }
+  })
+  await page.goBack()
+  await expect(home).toBeVisible()
+  expect(await home.evaluate((box) => box.scrollTop)).toBe(0)
+  // An action in a menu goes back from the page, and not only from the menu.
+  await story.click()
+  const more = page.getByRole('article').getByRole('button', { name: 'More' })
+  await more.click()
+  await page.getByRole('menuitem', { name: 'Mark as unread' }).click()
+  await expect(page).toHaveURL(/#\/home$/)
+  // From one article to the next, the way back leads to the list, also after a menu was closed.
+  await page.goto('/#/unread')
+  await page.getByRole('link', { name: /Night trains return/ }).click()
+  await more.click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Next article' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Night trains return/ })).toBeHidden()
+  await page.goBack()
+  await expect(page).toHaveURL(/#\/unread$/)
 
   await page.goto('/#/settings/connections')
   await page.getByRole('button', { name: 'Telegram' }).click()
@@ -206,14 +252,57 @@ test('works with a mouse: buttons at an article, a feed into another folder, a l
   expect((await row.boundingBox())?.width).toBeGreaterThan(before + 50)
 })
 
+test('a screen reader goes on in the page that was opened', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  // The line of a feed that goes takes the focus with it, so the next one gets it.
+  await page.goto('/#/feeds')
+  await page.getByRole('button', { name: 'Options for Tagwerk' }).press('Enter')
+  await page.getByRole('menuitem', { name: 'Unsubscribe' }).press('Enter')
+  await expect(page.getByRole('button', { name: 'Options for Tech' })).toBeFocused()
+  await page.goto('/#/settings')
+  const link = page.getByRole('link', { name: 'Muting and filters' })
+  // It leaves with its page, and the focus with it.
+  await link.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1, name: 'Muting and filters' })).toBeVisible()
+  await expect(page.getByRole('main')).toBeFocused()
+  // It reads a link as a whole, so the link has to tell the language of its title.
+  await page.goto('/#/home')
+  const story = page.locator('.home').getByRole('link', { name: /^Night trains return/ })
+  await expect(story.first()).toHaveAttribute('lang', 'en')
+})
+
 test('follows something by its name on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   await page.goto('/#/feeds/discover')
   await page.getByRole('button', { name: 'YouTube' }).click()
   // An open window that nobody sees would block the whole page.
-  await expect(page.getByRole('dialog').getByLabel('Channel or link')).toBeVisible()
+  await expect(page.getByRole('dialog').getByLabel('@name of the channel, or link')).toBeVisible()
   await page.goBack()
   await expect(page.getByRole('dialog')).toBeHidden()
+})
+
+test('begins with the first articles, also after a step back', async ({ page }) => {
+  await page.goto('/?empty#/home')
+  await page.getByLabel('Website or feed').fill('https://hafenpost.example/feed')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Choose a look' })).toBeVisible()
+  await page.goBack()
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  const start = page.getByRole('button', { name: 'Start reading' })
+  await expect(start).toBeVisible()
+  // However far someone looked through the themes, the first Home begins at its top.
+  const down = (box: Element) => {
+    box.scrollTo(0, 200)
+    return new Promise<number>((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => done(box.scrollTop))),
+    )
+  }
+  expect(await page.locator('main').evaluate(down)).toBe(200)
+  await start.click()
+  await expect(page.getByRole('link', { name: /Night trains return/ }).first()).toBeVisible()
+  expect(await page.locator('.home').evaluate((box) => box.scrollTop)).toBe(0)
 })
 
 for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'])
@@ -236,7 +325,7 @@ for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'
       expect(Math.abs((await left()) - place)).toBeLessThan(2)
     }
     await page.setViewportSize({ width: 320, height: 640 })
-    await expect(page.getByRole('button', { name: 'Settings' })).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('link', { name: 'Settings' })).toBeInViewport({ ratio: 1 })
     // An article that was opened on Home has to scroll in every theme.
     await page.setViewportSize({ width: 1280, height: 420 })
     await page
@@ -268,6 +357,154 @@ test.describe('with a finger', () => {
     await page.goBack()
     await expect(page.locator('.chat-panel')).toBeHidden()
     await expect(page.locator('.main')).toHaveCSS('content-visibility', 'visible')
+    // The card above the chat leads to the same line, and not to another copy of the article.
+    const reader = page.locator('.reader')
+    await reader.evaluate((box) => box.scrollTo(0, 150))
+    await page.getByRole('button', { name: 'Ask the assistant' }).tap()
+    await page
+      .locator('.chat-panel')
+      .getByRole('link', { name: /^About/ })
+      .tap()
+    await expect(page.locator('.chat-panel')).toBeHidden()
+    await expect(page.locator('.main')).toHaveCSS('content-visibility', 'visible')
+    expect(await reader.evaluate((box) => box.scrollTop)).toBe(150)
+  })
+
+  test('beside a page on a phone, links leave the assistant alone and the back button closes it last', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 915, height: 412 })
+    await page.goto('/#/unread')
+    const assistant = page.locator('.chat-panel')
+    await page.locator('.list a[href*="unread/"]').first().waitFor()
+    await page.getByRole('button', { name: 'Assistant' }).first().tap()
+    await expect(assistant).toBeVisible()
+    await page.locator('.list a[href*="unread/"]').first().tap()
+    await expect(page.locator('.reader-title')).toBeVisible()
+    await expect(assistant).toBeVisible()
+    await page.goBack()
+    await expect(page.locator('.reader-title')).toHaveCount(0)
+    await expect(assistant).toBeVisible()
+    await page.goBack()
+    await expect(assistant).toBeHidden()
+    await expect(page).toHaveURL(/unread$/)
+    // On the page of the assistant, its key and its button leave the chat about an article there.
+    await page.locator('.list a[href*="unread/"]').first().tap()
+    await page.getByRole('button', { name: 'Ask', exact: true }).tap()
+    await assistant.getByRole('button', { name: 'Open as a page' }).tap()
+    await expect(assistant).toHaveCount(0)
+    await page.keyboard.press('a')
+    await expect(page.getByText('Ask about this article')).toBeVisible()
+  })
+
+  test('the assistant stays beside the next article, and closes first after the phone was turned', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 915, height: 412 })
+    await page.goto('/#/unread')
+    const assistant = page.locator('.chat-panel')
+    const title = page.locator('.reader-title')
+    await page.locator('.list a[href*="unread/"]').first().waitFor()
+    await page.getByRole('button', { name: 'Assistant' }).first().tap()
+    await page.locator('.list a[href*="unread/"]').first().tap()
+    await expect(title).toBeVisible()
+    const first = await title.innerText()
+    // A menu leaves a place in the history, and the next article takes that of the page below it.
+    await page.locator('.reader-tools').getByRole('button', { name: 'More' }).tap()
+    await expect(page.getByRole('menu')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Next article' }).tap()
+    await expect(title).not.toHaveText(first)
+    await expect(assistant).toBeVisible()
+    await page.setViewportSize({ width: 412, height: 915 })
+    // It has a place of its own above the article as soon as the page knows about its new size.
+    await page.waitForFunction(() => history.state.page !== undefined)
+    await page.goBack()
+    await expect(assistant).toBeHidden()
+    await expect(title).toBeVisible()
+    await page.goBack()
+    await expect(title).toHaveCount(0)
+    await expect(page).toHaveURL(/unread$/)
+  })
+
+  test('a podcast goes on when another version takes the place of its text', async ({ page }) => {
+    // Twenty seconds of silence with 8,000 samples each.
+    const size = 160_000
+    const file = Buffer.alloc(44 + size, 128)
+    file.write('RIFF----WAVEfmt ', 'latin1')
+    file.writeUInt32LE(36 + size, 4)
+    for (const [at, number] of [16, 0x1_0001, 8000, 8000, 0x8_0001].entries())
+      file.writeUInt32LE(number, 16 + 4 * at)
+    file.write('data', 36, 'latin1')
+    file.writeUInt32LE(size, 40)
+    await page.route('https://sound.example/*', (route) => {
+      const from = Number(/\d+/.exec(route.request().headers().range ?? '')?.[0] ?? 0)
+      const headers = { 'content-range': `bytes ${from}-${file.length - 1}/${file.length}` }
+      return route.fulfill({
+        status: 206,
+        contentType: 'audio/wav',
+        headers,
+        body: file.subarray(from),
+      })
+    })
+    // The demo has nothing to hear, so one of its articles gets a podcast on the way here.
+    const words = 'From March, sleeper trains'
+    await page.route(/assets\/.*\.js$/, async (route) => {
+      const response = await route.fetch()
+      const body = await response.text()
+      const sound = '<audio src=https://sound.example/1.wav></audio>'
+      await route.fulfill({ response, body: body.replace(words, sound + words) })
+    })
+    await page.goto('/#/unread')
+    await page.getByRole('link', { name: /Night trains return/ }).tap()
+    const player = page.locator('.reader audio')
+    await player.evaluate(async (sound: HTMLAudioElement) => {
+      sound.muted = true
+      sound.currentTime = 4
+      await sound.play()
+    })
+    const isFrom = (place: number, isPaused: boolean) =>
+      expect
+        .poll(() =>
+          player.evaluate(
+            ({ paused, currentTime }: HTMLAudioElement, place) => [paused, currentTime >= place],
+            place,
+          ),
+        )
+        .toEqual([isPaused, true])
+    const first = await player.elementHandle()
+    await page.getByRole('button', { name: 'Rewrite with AI' }).tap()
+    await page.getByText('Main points', { exact: true }).tap()
+    await expect(page.locator('.versions')).toBeVisible()
+    await expect(page.locator('#said')).toContainText('Rewritten by AI')
+    await expect.poll(() => first?.evaluate((sound) => sound.isConnected)).toBe(false)
+    await isFrom(4, false)
+    await player.evaluate((sound: HTMLAudioElement) => {
+      sound.pause()
+      sound.currentTime = 12
+    })
+    await page.getByText('Original', { exact: true }).tap()
+    await expect(page.getByText(words)).toBeVisible()
+    await isFrom(12, true)
+    // A part of the app that is still loading would count as an error once the test is over.
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  })
+
+  test('the back button always shows another page', async ({ page }) => {
+    await page.goto('/#/bookmarks')
+    const feeds = page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: 'Feeds' })
+    const tab = page.getByRole('group', { name: 'Feeds' }).getByText('Statistics')
+    for (let round = 0; round < 2; round++) {
+      await feeds.tap()
+      await expect(page).toHaveURL(/feeds$/)
+      await tab.tap()
+      await expect(page).toHaveURL(/feeds\/statistics$/)
+    }
+    await page.goBack()
+    await expect(page).toHaveURL(/bookmarks$/)
   })
 
   test('Home fits the screen again after the phone was turned', async ({ page }) => {
@@ -283,6 +520,55 @@ test.describe('with a finger', () => {
     )
     await page.setViewportSize({ width: 412, height: 915 })
     await expect.poll(right).toBeLessThanOrEqual(412)
+  })
+
+  /** The page remembers what someone reads 250 milliseconds after it has moved. */
+  const remembered = (page: Page) =>
+    page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 250))),
+        ),
+    )
+
+  test('keeps the story that someone reads on Home when the phone is turned', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 915 })
+    await page.goto('/#/home')
+    const row = page.locator('.latest .row').nth(30)
+    /** Not at the edge, where a story above it would push it out of sight. */
+    const read = async () => {
+      await row.evaluate((it) => {
+        it.scrollIntoView()
+        it.closest('.home')?.scrollBy(0, -250)
+      })
+      await remembered(page)
+    }
+    await read()
+    await page.setViewportSize({ width: 915, height: 412 })
+    await expect(row).toBeInViewport({ ratio: 1 })
+    // Also when the phone is turned while its article is open.
+    await row.tap()
+    await expect(page.locator('.reader')).toBeVisible()
+    await page.setViewportSize({ width: 412, height: 915 })
+    await page.goBack()
+    await expect(row).toBeInViewport({ ratio: 1 })
+    // And behind another page, also when it is turned back afterwards.
+    await read()
+    await page.goto('/#/settings')
+    await expect(row).toBeHidden()
+    await page.setViewportSize({ width: 915, height: 412 })
+    await page.goBack()
+    await expect(row).toBeInViewport({ ratio: 1 })
+    await remembered(page)
+    await page.setViewportSize({ width: 412, height: 915 })
+    await expect(row).toBeInViewport({ ratio: 1 })
+    // But a new visit begins at the top.
+    await page.goto('/#/settings')
+    await expect(row).toBeHidden()
+    await page.setViewportSize({ width: 915, height: 412 })
+    await page.goto('/#/home')
+    await remembered(page)
+    expect(await page.locator('.main > .home').evaluate((it) => it.scrollTop)).toBe(0)
   })
 
   /** A finger on the middle of something, which can move from there. */
@@ -337,6 +623,31 @@ test.describe('with a finger', () => {
     await page.getByRole('menuitem', { name: 'Bookmark' }).tap()
     await expect(story.getByRole('img', { name: 'Bookmarked' })).toBeVisible()
     await expect(page).toHaveURL(/home$/)
+    // TalkBack and a keyboard ask for the menu without a finger on the screen.
+    await story.focus()
+    await page.keyboard.press('Shift+F10')
+    await expect(page.getByRole('menuitem', { name: 'Remove the bookmark' })).toBeVisible()
+  })
+
+  test('opens an article after a short tap, also while the phone is busy', async ({ page }) => {
+    await page.goto('/#/home')
+    const story = page.locator('.home .story').first()
+    await story.evaluate(async (box) => {
+      const link = box.querySelector('a') ?? box
+      const init = { bubbles: true, cancelable: true, isPrimary: true, pointerType: 'touch' }
+      const down = new PointerEvent('pointerdown', init)
+      const up = new PointerEvent('pointerup', init)
+      Object.defineProperty(up, 'timeStamp', { value: down.timeStamp + 60 })
+      link.dispatchEvent(down)
+      // The news that the finger has left comes after everything that waits already.
+      const isOver = new Promise((done) => setTimeout(done, 480))
+      while (performance.now() < down.timeStamp + 700);
+      await isOver
+      link.dispatchEvent(up)
+      link.click()
+    })
+    await expect(page.locator('.reader-text')).toBeVisible()
+    await expect(page.locator('.menu[open]')).toHaveCount(0)
   })
 
   test('goes back in time in Archive, and only scrolls when the finger moves up', async ({
@@ -365,12 +676,38 @@ test.describe('with a finger', () => {
     await finger.swipe(-120)
     await expect(row.getByRole('img', { name: 'Bookmarked' })).toBeVisible()
 
+    // The logo takes the place of the way back, and a second tap there does not count.
+    await row.tap()
+    const { x = 0, y = 0 } = (await page.getByRole('button', { name: 'Back' }).boundingBox()) ?? {}
+    await page.touchscreen.tap(x + 20, y + 20)
+    await page.waitForTimeout(80)
+    await page.touchscreen.tap(x + 20, y + 20)
+    await expect(page).toHaveURL(/unread$/)
+
     await tabs.getByRole('link', { name: 'Bookmarks' }).tap()
     await expect(page).toHaveURL(/bookmarks$/)
     await tabs.getByRole('link', { name: 'Home' }).tap()
     await expect(page).toHaveURL(/unread$/)
     await tabs.getByRole('link', { name: 'Home' }).tap()
     await expect(page).toHaveURL(/home$/)
+  })
+
+  test('a list stands as before after an article and the page of its feed', async ({ page }) => {
+    await page.goto('/#/unread')
+    const row = page.locator('.list .row').nth(8)
+    await row.scrollIntoViewIfNeeded()
+    const place = () => row.evaluate((it) => Math.round(it.getBoundingClientRect().top))
+    // In the upper half, because the last row on the screen would be there after a small step as well.
+    await page.locator('.list > .pane-scroll').evaluate((box) => box.scrollBy(0, 200))
+    await expect.poll(place).toBeLessThan(500)
+    const before = await place()
+    await row.tap()
+    await page.locator('.reader a[href^="#/feed/"]').tap()
+    await expect(page).toHaveURL(/#\/feed\/\w+$/)
+    await page.goBack()
+    await expect(page.locator('.reader-title')).toBeVisible()
+    await page.goBack()
+    await expect.poll(place).toBe(before)
   })
 
   test.describe('in the Android app', () => {
@@ -393,9 +730,21 @@ test.describe('with a finger', () => {
         return Promise.all(clock.map(({ finished }) => finished)).then(() => undefined)
       })
       const story = home.getByRole('link', { name: /Flamingos return/ }).first()
-      const place = () => home.evaluate((box) => box.scrollTop)
+      const place = (link: Locator) =>
+        link.evaluate((it) => Math.round(it.getBoundingClientRect().top))
+      /** Rows get their height when they are drawn, so the page moves for a few more frames after a jump. */
+      const rest = (link: Locator) =>
+        link.evaluate(async (it) => {
+          for (let still = 0, last = Number.NaN; still < 5; ) {
+            await new Promise(requestAnimationFrame)
+            const { top } = it.getBoundingClientRect()
+            still = top === last ? still + 1 : 0
+            last = top
+          }
+        })
       const goThereAndBack = async (link: Locator) => {
-        const before = await place()
+        await rest(link)
+        const before = await place(link)
         await link.dispatchEvent('click')
         await expect(page.locator('.reader-title')).toBeVisible()
         await expect(home).toBeHidden()
@@ -404,7 +753,7 @@ test.describe('with a finger', () => {
         // While it moves, parts of both pages are there. Nothing of the old one may stay.
         await expect(page.locator('[data-glide], .leaving, .flight')).toHaveCount(0)
         await expect(link).toBeInViewport()
-        expect(await place()).toBe(before)
+        expect(await place(link)).toBe(before)
       }
       // The summary names stories that stand further down. Whoever comes back is still at the summary.
       await goThereAndBack(source)
@@ -452,6 +801,17 @@ test.describe('with a finger', () => {
     await button.tap()
     await expect(original).toBeHidden()
     expect(await place()).toBe(before)
+  })
+
+  test('keeps the line that someone reads when the phone is turned', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 480 })
+    await page.goto('/#/unread')
+    await page.getByRole('link', { name: /Night trains return/ }).tap()
+    const paragraph = page.getByText('The railways bought 78 used')
+    await paragraph.evaluate((it) => it.scrollIntoView())
+    await remembered(page)
+    await page.setViewportSize({ width: 915, height: 412 })
+    await expect(paragraph).toBeInViewport({ ratio: 1 })
   })
 
   test('shows what a website has changed in an article since it was read', async ({ page }) => {

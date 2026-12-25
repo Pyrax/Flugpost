@@ -4,6 +4,7 @@ import { toast } from '@flugpost/app/toast'
 import { useEffect, useRef, useState } from 'react'
 import { siteOffer } from '../app/arrivals.ts'
 import { navigate } from '../app/router.ts'
+import { textOf } from '../client/text.ts'
 
 /** Dropped there, an address is a text like any other. */
 const isField = (target: EventTarget | null) =>
@@ -15,7 +16,7 @@ export function Dropped() {
   const file = useRef<Blob>(undefined)
   const { load } = useOpml(
     // More than this is no list of feeds.
-    async () => file.current?.slice(0, 5_000_000).text(),
+    async () => file.current && textOf(file.current.slice(0, 5_000_000)),
     () => {},
   )
   const latest = useRef(load)
@@ -42,7 +43,7 @@ export function Dropped() {
       file.current = event.dataTransfer?.files[0]
       const url = event.dataTransfer?.getData('URL').trim() ?? ''
       if (file.current) void latest.current()
-      else if (url.startsWith('http')) {
+      else if (/^(https?|feed):/i.test(url)) {
         siteOffer.set(url)
         // The first page has a field for it too.
         if (!document.querySelector('[data-kind="welcome"]')) navigate({ view: 'feeds', id: 'add' })

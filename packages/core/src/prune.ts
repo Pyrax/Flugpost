@@ -1,4 +1,7 @@
+import { forgetRemoved, hasUsers } from './accounts.ts'
+import { staleDrafts } from './ai/draft.ts'
 import { isKept } from './aside.ts'
+import { connectionsKey } from './connectors/connections.ts'
 import type { System } from './context.ts'
 import { countAll } from './counts.ts'
 import { chunk, type Db, marks, type Statement } from './db.ts'
@@ -16,9 +19,12 @@ export async function longestKeep(db: Db): Promise<number> {
   return Math.max(90, row?.days ?? 0)
 }
 
+/** The next visit reads the file again, also when it is the same. Only the version of the parser stays, see parse.ts. */
+const readAgain = "print = substr(print, 1, instr(print, ':'))"
+
 /** Forgets the visits to a feed, so that the next one is the first again. */
 export const startAnew = `UPDATE feeds SET fetch_url = url, fetched_at = NULL, next_fetch_at = 0, failures = 0, error = NULL,
-  etag = NULL, last_modified = NULL, print = NULL, listed = NULL`
+  etag = NULL, last_modified = NULL, ${readAgain}, listed = NULL`
 
 /** Removes articles and what the search knows about them. */
 export function removals(ids: string[]): Statement[] {
@@ -34,14 +40,18 @@ export function removals(ids: string[]): Statement[] {
 
 /**
  * Removes articles that everyone has kept as long as they wanted, read or unread, and feeds that nobody follows or has set aside.
- * Bookmarks, notes and the newest articles of every feed stay.
+ * Bookmarks, notes and the newest articles of every feed stay, and so does what someone may still have on the screen.
  */
 export async function prune(system: System): Promise<void> {
   const { db, now } = system
   const time = now()
+  if (await hasUsers(system)) await db.batch(forgetRemoved)
   const keep = `(ifnull(x.value, 90) + 0)`
   const keepUnread = `(ifnull(y.value, 365) + 0)`
   const isWanted = `(${isKept('s')} OR s.updated_at > ? - ${day})`
+  // An old article that was read yesterday, or marked as unread for later, is kept as long as a new one. The time of a
+  // mark says when that was.
+  const readAt = 'ifnull(m.updated_at, 0)'
   // Most articles are too new for anyone to lose them. The index knows that without reading the articles, which takes a
   // phone seconds.
   const [shortest] = await db.all<{ days: number }>(
@@ -53,12 +63,13 @@ export async function prune(system: System): Promise<void> {
     FROM articles a INDEXED BY articles_by_feed
     WHERE a.n > ? AND (a.published_at <= ? OR a.feed_id NOT IN (SELECT s.feed_id FROM subscriptions s WHERE ${isWanted}))
     AND NOT EXISTS
-      (SELECT 1 FROM marks m WHERE m.article_id = a.id AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL))
+      (SELECT 1 FROM marks m WHERE m.article_id = a.id AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL
+        OR max(${readAt}, m.bookmark_changed_at, m.note_changed_at) > ? - ${day}))
     AND NOT EXISTS (SELECT 1 FROM subscriptions s
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'keepDays'
       LEFT JOIN settings y ON y.user_id = s.user_id AND y.key = 'keepUnreadDays'
-      WHERE s.feed_id = a.feed_id AND ${isWanted} AND (${keep} = 0 OR a.published_at >
+      WHERE s.feed_id = a.feed_id AND ${isWanted} AND (${keep} = 0 OR max(a.published_at, ${readAt}) >
         ? - ${day} * CASE WHEN ifnull(m.read, 0) = 1 OR ifnull(m.muted, 0) = 1 THEN ${keep}
           WHEN ${keepUnread} = 0 THEN 36500 ELSE max(${keepUnread}, ${keep}) END
         OR a.published_at >= ifnull((SELECT b.published_at FROM articles b WHERE b.feed_id = a.feed_id
@@ -68,7 +79,10 @@ export async function prune(system: System): Promise<void> {
   let last = 0
   let rows: Old[]
   do {
-    rows = await db.all<Old>(old, [last, time - (shortest?.days ?? 0) * day, time, time, time])
+    rows = await db.all<Old>(old, [
+      ...[last, time - (shortest?.days ?? 0) * day],
+      ...[time, time, time, time],
+    ])
     for (const part of chunk(rows, 30)) {
       const ids = part.map(({ id }) => id)
       const list = marks(ids.length)
@@ -80,7 +94,7 @@ export async function prune(system: System): Promise<void> {
         })),
         // The next visit has to look which of them the file still has.
         {
-          sql: `UPDATE feeds SET print = NULL WHERE id IN (SELECT feed_id FROM articles WHERE id IN (${list}))`,
+          sql: `UPDATE feeds SET ${readAgain} WHERE id IN (SELECT feed_id FROM articles WHERE id IN (${list}))`,
           params: ids,
         },
         ...removals(ids),
@@ -132,9 +146,15 @@ export async function prune(system: System): Promise<void> {
       params: [now() - 30 * day, now() - traceDays * day],
     },
     { sql: 'DELETE FROM notices WHERE created_at < ?', params: [now() - 60 * day] },
-    // Folders keep theirs, so that a file is never written over by another one.
+    staleDrafts(now()),
+    // Folders keep theirs, so that a file is never written over by another one. A connected service keeps what it got of
+    // the bookmarks and notes there are. Otherwise the next note would add the article a second time.
     {
-      sql: "DELETE FROM deliveries WHERE target NOT LIKE 'folder:%' AND ifnull(sent_at, retry_at) < ?",
+      sql: `DELETE FROM deliveries AS d WHERE target NOT LIKE 'folder:%' AND ifnull(sent_at, retry_at) < ? AND NOT (
+        version IS NOT NULL AND EXISTS (SELECT 1 FROM marks m WHERE m.user_id = d.user_id AND m.article_id = d.item_id
+          AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL))
+        AND EXISTS (SELECT 1 FROM settings x, json_each(x.value) c WHERE x.user_id = d.user_id AND x.key = '${connectionsKey}'
+          AND c.value ->> 'id' = d.target))`,
       params: [now() - 60 * day],
     },
     {

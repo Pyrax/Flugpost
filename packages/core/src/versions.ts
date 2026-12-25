@@ -2,7 +2,7 @@ import { breathe } from './breathe.ts'
 import { gistOf, gistOfTitle } from './content/edits.ts'
 import { toHtml } from './content/html.ts'
 import { type Node, parseContent } from './content/nodes.ts'
-import type { Db, Statement } from './db.ts'
+import { type Db, runAll, type Statement } from './db.ts'
 import { hashId, personOf } from './id.ts'
 
 const day = 86_400_000
@@ -55,6 +55,9 @@ type Text = Known & {
   isMixed: boolean
 }
 
+/** Every print begins with it. Whoever changes what counts as an edit, in edits.ts, changes it too. */
+const rule = '3.'
+
 const prints = new Map<string, string>()
 
 /**
@@ -66,13 +69,34 @@ function printOf({ title, content, whole }: Pick<Version, 'title' | 'content' | 
   const known = prints.get(key)
   if (known !== undefined) return known
   const print = [
-    hashId(gistOfTitle(title)),
+    `${rule}${hashId(gistOfTitle(title))}`,
     hashId(gistOf(parseContent(content))),
     whole === null ? '' : hashId(gistOf(parseContent(whole))),
   ].join(' ')
   if (prints.size > 1000) prints.clear()
   prints.set(key, print)
   return print
+}
+
+/** Texts that an older version of the app has stored get the print of this one. Else the same text would be here twice. */
+async function renewPrints(db: Db, ids: string[]): Promise<void> {
+  const old = await db.all<Version & { id: string; print: string }>(
+    `SELECT article_id AS id, print, title, content, full_content AS whole FROM versions
+      WHERE article_id IN (SELECT value FROM json_each(?)) AND print NOT LIKE '${rule}%' AND title IS NOT NULL ORDER BY at`,
+    [JSON.stringify(ids)],
+  )
+  const statements: Statement[] = []
+  for (const { id, print, ...version } of old) {
+    await breathe()
+    statements.push(
+      {
+        sql: 'UPDATE OR IGNORE versions SET print = ? WHERE article_id = ? AND print = ?',
+        params: [printOf(version), id, print],
+      },
+      { sql: 'DELETE FROM versions WHERE article_id = ? AND print = ?', params: [id, print] },
+    )
+  }
+  await runAll(db, statements)
 }
 
 const titleOf = ({ print }: Known) => print.split(' ')[0]
@@ -120,6 +144,7 @@ const present = `a.id, a.title, a.content, CASE WHEN a.full_outdated = 1 OR (a.f
 /** All that this person's devices know of these articles. `isBrief` leaves out the texts themselves. */
 async function knownOf(db: Db, userId: string, ids: string[], isBrief = false): Promise<Known[]> {
   const list = JSON.stringify(ids)
+  await renewPrints(db, ids)
   const [older, now] = await Promise.all([
     db.all<Omit<Known, 'isHere' | 'isOwn'> & { userId: string }>(
       `SELECT article_id AS id, user_id AS userId, print, at, back_at AS backAt, title,
@@ -267,6 +292,7 @@ function bestOf(texts: Text[]): Text | undefined {
 /** Keeps the texts of these articles, which are about to be replaced. */
 export async function keepVersions(db: Db, ids: string[]): Promise<Statement[]> {
   if (ids.length === 0) return []
+  await renewPrints(db, ids)
   const rows = await db.all<Version & { id: string }>(
     `SELECT ${present} FROM articles a WHERE a.id IN (SELECT value FROM json_each(?))`,
     [JSON.stringify(ids)],
@@ -310,10 +336,15 @@ export const readTextAt = (m: string) => `coalesce(${m}.text_at, ${m}.updated_at
 /** The same as a new value for an entry that changes in another way. Null when the article was never opened. */
 export const sameTextAt = `CASE WHEN marks.opened_at IS NOT NULL THEN ${readTextAt('marks')} END`
 
+/** SQL for whether an article was edited after someone read it. */
+const isEditedSince = `(marks.opened_at IS NOT NULL AND ${readTextAt('marks')} <
+  coalesce(marks.edited_at, (SELECT a.edited_at FROM articles a WHERE a.id = marks.article_id)))`
+
 /** SQL that remembers which text someone knew when they read a newer one. */
-export const rememberKnown = `known_at = CASE WHEN marks.opened_at IS NOT NULL AND ${readTextAt('marks')} <
-  coalesce(marks.edited_at, (SELECT a.edited_at FROM articles a WHERE a.id = marks.article_id))
-  THEN ${readTextAt('marks')} ELSE marks.known_at END`
+export const rememberKnown = `known_at = CASE WHEN ${isEditedSince} THEN ${readTextAt('marks')} ELSE marks.known_at END`
+
+/** SQL for whether someone is reading such an edit now. */
+export const readsEdit = `(${isEditedSince} AND ${readTextAt('marks')} < excluded.text_at)`
 
 const editStatement = (userId: string, id: string, known: Known[]): Statement => {
   const history = historyOf(known)

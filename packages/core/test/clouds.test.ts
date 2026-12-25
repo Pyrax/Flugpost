@@ -74,10 +74,19 @@ test.each(cloudKinds)('two devices meet in the cloud: %s', async (kind) => {
   // Whoever has nothing new sends nothing, and what is known already is not fetched again.
   await laptop.client.call('sync.now', {})
   service.log.length = 0
+  const told: string[] = []
+  phone.engine.subscribe((event) => event.type === 'changed' && told.push(...event.topics))
   await phone.client.call('sync.now', {})
   await laptop.client.call('sync.now', {})
   await phone.client.call('sync.now', {})
+  // Settings would load again whatever is open.
+  expect(told).toEqual(['connections', 'connections'])
   expect(service.log.filter((line) => !/list_folder|children|v3\/files$/.test(line))).toEqual([])
+  // The open list of a folder has to hear that a feed left it.
+  const [{ id } = { id: '' }] = (await laptop.client.call('feeds.list', {})).feeds
+  await laptop.client.call('feeds.move', { ids: [id], folder: 'Elsewhere' })
+  for (const { client } of [laptop, phone]) await client.call('sync.now', {})
+  expect(told).toContain('lists')
 
   // Tokens end after an hour, and sooner when the provider wants it.
   for (let round = 0; round < 3; round++) {
@@ -311,8 +320,8 @@ test('also takes the one file that Flugpost used to write into a WebDAV storage'
 test('says what is wrong with a WebDAV address', async () => {
   const storage = createWebdav()
   const { client } = await device(storage)
-  // The keyboard of a phone adds the space.
-  const connect = (url: string, password = 'app password') =>
+  // The keyboard of a phone adds the space, and some pages a sign that nobody sees.
+  const connect = (url: string, password = 'app password\u200b ') =>
     client.call('sync.connect', { kind: 'webdav', user: 'ada ', password, url })
   await expect(connect('https://cloud.example')).rejects.toThrow('no WebDAV storage')
   await expect(connect('https://cloud.example/files')).rejects.toThrow('does not exist')
@@ -498,6 +507,17 @@ test('an upload whose answer got lost does not leave another file behind', async
   storage.log.length = 0
   await laptop.client.call('sync.now', {})
   expect(storage.log).toHaveLength(1)
+})
+
+test('an upload that only reached the login page of a hotel is sent again', async () => {
+  const { laptop, phone, storage } = await pair()
+  await laptop.client.call('settings.update', { theme: 'station' })
+  storage.trouble = { status: 200, text: '<!doctype html><title>Login</title>', method: 'PUT' }
+  expect((await laptop.client.call('sync.now', {})).error).toMatch(/could not be reached/)
+  storage.trouble = undefined
+  for (const { client } of [laptop, phone])
+    expect((await client.call('sync.now', {})).error).toBeUndefined()
+  expect((await phone.client.call('settings.get', {})).theme).toBe('station')
 })
 
 test('a file from a newer version does not keep this device from sending its own', async () => {

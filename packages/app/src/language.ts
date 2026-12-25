@@ -35,12 +35,19 @@ const options: Record<DateFormat, Intl.DateTimeFormatOptions> = {
 }
 
 /** The language of the app with the habits of the region: en-DE writes 14:32 and 23 December. */
-const locale = () => {
-  const region = new Intl.Locale(navigator.language || 'en').maximize().region
+export const locale = () => {
+  // WebKit does not know which formats somebody has chosen on Linux, so the app says it, see computer.rs.
+  const { flugpostRegion } = globalThis as { flugpostRegion?: string }
+  // It also calls the plain locale C.UTF-8 "C", which is no language.
+  const own = navigator.language === 'C' ? 'en' : navigator.language || 'en'
+  const region = flugpostRegion ?? new Intl.Locale(own).maximize().region
   return region ? `${language}-${region}` : language
 }
 
 const formats = new Map<string, Intl.DateTimeFormat>()
+
+/** Each format stays in the time zone in which it was made, also when the device moves on to another one. */
+export const forgetTimes = () => formats.clear()
 
 /** Writes a date the way this person is used to. */
 function write(name: DateFormat, time: number): string {
@@ -58,6 +65,21 @@ const daysAgo = (time: number) =>
 
 export const clock = (time: number) => write('clock', time)
 
+/** A time of day the way it is stored, such as 22:00. */
+export function clockAt(at: string): string {
+  const [hours = 0, minutes = 0] = at.split(':').map(Number)
+  return clock(new Date(2026, 0, 1, hours, minutes).getTime())
+}
+
+/** What someone types as a time of day, such as 1130p, 11:30 PM, 23.30 or 8, the way it is stored. */
+export function clockFrom(text: string): string | undefined {
+  const [, hours, minutes = 0, half] =
+    /^(\d{1,2})[:. ]?(\d\d)?\s*(?:([ap])\.?m?\.?)?$/i.exec(text.trim()) ?? []
+  const hour = half ? (Number(hours) % 12) + (half.toLowerCase() === 'p' ? 12 : 0) : Number(hours)
+  if (!(hour < 24 && Number(minutes) < 60)) return undefined
+  return [hour, minutes].map((part) => String(part).padStart(2, '0')).join(':')
+}
+
 const halfDay = 12 * 3_600_000
 
 /** Short enough for a row: 14:32, Yesterday, 12 Dec, 12 Dec 2024. Last night still counts as today. */
@@ -65,8 +87,7 @@ export function shortTime(time: number): string {
   const days = daysAgo(time)
   if (days <= 0 || Date.now() - time < halfDay) return clock(time)
   if (days === 1) return t('Yesterday')
-  const sameYear = new Date(time).getFullYear() === new Date().getFullYear()
-  return write(sameYear ? 'day' : 'year', time)
+  return shortDate(time)
 }
 
 export function longTime(time: number): string {
@@ -76,8 +97,12 @@ export function longTime(time: number): string {
   return write('long', time)
 }
 
-/** 12 Dec */
-export const shortDate = (time: number) => write('day', time)
+/** In January, everybody knows which December is meant. */
+export const needsYear = (time: number) =>
+  daysAgo(time) > 60 && new Date(time).getFullYear() !== new Date().getFullYear()
+
+/** 12 Dec, or 12 Dec 2024. */
+export const shortDate = (time: number) => write(needsYear(time) ? 'year' : 'day', time)
 
 export const fullDate = (time: number) => write('date', time)
 

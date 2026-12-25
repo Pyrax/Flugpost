@@ -1,23 +1,29 @@
 import './style.css'
 import { ClientContext, queries } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
+import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App.tsx'
+import { allowStorage } from './app/kept.ts'
 import { renewPage } from './app/parts.tsx'
 import { setPlatform, web } from './app/platform.ts'
+import { navigate, useRoute } from './app/router.ts'
 import { shell } from './app/shell.ts'
 import { applyLook, look } from './app/theme.ts'
-import { forgetPerson, httpClient, personKey } from './client/http.ts'
+import { forgetPerson, httpClient, meet, personKey } from './client/http.ts'
 import { loadTheme } from './themes/index.ts'
 import { Loading, Problem } from './ui/index.tsx'
+import './ui/places.ts'
 import { Toasts } from './ui/Toasts.tsx'
 import { askDoor, Door, type DoorState } from './views/Door.tsx'
 import { ForPhone, takeCode } from './views/ForPhone.tsx'
 import { isTooOld, TooOld } from './views/TooOld.tsx'
 
+allowStorage('localStorage')
+allowStorage('sessionStorage')
 applyLook(look.get())
 void loadTheme(look.get().theme)
 
@@ -44,38 +50,34 @@ function Local({ start }: { start: () => Promise<Client> }) {
   return client ? <Ready client={client} /> : <Loading />
 }
 
+/** Whatever this window holds, such as an open article or the words of a search, was for the person before. */
+const startAgain = () => location.replace('./')
+
 // Someone signed out or in as someone else in another window of this browser.
 addEventListener('storage', ({ key, oldValue }) => {
-  if (key === personKey && oldValue !== null) location.reload()
+  if (key === personKey && oldValue !== null) startAgain()
 })
-
-/** What was kept for one person, such as marks that still wait for the server, is not for the next one. */
-async function meet(client: Client, isNew = false) {
-  const me = await client.call('accounts.me', {}).catch(() => undefined)
-  if (!me) return
-  const name = me.name ?? ''
-  const before = localStorage.getItem(personKey)
-  if (before !== name && (before || isNew)) await forgetPerson()
-  localStorage.setItem(personKey, name)
-}
 
 /** The app of a server, with its door in front. */
 function Remote() {
   const [door, setDoor] = useState<DoorState | 'offline'>()
   const [client] = useState(() =>
-    httpClient('./api', () => {
-      setDoor((state) => (typeof state === 'object' ? { ...state, signedIn: false } : state))
-    }),
+    httpClient('./api', () => setDoor({ fresh: false, needsCode: false, signedIn: false })),
   )
   useEffect(() => {
-    askDoor().then(
-      (state) => {
-        if (state.signedIn) void meet(client)
-        setDoor(state)
-      },
-      () => setDoor('offline'),
-    )
-  }, [client])
+    askDoor()
+      .then(async (state) => {
+        if (state.name && (await meet(state.name))) startAgain()
+        else setDoor(state)
+      })
+      .catch(() => setDoor('offline'))
+  }, [])
+  const { view } = useRoute()
+  const isIn = typeof door === 'object' && door.signedIn
+  useEffect(() => {
+    // The log of the server still shows the link for the first account, which is there by now.
+    if (isIn && view === 'setup') navigate({ view: 'home' }, { replace: true })
+  }, [isIn, view])
   const isShut = typeof door === 'object' && !door.signedIn
   useEffect(() => {
     if (!isShut) return
@@ -95,16 +97,20 @@ function Remote() {
     }
   }, [isShut])
   if (!door) return <Loading />
-  if (door === 'offline' || (door.signedIn && !location.hash.startsWith('#/invite')))
-    return <Ready client={client} />
+  if (door === 'offline' || (door.signedIn && view !== 'invite')) return <Ready client={client} />
   return (
     <>
       <Door
         state={door}
         onOpen={async () => {
+          const state = await askDoor().catch(() => undefined)
+          if (!state) return t('There is no connection to your server.')
+          if (!state.name)
+            return t('Your browser refuses cookies here. Allow them for this page to sign in.')
           queries.clear()
-          await meet(client, true)
-          setDoor({ fresh: false, needsCode: false, signedIn: true })
+          if (await meet(state.name, true)) startAgain()
+          else setDoor(state)
+          return undefined
         }}
       />
       <Toasts />
@@ -129,12 +135,12 @@ if (!isDesktop && !isDemo) {
   setPlatform({
     ...web,
     async signOut() {
+      const answer = await fetch('./api/logout', { method: 'POST' }).catch(() => undefined)
+      if (!answer?.ok) return toast(t('There is no connection to your server.'), { tone: 'error' })
       // The server deletes the address for push when it can no longer be reached, which happens with this.
       await forgetPerson()
-      await fetch('./api/logout', { method: 'POST' })
       localStorage.removeItem(personKey)
-      location.hash = ''
-      location.reload()
+      startAgain()
     },
   })
   if ('serviceWorker' in navigator && import.meta.env.PROD) {

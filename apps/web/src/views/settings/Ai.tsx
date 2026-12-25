@@ -1,4 +1,5 @@
 import {
+  type AiConnection,
   type AiState,
   aboutAi,
   aiRoles,
@@ -21,11 +22,11 @@ import type { AiRole } from '@flugpost/core'
 import {
   Check,
   CloudUpload,
+  Ellipsis,
   Laptop,
   Plus,
   ShieldAlert,
   Smartphone,
-  Trash2,
   UserRound,
 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
@@ -34,17 +35,17 @@ import {
   Choice,
   Dialog,
   Field,
-  IconButton,
   Switch,
   TextArea,
   useConfirm,
   useDraft,
   WebLink,
 } from '../../ui/index.tsx'
+import { Menu } from '../../ui/menu.tsx'
 import { once } from '../../ui/once.ts'
 import { Waiting } from '../../ui/Waiting.tsx'
 import { DeviceAi } from './DeviceAi.tsx'
-import { Section } from './parts.tsx'
+import { Mistake, Section } from './parts.tsx'
 
 const privacyIcons: Record<Provider['privacy'], ReactNode> = {
   device: <Smartphone />,
@@ -56,7 +57,7 @@ const privacyIcons: Record<Provider['privacy'], ReactNode> = {
 
 const Privacy = ({ kind }: { kind: Provider['privacy'] }) => (
   <span
-    className={`inline-flex items-center gap-1.5 text-sm [&_svg]:size-4 [&_svg]:flex-none ${kind === 'training' ? 'text-alert' : 'text-muted'}`}
+    className={`inline-flex items-start gap-1.5 text-sm [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:flex-none ${kind === 'training' ? 'text-alert' : 'text-muted'}`}
   >
     {privacyIcons[kind]} {t(privacyTexts[kind])}
   </span>
@@ -102,9 +103,10 @@ export function Ai() {
             <Section title={t('Limit')}>
               <Choice
                 label={t('Stop for the month after')}
-                hint={t('{n} tokens used this month. A long article is a few thousand.', {
-                  n: number(ai.used),
-                })}
+                hint={t(
+                  '{n} tokens used this month. AI services count text in tokens, and a long article has a few thousand.',
+                  { n: number(ai.used) },
+                )}
                 value={settings.ai.monthlyTokens}
                 options={choices.tokens(settings.ai.monthlyTokens)}
                 onChange={(monthlyTokens) => void set({ ai: { monthlyTokens } })}
@@ -147,7 +149,8 @@ export function Ai() {
         open={adding}
         canShare={isServerOwner}
         onChoose={setAdding}
-        onClose={() => setAdding(undefined)}
+        // A slow service may answer when another window is open already.
+        onClose={() => setAdding((now) => (now === adding ? undefined : now))}
       />
     </>
   )
@@ -156,9 +159,11 @@ export function Ai() {
 function Connections({ state, shared }: { state: AiState; shared: boolean }) {
   const disconnect = useDisconnect(state, shared)
   const [dialog, confirm] = useConfirm()
+  const [changing, setChanging] = useState<{ provider: Provider; known: AiConnection }>()
   // The AI of this phone has a place of its own above.
   const { connections, roles } = shared ? state.shared : state.own
   const list = connections.filter(({ isDevice }) => !isDevice)
+  const close = () => setChanging((now) => (now === changing ? undefined : now))
   const used = new Set(Object.values(roles).map((role) => role?.connection))
   if (list.length === 0)
     return shared ? <p className="py-2 text-muted">{t('Nothing is shared yet.')}</p> : null
@@ -175,22 +180,38 @@ function Connections({ state, shared }: { state: AiState; shared: boolean }) {
               )}
               {provider && <Privacy kind={provider.privacy} />}
             </div>
-            <IconButton
-              label={t('Disconnect {name}', { name: connection.name })}
-              onClick={async () => {
-                const yes = await confirm({
-                  title: t('Disconnect {name}?', { name: connection.name }),
-                  text: t('The key is deleted. Texts written so far stay.'),
-                  action: t('Disconnect'),
-                })
-                if (yes) await disconnect(connection)
-              }}
-            >
-              <Trash2 className="size-[1.1rem]" />
-            </IconButton>
+            <Menu
+              label={t('Options for {name}', { name: connection.name })}
+              trigger={<Ellipsis className="size-5" />}
+              items={[
+                // A program has neither a key nor an address.
+                provider &&
+                  provider.kind !== 'program' && {
+                    label: t('Change'),
+                    run: () => setChanging({ provider, known: connection }),
+                  },
+                {
+                  label: t('Disconnect'),
+                  danger: true,
+                  run: async () => {
+                    const yes = await confirm({
+                      title: t('Disconnect {name}?', { name: connection.name }),
+                      text: t('The key is deleted. Texts written so far stay.'),
+                      action: t('Disconnect'),
+                    })
+                    if (yes) await disconnect(connection)
+                  },
+                },
+              ]}
+            />
           </div>
         )
       })}
+      {changing && (
+        <Dialog open title={t('Change {name}', { name: changing.known.name })} onClose={close}>
+          <ConnectForm {...changing} shared={shared} onClose={close} />
+        </Dialog>
+      )}
       {dialog}
     </div>
   )
@@ -274,10 +295,13 @@ function PickModel({
                   spellCheck={false}
                   autoCapitalize="none"
                   hint={hint}
+                  // Another name takes the place of this one, and is not added to it.
+                  onFocus={(event) => event.target.select()}
                   onChange={(event) => choice.type(event.target.value)}
                   onKeyDown={(event) => {
                     const [first] = choice.rows.filter(Boolean)
-                    if (event.key !== 'Enter' || !isUnknown || !first) return
+                    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+                    if (!isUnknown || !first) return
                     // It was typed to find one, and is no model itself.
                     event.preventDefault()
                     choice.setModel(first)
@@ -325,13 +349,9 @@ function PickModel({
 /** Only the AI for the assistant and summaries writes the briefing. */
 function Wishes({ hasChat }: { hasChat: boolean }) {
   const { settings, set } = useSettings()
-  const language = useDraft(
-    settings?.ai.language ?? '',
-    (next) => void set({ ai: { language: next } }),
-  )
-  const instructions = useDraft(
-    settings?.ai.instructions ?? '',
-    (next) => void set({ ai: { instructions: next } }),
+  const language = useDraft(settings?.ai.language ?? '', (next) => set({ ai: { language: next } }))
+  const instructions = useDraft(settings?.ai.instructions ?? '', (next) =>
+    set({ ai: { instructions: next } }),
   )
   if (!settings) return null
   const { ai } = settings
@@ -367,6 +387,7 @@ function Wishes({ hasChat }: { hasChat: boolean }) {
         label={t('Translate titles and summaries into')}
         hint={t('Leave it empty to keep them as they are.')}
         placeholder={t('For example English')}
+        maxLength={40}
         {...language}
       />
       <Switch
@@ -385,6 +406,7 @@ function Wishes({ hasChat }: { hasChat: boolean }) {
         className="py-3"
         label={t('Your instructions')}
         placeholder={t('For example: Keep it dry. Never use exclamation marks.')}
+        maxLength={2000}
         {...instructions}
       />
     </Section>
@@ -488,14 +510,19 @@ function Connect({
 
 function ConnectForm({
   provider,
+  known,
+  shared,
   canShare,
   onClose,
 }: {
   provider: Provider
-  canShare: boolean
+  /** The connection that gets another key or address. */
+  known?: AiConnection
+  shared?: boolean
+  canShare?: boolean
   onClose: () => void
 }) {
-  const form = useConnect(provider)
+  const form = useConnect(provider, known, shared)
   const { change } = form
   return (
     <form
@@ -505,7 +532,7 @@ function ConnectForm({
         if (await form.connect()) onClose()
       }}
     >
-      <p className="text-muted leading-relaxed">{t(provider.hint)}</p>
+      {!known && <p className="text-muted leading-relaxed">{t(provider.hint)}</p>}
       <Privacy kind={provider.privacy} />
       {(form.before || form.link) && (
         <p className="leading-relaxed">
@@ -529,7 +556,8 @@ function ConnectForm({
           label={t('Account ID')}
           autoComplete="off"
           autoCapitalize="none"
-          required
+          required={!known}
+          placeholder={form.saved}
           value={form.account}
           spellCheck={false}
           onChange={(event) => change({ account: event.target.value })}
@@ -540,9 +568,21 @@ function ConnectForm({
           label={provider.keyUrl ? t('API key') : t('{label} (optional)', { label: t('API key') })}
           type="password"
           autoComplete="off"
-          required={Boolean(provider.keyUrl)}
+          required={Boolean(provider.keyUrl) && !known}
+          placeholder={known?.hasKey ? form.saved : undefined}
           value={form.key}
           onChange={(event) => change({ key: event.target.value })}
+        />
+      )}
+      {/* Later, it is chosen like any other below the connections. */}
+      {provider.id === 'custom' && !known && (
+        <Field
+          label={t('{label} (optional)', { label: t('Model') })}
+          hint={t('Only for a service that does not say which models it has.')}
+          autoCapitalize="none"
+          spellCheck={false}
+          value={form.model}
+          onChange={(event) => change({ model: event.target.value })}
         />
       )}
       {canShare && provider.kind !== 'program' && (
@@ -553,13 +593,9 @@ function ConnectForm({
           onChange={(shared) => change({ shared })}
         />
       )}
-      {form.problem && (
-        <p role="alert" className="text-alert">
-          {form.problem}
-        </p>
-      )}
+      {form.problem && <Mistake>{form.problem}</Mistake>}
       <Button look="solid" type="submit" busy={form.busy} className="justify-self-end">
-        {t(form.busy ? 'Trying it out' : 'Connect')}
+        {t(form.busy ? 'Trying it out' : known ? 'Save' : 'Connect')}
       </Button>
     </form>
   )

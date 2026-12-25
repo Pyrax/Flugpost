@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isTranslation } from '../ai/rewrite.ts'
+import { type Style, styleOf } from '../ai/rewrite.ts'
 import { restOf, translationFor } from '../ai/translate.ts'
 import { toHtml } from '../content/html.ts'
 import { parseContent } from '../content/nodes.ts'
@@ -9,6 +9,7 @@ import { type Context, command, UserError } from '../context.ts'
 import { type Db, first, type Put, parameters } from '../db.ts'
 import { mayShow } from '../http.ts'
 import { allowedBy, isMail, isNoMail, mayLeave } from '../mail/privacy.ts'
+import { isReachable } from '../readers.ts'
 import { findsOnlyKept, searchHelp, searchSql } from '../search.ts'
 import { readSettings, type Settings } from '../settings.ts'
 import { editedAt, hereAt, readTextAt, sameTextAt } from '../versions.ts'
@@ -79,6 +80,8 @@ export interface AiChange {
   prompt: string
   contentModel: string | null
   contentPrompt: string | null
+  /** What was asked for. */
+  style?: Style
   /** It says the same as the article in another language. */
   isTranslation: boolean
   /** The whole article came after its beginning was translated. */
@@ -146,18 +149,20 @@ const scope = z.object({
     .optional()
     .describe(`Search in titles, texts and names of outlets. ${searchHelp}`),
 })
-type Scope = z.output<typeof scope> & { savedSince?: number; isForOthers?: boolean }
+type Scope = z.output<typeof scope> & { savedSince?: number; ids?: string[]; isForOthers?: boolean }
 
 /** The WHERE part of a list, for the article alias `a` and its marks alias `m`. */
 function where(input: Scope, userId: string, put: Put, a = 'a', m = 'm'): string {
-  const { view, feedId, folderId, query, isForOthers } = input
+  const { view, feedId, folderId, query, ids, isForOthers } = input
   return [
+    ids && `${a}.id IN (SELECT value FROM json_each(${put(JSON.stringify(ids))}))`,
     isForOthers && mayLeave(a, put(userId)),
     `ifnull(${m}.muted, 0) = 0`,
     findsKept(input) &&
       `(s_${a}.feed_id IS NOT NULL OR ${m}.bookmarked_at IS NOT NULL OR ${m}.note IS NOT NULL)`,
     view === 'unread' && `ifnull(${m}.read, 0) = 0`,
-    view === 'bookmarks' && `${m}.bookmarked_at IS NOT NULL`,
+    // The same as IS NOT NULL, but with that SQLite would go through all articles, because of the LEFT JOIN.
+    view === 'bookmarks' && `${m}.bookmarked_at >= 0`,
     view === 'alerts' &&
       `${a}.id IN (SELECT article_id FROM notices WHERE user_id = ${put(userId)} AND kind = 'alert' AND status IN ('new', 'seen', 'held', 'unsure'))`,
     feedId && `${a}.feed_id = ${put(feedId)}`,
@@ -184,13 +189,16 @@ const findsKept = (input: Scope) =>
 /** Whether an article was read is in the index already, so nobody opens thousands of marks to find a few unread ones. */
 const joins = (input: Scope, userId: string, put: Put, a = 'a', m = 'm') =>
   `${
+    // All that was kept has a mark. So SQLite begins with those few and not with all articles.
     isKept(input)
-      ? `LEFT JOIN marks ${m}`
+      ? `JOIN marks ${m}`
       : `${findsKept(input) ? 'LEFT ' : isByDate(input) ? 'CROSS ' : ''}JOIN subscriptions s_${a} ON s_${a}.user_id = ${put(userId)} AND s_${a}.feed_id = ${a}.feed_id AND s_${a}.deleted = 0
         LEFT JOIN marks ${m} INDEXED BY marks_state`
   } ON ${m}.user_id = ${put(userId)} AND ${m}.article_id = ${a}.id`
 
 const listInput = scope.extend({
+  ids: z.array(z.string()).max(200).optional().describe('Only these articles'),
+  order: z.enum(['newest', 'oldest']).optional().describe('Leave out for the one of the settings'),
   limit: z.number().int().min(1).max(200).default(50),
   cursor: z.string().optional().describe('The cursor of the previous page'),
   since: z
@@ -198,6 +206,11 @@ const listInput = scope.extend({
     .int()
     .optional()
     .describe('Only articles published after this time in milliseconds'),
+  until: z
+    .number()
+    .int()
+    .optional()
+    .describe('Only articles published up to this time in milliseconds'),
   arrivedSince: z
     .number()
     .int()
@@ -225,13 +238,15 @@ const list = command({
     wishes.set(db, known)
     // Settings rarely change, so the list is asked for together with them. If they did, it is asked for again.
     const guess = known.get(userId) ?? { order: 'newest', mergeStories: true }
+    const page = (wish: Wishes) =>
+      readPage(db, userId, input, { ...wish, order: input.order ?? wish.order })
     const [{ order, mergeStories }, early] = await Promise.all([
       readSettings(db, userId),
-      readPage(db, userId, input, guess),
+      page(guess),
     ])
     known.set(userId, { order, mergeStories })
     const isRight = guess.order === order && guess.mergeStories === mergeStories
-    const rows = isRight ? early : await readPage(db, userId, input, { order, mergeStories })
+    const rows = isRight ? early : await page({ order, mergeStories })
     const last = rows.length > input.limit ? rows[input.limit - 1] : undefined
     return {
       articles: rows.slice(0, input.limit).map(toRow),
@@ -250,7 +265,7 @@ function readPage(
 ): Promise<RawRow[]> {
   const [way, past] = order === 'oldest' ? (['ASC', '>'] as const) : (['DESC', '<'] as const)
   const { params, put } = parameters()
-  const isMerged = mergeStories && !input.feedId && !input.query && !isKept(input)
+  const isMerged = mergeStories && !input.feedId && !input.query && !input.ids && !isKept(input)
   const place = input.view === 'bookmarks' ? 'm.bookmarked_at' : 'a.published_at'
   const page = () => {
     let sql = `SELECT ${columnsFor(put(userId))}, ${place} AS place FROM articles a ${joins(input, userId, put)} ${aiJoin(put(userId))}
@@ -258,12 +273,14 @@ function readPage(
     if (input.savedSince)
       sql += ` AND m.saved_at > ${put(input.savedSince)} AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`
     if (input.since) sql += ` AND a.published_at > ${put(input.since)}`
+    if (input.until) sql += ` AND a.published_at <= ${put(input.until)}`
     if (input.arrivedSince) sql += ` AND a.fetched_at > ${put(input.arrivedSince)}`
     // Show a story once, through its newest article in this list.
     // Naming "m" makes SQLite look at the read mark first, which is much cheaper than looking for the whole story.
     if (isMerged)
       sql += ` AND NOT EXISTS (SELECT 1 FROM articles b ${joins(input, userId, put, 'b', 'n')} WHERE b.story_id = a.story_id
         AND (m.article_id IS NULL OR 1) AND ${where(input, userId, put, 'b', 'n')}
+        ${input.until ? `AND b.published_at <= ${put(input.until)}` : ''}
         AND (b.published_at > a.published_at OR (b.published_at = a.published_at AND b.id < a.id)))`
     if (input.cursor) {
       const [time = '0', id = ''] = input.cursor.split(':')
@@ -421,7 +438,7 @@ async function changeOf(
   userId: string,
   id: string,
 ): Promise<{ change: Omit<AiChange, 'lacksRest' | 'isOutdated'>; isStart: boolean } | undefined> {
-  type Row = Omit<AiChange, 'hidden' | 'isTranslation' | 'lacksRest' | 'isOutdated'> & {
+  type Row = Omit<AiChange, 'hidden' | 'style' | 'isTranslation' | 'lacksRest' | 'isOutdated'> & {
     hidden: number
     isStart: number
   }
@@ -434,43 +451,48 @@ async function changeOf(
   )
   if (!row || (row.title === null && row.excerpt === null && row.content === null)) return undefined
   const { isStart, ...rest } = row
+  const style = styleOf(row.contentPrompt)
   const change = {
     ...rest,
     hidden: row.hidden === 1,
-    isTranslation: isTranslation(row.contentPrompt),
+    style,
+    isTranslation: style === 'translate',
   }
   return { change, isStart: isStart === 1 && change.isTranslation }
 }
 
-/** Someone can only mark what one of their feeds brought, or what they kept. It takes the person twice. */
-const isReachable = `(EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = ? AND s.feed_id = a.feed_id)
-  OR EXISTS (SELECT 1 FROM marks k WHERE k.user_id = ? AND k.article_id = a.id))`
-
+/** Returns the note, and since when it is a bookmark. */
 export async function assertKnown({ db, userId }: Pick<Context, 'db' | 'userId'>, id = '') {
-  if (
-    !(await first(db, `SELECT 1 FROM articles a WHERE a.id = ? AND ${isReachable}`, [
-      id,
-      userId,
-      userId,
-    ]))
+  const known = await first<{ bookmarkedAt: number | null; note: string | null }>(
+    db,
+    `SELECT m.bookmarked_at AS bookmarkedAt, m.note FROM articles a
+      LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id WHERE a.id = ? AND ${isReachable}`,
+    [userId, id, userId, userId],
   )
-    throw new UserError('This article is no longer available.', 404)
+  if (!known) throw new UserError('This article is no longer available.', 404)
+  return known
 }
 
 const mark = command({
-  summary: 'Mark articles as read or unread, or add and remove bookmarks',
+  summary:
+    'Mark articles as read or unread, or add and remove bookmarks. Removing a single one returns since when it was there, so that it can be undone.',
   effect: 'write',
   input: z
     .object({
       ids: z.array(z.string()).min(1).max(500),
       read: z.boolean().optional(),
       bookmarked: z.boolean().optional(),
+      bookmarkedAt: z
+        .number()
+        .int()
+        .optional()
+        .describe('Since when, in milliseconds, for a bookmark that comes back to its old place'),
     })
     .refine(
       ({ read, bookmarked }) => read !== undefined || bookmarked !== undefined,
       'Set read or bookmarked.',
     ),
-  async run({ db, userId, now, emit }, { ids, read, bookmarked }) {
+  async run({ db, userId, now, emit }, { ids, read, bookmarked, bookmarkedAt }) {
     const time = now()
     const isRead = read !== undefined
     const isKept = bookmarked !== undefined
@@ -491,7 +513,7 @@ const mark = command({
           : ['saved_at = CASE WHEN note IS NULL THEN NULL ELSE saved_at END']),
       )
     const saved = bookmarked ? time : null
-    if (ids.length === 1) await assertKnown({ db, userId }, ids[0])
+    const before = ids.length === 1 ? await assertKnown({ db, userId }, ids[0]) : undefined
     await db.batch(
       ids.map((id) => ({
         sql: `INSERT INTO marks (user_id, article_id, read, bookmarked_at, saved_at, updated_at, bookmark_changed_at)
@@ -500,7 +522,7 @@ const mark = command({
         params: [
           userId,
           Number(read ?? false),
-          saved,
+          saved && Math.min(bookmarkedAt ?? time, time),
           saved,
           isRead ? time : 0,
           isKept ? time : 0,
@@ -512,6 +534,7 @@ const mark = command({
     )
     const marks = { ids, ...(isRead && { read }), ...(isKept && { bookmarked }) }
     emit({ type: 'changed', topics: ['articles'], userId, marks })
+    if (bookmarked === false && before) return { bookmarkedAt: before.bookmarkedAt ?? undefined }
   },
 })
 
@@ -522,6 +545,15 @@ const mark = command({
 const unreadOf = (list: Scope, before: number, now: number, userId: string, put: Put) =>
   `FROM articles a ${joins(list, userId, put)} WHERE ${where(list, userId, put)}
     AND ifnull(m.read, 0) = 0 AND (a.fetched_at <= ${put(before)} OR a.fetched_at > ${put(now)})`
+
+/**
+ * What was marked as read in one go. An article that someone marked or opened since then stays read, because it got a
+ * later time, or was opened for the first time after it.
+ */
+const markedAt = (time: number, { isForOthers }: Scope, userId: string, put: Put) =>
+  `FROM marks m JOIN articles a ON a.id = m.article_id WHERE m.user_id = ${put(userId)} AND m.read = 1
+    AND m.updated_at = ${put(time)} AND ifnull(m.opened_at, 0) <= ${put(time)}
+    ${isForOthers ? `AND ${mayLeave('a', put(userId))}` : ''}`
 
 const before = z.number().int().optional().describe('Only articles fetched up to this time')
 
@@ -554,34 +586,51 @@ const countUnread = command({
 
 const markAllRead = command({
   summary:
-    'Mark every article in a list as read, or only the older ones. Returns the ids so that it can be undone.',
+    'Mark every article in a list as read, or only the older ones. Returns the time as at. To undo all of it, send only this time as undo.',
   effect: 'write',
-  input: scope.extend({
-    before,
-    olderThan: z
-      .number()
-      .int()
-      .min(1)
-      .max(365)
-      .optional()
-      .describe('Only articles published more than this many days ago'),
-  }),
-  async run({ db, userId, now, emit, isForOthers }, { before, olderThan, ...scope }) {
+  input: scope
+    .extend({
+      before,
+      olderThan: z
+        .number()
+        .int()
+        .min(1)
+        .max(365)
+        .optional()
+        .describe('Only articles published more than this many days ago'),
+      undo: z
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe('The at of an earlier call. What it marked as read becomes unread again'),
+    })
+    .refine(
+      ({ undo, feedId, folderId, query, before, olderThan }) =>
+        !undo || !(feedId || folderId || query || before || olderThan),
+      'Send undo alone. It is about all that was marked then.',
+    ),
+  async run({ db, userId, now, emit, isForOthers }, { before, olderThan, undo, ...scope }) {
     const list = { ...scope, isForOthers }
     const time = now()
     const { params, put } = parameters()
-    let sql = `SELECT a.id ${unreadOf(list, before ?? time, time, userId, put)}`
+    let sql = undo
+      ? `SELECT a.id ${markedAt(undo, list, userId, put)}`
+      : `SELECT a.id ${unreadOf(list, before ?? time, time, userId, put)}`
     if (olderThan) sql += ` AND a.published_at <= ${put(time - olderThan * 86_400_000)}`
     const rows = await db.all<{ id: string }>(sql, params)
     const ids = rows.map(({ id }) => id)
-    if (ids.length === 0) return { ids }
+    // Other programs may cut a long answer, and the ids of thousands are one. So the time comes first.
+    const done = { at: time, ids }
+    if (ids.length === 0) return done
+    const read = !undo
     await db.run(
-      `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT ?, value, 1, ? FROM json_each(?) WHERE true
-        ON CONFLICT (user_id, article_id) DO UPDATE SET read = 1, updated_at = excluded.updated_at, text_at = ${sameTextAt}`,
-      [userId, time, JSON.stringify(ids)],
+      `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT ?, value, ?, ? FROM json_each(?) WHERE true
+        ON CONFLICT (user_id, article_id) DO UPDATE SET read = excluded.read, updated_at = excluded.updated_at, text_at = ${sameTextAt}`,
+      [userId, Number(read), time, JSON.stringify(ids)],
     )
-    emit({ type: 'changed', topics: ['articles'], userId, marks: { ids, read: true } })
-    return { ids }
+    emit({ type: 'changed', topics: ['articles'], userId, marks: { ids, read } })
+    return done
   },
 })
 

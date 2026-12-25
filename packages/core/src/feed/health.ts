@@ -28,10 +28,12 @@ export function explain(error: unknown): string {
     .filter(Boolean)
     .join(' ')
   if (/Unrecognized feed format|DetectError|Malformed/i.test(message))
-    return 'The address no longer returns a feed.'
+    return 'There is no feed at this address any more.'
   if (/abort|timeout|timed out/i.test(message)) return 'The website took too long to answer.'
   if (/ENOTFOUND/.test(message)) return noWebsite
   if (/fetch failed|network|ECONN|EAI_AGAIN|error sending request/i.test(message)) return noAnswer
+  // The connection ended in the middle of the answer, as Node and the apps say it.
+  if (/^terminated|response body/.test(message)) return noAnswer
   return message.slice(0, 200)
 }
 

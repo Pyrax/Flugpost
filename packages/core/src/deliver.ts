@@ -17,6 +17,7 @@ import { pushOut } from './notices.ts'
 import { isHeld } from './quiet.ts'
 import { articleItem, folderOf, summaryItem } from './saving.ts'
 import { readSettings, type Settings } from './settings.ts'
+import { inTurn } from './turns.ts'
 
 const minute = 60_000
 const day = 86_400_000
@@ -26,13 +27,15 @@ interface Target {
   id: string
   /** What it gets, and from when on, so that a new connection does not start with hundreds of old bookmarks. */
   parts: Part[]
-  /** Sends an item again after its note changed. */
-  updates: boolean
+  /** What it gets again after a change: an article with another note, or a summary that an AI wrote in place of a list. */
+  updates: Due['kind'][]
   /** Rings or lights up, so it waits during quiet hours. */
   isLoud: boolean
   /** How often a failed item is tried before it is given up. */
   maxTries: number
   send(entry: Due): Promise<void>
+  /** Whether it asked a website for a whole article. */
+  hasAsked?(): boolean
 }
 
 type NoticeKind = 'alert' | 'news' | 'summary'
@@ -66,7 +69,7 @@ async function targetsOf(context: Context, settings: Settings): Promise<Target[]
     targets.push({
       id: 'push',
       parts: kinds.map((what) => ({ what, since: now() - day, isUnseen: true })),
-      updates: false,
+      updates: [],
       isLoud: true,
       maxTries: 4,
       send: ({ id }) => pushOut(context, id),
@@ -83,7 +86,7 @@ async function targetsOf(context: Context, settings: Settings): Promise<Target[]
           what: what === 'alerts' ? 'alert' : what,
           since: Math.max(connection.since?.[what] ?? connection.createdAt, now() - 30 * day),
         })),
-      updates: takesLateNotes(connector),
+      updates: takesLateNotes(connector) ? ['article'] : [],
       isLoud: isLoud(connector),
       maxTries: 60, // With pauses of up to six hours, that is two weeks.
       async send(entry) {
@@ -149,20 +152,26 @@ function folderTarget(context: Context, settings: Settings): Target {
   const { host } = context
   const id = `folder:${markdown.folder}`
   const log = logOf(context, id)
+  let hasAsked = false
+  const http: Context['http'] = (...request) => {
+    hasAsked = true
+    return context.http(...request)
+  }
   return {
     id,
+    hasAsked: () => hasAsked,
     parts: [
       { what: 'bookmarks', since: 0 },
       ...(markdown.summaries ? [{ what: 'summaries' as const, since: 0 }] : []),
     ],
-    updates: true,
+    updates: ['article', 'summary'],
     isLoud: false,
     maxTries: Number.POSITIVE_INFINITY, // A drive that is not plugged in comes back one day.
     async send({ kind, id: item }) {
       const { files } = host
       if (!files) return
       const { file } = await (kind === 'article' ? articleItem : summaryItem)(
-        context,
+        { ...context, http },
         item,
         settings,
       )
@@ -178,6 +187,8 @@ function folderTarget(context: Context, settings: Settings): Target {
     },
   }
 }
+
+const atOnce = 20
 
 /** What a target has not received yet, oldest first. A failed item comes back when its pause is over. */
 function dueFor({ db, userId, now }: Context, { id, parts, updates }: Target): Promise<Due[]> {
@@ -196,13 +207,13 @@ function dueFor({ db, userId, now }: Context, { id, parts, updates }: Target): P
       return `SELECT 'article' AS kind, m.article_id AS id, m.saved_at AS time, 1 AS is_new FROM marks m JOIN articles a ON a.id = m.article_id
         WHERE ${mayLeave('a', 'm.user_id')} AND m.user_id = ? AND m.saved_at > ? AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`
     return `SELECT 'summary' AS kind, id, created_at AS time, 1 AS is_new FROM summaries y
-        WHERE ${mayTell('y', 'y.user_id')} AND user_id = ? AND created_at > ? AND deleted = 0 AND kind <> 'visit'`
+        WHERE ${mayTell('y', 'y.user_id')} AND user_id = ? AND ends_at > ? AND deleted = 0 AND kind <> 'visit'`
   })
   return db.all<Due>(
     `SELECT x.kind, x.id, x.time, ifnull(d.tries, 0) AS tries, d.version IS NOT NULL AS isAgain, ifnull(d.error LIKE '%answered with error 424%', 0) AS wasPartial
       FROM (${selects.join(' UNION ALL ')}) x LEFT JOIN deliveries d ON d.user_id = ? AND d.target = ? AND d.item_id = x.id
-      WHERE (d.item_id IS NULL AND x.is_new) OR d.retry_at <= ? ${updates ? "OR (x.kind = 'article' AND d.error IS NULL AND d.version < x.time)" : ''}
-      ORDER BY x.time LIMIT 20`,
+      WHERE (d.item_id IS NULL AND x.is_new) OR d.retry_at <= ? OR (x.kind IN (${updates.map((kind) => `'${kind}'`)}) AND d.error IS NULL AND d.version < x.time)
+      ORDER BY x.time LIMIT ${atOnce}`,
     [...params, userId, id, now()],
   )
 }
@@ -242,8 +253,14 @@ const itemOf = (context: Context, { kind, id }: Pick<Due, 'kind' | 'id'>, settin
       ? summaryItem(context, id, settings)
       : noticeItem(context, id)
 
-/** Sends everything that is waiting. After a failure a target rests for a while, and nothing is lost meanwhile. */
-export async function deliver(context: Context): Promise<void> {
+/**
+ * Sends everything that is waiting. After a failure a target rests for a while, and nothing is lost meanwhile. A person
+ * can ask for it in the middle of a round, and then the same things are still waiting.
+ */
+export const deliver = (context: Context): Promise<void> =>
+  inTurn(context, 'send', () => deliverAll(context))
+
+async function deliverAll(context: Context): Promise<void> {
   const settings = await readSettings(context.db, context.userId)
   const { notifications, timeZone } = settings
   const isAllowed = ({ what }: Part) =>
@@ -286,6 +303,19 @@ async function deliverTo(context: Context, target: Target): Promise<void> {
     }
   }
   if (due.length > 0) context.changed('connections')
+  if (due.length === atOnce) await goOn(context, target)
+}
+
+/**
+ * A folder takes all bookmarks of a year in one go, unless someone chooses another one in the meantime. A service would
+ * refuse so many, so its next ones wait for the next round. So do those that ask websites for whole articles: without a
+ * connection, or once a website has had enough, all others would stay teasers for good, and the next alert would wait.
+ */
+async function goOn(context: Context, target: Target): Promise<void> {
+  if (target.hasAsked?.()) return
+  const settings = await readSettings(context.db, context.userId)
+  if (target.id === `folder:${settings.markdown.folder}`)
+    await deliverTo(context, folderTarget(context, settings))
 }
 
 const messageOf = (error: unknown) =>

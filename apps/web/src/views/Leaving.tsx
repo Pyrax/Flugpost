@@ -1,19 +1,30 @@
-import { useNewAddress, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
+import { useData, useRun } from '@flugpost/app/data'
+import { useBringBack, useNewAddress, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
 import { plural, shortTime, t } from '@flugpost/app/language'
-import { useRefresh } from '@flugpost/app/lists'
+import { offlineLine, useRefresh, useVisit } from '@flugpost/app/lists'
 import type { Feed } from '@flugpost/core'
 import { CircleAlert, Ellipsis, ExternalLink, Trash2, Undo2 } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { leavePage } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
-import { Button, Dialog, Field, Spinner } from '../ui/index.tsx'
+import { Button, Dialog, Empty, Field, Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
-import { FoundFeeds } from './Sources.tsx'
+import { FoundFeeds, Trouble } from './Sources.tsx'
 
 export const lastArticle = ({ lastArticleAt }: Feed) =>
   lastArticleAt
     ? t('Last article {time}', { time: shortTime(lastArticleAt) })
     : t('No articles yet')
+
+const Notice = ({ actions, children }: { actions: ReactNode; children: ReactNode }) => (
+  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-ui bg-alert-fill px-4 py-3 text-[0.9375rem] text-on-alert-fill">
+    <p className="flex flex-1 basis-56 items-start gap-2">
+      <CircleAlert className="mt-0.5 size-4 flex-none" />
+      <span>{children}</span>
+    </p>
+    <div className="flex gap-2">{actions}</div>
+  </div>
+)
 
 /** Says how many feeds do not work, and offers to clean up. */
 export function BrokenFeeds({ feeds }: { feeds: Feed[] }) {
@@ -23,25 +34,85 @@ export function BrokenFeeds({ feeds }: { feeds: Feed[] }) {
   const others = feeds.length - gone
   if (feeds.length === 0) return null
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-ui bg-alert-fill px-4 py-3 text-[0.9375rem] text-on-alert-fill">
-      <p className="flex flex-1 basis-56 items-start gap-2">
-        <CircleAlert className="mt-0.5 size-4 flex-none" />
-        <span>
-          {gone > 0 && plural(gone, '{n} feed no longer exists.', '{n} feeds no longer exist.')}{' '}
-          {others > 0 &&
-            plural(others, '{n} feed could not be loaded.', '{n} feeds could not be loaded.')}
-        </span>
-      </p>
-      <div className="flex gap-2">
-        <Button small onClick={() => setOpen(true)}>
-          {t(gone > 0 ? 'Clean up' : 'Show them')}
-        </Button>
-        <Button small onClick={() => void refresh()}>
-          {t('Try again')}
-        </Button>
-      </div>
+    <>
+      <Notice
+        actions={
+          <>
+            <Button small onClick={() => setOpen(true)}>
+              {t('Show')}
+            </Button>
+            <Button small onClick={() => void refresh()}>
+              {t('Try again')}
+            </Button>
+          </>
+        }
+      >
+        {gone > 0 && plural(gone, '{n} feed no longer exists.', '{n} feeds no longer exist.')}{' '}
+        {others > 0 &&
+          (offlineLine() ??
+            plural(others, '{n} feed could not be loaded.', '{n} feeds could not be loaded.'))}
+      </Notice>
       {isOpen && <CleanUp feeds={feeds} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+const useFeed = (id: string) => useData('feeds.list').data?.feeds.find((feed) => feed.id === id)
+
+/** For the page of a feed that sends nothing any more. Its old articles stand below, so nobody would notice. */
+export function StoppedFeed({ id }: { id: string }) {
+  const feed = useFeed(id)
+  if (!feed?.isGone) return null
+  return (
+    <div className="px-5 pt-3 pb-1">
+      <Notice actions={<FindFeed id={id} small />}>{feed.error}</Notice>
     </div>
+  )
+}
+
+/** Emails and the feeds of a group have no address that the person could change. */
+export function FindFeed({ id, small }: { id: string; small?: boolean }) {
+  const feed = useFeed(id)
+  const [isOpen, setOpen] = useState(false)
+  if (!feed || feed.mail || feed.groupId) return null
+  return (
+    <>
+      <Button small={small} onClick={() => setOpen(true)}>
+        {t('Look for a new address')}
+      </Button>
+      {isOpen && <NewAddress feed={feed} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+/**
+ * For the page of a feed that is not followed. A bookmark leads there with the name of its outlet, and the link of
+ * someone else on the server to a feed that this person never had.
+ */
+export function LeftFeed({ id }: { id: string }) {
+  const run = useRun()
+  const visit = useVisit()
+  const aside = useData('feeds.list').data?.aside?.find((feed) => feed.id === id)
+  const follow = async () => {
+    if ((await run('feeds.restore', { id })) !== false) void visit(id)
+  }
+  return (
+    <Empty
+      title={
+        aside ? t('{name} is set aside', { name: aside.title }) : t('You do not follow this feed')
+      }
+      action={
+        <Button look="solid" onClick={() => void follow()}>
+          {t(aside ? 'Bring back' : 'Follow it again')}
+        </Button>
+      }
+    >
+      {t(
+        aside
+          ? 'Your bookmarks and notes from it are kept.'
+          : 'If you followed it before, your bookmarks and notes from it are kept.',
+      )}
+    </Empty>
   )
 }
 
@@ -72,7 +143,7 @@ function CleanUp({ feeds, onClose }: { feeds: Feed[]; onClose: () => void }) {
           <label className="flex items-start gap-3 border-line border-b pb-2">
             <input
               type="checkbox"
-              className="mt-1 size-4 flex-none accent-accent"
+              className="mt-1 size-4 flex-none accent-accent pointer-coarse:mt-0.5 pointer-coarse:size-5"
               disabled={free.length === 0}
               checked={free.length > 0 && free.every(({ id }) => chosen.has(id))}
               onChange={(event) => choose(free, event.target.checked)}
@@ -86,7 +157,7 @@ function CleanUp({ feeds, onClose }: { feeds: Feed[]; onClose: () => void }) {
             <label key={feed.id} className="flex items-start gap-3 py-2">
               <input
                 type="checkbox"
-                className="mt-1 size-4 flex-none accent-accent"
+                className="mt-1 size-4 flex-none accent-accent pointer-coarse:mt-0.5 pointer-coarse:size-5"
                 disabled={Boolean(feed.groupId)}
                 checked={chosen.has(feed.id)}
                 onChange={(event) => choose([feed], event.target.checked)}
@@ -135,9 +206,10 @@ function CleanUp({ feeds, onClose }: { feeds: Feed[]; onClose: () => void }) {
   )
 }
 
-/** The feeds that wait for a new address. */
+/** The feeds that have a pause or wait for a new address. */
 export function AsideFeeds({ feeds, onLook }: { feeds: Feed[]; onLook: (feed: Feed) => void }) {
   const remove = useUnsubscribe()
+  const bringBack = useBringBack()
   if (feeds.length === 0) return null
   return (
     <section>
@@ -152,7 +224,8 @@ export function AsideFeeds({ feeds, onLook }: { feeds: Feed[]; onLook: (feed: Fe
             <div className="truncate font-medium">{feed.title}</div>
             <div className="truncate text-muted text-sm">{feed.error ?? lastArticle(feed)}</div>
           </div>
-          <Button small onClick={() => onLook(feed)}>
+          {/* One that worked until its pause needs no new address. */}
+          <Button small onClick={() => (feed.error ? onLook(feed) : void bringBack(feed))}>
             {t('Bring back')}
           </Button>
           <Menu
@@ -175,7 +248,7 @@ export function AsideFeeds({ feeds, onLook }: { feeds: Feed[]; onLook: (feed: Fe
 
 /** Looks for the feed on its own, and takes an address that someone found elsewhere. */
 export function NewAddress({ feed, onClose }: { feed: Feed; onClose: () => void }) {
-  const { found, busy, bringBack, use } = useNewAddress(feed, (moved) => {
+  const { found, busy, problem, bringBack, use } = useNewAddress(feed, (moved) => {
     onClose()
     if (moved) leavePage(feed.id, moved.id)
   })
@@ -222,6 +295,7 @@ export function NewAddress({ feed, onClose }: { feed: Feed; onClose: () => void 
           {t('Use')}
         </Button>
       </form>
+      {problem && <Trouble text={problem} />}
       <div className="flex flex-wrap justify-end gap-2">
         <a className="button button-line" href={website} target="_blank" rel="noopener noreferrer">
           <ExternalLink className="size-4" /> {t('Open the website')}

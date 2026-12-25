@@ -51,9 +51,14 @@ test('subscribes, merges the same story, searches and marks as read', async () =
   expect((await client.call('feeds.list', {})).unread).toBe(0)
   await client.call('articles.mark', { ids, read: false })
   expect((await client.call('home.get', {})).unread).toBe(3)
+  const [id = ''] = ids
+  await client.call('articles.note', { id, text: 'Later' })
+  await client.call('articles.note', { id, text: ' ' })
   expect(marks).toStrictEqual([
     { ids, read: true },
     { ids, read: false },
+    { ids: [id], note: true, noteText: 'Later' },
+    { ids: [id], note: false, noteText: '' },
   ])
 })
 
@@ -68,7 +73,9 @@ test('finds the feed behind a website and explains what went wrong', async () =>
   })
   // The same feed in two formats is one, another section with the same title is not.
   const link = (href: string) => `<link rel="alternate" type="application/rss+xml" href="${href}">`
-  web['https://city.example/'] = link('/politics.xml') + link('/politics.atom') + link('/sport.xml')
+  // Looking for links in a page that was made to be endlessly deep once took minutes.
+  web['https://city.example/'] =
+    link('/politics.xml') + link('/politics.atom') + link('/sport.xml') + '<b>'.repeat(700_000)
   for (const name of ['politics.xml', 'politics.atom', 'sport.xml'])
     web[`https://city.example/${name}`] = rss('City', [{ title: name.split('.')[0] ?? '' }])
   const { feeds } = await client.call('feeds.find', { url: 'city.example' })
@@ -101,6 +108,13 @@ test('finds the feed behind a website and explains what went wrong', async () =>
     ['Sly', false],
   ])
   expect(articles.find(({ title }) => title === 'Sly')?.imageUrl).toBeNull()
+})
+
+test('tells no website the name in an email address', async () => {
+  const { client, requests } = await setup()
+  for (const url of ['mailto:me@mail.example', 'me@mail.example/feed'])
+    await expect(client.call('feeds.add', { url })).rejects.toThrow('looks like an email address')
+  expect(requests).toEqual([])
 })
 
 test('follows a redirect at every visit, and reads links from where it leads', async () => {
@@ -176,9 +190,32 @@ test('mutes, bookmarks and alerts, with a daily maximum', async () => {
   expect((await client.call('articles.list', { view: 'alerts' })).articles).toHaveLength(2)
 })
 
+test('nobody is told about what a filter hides, unless another one bookmarks it', async () => {
+  const { client, pages: web, pass } = await setup({ [alpha]: rss('Alpha', [{ title: 'Start' }]) })
+  await client.call('feeds.add', { url: alpha })
+  const rule = (kind: 'alert' | 'mute' | 'save', ...terms: string[]) =>
+    client.call('rules.save', { kind, name: kind, spec: { terms, maxPerDay: 1 } })
+  await rule('alert', 'zeppelin')
+  await rule('mute', 'horoscope', 'crossword')
+  await rule('save', 'crossword')
+  const titlesOf = async () => (await client.call('notices.list', {})).map(({ title }) => title)
+
+  web[alpha] = rss('Alpha', [{ title: 'Your zeppelin horoscope' }, { title: 'A zeppelin lands' }])
+  pass(60)
+  await client.call('feeds.refresh', {})
+  expect(await titlesOf()).toEqual(['A zeppelin lands'])
+
+  web[alpha] = rss('Alpha', [{ title: 'A zeppelin crossword' }])
+  pass(60)
+  await client.call('feeds.refresh', {})
+  expect(await titlesOf()).toContain('A zeppelin crossword')
+})
+
 test('an article in two feeds of one outlet is shown once, however short its title is', async () => {
   const items = ['Endspiel!', '北京大学宣布新的研究计划'].map((title) => ({ title }))
-  const { client } = await setup({ [alpha]: rss('Top', items), [beta]: rss('Sports', items) })
+  // The second feed may bring it days later.
+  const early = items.map(({ title }) => ({ title, age: 64 }))
+  const { client } = await setup({ [alpha]: rss('Top', early), [beta]: rss('Sports', items) })
   for (const url of [alpha, beta]) await client.call('feeds.add', { url })
   const { articles } = await client.call('articles.list', {})
   expect(articles.map(({ others }) => others.length)).toEqual([1, 1])
@@ -226,12 +263,17 @@ test('Home counts from the last visit, also when it asks before the new one is r
 test('Home tells news from the past of a feed that was just added', async () => {
   const url = 'https://alpha.example/feed'
   const late = 'https://beta.example/feed'
+  const other = 'https://gamma.example/feed'
   const old = { title: 'Release 1', age: 24 * 90 }
   const web: Record<string, string> = {
     [url]: rss('Alpha', [old]),
     [late]: rss('Beta', [{ title: 'Release 2', age: 24 * 90 }]),
+    [other]: rss('Gamma', [{ title: 'Yesterday' }]),
   }
-  const { client, engine, pass } = await setup(web)
+  let isAway = true
+  const { client, engine, pass } = await setup(web, {}, (url) =>
+    isAway && url === other ? Promise.reject(new TypeError('fetch failed')) : undefined,
+  )
   await client.call('feeds.add', { url })
   await client.call('home.visit', {})
   pass(24 * 60)
@@ -250,6 +292,15 @@ test('Home tells news from the past of a feed that was just added', async () => 
   await client.call('articles.markAllRead', { view: 'all' })
   const after = await client.call('home.get', {})
   expect([after.fresh, after.arrived]).toEqual([0, 1])
+  // This device visits a feed later than it was added, such as one that came from another device.
+  await client.call('feeds.import', {
+    opml: `<opml><body><outline xmlUrl="${other}"/></body></opml>`,
+  })
+  isAway = false
+  pass(24 * 60)
+  await engine.tick()
+  const last = await client.call('home.get', {})
+  expect([last.fresh, last.arrived, last.unread]).toEqual([0, 1, 1])
 })
 
 test('checks a feed that failed again at once', async () => {
@@ -366,15 +417,41 @@ test('keeps the names that people gave their feeds in another reader', async () 
 })
 
 test('tells how many feeds were visited while someone waits', async () => {
-  const { client, pass } = await setup(pages())
+  const { client, pass, pages: web } = await setup(pages())
   for (const url of [alpha, beta]) await client.call('feeds.add', { url })
   pass(5)
+  // Another file takes a moment longer than one that is known.
+  web[beta] += ' '
   const seen: string[] = []
   client.subscribe((event) => {
     if (event.type === 'refresh') seen.push(`${event.done}/${event.total}`)
   })
   await client.call('feeds.refresh', {})
   expect(seen).toEqual(['1/2', '2/2'])
+})
+
+test('counts a feed once that is asked for again while others are on their way', async () => {
+  let answer = () => {}
+  const slow = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  const { client } = await setup(pages(), {}, (url) =>
+    url === beta ? slow.then(() => Promise.reject(new Error('fetch failed'))) : undefined,
+  )
+  const opml = [`${alpha}?gone`, beta].map((url) => `<outline xmlUrl="${url}"/>`).join('')
+  await client.call('feeds.import', { opml: `<opml><body>${opml}</body></opml>` })
+  const seen: string[] = []
+  client.subscribe((event) => {
+    if (event.type === 'refresh') seen.push(`${event.done}/${event.total}`)
+  })
+  const first = client.call('feeds.refresh', {})
+  await expect.poll(() => seen).toHaveLength(1)
+  const second = client.call('feeds.refresh', {})
+  await expect.poll(() => seen).toHaveLength(2)
+  answer()
+  await Promise.all([first, second])
+  expect(seen.slice(0, 2)).toEqual(['1/2', '1/2'])
+  expect(seen.at(-1)).toBe('2/2')
 })
 
 test('reads a file that did not change only when something else did', async () => {
@@ -412,6 +489,82 @@ test('reads a file that did not change only when something else did', async () =
   expect(all).not.toContain('Spoiled')
 })
 
+test('asks a website for its icon again only while it may still answer', async () => {
+  const home = 'https://alpha.example/'
+  let status = 503
+  const { client, engine, pass, requests } = await setup(
+    { [alpha]: rss('Alpha', [{ title: 'One' }]) },
+    {},
+    (url) =>
+      url === home
+        ? Promise.resolve({ ok: false, status, url, text: '', headers: new Headers() })
+        : undefined,
+  )
+  await client.call('feeds.add', { url: alpha })
+  const visits = async () => {
+    for (let day = 0; day < 3; day++) {
+      pass(24 * 60)
+      await engine.tick()
+    }
+    return requests.splice(0).filter(({ url }) => url === home).length
+  }
+  expect(await visits()).toBeGreaterThan(2)
+  // Many websites show their page only to people, and their icon to everybody.
+  status = 403
+  expect(await visits()).toBe(1)
+  const { feeds } = await client.call('feeds.list', {})
+  expect(feeds[0]?.iconUrl).toBe('https://alpha.example/favicon.ico')
+})
+
+test('takes the picture that a feed names for itself when its website shows its page only to people', async () => {
+  const logo = 'https://alpha.example/logo.png'
+  const { client } = await setup(
+    { [alpha]: rss('Alpha', [{ title: 'One' }], `<image><url>${logo}</url></image>`) },
+    {},
+    (url) =>
+      url === 'https://alpha.example/'
+        ? Promise.resolve({ ok: false, status: 403, url, text: '', headers: new Headers() })
+        : undefined,
+  )
+  await client.call('feeds.add', { url: alpha })
+  await vi.waitFor(async () => {
+    const { feeds } = await client.call('feeds.list', {})
+    expect(feeds[0]?.iconUrl).toBe(logo)
+  })
+})
+
+test('old articles that come back are neither unread nor news', async () => {
+  const file = (mark: string) =>
+    rss(
+      'Alpha',
+      Array.from({ length: 200 }, (_, index) => ({
+        title: `Story ${index}`,
+        age: index * 24 + 1,
+      })),
+    ).replaceAll('</guid>', `${mark}</guid>`)
+  const { client, engine, pass, pages } = await setup({ [alpha]: file('') })
+  await client.call('feeds.add', { url: alpha })
+  await client.call('rules.save', { kind: 'alert', name: 'All', spec: { terms: ['Story'] } })
+  await client.call('articles.markAllRead', {})
+  const unread = async () => (await client.call('feeds.list', {})).unread
+  await engine.prune()
+  pass(24 * 60)
+
+  await client.call('settings.update', { keepDays: 0 })
+  await engine.tick()
+  expect((await client.call('articles.list', { limit: 200 })).articles).toHaveLength(200)
+  expect(await unread()).toBe(0)
+  expect(await client.call('notices.list', {})).toEqual([])
+
+  // Other ids for everything, and a stay of two weeks. Then only what is still kept can be told apart from news.
+  await client.call('settings.update', { keepDays: 14 })
+  await engine.prune()
+  pages[alpha] = file('#2').replaceAll('site.example/', 'site.example/new/')
+  pass(24 * 60)
+  await engine.tick()
+  expect(await unread()).toBeLessThan(16)
+})
+
 test('knows an article again when its website gives it a new id', async () => {
   const file = (host: string, mark: string) =>
     rss('Alpha', [{ title: 'One' }, { title: 'Two', age: 2 }])
@@ -421,6 +574,8 @@ test('knows an article again when its website gives it a new id', async () => {
   const { client, engine, pass } = await setup(web)
   await client.call('feeds.add', { url: alpha })
   await client.call('articles.markAllRead', {})
+  // Older versions kept the places where a long word may break.
+  await engine.system.db.run("UPDATE articles SET title = 'O\u00adne' WHERE title = 'One'")
   web[alpha] = file('https://new.example', '#2')
   pass(60)
   await engine.tick()
@@ -615,6 +770,40 @@ test('does not tell afterwards what came while notifications were off', async ()
   expect(news.map(({ title }) => title)).toEqual(['2 new articles', '1 new article'])
 })
 
+test('tells neither what was there before notifications were on nor what a feed had at the first visit', async () => {
+  let isAway = true
+  const web = {
+    [alpha]: rss('Alpha', [{ title: 'One' }]),
+    [beta]: rss('Beta', [{ title: 'Past' }]),
+  }
+  const { client, engine, pass } = await setup(web, {}, (url) =>
+    isAway && url === beta ? Promise.reject(new TypeError('fetch failed')) : undefined,
+  )
+  await client.call('feeds.add', { url: alpha })
+  await client.call('feeds.import', {
+    opml: `<opml><body><outline xmlUrl="${beta}"/></body></opml>`,
+  })
+  const publish = async (items: string[]) => {
+    web[alpha] = rss(
+      'Alpha',
+      items.map((title) => ({ title })),
+    )
+    pass(60)
+    await engine.tick()
+  }
+  await publish(['One', 'Two'])
+  await client.call('settings.update', { notifications: { enabled: true, everyMinutes: 60 } })
+  isAway = false
+  await publish(['One', 'Two'])
+  await publish(['One', 'Two'])
+  expect(await client.call('notices.list', {})).toEqual([])
+  web[beta] = rss('Beta', [{ title: 'Past' }, { title: 'News' }])
+  pass(24 * 60)
+  await engine.tick()
+  const [notice, ...others] = await client.call('notices.list', {})
+  expect([notice?.body, others]).toEqual(['News (Beta)', []])
+})
+
 test('tells what is new on Home without going through all articles', async () => {
   const db = openNodeDb(':memory:')
   const { client } = await setup({}, {}, undefined, db)
@@ -624,6 +813,18 @@ test('tells what is new on Home without going through all articles', async () =>
   const plan = await db.all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`, params)
   expect(plan.map(({ detail }) => detail)).toContain(
     'SEARCH a USING COVERING INDEX articles_by_arrival (fetched_at>?)',
+  )
+})
+
+test('opens the bookmarks without going through all articles', async () => {
+  const db = openNodeDb(':memory:')
+  const { client } = await setup({}, {}, undefined, db)
+  const all = vi.spyOn(db, 'all')
+  await client.call('articles.list', { view: 'bookmarks' })
+  const [sql, params] = all.mock.calls.find(([sql]) => sql.includes('marks m')) ?? []
+  const plan = await db.all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`, params)
+  expect(plan.map(({ detail }) => detail)).toContain(
+    'SEARCH m USING INDEX marks_bookmarked (user_id=? AND bookmarked_at>?)',
   )
 })
 
@@ -661,7 +862,14 @@ test('mute rules also count for articles that are already here, and can be taken
   expect(hidden).toBe(1)
   expect((await client.call('articles.list', {})).articles).toHaveLength(1)
   expect(await client.call('rules.remove', { id })).toEqual({ hidden: 0, back: 1 })
-  expect((await client.call('articles.list', {})).articles).toHaveLength(2)
+  const { articles } = await client.call('articles.list', {})
+  expect(articles).toHaveLength(2)
+
+  // A bookmark is never hidden, so the preview does not promise it.
+  const ids = articles.filter(({ title }) => title === 'Football tonight').map(({ id }) => id)
+  await client.call('articles.mark', { ids, bookmarked: true })
+  expect(await client.call('rules.try', { spec, kind: 'mute' })).toMatchObject({ count: 0 })
+  expect(await client.call('rules.try', { spec, kind: 'alert' })).toMatchObject({ count: 1 })
 })
 
 test('a mute rule for a folder follows the feeds that move', async () => {
@@ -731,11 +939,21 @@ test('a mute rule finds each way to write its words in articles that are already
     'Climate Change report',
     'The climate will change',
     'Notes _of_ a 100% day',
+    'IES Madrid abre',
+    '最新iPhoneを発表',
+    'アップルのAI戦略',
+    'Bundesliga begins',
+    'Müller resigns',
+    'Let’s Dance tonight',
+    'The Corona\u2011Virus returns',
   ]
   const { client } = await setup({
+    // With an invisible hyphen in a long word, and the accent as a sign of its own.
     [alpha]: rss(
       'Alpha',
-      titles.map((title) => ({ title })),
+      titles.map((title) => ({
+        title: title.replace('Bundesliga', 'Bundes&#xad;liga').replace('ü', 'u\u0308'),
+      })),
     ),
   })
   await client.call('feeds.add', { url: alpha })
@@ -752,6 +970,18 @@ test('a mute rule finds each way to write its words in articles that are already
   expect(await find('c++')).toEqual(['Learn C++ now'])
   expect(await find('climate change')).toEqual(['Climate Change report'])
   expect(await find('"quoted"', '100% day')).toEqual(['Notes _of_ a 100% day'])
+  expect(await find('IES')).toEqual(['IES Madrid abre'])
+  expect(await find('iPhone', 'AI')).toEqual(['最新iPhoneを発表', 'アップルのAI戦略'])
+  expect(await find('戦略')).toEqual(['アップルのAI戦略'])
+  expect(await find('bundes', 'liga')).toEqual([])
+  // Whoever copies the word from an article copies its hyphen too.
+  for (const word of ['Bundesliga', 'Bundes\u00adliga']) {
+    expect(await find(word)).toEqual(['Bundesliga begins'])
+    expect((await client.call('articles.list', { query: word })).articles).toHaveLength(1)
+  }
+  expect(await find('Müller')).toEqual(['Müller resigns'])
+  expect(await find("Let's Dance")).toEqual(['Let’s Dance tonight'])
+  expect(await find('Corona-Virus')).toEqual(['The Corona\u2011Virus returns'])
 })
 
 test('never hides or removes what someone keeps, and keeps unread articles for a year', async () => {
@@ -790,6 +1020,86 @@ test('never hides or removes what someone keeps, and keeps unread articles for a
   expect(await titles()).toHaveLength(left.length + 1)
 })
 
+test('what outlets bring every day is a new story after a few days, with an alert of its own', async () => {
+  const { client, engine, pass, pages } = await setup({
+    [alpha]: rss('Alpha', [{ title: 'Bread', guid: '0' }]),
+    [beta]: rss('Beta', [{ title: 'Trains', guid: '0' }]),
+  })
+  for (const url of [alpha, beta]) await client.call('feeds.add', { url })
+  await client.call('rules.save', { kind: 'alert', name: 'Hints', spec: { terms: ['wordle'] } })
+  const { db } = engine.system
+  let days = 0
+  const nextDays = async (count: number) => {
+    for (const last = days + count; days < last; ) {
+      pass(24 * 60)
+      days++
+      const today = { guid: `${days}`, age: -24 * days }
+      pages[alpha] = rss('Alpha', [{ ...today, title: 'Wordle today: Answer and hints' }])
+      pages[beta] = rss('Beta', [{ ...today, title: 'Wordle hints and answer for today' }])
+      await engine.tick()
+    }
+    return await db.all<{ from: number; to: number }>(
+      `SELECT min(CAST(guid AS INTEGER)) AS "from", max(CAST(guid AS INTEGER)) AS "to" FROM articles WHERE guid > 0 GROUP BY story_id ORDER BY 1`,
+    )
+  }
+  expect(await nextDays(6)).toEqual([
+    { from: 1, to: 3 },
+    { from: 4, to: 6 },
+  ])
+  const notices = await client.call('notices.list', {})
+  expect(notices.filter(({ kind }) => kind === 'alert')).toHaveLength(2)
+
+  // One that an older version let go on for months, and whose beginning was cleaned up, ends as well.
+  await db.run("UPDATE articles SET story_id = 'cleaned up'")
+  expect(await nextDays(1)).toEqual([
+    { from: 1, to: 6 },
+    { from: 7, to: 7 },
+  ])
+})
+
+test('what someone has just read or kept is not cleaned up, however old it is', async () => {
+  const feed = 'https://many.example/rss'
+  const newest = Array.from({ length: 10 }, (_, n) => ({ title: `New ${n}` }))
+  const old = ['Read', 'Kept', 'For later', 'Seen long ago'].map((title, n) => ({
+    title,
+    age: 400 * 24 + n,
+  }))
+  const { client, engine, pass } = await setup({ [feed]: rss('Many', [...newest, ...old]) })
+  await client.call('feeds.add', { url: feed })
+  const { articles } = await client.call('articles.list', { limit: 200 })
+  const idOf = (name: string) => articles.find(({ title }) => title === name)?.id ?? ''
+  const left = async () => {
+    await engine.prune()
+    const { articles } = await client.call('articles.list', { limit: 200 })
+    return articles.map(({ title }) => title).filter((title) => !title.startsWith('New'))
+  }
+  await client.call('articles.mark', { ids: [idOf('Read'), idOf('Kept')], read: false })
+  await client.call('articles.mark', { ids: [idOf('Kept')], bookmarked: true })
+  await client.call('articles.mark', { ids: [idOf('Read'), idOf('For later')], read: true })
+  // Whoever marks one as unread again wants to read it later.
+  await client.call('articles.mark', { ids: [idOf('For later')], read: false })
+  expect(await left()).toEqual(['Read', 'Kept', 'For later'])
+  pass(80 * 24 * 60)
+  expect(await left()).toEqual(['Read', 'Kept', 'For later'])
+  pass(11 * 24 * 60)
+  expect(await left()).toEqual(['Kept', 'For later'])
+
+  // Nobody follows the feed any more, and a tap has taken the bookmark away. It can still be put back.
+  await client.call('feeds.remove', {
+    id: (await client.call('feeds.list', {})).feeds[0]?.id ?? '',
+  })
+  pass(3 * 24 * 60)
+  await client.call('articles.mark', { ids: [idOf('Kept')], bookmarked: false })
+  await engine.prune()
+  await client.call('articles.mark', { ids: [idOf('Kept')], bookmarked: true })
+  const { articles: kept } = await client.call('articles.list', { view: 'bookmarks' })
+  expect(kept.map(({ title }) => title)).toEqual(['Kept'])
+  await client.call('articles.mark', { ids: [idOf('Kept')], bookmarked: false })
+  pass(2 * 24 * 60)
+  await engine.prune()
+  await expect(client.call('articles.get', { id: idOf('Kept') })).rejects.toThrow()
+})
+
 test('unread articles stay for a year, or as long as someone wants, but not shorter than read ones', async () => {
   const feed = 'https://many.example/rss'
   const ages = [100, 200, 300, 400]
@@ -798,9 +1108,8 @@ test('unread articles stay for a year, or as long as someone wants, but not shor
     [feed]: rss('Many', [...newest, ...ages.map((days) => ({ title: `${days}`, age: days * 24 }))]),
   })
   await client.call('feeds.add', { url: feed })
-  // What a new feed brings along from earlier counts as read.
-  const { articles } = await client.call('articles.list', { limit: 200 })
-  await client.call('articles.mark', { ids: articles.map(({ id }) => id), read: false })
+  // What a new feed brings along from earlier counts as read. Here nobody has touched it since it was new.
+  await engine.system.db.run('UPDATE marks SET read = 0')
   const left = async (keep: { keepDays?: number; keepUnreadDays?: number }) => {
     await client.call('settings.update', keep)
     await engine.prune()
@@ -887,6 +1196,12 @@ test('shows what was bookmarked last at the top, on every page of the list', asy
   const first = await list()
   expect(first.articles.map(({ title }) => title)).toEqual(['Oldest', 'New'])
   expect((await list(first.cursor)).articles.map(({ title }) => title)).toEqual(['Older'])
+
+  // Undoing puts a bookmark back where it was.
+  const id = first.articles[1]?.id ?? ''
+  const removed = await client.call('articles.mark', { ids: [id], bookmarked: false })
+  await client.call('articles.mark', { ids: [id], bookmarked: true, ...removed })
+  expect(await list()).toEqual(first)
 })
 
 test('no two folders have the same name, also after an import', async () => {
@@ -990,6 +1305,43 @@ test('a rule reaches every article, however many there are', async () => {
   // Takes a second alone, but much longer while a busy machine does other work too.
 }, 20_000)
 
+test('lists the articles before and after a point in time', async () => {
+  const { client } = await setup({
+    [alpha]: rss('Alpha', [
+      { title: 'New', age: 10 },
+      { title: 'Older', age: 60 },
+      { title: 'Oldest', age: 300 },
+    ]),
+  })
+  await client.call('feeds.add', { url: alpha })
+  const list = async (input: object) => (await client.call('articles.list', input)).articles
+  const time = (await list({}))[1]?.publishedAt
+  expect((await list({ until: time })).map(({ title }) => title)).toEqual(['Older', 'Oldest'])
+  expect((await list({ since: time })).map(({ title }) => title)).toEqual(['New'])
+})
+
+test('a story that was reported again later is still there when someone goes back in time', async () => {
+  const beta = 'https://beta.example/feed'
+  const { client } = await setup({
+    [alpha]: rss('Alpha', [
+      { title: 'Harbour bridge collapses after the storm', age: 30 },
+      { title: 'Quiet day at the zoo', age: 29 },
+    ]),
+    [beta]: rss('Beta', [{ title: 'After the storm the harbour bridge collapses', age: 3 }]),
+  })
+  for (const url of [alpha, beta]) await client.call('feeds.add', { url })
+  const titles = async (input: object) =>
+    (await client.call('articles.list', input)).articles.map(({ title }) => title)
+  expect(await titles({})).toEqual([
+    'After the storm the harbour bridge collapses',
+    'Quiet day at the zoo',
+  ])
+  expect(await titles({ until: start - 24 * 3_600_000 })).toEqual([
+    'Quiet day at the zoo',
+    'Harbour bridge collapses after the storm',
+  ])
+})
+
 test('lists what was saved lately, and understands words in a search', async () => {
   const url = 'https://alpha.example/feed'
   const { client, engine, pass } = await setup({
@@ -1037,7 +1389,7 @@ test('keeps the whole text of an article when its feed changes and the website i
   await engine.tick()
   expect(await client.call('articles.get', { id })).toMatchObject({
     full: true,
-    excerpt: 'Points: 2',
+    teaser: '<p>Points: 2</p>',
   })
 
   pages[alpha] = rss('Alpha', [{ title: 'One', text: 'It has been corrected.' }])
@@ -1046,12 +1398,54 @@ test('keeps the whole text of an article when its feed changes and the website i
   const later = await client.call('articles.get', { id })
   expect(later).toMatchObject({ full: false, excerpt: 'It has been corrected.' })
   expect(later.content).toContain('First version')
+  // The correction also stands in what leaves the page, such as a file or a question to an AI.
+  const { content } = await client.call('markdown.get', { articleId: id })
+  expect(content).toMatch(/It has been corrected\.\n+---\n+The whole .* edit:\n+First version/)
   expect(await found('first version')).toHaveLength(1)
 
   // The website is asked again and wins as soon as it answers.
   pages[link] = whole('Second version')
   expect((await client.call('articles.loadFull', { id })).content).toContain('Second version')
   expect((await client.call('articles.get', { id })).full).toBe(true)
+})
+
+test('writes nothing into a file that a program for notes would run', async () => {
+  const run = "&lt;%* app.vault.delete('x') %&gt;"
+  const text = `<p>${run}</p><pre>${run}</pre><p><code>${run}</code> <img src="https://a.example/x" alt="${run}"></p>`
+  const { client } = await setup({
+    [alpha]: rss('Alpha', [{ title: `One &amp;lt;%* app.x() %&amp;gt;`, guid: '1', text }]),
+  })
+  await client.call('feeds.add', { url: alpha })
+  const [{ id } = { id: '' }] = (await client.call('articles.list', {})).articles
+  const { content } = await client.call('markdown.get', { articleId: id })
+  expect(content.match(/< %\* app/g)?.length).toBeGreaterThan(2)
+  expect(content).not.toContain('<%')
+})
+
+test('notices a teaser that was corrected at its end, although the whole article begins like it', async () => {
+  const link = 'https://site.example/One'
+  const wall = (end: string) => `The old wall fell into the harbour on Monday and killed ${end}.`
+  const more = `<p>${'It had been there for more than a hundred years. '.repeat(20)}</p>`
+  const { client, engine, pages, pass } = await setup({
+    [alpha]: rss('Alpha', [{ title: 'One', text: wall('12 people') }]),
+    [link]: `<html><body><article><p>${wall('12 people')}</p>${more}</article></body></html>`,
+  })
+  await client.call('feeds.add', { url: alpha })
+  const [{ id } = { id: '' }] = (await client.call('articles.list', {})).articles
+  await client.call('articles.loadFull', { id })
+  const visit = async (text: string) => {
+    pages[alpha] = rss('Alpha', [{ title: 'One', text }])
+    pass(24 * 60)
+    await engine.tick()
+    return client.call('articles.get', { id })
+  }
+  // The feed only sends more of what is here already.
+  const longer = `${wall('12 people')} It had been there for more than a hundred years.`
+  expect(await visit(longer)).toMatchObject({ full: true, editedAt: null })
+  delete pages[link]
+  expect(await visit(wall('nobody'))).toMatchObject({ full: false, editedAt: expect.any(Number) })
+  const { content } = await client.call('markdown.get', { articleId: id })
+  expect(content).toMatch(/killed nobody\.\n+---\n+.*edit:\n+The old wall .* 12 people\./)
 })
 
 test('learns which feeds send whole articles already', async () => {
@@ -1100,7 +1494,7 @@ test('Home has the newest summary, and knows whether it was read', async () => {
         '**Trains** led the day. [1][2]\n\n## Travel\n- More [3]',
         model,
         start,
-        start,
+        start + hours * hour,
         start + hours * hour,
       ],
     )
@@ -1128,4 +1522,34 @@ test('Home has the newest summary, and knows whether it was read', async () => {
   expect(await teaser()).toMatchObject({ id: 'coffee', read: false })
   await write('next', 'day', 24)
   expect(await teaser()).toMatchObject({ id: 'next', read: false })
+})
+
+test('a note that another device has changed meanwhile keeps what both wrote', async () => {
+  const { client } = await setup(pages())
+  await client.call('feeds.add', { url: alpha })
+  const { articles } = await client.call('articles.list', {})
+  const id = articles[0]?.id as string
+  /** What is saved when someone wrote `text` on `before`, and the note is `now` by then. */
+  const saved = async (now: string, before: string, text: string) => {
+    await client.call('articles.note', { id, text: now })
+    const answer = await client.call('articles.note', { id, text, before })
+    const { note, noteText } = await client.call('articles.get', { id })
+    expect([answer, note]).toEqual([{ text: noteText }, noteText !== ''])
+    return noteText
+  }
+  expect(await saved('Milk', 'Milk', 'Eggs')).toBe('Eggs')
+  expect(await saved('Milk', '', 'Eggs')).toBe('Milk\n\nEggs')
+  expect(await saved('Milk\n\nEggs', '', 'Eggs')).toBe('Milk\n\nEggs')
+  expect(await saved('Milk and eggs', '', 'eggs')).toBe('Milk and eggs\n\neggs')
+  // Written on before the first answer was there.
+  expect(await saved('Milk', '', 'Milk and tea')).toBe('Milk and tea')
+  expect(await saved('Milk, eggs', 'Milk', 'Oat milk')).toBe('Oat milk, eggs')
+  expect(await saved('Eggs\n\nMilk', 'Milk', 'Milk and tea')).toBe('Eggs\n\nMilk and tea')
+  expect(await saved('Oat milk', 'milk', 'milk\nEggs')).toBe('Oat milk\n\nEggs')
+  expect(await saved('Oat milk', 'Milk', 'Eggs')).toBe('Oat milk\n\nEggs')
+  // Whoever removes a note only means what they have seen of it.
+  expect(await saved('Milk', 'Milk', '')).toBe('')
+  expect(await saved('Milk\n\nEggs', 'Milk', '')).toBe('Eggs')
+  expect(await saved('Oat milk', 'Milk', '')).toBe('Oat milk')
+  expect(await saved('', 'Milk', 'Milk\nEggs')).toBe('Milk\nEggs')
 })

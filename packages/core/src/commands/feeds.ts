@@ -4,20 +4,29 @@ import { syncIfDue } from '../connecting.ts'
 import { excerpt } from '../content/text.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { joinReadCounts, unreadCount } from '../counts.ts'
-import { first, parameters, runAll, type Statement } from '../db.ts'
+import { first, parameters } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
-import { completeUrl, discover, type FeedCandidate, findAt } from '../feed/discover.ts'
+import {
+  completeUrl,
+  discover,
+  type FeedCandidate,
+  findAt,
+  isEmail,
+  nothingAt,
+} from '../feed/discover.ts'
 import { isGone, tooFast } from '../feed/health.ts'
 import { sourceOfShort } from '../feed/sources.ts'
-import { newId } from '../id.ts'
 import { type Choice, readChoice } from '../mail/choice.ts'
+import { movingMarks, type Replacing, replacingKey } from '../moving.ts'
 import { applyMutes } from '../muting.ts'
+import { isHeldUp, signInFirst } from '../online.ts'
 import { readOpml, writeOpml } from '../opml.ts'
 import { markOldRead } from '../readers.ts'
 import { type FeedRow, refreshDue, refreshFeed } from '../refresh.ts'
-import { aiChoices } from '../settings.ts'
+import { readValue, writeValue } from '../settings.ts'
 import { movedFeeds, type NewFeed, startCalmly, subscribe, subscribeAll } from '../subscribing.ts'
-import { assertOwn, remove, restore, setAside, trace } from './leaving.ts'
+import { addFolder, changeOptions, type Folder, folderNamed, shared } from './folders.ts'
+import { assertOwn, placing, remove, restore, setAside, trace } from './leaving.ts'
 
 export interface Feed {
   id: string
@@ -49,28 +58,6 @@ type FeedAnswer = Omit<Feed, 'options' | 'isGone' | 'isAside' | 'mail'> & {
   failures: number
 }
 
-export interface Folder {
-  id: string
-  name: string
-  unread: number
-  options: FolderOptions
-}
-
-const shared = z.object({
-  notify: z.boolean().optional().describe('False leaves this feed or folder out of notifications'),
-  ai: aiChoices
-    .optional()
-    .describe('What AI does here. Leave a value out to use the general setting.'),
-})
-
-const folderOptions = shared.extend({
-  home: z
-    .boolean()
-    .optional()
-    .describe('True gives this folder a section of its own on the front page'),
-})
-type FolderOptions = z.infer<typeof folderOptions>
-
 const options = shared.extend({
   fullText: z
     .boolean()
@@ -88,9 +75,6 @@ const options = shared.extend({
 })
 type FeedOptions = z.infer<typeof options>
 
-/** Two folders that differ only in this way would be a mistake. */
-export const isSameName = (one: string, other: string) => one.toLowerCase() === other.toLowerCase()
-
 const list = command({
   summary: 'List all feeds and folders with their unread counts, and how many alerts are new',
   effect: 'read',
@@ -100,7 +84,8 @@ const list = command({
       db.all<FeedAnswer>(
         `SELECT f.id, f.url, f.site_url AS siteUrl, f.icon_url AS iconUrl, coalesce(s.title, f.title) AS title,
           s.folder_id AS folderId, s.group_id AS groupId, f.error, f.fetched_at AS fetchedAt,
-          f.last_article_at AS lastArticleAt, s.options, f.mail, s.deleted AS isAside, f.failures, s.added_at AS addedAt,
+          f.last_article_at AS lastArticleAt, s.options, f.mail, s.deleted AS isAside, f.failures,
+          max(s.added_at, ifnull(f.first_at, 0)) AS addedAt,
           iif(s.deleted = 0, ${unreadCount}, 0) AS unread
           FROM subscriptions s JOIN feeds f ON f.id = s.feed_id ${joinReadCounts} WHERE s.user_id = ? AND ${isKept('s')}`,
         [userId],
@@ -117,19 +102,17 @@ const list = command({
         [userId],
       ),
     ])
-    const known = new Set(folders.map((folder) => folder.id))
     const newest = Math.max(0, ...rows.map(({ fetchedAt }) => fetchedAt ?? 0))
-    const all = rows.map(({ failures, ...row }): Feed => {
-      const { aside: _, ...chosen } = JSON.parse(row.options)
-      return {
+    const all = rows.map(
+      ({ failures, ...row }): Feed => ({
         ...row,
         isGone: isGone({ ...row, failures }, newest),
         isAside: row.isAside === 1,
-        folderId: row.folderId && known.has(row.folderId) ? row.folderId : null,
-        options: chosen,
+        folderId: folders.some(({ id }) => id === row.folderId) ? row.folderId : null,
+        options: JSON.parse(row.options),
         mail: readChoice(row.mail),
-      }
-    })
+      }),
+    )
     // SQLite would put Ö behind Z.
     all.sort((a, b) => a.title.localeCompare(b.title))
     const feeds = all.filter(({ isAside }) => !isAside)
@@ -163,7 +146,8 @@ const find = command({
   effect: 'read',
   opens: 'url',
   input: z.object({ url: website }),
-  async run({ http }, { url }): Promise<{ feeds: FeedCandidate[] }> {
+  async run(context, { url }): Promise<{ feeds: FeedCandidate[] }> {
+    const { http } = context
     try {
       const source = sourceOfShort(url)
       if (!source && !completeUrl(url)) {
@@ -173,13 +157,16 @@ const find = command({
         )
         if (feeds.length > 0)
           return { feeds: feeds.slice(0, 8).map((feed) => ({ ...feed, description: feed.about })) }
-        throw new UserError(`No outlet of this name is in the list. ${howToAdd}`)
+        throw new UserError(
+          isEmail(url) ? nothingAt(url) : `Flugpost does not know this name. ${howToAdd}`,
+        )
       }
       const feeds = await (source ? findAt(source, url, http) : discover(url, http))
+      const isDoubtful = feeds.every(({ isPage }) => isPage)
+      if (isDoubtful && (await isHeldUp(context, completeUrl(url) ?? '')))
+        throw new UserError(signInFirst)
       if (feeds.length > 0) return { feeds }
-      throw new UserError(
-        `No articles were found at ${url}. Check the spelling, or try the name of the website.`,
-      )
+      throw new UserError(nothingAt(url))
     } catch (error) {
       if (error instanceof UserError) throw error
       throw new UserError(
@@ -210,26 +197,38 @@ const add = command({
       .transform((title) => excerpt(title, 199))
       .optional(),
   }),
-  async run(context, input) {
-    let target = { url: input.url, title: input.title, siteUrl: undefined as string | undefined }
-    const known = await first<{ url: string }>(context.db, 'SELECT url FROM feeds WHERE url = ?', [
-      completeUrl(input.url) ?? '',
-    ])
-    if (!known) {
-      const [best] = (await find.run(context, { url: input.url })).feeds as [FeedCandidate]
-      target = { url: best.url, title: input.title ?? best.title, siteUrl: best.siteUrl }
-    }
-    const name = input.title ?? catalog.find((feed) => feed.url === target.url)?.title
-    const { id, isNew } = await subscribe(context, { ...target, name, folderId: input.folderId })
-    await firstVisit(context, id)
-    if (isNew) await markOldRead(context, id, context.userId)
-    if (isNew && input.folder) await move.run(context, { ids: [id], folder: input.folder })
-    // On a server, others may have followed it for long.
-    else if (isNew) await applyMutes(context)
-    context.changed('feeds', 'articles')
-    return { id, isNew }
-  },
+  run: (context, input) => follow(context, input),
 })
+
+interface Wanted {
+  url: string
+  folderId?: string | null
+  folder?: string
+  title?: string
+  /** The feed in whose place it comes, see `replace`. */
+  replaces?: string
+}
+
+async function follow(context: Context, input: Wanted): Promise<{ id: string; isNew: boolean }> {
+  let target = { url: input.url, title: input.title, siteUrl: undefined as string | undefined }
+  const known = await first<{ url: string }>(context.db, 'SELECT url FROM feeds WHERE url = ?', [
+    completeUrl(input.url) ?? '',
+  ])
+  if (!known) {
+    const [best] = (await find.run(context, { url: input.url })).feeds as [FeedCandidate]
+    target = { url: best.url, title: input.title ?? best.title, siteUrl: best.siteUrl }
+  }
+  const name = input.title ?? catalog.find((feed) => feed.url === target.url)?.title
+  const { folderId, replaces } = input
+  const { id, isNew } = await subscribe(context, { ...target, name, folderId, replaces })
+  await firstVisit(context, id)
+  if (isNew) await markOldRead(context, id, context.userId)
+  if (isNew && input.folder) await move.run(context, { ids: [id], folder: input.folder })
+  // On a server, others may have followed it for long.
+  else if (isNew) await applyMutes(context)
+  context.changed('feeds', 'articles')
+  return { id, isNew }
+}
 
 const update = command({
   summary:
@@ -253,34 +252,22 @@ const update = command({
     const sets = [
       title !== undefined && `title = ${put(title || null)}, title_changed_at = ${put(time)}`,
       folderId !== undefined && `folder_id = ${put(folderId)}, folder_changed_at = ${put(time)}`,
-      options !== undefined &&
-        `options = json_patch(options, ${put(JSON.stringify(options))}), options_changed_at = ${put(time)}`,
+      options !== undefined && changeOptions(options, time, put),
     ].filter(Boolean)
     if (sets.length === 0) return
     await db.run(
       `UPDATE subscriptions SET ${sets.join(', ')}, updated_at = ? WHERE user_id = ? AND feed_id = ?`,
       [...params, time, userId, id],
     )
-    if (folderId !== undefined) await applyMutes(context)
+    if (folderId !== undefined) {
+      await applyMutes(context)
+      changed('lists')
+    }
     changed('feeds')
     // An open email shows at once what is allowed now.
     if (options?.outside !== undefined || options?.pictures !== undefined) changed('articles')
   },
 })
-
-const findFolder = async ({ db, userId }: Context, name: string) =>
-  (
-    await db.all<{ id: string; name: string }>(
-      'SELECT id, name FROM folders WHERE user_id = ? AND deleted = 0 ORDER BY position',
-      [userId],
-    )
-  ).find((folder) => isSameName(folder.name, name))
-
-/** The folder with this name, which is made if there is none yet. */
-export async function folderNamed(context: Context, name: string): Promise<string> {
-  const folder = await findFolder(context, name)
-  return folder?.id ?? (await addFolder.run(context, { name })).id
-}
 
 const move = command({
   summary:
@@ -299,7 +286,7 @@ const move = command({
       [folderId, now(), now(), userId, JSON.stringify(ids)],
     )
     await applyMutes(context)
-    changed('feeds')
+    changed('feeds', 'lists')
     return { folderId }
   },
 })
@@ -320,7 +307,11 @@ const replace = command({
     )
     if (!old) throw new UserError('This feed is not in your list.')
     await assertOwn(context, input.id)
-    const { id, isNew } = await add.run(context, { url: input.url, folderId: old.folder_id })
+    const { id, isNew } = await follow(context, {
+      url: input.url,
+      folderId: old.folder_id,
+      replaces: input.id,
+    })
     if (id === input.id)
       throw new UserError('This address leads to the same feed as before. Nothing was changed.')
     const next = await first<{ title: string; error: string | null }>(
@@ -329,67 +320,75 @@ const replace = command({
         JOIN subscriptions s ON s.feed_id = f.id AND s.user_id = ? WHERE f.id = ?`,
       [userId, id],
     )
-    if (!isNew)
+    // It is also there when the app was closed in the middle of this. Then it goes on.
+    const begun = isNew ? undefined : await readValue<Replacing | null>(db, userId, replacingKey)
+    if (!isNew && !(begun?.from === input.id && begun.to === id))
       throw new UserError(`${next?.title} is behind this address and in your list already.`)
     if (next?.error) {
       await remove.run(context, { id })
       throw new UserError(`The feed at this address could not be loaded: ${next.error}`)
     }
-    await db.run(
-      `UPDATE subscriptions SET title = coalesce(?, title), folder_id = ?, options = ?, updated_at = ?,
-        title_changed_at = ?, folder_changed_at = ?, options_changed_at = ? WHERE user_id = ? AND feed_id = ?`,
-      [old.title, old.folder_id, old.options, ...Array(4).fill(now()), userId, id],
-    )
-    await moveMarks(context, input.id, id)
-    // Filters and alerts for this feed go along.
-    await db.run(
-      'UPDATE rules SET spec = replace(spec, ?, ?), updated_at = ? WHERE user_id = ? AND deleted = 0 AND instr(spec, ?) > 0',
-      [JSON.stringify(input.id), JSON.stringify(id), now(), userId, JSON.stringify(input.id)],
-    )
+    const time = now()
+    // All in one go, so that nothing is in both places or in none when the app is closed now.
+    await db.batch([
+      {
+        sql: `UPDATE subscriptions SET title = coalesce(?, title), folder_id = ?, options = ?, updated_at = ?,
+          title_changed_at = ?, folder_changed_at = ?, options_changed_at = ? WHERE user_id = ? AND feed_id = ?`,
+        params: [old.title, old.folder_id, old.options, time, time, time, time, userId, id],
+      },
+      ...(await movedMarks(context, input.id, id)),
+      // Filters and alerts for this feed go along.
+      {
+        sql: 'UPDATE rules SET spec = replace(spec, ?, ?), updated_at = ? WHERE user_id = ? AND deleted = 0 AND instr(spec, ?) > 0',
+        params: [
+          JSON.stringify(input.id),
+          JSON.stringify(id),
+          time,
+          userId,
+          JSON.stringify(input.id),
+        ],
+      },
+      placing(context, input.id, {}),
+      writeValue(userId, replacingKey, null, time),
+    ])
     await applyMutes(context)
-    await remove.run(context, { id: input.id })
-    context.changed('feeds', 'articles', 'rules')
+    context.changed('feeds', 'articles', 'rules', 'lists')
     return { id }
   },
 })
 
-/** The same articles come with the new address again. What a person read, saved and wrote moves over to them. */
-async function moveMarks({ db, userId, now }: Context, from: string, to: string): Promise<void> {
-  type Known = { id: string; guid: string; url: string | null }
-  const [old, fresh] = await Promise.all([
-    db.all<Known>(
-      'SELECT a.id, a.guid, a.url FROM articles a JOIN marks m ON m.article_id = a.id AND m.user_id = ? WHERE a.feed_id = ?',
-      [userId, from],
+interface Known {
+  id: string
+  guid: string
+  url: string | null
+}
+
+/** Articles by their links. In some feeds, many of them lead to the same page, and then a link says nothing. */
+const byLink = (articles: Known[]) =>
+  new Map(
+    [...Map.groupBy(articles, ({ url }) => url)].flatMap(([url, [one, other]]) =>
+      url && one && !other ? [[url, one]] : [],
     ),
-    db.all<Known>('SELECT id, guid, url FROM articles WHERE feed_id = ?', [to]),
-  ])
-  const byGuid = new Map(fresh.map((article) => [article.guid, article.id]))
-  const byUrl = new Map(fresh.map((article) => [article.url, article.id]))
-  const statements = old.flatMap(({ id, guid, url }): Statement[] => {
-    const next = byGuid.get(guid) ?? (url ? byUrl.get(url) : undefined)
-    if (!next) return []
-    return [
-      { sql: 'DELETE FROM marks WHERE user_id = ? AND article_id = ?', params: [userId, next] },
-      {
-        sql: `INSERT INTO marks (user_id, article_id, read, bookmarked_at, muted, opened_at, seconds, note, saved_at, updated_at,
-          bookmark_changed_at, note_changed_at) SELECT user_id, ?, read, bookmarked_at, muted, opened_at, seconds, note, saved_at,
-          max(?, updated_at + 1), ? * (bookmarked_at IS NOT NULL), ? * (note IS NOT NULL) FROM marks WHERE user_id = ? AND article_id = ?`,
-        params: [next, now(), now(), now(), userId, id],
-      },
-      {
-        sql: `UPDATE marks SET bookmarked_at = NULL, note = NULL, saved_at = NULL, opened_at = NULL, seconds = 0, updated_at = ?,
-          bookmark_changed_at = iif(bookmarked_at IS NULL, bookmark_changed_at, ?),
-          note_changed_at = iif(note IS NULL, note_changed_at, ?) WHERE user_id = ? AND article_id = ?`,
-        params: [now(), now(), now(), userId, id],
-      },
-      // Folders and services have it already.
-      {
-        sql: 'UPDATE OR IGNORE deliveries SET item_id = ? WHERE user_id = ? AND item_id = ?',
-        params: [next, userId, id],
-      },
-    ]
+  )
+
+/**
+ * The same articles come with the new address again. What a person read, saved and wrote moves over to them. No two go
+ * to the same one, because then two bookmarks would become one.
+ */
+async function movedMarks({ db, userId, now }: Context, from: string, to: string) {
+  const [old = [], fresh = []] = await Promise.all(
+    [from, to].map((id) =>
+      db.all<Known>('SELECT id, guid, url FROM articles WHERE feed_id = ?', [id]),
+    ),
+  )
+  const guids = new Set(old.map(({ guid }) => guid))
+  const byGuid = new Map(fresh.map((article) => [article.guid, article]))
+  const [links, newLinks] = [byLink(old), byLink(fresh.filter(({ guid }) => !guids.has(guid)))]
+  const pairs = old.flatMap(({ id, guid, url }) => {
+    const next = byGuid.get(guid) ?? (url && links.has(url) ? newLinks.get(url) : undefined)
+    return next ? [[id, next.id]] : []
   })
-  await runAll(db, statements)
+  return movingMarks(userId, pairs, now())
 }
 
 /** How many articles a person got since then. A rule may have hidden some, and on a server others have their own feeds. */
@@ -520,82 +519,6 @@ const exportOpml = command({
   },
 })
 
-const nameIsTaken = 'You already have a folder with this name.'
-
-const addFolder = command({
-  summary: 'Create an empty folder for feeds',
-  effect: 'write',
-  input: z.object({ name: z.string().trim().min(1, 'Enter a name.').max(80) }),
-  async run(context, { name }) {
-    const { db, userId, now, changed } = context
-    if (await findFolder(context, name)) throw new UserError(nameIsTaken)
-    const id = newId(now())
-    await db.run(
-      `INSERT INTO folders (id, user_id, name, position, updated_at) VALUES (?, ?, ?,
-        (SELECT ifnull(max(position), 0) + 1 FROM folders WHERE user_id = ?), ?)`,
-      [id, userId, name, userId, now()],
-    )
-    changed('feeds')
-    return { id }
-  },
-})
-
-const updateFolder = command({
-  summary: 'Rename a folder or change its options, such as the instructions for the AI',
-  effect: 'write',
-  input: z.object({
-    id: z.string(),
-    name: z.string().trim().min(1, 'Enter a name.').max(80).optional(),
-    options: folderOptions.optional(),
-  }),
-  async run(context, { id, name, options }) {
-    const { db, userId, now, changed } = context
-    const same = name && (await findFolder(context, name))
-    if (same && same.id !== id) throw new UserError(nameIsTaken)
-    await db.run(
-      `UPDATE folders SET name = coalesce(?, name), options = json_patch(options, ?), updated_at = ? WHERE user_id = ? AND id = ?`,
-      [name ?? null, JSON.stringify(options ?? {}), now(), userId, id],
-    )
-    changed('feeds')
-  },
-})
-
-const sortFolders = command({
-  summary: 'Change the order of the folders',
-  effect: 'write',
-  input: z.object({ ids: z.array(z.string()).max(500) }),
-  async run({ db, userId, now, changed }, { ids }) {
-    const statements: Statement[] = ids.map((id, index) => ({
-      sql: 'UPDATE folders SET position = ?, updated_at = ? WHERE user_id = ? AND id = ?',
-      params: [index, now(), userId, id],
-    }))
-    await runAll(db, statements)
-    changed('feeds')
-  },
-})
-
-const removeFolder = command({
-  summary: 'Delete a folder. Its feeds are kept.',
-  effect: 'danger',
-  input: z.object({ id: z.string() }),
-  async run(context, { id }) {
-    const { db, userId, now, changed } = context
-    await db.batch([
-      {
-        sql: 'UPDATE folders SET deleted = 1, updated_at = ? WHERE user_id = ? AND id = ?',
-        params: [now(), userId, id],
-      },
-      {
-        // Only a little later, because nobody chose anything for these feeds. What another device did with them wins.
-        sql: 'UPDATE subscriptions SET folder_id = NULL, folder_changed_at = folder_changed_at + 1 WHERE user_id = ? AND folder_id = ?',
-        params: [userId, id],
-      },
-    ])
-    await applyMutes(context)
-    changed('feeds')
-  },
-})
-
 export const feedCommands = {
   'feeds.list': list,
   'feeds.find': find,
@@ -610,8 +533,4 @@ export const feedCommands = {
   'feeds.refresh': refresh,
   'feeds.import': importOpml,
   'feeds.export': exportOpml,
-  'folders.add': addFolder,
-  'folders.update': updateFolder,
-  'folders.sort': sortFolders,
-  'folders.remove': removeFolder,
 }

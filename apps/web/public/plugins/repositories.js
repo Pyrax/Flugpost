@@ -48,7 +48,7 @@ flugpost.on('articlePanel', async ({ article }) => {
         <a href="${repo.html_url}"><strong>${repo.full_name}</strong></a>
         <div>${repo.description}</div>
         <div class="muted">${[
-          `${short(repo.stargazers_count)} stars`,
+          `${short(repo.stargazers_count)} ${repo.stargazers_count === 1 ? 'star' : 'stars'}`,
           repo.language,
           repo.license?.spdx_id && repo.license.spdx_id !== 'NOASSERTION'
             ? repo.license.spdx_id

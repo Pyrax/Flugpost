@@ -1,7 +1,10 @@
-import type { ArticleRow, Client, Output, Settings, Summary, Teaser } from '@flugpost/core'
-import { hashKey, type InfiniteData, type Query } from '@tanstack/react-query'
+import type { ArticleRow, Client, Output, Summary, Teaser } from '@flugpost/core'
+import type { InfiniteData } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import {
+  checkRows,
+  isGrowing,
+  keepingMarks,
   prepareArticles,
   prepareData,
   queries,
@@ -11,7 +14,6 @@ import {
   useData,
 } from './data.ts'
 import { useNewer } from './lists.ts'
-import { store } from './store.ts'
 
 export interface HomeModel {
   /** The end of the last visit. The first visit has none before it. */
@@ -22,10 +24,7 @@ export interface HomeModel {
   features: ArticleRow[]
   /** Everything, newest first. */
   latest: ArticleRow[]
-  /**
-   * The same for reading from top to bottom: first everything that came since the last visit, then the rest. Whoever
-   * wants the oldest first gets them in that order.
-   */
+  /** The same for reading from top to bottom: first everything that came since the last visit, then the rest. */
   list: ArticleRow[]
   /** The folders that someone gave a place of their own here, each with its first unread stories. */
   sections: HomeSection[]
@@ -57,7 +56,8 @@ export interface HomeSection {
   articles: ArticleRow[]
 }
 
-export const homeInput = { view: 'all', limit: 60 } as const
+/** The front page tells what is new, also to someone who reads their lists from the oldest article on. */
+export const homeInput = { view: 'all', order: 'newest', limit: 60 } as const
 const listKey = ['articles.list', homeInput] as const
 const topKey = ['articles.top', {}] as const
 /** A few more than a section shows, because others of them may stand further up already. */
@@ -67,8 +67,9 @@ const countsKey = ['home.get', {}] as const
 const teaserKey = ['summaries.teaser', {}] as const
 const hour = 3_600_000
 
-export const outletCount = (article: ArticleRow) =>
-  new Set([article.feedId, ...article.others.map(({ feedId }) => feedId)]).size
+/** An email can be in several feeds of a person, but only its sender wrote it. */
+export const outletCount = ({ feedId, others }: ArticleRow) =>
+  feedId.startsWith('mail-') ? 1 : new Set([feedId, ...others.map((other) => other.feedId)]).size
 
 /** Fresh stories that many outlets report on come first. Read ones step back. */
 function score(article: ArticleRow, now: number): number {
@@ -179,26 +180,43 @@ function sinceOf(counts: Counts | undefined): number | undefined {
   return begun?.since
 }
 
-/** Brings the front page up to date, all of it in one step. Afterwards it stays as it is until the next visit. */
+/** Each visit has a briefing of its own. The old one goes at once, because an AI may take a while for the next. */
+function renewBriefing(): void {
+  const queryKey = ['summaries.visit', {}]
+  const query = queries.getQueryCache().find<Summary | null>({ queryKey })
+  if (query?.state.data) query.setState({ data: undefined, status: 'pending' })
+  void queries.invalidateQueries({ queryKey })
+}
+
+/**
+ * Brings the front page up to date, all of it in one step. Afterwards it stays as it is until the next visit. Whoever
+ * sees the new stories was here, and only what comes after them is new the next time.
+ */
 export async function renewHome(client: Client): Promise<void> {
   const old = queries.getQueryData<Pages>(listKey)
   if (!old) return
   renewedAt = Date.now()
+  const show = keepingMarks()
   const [{ page, top, sections, teaser }, counts] = await Promise.all([
     readStories(client),
     client.call('home.get', {}),
+    client.call('home.visit', {}).catch(() => {}),
   ])
+  if (begun && begun.since !== counts.since) renewBriefing()
   begun = { since: counts.since }
   queries.setQueryData(countsKey, counts)
   showTeaser(teaser)
-  queries.setQueryData(sectionsKey, sections)
-  // A folder may have come to the page while these answers were on their way.
-  void fillSections(client)?.catch(() => {})
   // Whoever has scrolled far down keeps the place as long as there is nothing new. That may also come further down.
   const known = new Set(old.pages.flatMap(storiesOf).map(({ id }) => id))
-  if (old.pages.length > 1 && page.articles.every(({ id }) => known.has(id))) return
-  queries.setQueryData<Pages>(listKey, { pages: [page], pageParams: [undefined] })
-  queries.setQueryData(topKey, top)
+  const isSame = old.pages.length > 1 && page.articles.every(({ id }) => known.has(id))
+  show(() => {
+    queries.setQueryData(sectionsKey, sections)
+    if (isSame) return
+    queries.setQueryData<Pages>(listKey, { pages: [page], pageParams: [undefined] })
+    queries.setQueryData(topKey, top)
+  })
+  // A folder may have come to the page while these answers were on their way.
+  void fillSections(client)?.catch(() => {})
 }
 
 const prepareSections = (client: Client) =>
@@ -258,76 +276,16 @@ export function prepareHome(client: Client, isReturn: boolean): Promise<unknown>
   ])
 }
 
-/** Dims the stories of a folder that were read elsewhere. The answer has only unread ones, so those are missing in it. */
-function dimmed(
-  section: Section,
-  now: Section | undefined,
-  isKnown: (article: ArticleRow) => boolean,
-): ArticleRow[] {
-  const [first] = now?.articles ?? []
-  const last = now?.articles.at(-1)
-  const left = new Set(
-    now?.articles.flatMap(({ id, others }) => [id, ...others.map(({ id }) => id)]),
-  )
-  // A long folder goes on after the last story of the answer, and nothing is known about those. With the oldest first,
-  // a story can also move there, when another outlet reports it later.
-  const isCovered = ({ publishedAt }: ArticleRow) => {
-    if (!now) return false
-    if (!first || !last || now.articles.length < sectionsInput.limit) return true
-    return first.publishedAt > last.publishedAt && publishedAt > last.publishedAt
-  }
-  return section.articles.map((article) =>
-    isKnown(article) && isCovered(article) && !left.has(article.id)
-      ? { ...article, read: true }
-      : article,
-  )
-}
-
 /** Takes over what was read or changed elsewhere. Which stories the page shows and where they are stays the same. */
 export async function checkHome(client: Client): Promise<void> {
   isEarly = false
-  const before = new Set([
-    ...(queries.getQueryData<Pages>(listKey)?.pages.flatMap(({ articles }) => articles) ?? []),
-    ...(queries.getQueryData<Stories['top']>(topKey) ?? []),
-    ...(queries.getQueryData<Stories['sections']>(sectionsKey)?.flatMap(storiesOf) ?? []),
+  const [teaser] = await Promise.all([
+    client.call('summaries.teaser', {}).catch(() => undefined),
+    checkRows(client),
   ])
-  const { page, top, sections, teaser } = await readStories(client)
   // Where there was none, it would push the page down under someone who reads it. They get it with the next visit.
   if (queries.getQueryData(teaserKey) || isGrowing.get()) showTeaser(teaser)
-  const rows = new Map(
-    [...sections.flatMap(storiesOf), ...top, ...page.articles].map((article) => [
-      article.id,
-      article,
-    ]),
-  )
-  // A story that was opened or marked in the meantime is another object by now, and newer than the answer.
-  const renew = (article: ArticleRow) => (before.has(article) && rows.get(article.id)) || article
-  queries.setQueryData<Pages>(
-    listKey,
-    (old) =>
-      old && {
-        ...old,
-        pages: old.pages.map((page) => ({ ...page, articles: page.articles.map(renew) })),
-      },
-  )
-  queries.setQueryData<Stories['top']>(topKey, (old) => old?.map(renew))
-  queries.setQueryData<Stories['sections']>(sectionsKey, (old) =>
-    old?.map((section) => ({
-      ...section,
-      articles: dimmed(
-        section,
-        sections.find(({ id }) => id === section.id),
-        (article) => before.has(article) && !rows.has(article.id),
-      ).map(renew),
-    })),
-  )
 }
-
-/** Loads the stories of Home again after a change that hides some of them or brings some back. */
-export const reloadHome = () =>
-  Promise.all(
-    [listKey, topKey, sectionsKey].map((queryKey) => queries.invalidateQueries({ queryKey })),
-  )
 
 /** Changes the newest summary on Home. Nothing happens where it is not known. */
 const changeTeaser = (change: (old: Teaser) => Teaser | null) =>
@@ -347,24 +305,6 @@ export async function markSummary(client: Client, id: string): Promise<void> {
 
 /** A summary was deleted, and its teaser would lead nowhere. */
 export const dropTeaser = (id: string) => changeTeaser((old) => (old.id === id ? null : old))
-
-/** The stories that someone looks at on Home. */
-export function isOnHome({ queryKey }: Query): boolean {
-  const key = hashKey(queryKey)
-  if (![listKey, topKey, sectionsKey, teaserKey].some((ours) => key === hashKey(ours))) return false
-  // A list that begins with the oldest articles cannot offer new ones, so they appear among the top stories.
-  const settings = queries.getQueryData<Settings>(['settings.get', {}])
-  if (key === hashKey(topKey) && settings?.order === 'oldest') return false
-  const [page] = queries.getQueryData<Pages>(listKey)?.pages ?? []
-  return Boolean(page?.articles.length)
-}
-
-/**
- * On the first visit ever, the articles come in one feed after the other. The page takes them in until someone reads
- * further down. From then on it keeps still and offers them.
- */
-const isGrowing = store(true)
-export const keepStill = () => isGrowing.set(false)
 
 /** `isReturn` tells whether the person came back to Home, for example from an article. */
 export function useHome(
@@ -415,11 +355,7 @@ export function useHome(
     () => list.data?.pages.flatMap(({ articles }) => articles) ?? [],
     [list.data],
   )
-  const isOldestFirst = settings?.order === 'oldest'
-  const inOrder = useMemo(
-    () => (isOldestFirst ? latest : newFirst(list.data?.pages ?? [], isNew)),
-    [list.data, latest, isNew, isOldestFirst],
-  )
+  const inOrder = useMemo(() => newFirst(list.data?.pages ?? [], isNew), [list.data, isNew])
   const best = useMemo(() => {
     const byId = new Map([...(top ?? []), ...latest].map((article) => [article.id, article]))
     const key = [...(top ?? []), ...latest.slice(0, 60)].map(({ id }) => id).join()
@@ -433,7 +369,7 @@ export function useHome(
     return chosen.ids.flatMap((id) => byId.get(id) ?? [])
   }, [latest, top])
 
-  const newer = useNewer(homeInput, latest[0], !isOldestFirst, latest)
+  const newer = useNewer(homeInput, latest[0], true, latest)
 
   const outlets = useMemo(() => new Map(feeds?.feeds.map(({ id, title }) => [id, title])), [feeds])
   const alertIds = useMemo(

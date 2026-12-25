@@ -18,7 +18,7 @@
     background: var(--bg);
   }
   .brand {
-    font-size: 1.0625rem;
+    font-size: min(1.0625rem, 6vw / var(--zoom));
     font-weight: 400;
     letter-spacing: 0;
   }
@@ -113,6 +113,7 @@
     line-height: 1.25;
     text-align: center;
     text-align-last: center;
+    overflow-wrap: anywhere;
     z-index: 1;
   }
   .window-title small {
@@ -225,9 +226,6 @@
     border-top: 1px solid var(--line);
     background: none;
   }
-  .hold-side {
-    top: 2rem;
-  }
   /* The briefing below has no heading, and would seem to belong to the last folder. */
   .hold > .sections {
     padding-bottom: 1.75rem;
@@ -269,27 +267,23 @@
   }
   .reader-body::before {
     content: "";
+    /* WebKitGTK loses most marks of a gradient that repeats. A background that repeats in whole pixels keeps them. */
+    --mark: round(1.32vh, 1px);
+    --length: calc(50 * var(--mark) + 1px);
     position: sticky;
     flex: none;
     top: 9vh;
     left: 0;
-    width: 30px;
-    height: 66vh;
-    margin: 1.2rem 0 calc(-66vh - 1.2rem) 1rem;
+    /* It is there only where the text leaves room for it. */
+    width: clamp(0px, (100% - 45rem) * 99, 30px);
+    height: var(--length);
+    margin: 1.2rem 0 calc(-1 * var(--length) - 1.2rem) 1rem;
     background:
       linear-gradient(var(--accent), var(--accent)) no-repeat 0 0 / 26px 3px,
-      repeating-linear-gradient(
-        to bottom,
-        color-mix(in oklab, var(--ink) 45%, transparent) 0 1px,
-        transparent 1px calc((66vh - 1px) / 10)
-      )
-      no-repeat 0 0 / 16px 100%,
-      repeating-linear-gradient(
-        to bottom,
-        color-mix(in oklab, var(--ink) 22%, transparent) 0 1px,
-        transparent 1px calc((66vh - 1px) / 50)
-      )
-      no-repeat 0 0 / 8px 100%;
+      linear-gradient(color-mix(in oklab, var(--ink) 45%, transparent) 1px, transparent 1px)
+      repeat-y 0 0 / 16px calc(5 * var(--mark)),
+      linear-gradient(color-mix(in oklab, var(--ink) 22%, transparent) 1px, transparent 1px)
+      repeat-y 0 0 / 8px var(--mark);
   }
   @supports (animation-timeline: --article) {
     .reader-body::before {

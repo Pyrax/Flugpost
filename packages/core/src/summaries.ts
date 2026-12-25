@@ -1,4 +1,4 @@
-import { noUse } from './ai/answer.ts'
+import { isUnreached, noUse } from './ai/answer.ts'
 import { askFor } from './ai/ask.ts'
 import { modelFor } from './ai/connections.ts'
 import { decide } from './ai/decide.ts'
@@ -10,7 +10,7 @@ import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
 import { mayLeave, mayTell } from './mail/privacy.ts'
 import { noticeStatement } from './notices.ts'
-import { readSettings, readValue, saveValue } from './settings.ts'
+import { readSettings, readValue, type Settings, saveValue } from './settings.ts'
 
 const day = 86_400_000
 
@@ -38,6 +38,7 @@ export interface Summary {
   articles: number
   startsAt: number
   endsAt: number
+  /** When it was written, or later for one that a backup brought back after it was deleted, see sync.ts. */
   createdAt: number
 }
 
@@ -94,7 +95,7 @@ export async function teaseSummary(context: Context): Promise<Teaser | null> {
     context.db,
     `SELECT id, kind, topic, title, substr(content, 1, 2000) AS content, articles, starts_at AS startsAt, ends_at AS endsAt,
       created_at AS createdAt FROM summaries y WHERE user_id = ? AND deleted = 0 AND kind <> 'visit' AND model IS NOT NULL
-      ${context.isForOthers ? `AND ${mayTell('y', 'y.user_id')}` : ''} ORDER BY created_at - (kind = 'topic') * ${day / 2} DESC LIMIT 1`,
+      ${context.isForOthers ? `AND ${mayTell('y', 'y.user_id')}` : ''} ORDER BY ends_at - (kind = 'topic') * ${day / 2} DESC, created_at DESC LIMIT 1`,
     [context.userId],
   )
   if (!row) return null
@@ -106,6 +107,14 @@ export async function teaseSummary(context: Context): Promise<Teaser | null> {
 interface Story {
   outlets: number
   articles: { id: string; title: string; excerpt: string; outlet: string; url: string | null }[]
+}
+
+/** What is the same for all articles of a story, and how many articles there are in all. */
+interface Ranked {
+  story: string
+  outlets: number
+  score: number
+  total: number
 }
 
 interface Period {
@@ -127,50 +136,41 @@ async function collect(
     hasDense(word)
       ? "AND a.title || ' ' || a.excerpt || ' ' || a.content LIKE ?"
       : 'AND a.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)'
-  const rows = await db.all<{
-    id: string
-    storyId: string
-    title: string
-    excerpt: string
-    outlet: string
-    url: string | null
-    score: number
-  }>(
-    `SELECT a.id, a.story_id AS storyId, coalesce(t.title, a.title) AS title, coalesce(t.excerpt, a.excerpt) AS excerpt,
-      coalesce(s.title, f.title) AS outlet, a.url,
-      (m.bookmarked_at IS NOT NULL) * 3 + (m.opened_at IS NOT NULL) + ifnull(p.share, 0) * 2 AS score
-      FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0 JOIN feeds f ON f.id = a.feed_id
-      LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
-      LEFT JOIN ai_texts t ON t.user_id = s.user_id AND t.article_id = a.id AND t.hidden = 0
-      LEFT JOIN (SELECT b.feed_id, min(1.0, count(*) / 20.0) AS share FROM marks n JOIN articles b ON b.id = n.article_id
-        WHERE n.user_id = ? AND n.opened_at > ? GROUP BY b.feed_id) p ON p.feed_id = a.feed_id
-      WHERE ifnull(m.muted, 0) = 0 AND ${mayLeave('a', 's.user_id')} AND a.published_at > ? AND a.published_at <= ?
-      ${words.map(hasWord).join(' ')}
-      ORDER BY a.published_at DESC LIMIT 1500`,
+  // A month can have tens of thousands of articles. So the database looks for the best stories, and only their texts are
+  // read. Newer stories win ties. Of a story, each outlet counts with what it wrote last.
+  const rows = await db.all<Story['articles'][number] & Ranked>(
+    `WITH found AS MATERIALIZED (SELECT a.id, a.story_id, a.published_at, coalesce(s.title, f.title) AS outlet,
+        (m.bookmarked_at IS NOT NULL) * 3 + (m.opened_at IS NOT NULL) + ifnull(p.share, 0) * 2 AS score
+        FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0 JOIN feeds f ON f.id = a.feed_id
+        LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
+        LEFT JOIN (SELECT b.feed_id, min(1.0, count(*) / 20.0) AS share FROM marks n JOIN articles b ON b.id = n.article_id
+          WHERE n.user_id = ? AND n.opened_at > ? GROUP BY b.feed_id) p ON p.feed_id = a.feed_id
+        WHERE ifnull(m.muted, 0) = 0 AND ${mayLeave('a', 's.user_id')} AND a.published_at > ? AND a.published_at <= ?
+        ${words.map(hasWord).join(' ')}),
+      best AS (SELECT story_id, count(DISTINCT outlet) AS outlets, sum(count(*)) OVER () AS total,
+        (count(DISTINCT outlet) - 1) * 3 + max(score)
+          - row_number() OVER (ORDER BY max(published_at) DESC) / max(1000.0, count(*) OVER ()) AS points
+        FROM found GROUP BY story_id ORDER BY points DESC LIMIT ?),
+      latest AS (SELECT id, story_id, outlet, max(published_at) AS time FROM found
+        WHERE story_id IN (SELECT story_id FROM best) GROUP BY story_id, outlet)
+      SELECT b.story_id AS story, b.outlets, b.points AS score, b.total, a.id, coalesce(t.title, a.title) AS title,
+        coalesce(t.excerpt, a.excerpt) AS excerpt, l.outlet, a.url
+        FROM best b JOIN latest l ON l.story_id = b.story_id JOIN articles a ON a.id = l.id
+        LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0
+        ORDER BY b.points DESC, b.story_id, l.time DESC`,
     [
       ...[userId, userId, now() - 30 * day, from, to],
       ...words.map((word) => (hasDense(word) ? `%${word}%` : `"${word}"`)),
+      ...[limit * 2, userId],
     ],
   )
-  const ranked = [...Map.groupBy(rows, (row) => row.storyId).values()]
-    .map((articles, index) => {
-      const outlets = new Set(articles.map((article) => article.outlet)).size
-      // Newer stories win ties.
-      return {
-        outlets,
-        articles,
-        score:
-          (outlets - 1) * 3 + Math.max(...articles.map((article) => article.score)) - index / 1000,
-      }
-    })
-    .sort((a, b) => b.score - a.score)
-  const stories = await mostImportant(context, ranked.slice(0, limit * 2), limit)
+  const ranked = [...Map.groupBy(rows, ({ story }) => story).values()].flatMap((articles) =>
+    articles.slice(0, 1).map(({ outlets, score }) => ({ outlets, score, articles })),
+  )
+  const stories = await mostImportant(context, ranked, limit)
   return {
-    stories: stories.map(({ outlets, articles }) => {
-      const latest = new Map(articles.toReversed().map((article) => [article.outlet, article]))
-      return { outlets, articles: [...latest.values()].reverse().slice(0, 4) }
-    }),
-    total: rows.length,
+    stories: stories.map(({ outlets, articles }) => ({ outlets, articles: articles.slice(0, 4) })),
+    total: rows[0]?.total ?? 0,
   }
 }
 
@@ -224,9 +224,15 @@ export async function makeSummary(
     endsAt: period.to,
     createdAt: now(),
   }
+  // The background of a phone may have written the same one while this one waited for the AI, and someone reads it. Only
+  // a list that was put together without an AI makes room.
   await db.run(
-    `INSERT OR REPLACE INTO summaries (id, user_id, kind, topic, title, content, sources, model, prompt, articles, starts_at, ends_at,
-      created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO summaries (id, user_id, kind, topic, title, content, sources, model, prompt, articles, starts_at, ends_at,
+      created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (user_id, id) DO UPDATE SET title = excluded.title, content = excluded.content, sources = excluded.sources,
+      model = excluded.model, prompt = excluded.prompt, articles = excluded.articles, starts_at = excluded.starts_at,
+      ends_at = excluded.ends_at, created_at = excluded.created_at
+      WHERE summaries.deleted = 0 AND summaries.model IS NULL AND excluded.model IS NOT NULL`,
     [
       id,
       userId,
@@ -244,7 +250,13 @@ export async function makeSummary(
     ],
   )
   changed('summaries')
-  return summary
+  const stored = await first<{ createdAt: number; content: string }>(
+    db,
+    'SELECT created_at AS createdAt, content FROM summaries WHERE user_id = ? AND id = ?',
+    [userId, id],
+  )
+  const isMine = stored?.createdAt === summary.createdAt && stored.content === summary.content
+  return isMine ? summary : undefined
 }
 
 async function write(
@@ -346,14 +358,24 @@ function localTime(now: number, timeZone: string) {
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-    weekday: 'short',
   }).formatToParts(now)
   const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? ''
   return {
     date: `${part('year')}-${part('month')}-${part('day')}`,
     time: `${part('hour')}:${part('minute')}`,
-    weekday: part('weekday'),
   }
+}
+
+/**
+ * The day that counts now, and the time on it. A phone may sleep past midnight. So until three, the late evening is not
+ * over for a summary that was meant for it.
+ */
+function dayFor(at: string, now: number, timeZone: string) {
+  const here = localTime(now, timeZone)
+  const [hours = 0, minutes = 0] = here.time.split(':').map(Number)
+  if (at < '21:00' || hours >= 3) return { end: now, ...here }
+  const end = now - (hours * 60 + minutes + 1) * 60_000
+  return { end, ...localTime(end, timeZone) }
 }
 
 interface DigestState {
@@ -363,6 +385,54 @@ interface DigestState {
   /** Since when the AI could not be reached. */
   since?: number
   isDone: boolean
+  /** The time that was set then. */
+  at?: string
+  /** The day before this one on which everything was written. */
+  last?: string
+}
+
+/**
+ * The days that count for a week or a month: today, and up to three before it on which nothing was written, because the
+ * phone was off.
+ */
+function daysSince(last: string | undefined, today: string) {
+  return [0, 1, 2, 3]
+    .map((late) => {
+      const day = new Date(Date.parse(today) - late * lengths.day)
+      const date = day.toISOString().slice(0, 10)
+      return { late, date, isMonday: day.getUTCDay() === 1, isFirst: day.getUTCDate() === 1 }
+    })
+    .filter(({ late, date }) => late === 0 || (last && date > last))
+}
+
+interface Due {
+  kind: keyof typeof lengths
+  topic?: string
+  /** The day it belongs to, and how many days ago that was. */
+  date: string
+  late: number
+}
+
+function dueOn(digests: Settings['digests'], date: string, last?: string): Due[] {
+  const due: Due[] = []
+  if (digests.daily) due.push({ kind: 'day', date, late: 0 })
+  for (const { isMonday, isFirst, ...day } of daysSince(last, date)) {
+    if (digests.weekly && isMonday) due.push({ kind: 'week', ...day })
+    if (digests.monthly && isFirst) due.push({ kind: 'month', ...day })
+  }
+  for (const topic of digests.topics) due.push({ kind: 'topic', topic, date, late: 0 })
+  return due
+}
+
+/**
+ * Whether the AI is not to blame: someone may only be offline for a while, or Android ended the connection when the app
+ * was left. An AI that is silent for minutes otherwise (504) is too slow, and would be the next time too. One that breaks
+ * off has written half an answer, which costs as much each time.
+ */
+async function isCutOff({ host }: Context, error: unknown, begin: number): Promise<boolean> {
+  if (isUnreached(error)) return true
+  const mayBeLeft = error instanceof UserError && [503, 504].includes(error.status)
+  return mayBeLeft && Boolean(await host.wasAway?.(begin))
 }
 
 /**
@@ -370,40 +440,47 @@ interface DigestState {
  * When the AI fails three times, the summary is put together without it, because a plain one is better than none.
  */
 export async function writeDueSummaries(context: Context): Promise<boolean> {
-  const { db, userId, now, host } = context
+  const { db, userId, now } = context
   const begin = now()
   const { digests, timeZone } = await readSettings(db, userId)
-  const { date, time, weekday } = localTime(now(), timeZone)
+  const { end, date, time } = dayFor(digests.at, begin, timeZone)
   const keep = (state: DigestState) => saveValue(context, 'device:digests', state)
   const before = await readValue<DigestState>(db, userId, 'device:digests')
   if (!before) {
     // Someone who starts at noon gets the first one tomorrow, not a minute after the first feed.
-    await keep({ date, failures: 0, isDone: time >= digests.at })
+    await keep({ date, failures: 0, isDone: time >= digests.at, at: digests.at })
     return false
   }
-  const state = before.date === date ? before : { date, failures: 0, isDone: false }
+  const last = before.isDone ? before.date : before.last
+  // Whoever chooses a later time still gets today what is not written yet, as the page of summaries promises.
+  const isSame = before.date === date && !(before.isDone && before.at && digests.at > before.at)
+  const state = isSame ? before : { date, failures: 0, isDone: false, last }
   if (time < digests.at || state.isDone) return false
-  const due: { kind: keyof typeof lengths; topic?: string }[] = []
-  if (digests.daily) due.push({ kind: 'day' })
-  if (digests.weekly && weekday === 'Mon') due.push({ kind: 'week' })
-  if (digests.monthly && date.endsWith('-01')) due.push({ kind: 'month' })
-  for (const topic of digests.topics) due.push({ kind: 'topic', topic })
+  const due = dueOn(digests, date, last)
   let wrote = false
   try {
-    for (const { kind, topic } of due) {
+    const model = state.failures < 2 && (await modelFor(context, userId, 'chat'))
+    const hasAi = model && (await hasBudget(context, userId, model))
+    for (const { kind, topic, date, late } of due) {
       // The id is the same on every device, so two synced devices do not write the same summary twice.
       const id = [kind, topic?.toLowerCase(), date].filter(Boolean).join('-')
-      const exists = 'SELECT 1 AS yes FROM summaries WHERE user_id = ? AND id = ?'
-      if (await first(db, exists, [userId, id])) continue
+      const known = await first<{ isPlain: number }>(
+        db,
+        'SELECT model IS NULL AND deleted = 0 AS isPlain FROM summaries WHERE user_id = ? AND id = ?',
+        [userId, id],
+      )
+      // One without an AI comes from a device that has none.
+      if (known && !(known.isPlain && hasAi)) continue
       const summary = await makeSummary(
         context,
-        periodOf(kind, now(), topic),
+        periodOf(kind, end - late * day, topic),
         id,
         state.failures < 2,
       )
       if (!summary) continue
       wrote = true
-      if (!digests.notify) continue
+      // The other device has told already.
+      if (!digests.notify || known) continue
       await db.batch([
         noticeStatement({
           userId,
@@ -419,14 +496,12 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
     }
   } catch (error) {
     const { failures, since = now() } = state
-    const status = error instanceof UserError ? error.status : 500
-    // Someone may only be offline for a while, or Android ended the connection when the app was left. An AI that is
-    // silent for minutes otherwise (504) is too slow, and would be the next time too.
-    const isCutOff = status === 503 || (status === 504 && (await host.wasAway?.(begin)))
-    const isPatient = isCutOff && now() - since < 3 * 3600_000
+    // The next day has a summary of its own.
+    const mayWait = time < '23:30' && now() - since < 3 * 3600_000
+    const isPatient = mayWait && (await isCutOff(context, error, begin))
     await keep({ ...state, since, failures: isPatient ? failures : failures + 1 })
     throw error
   }
-  await keep({ ...state, isDone: true })
+  await keep({ ...state, isDone: true, at: digests.at })
   return wrote
 }

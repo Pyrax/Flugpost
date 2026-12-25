@@ -1,6 +1,7 @@
 import { htmlToText } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
 import { chunk, marks, runAll, type Statement } from '../db.ts'
+import { announceRulings } from '../judging.ts'
 import { mayLeave } from '../mail/privacy.ts'
 import { readSpec } from '../rules.ts'
 import { alertsLeft, judgeRewritten } from '../rulings.ts'
@@ -11,10 +12,10 @@ import { type Choices, choicesFor } from './choices.ts'
 import { type Model, modelFor } from './connections.ts'
 import { decide, decideOneByOne, unsure } from './decide.ts'
 import { isAboutText, isAsleep, isFromPhone, isResting, isSmall } from './device.ts'
+import { awaitedSince, isAwaited, isForgotten, isSettling } from './forgotten.ts'
 import { languageOf, speaks } from './language.ts'
+import { codeOfName } from './names.ts'
 import { hasBudget, nameOf } from './usage.ts'
-
-const day = 86_400_000
 
 interface Job {
   id: string
@@ -24,6 +25,8 @@ interface Job {
   excerpt: string
   content: string
   lang: string | null
+  /** When the outlet last changed it. */
+  editedAt: number | null
   choices: Choices
 }
 
@@ -53,7 +56,7 @@ export async function readForPerson(context: Context): Promise<boolean> {
   return answered
 }
 
-/** Alerts with a question wait until an AI has said yes. */
+/** Alerts with a question wait until an AI has said yes. Nobody is told about an article that is hidden by now. */
 async function answerAlerts(context: Context): Promise<boolean> {
   const { db, userId, now, changed } = context
   const waiting = await db.all<{
@@ -63,9 +66,13 @@ async function answerAlerts(context: Context): Promise<boolean> {
     title: string
     excerpt: string
     createdAt: number
+    isRead: number
   }>(
-    `SELECT n.id, n.rule_id AS ruleId, r.spec, a.title, a.excerpt, n.created_at AS createdAt FROM notices n JOIN rules r ON r.user_id = n.user_id AND r.id = n.rule_id
-      JOIN articles a ON a.id = n.article_id WHERE n.user_id = ? AND n.status = 'asking' AND ${mayLeave('a', 'n.user_id')} ORDER BY n.created_at LIMIT 60`,
+    `SELECT n.id, n.rule_id AS ruleId, r.spec, a.title, a.excerpt, n.created_at AS createdAt,
+      EXISTS (SELECT 1 FROM marks m WHERE m.user_id = n.user_id AND m.article_id = n.article_id AND m.read = 1) AS isRead FROM notices n
+      JOIN rules r ON r.user_id = n.user_id AND r.id = n.rule_id AND r.enabled = 1 AND r.deleted = 0
+      JOIN articles a ON a.id = n.article_id WHERE n.user_id = ? AND n.status = 'asking' AND ${mayLeave('a', 'n.user_id')}
+      AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.user_id = n.user_id AND m.article_id = n.article_id AND m.muted = 1) ORDER BY n.created_at LIMIT 60`,
     [userId],
   )
   if (waiting.length === 0) return false
@@ -77,11 +84,14 @@ async function answerAlerts(context: Context): Promise<boolean> {
   for (const [ruleId, notices] of Map.groupBy(waiting, (notice) => notice.ruleId)) {
     const spec = readSpec(notices[0]?.spec ?? '{}')
     if (!spec) continue
-    const answers = model
-      ? await decide(context, userId, spec.question ?? '', notices)
-      : // Without an AI, the keywords decide alone. A rule without keywords would match everything, so it stays silent.
-        new Map(notices.map(({ id }) => [id, spec.terms.length > 0 ? 1 : 0]))
-    if (model && answers.size === 0 && (await hasBudget(context, userId, model))) {
+    const { question } = spec
+    const answers =
+      model && question
+        ? await decide(context, userId, question, notices)
+        : // Without an AI, the keywords decide alone. A rule without keywords would match everything, so it stays silent.
+          // Whoever has taken the question away since wants to hear of all of them.
+          new Map(notices.map(({ id }) => [id, spec.terms.length > 0 || !question ? 1 : 0]))
+    if (model && question && answers.size === 0 && (await hasBudget(context, userId, model))) {
       // One bad answer can be chance. After an hour, the same question would most likely fail and cost again.
       const old = notices.filter(({ createdAt }) => createdAt < now() - 3_600_000)
       await runAll(
@@ -100,16 +110,19 @@ async function answerAlerts(context: Context): Promise<boolean> {
     const ranked = notices
       .filter(({ id }) => answers.has(id))
       .sort((a, b) => (answers.get(b.id) ?? 0) - (answers.get(a.id) ?? 0))
-    const statusOf = (value = 0) => {
+    const statusOf = (isRead: number, value = 0) => {
       if (value < unsure) return 'rejected'
       // With keywords there is a second reason for it. Without them, it takes the place of no other alert.
       if (value === unsure && isSmall(model) && spec.terms.length === 0) return 'unsure'
-      return left-- > 0 ? 'new' : 'held'
+      if (left-- <= 0) return 'held'
+      return isRead ? 'seen' : 'new'
     }
     await db.batch(
-      ranked.map(({ id }) => ({
-        sql: 'UPDATE notices SET status = ? WHERE id = ?',
-        params: [statusOf(answers.get(id)), id],
+      ranked.map(({ id, isRead }) => ({
+        // An AI can take a minute, and someone may have deleted or paused the alert in the meantime.
+        sql: `UPDATE notices SET status = ? WHERE id = ?
+          AND EXISTS (SELECT 1 FROM rules WHERE user_id = ? AND id = ? AND enabled = 1 AND deleted = 0)`,
+        params: [statusOf(isRead, answers.get(id)), id, userId, ruleId],
       })),
     )
   }
@@ -145,22 +158,41 @@ const instructionsFor = ({ titles, summaries, language, instructions }: Choices)
 /** How many articles an AI improves in one go. */
 const portion = 24
 
+/** SQL for the choice that counts for an article, as in `choicesFor`. The general one is a parameter. */
+const chosen = (name: keyof Choices) =>
+  `coalesce(s.options ->> '$.ai.${name}', d.options ->> '$.ai.${name}', ?)`
+
 async function improveTexts(context: Context): Promise<void> {
   const { db, userId, now } = context
   const model = await modelFor(context, userId, 'texts')
   const decider = await modelFor(context, userId, 'decisions')
   if (!model || (await isResting(context, model))) return
   const { ai } = await readSettings(db, userId)
+  // Where nothing is wanted, nothing is noted either. Without the choices in here, the latest articles of such feeds
+  // would be read again every minute and stand before all others. The same goes for those that only have to be in the
+  // general language and say themselves that they are. A small model does not believe that, see below.
+  const code = isSmall(model) ? undefined : codeOfName(ai.language)
   const rows = await db.all<Omit<Job, 'choices'> & { feed: string; folder: string | null }>(
-    `SELECT a.id, a.title, a.excerpt, substr(a.content, 1, 12000) AS content, coalesce(a.lang, f.lang) AS lang, s.options AS feed,
+    `SELECT a.id, a.title, a.excerpt, substr(a.content, 1, 12000) AS content, coalesce(a.lang, f.lang) AS lang, a.edited_at AS editedAt, s.options AS feed,
       d.options AS folder, CASE WHEN EXISTS (SELECT 1 FROM subscriptions o WHERE o.feed_id = a.feed_id AND o.user_id <> s.user_id
         AND o.deleted = 0) THEN a.feed_id ELSE '' END AS feedId FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
       JOIN feeds f ON f.id = a.feed_id LEFT JOIN folders d ON d.user_id = s.user_id AND d.id = s.folder_id AND d.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN ai_texts t ON t.user_id = s.user_id AND t.article_id = a.id
-      WHERE t.article_id IS NULL AND ${mayLeave('a', 's.user_id')} AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0 AND a.fetched_at > ? AND a.published_at > ?
+      WHERE (t.article_id IS NULL OR (${isForgotten('t')} AND t.hidden = 0 AND ${isSettling})) AND ${mayLeave('a', 's.user_id')} AND ${isAwaited}
+        AND (${chosen('titles')} <> 'never' OR ${chosen('summaries')} OR ${chosen('language')} NOT IN ('',
+          iif(substr(replace(lower(coalesce(a.lang, f.lang)), '_', '-') || '-', 1, 3) = ? || '-', ?, '')))
       ORDER BY a.published_at DESC LIMIT ?`,
-    [userId, now() - 2 * day, now() - 3 * day, portion * 4],
+    [
+      userId,
+      ...awaitedSince(now()),
+      ai.titles,
+      Number(ai.summaries),
+      ai.language,
+      code ?? null,
+      ai.language,
+      portion * 4,
+    ],
   )
   const found = rows
     .map(({ feed, folder, ...row }): Job => {
@@ -208,7 +240,7 @@ async function settleTitles(context: Context, jobs: Job[], model: Model): Promis
     choices.titles === 'never' && !choices.summaries && !choices.language
   await runAll(
     db,
-    settled.filter(isFine).map(({ id }) => untouched(userId, id, nameOf(model), now())),
+    settled.filter(isFine).map((job) => untouched(userId, job, nameOf(model), now())),
   )
   return settled.filter((job) => !isFine(job))
 }
@@ -251,15 +283,10 @@ async function improveGroup(
     const fine = rest.filter(({ id }) => (answers.get(id) ?? 1) < 0.5)
     await runAll(
       db,
-      fine.map(({ id }) =>
+      fine.map((job) =>
         isForAll && decider.shared
-          ? improved(
-              userId,
-              { id, ...nothing },
-              { model: nameOf(model), prompt, shared: true },
-              now(),
-            )
-          : untouched(userId, id, nameOf(decider), now()),
+          ? improved(userId, job, nothing, { model: nameOf(model), prompt, shared: true }, now())
+          : untouched(userId, job, nameOf(decider), now()),
       ),
     )
     rest = rest.filter((job) => !fine.includes(job))
@@ -268,7 +295,7 @@ async function improveGroup(
   const giveUp = (jobs: Job[], by: string) =>
     runAll(
       db,
-      jobs.map(({ id }) => untouched(userId, id, by, now())),
+      jobs.map((job) => untouched(userId, job, by, now())),
     )
   for (const batch of chunk(rest, isSmall(model) ? 1 : 8)) {
     const answer = await askFor(context, userId, 'texts', 'articles', {
@@ -314,11 +341,12 @@ async function improveGroup(
     })
     await runAll(
       db,
-      written.map((text) =>
-        text.title || text.summary || origin.shared
-          ? improved(userId, text, origin, now())
-          : untouched(userId, text.id, origin.model, now()),
-      ),
+      written.map((text, index) => {
+        const job = batch[index] as Job
+        return text.title || text.summary || origin.shared
+          ? improved(userId, job, text, origin, now())
+          : untouched(userId, job, origin.model, now())
+      }),
     )
     await retell(context, written)
   }
@@ -338,46 +366,56 @@ async function borrow(
     [...jobs.map(({ id }) => id), prompt, model, userId],
   )
   if (found.length === 0) return jobs
+  const texts = new Map(found.map((text) => [text.id, text]))
   await runAll(
     db,
-    found.map((text) => improved(userId, text, { model, prompt, shared: true }, now())),
+    jobs.flatMap((job) => {
+      const text = texts.get(job.id)
+      return text ? [improved(userId, job, text, { model, prompt, shared: true }, now())] : []
+    }),
   )
   await retell(context, found)
-  const ids = new Set(found.map(({ id }) => id))
-  return jobs.filter(({ id }) => !ids.has(id))
+  return jobs.filter(({ id }) => !texts.has(id))
 }
 
-/** Files and lists show the new words. */
+/** Files and lists show the new words. Most titles stay as they are, and then nothing has to be loaded again. */
 async function retell(
   context: Context,
   texts: { id: string; title: string | null; summary: string | null }[],
 ): Promise<void> {
   const better = texts.filter(({ title, summary }) => title || summary)
-  if (better.length > 0) await judgeRewritten(context, better)
+  if (better.length === 0) return
+  const found = await judgeRewritten(context, better)
   context.changed('articles')
+  await announceRulings(context, found, context.userId)
 }
 
 const clickbait =
   'Is the title clickbait? Yes if it holds back the point of the article, exaggerates or teases, so that a reader cannot tell what happened.'
 
+type Told = Pick<Job, 'id' | 'editedAt'>
+
 /** Remembers that an article was read, so it is never paid for twice. */
-const untouched = (userId: string, id: string, model: string, now: number): Statement => ({
-  sql: "INSERT OR IGNORE INTO ai_texts (user_id, article_id, model, prompt, created_at) VALUES (?, ?, ?, '', ?)",
-  params: [userId, id, model, now],
-})
+const untouched = (userId: string, job: Told, model: string, now: number): Statement =>
+  improved(userId, job, nothing, { model, prompt: '', shared: false }, now)
 
 /** The answer for an article that is fine as it is. */
 const nothing = { title: null, summary: null, reason: null }
 
 const improved = (
   userId: string,
-  { id, title, summary, reason }: TextAnswer & { id: string },
+  { id, editedAt }: Told,
+  { title, summary, reason }: TextAnswer,
   { model, prompt, shared }: { model: string; prompt: string; shared: boolean },
   now: number,
 ): Statement => ({
-  sql: `INSERT OR IGNORE INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, shared, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  params: [userId, id, title, summary, reason, model, prompt, Number(shared), now],
+  // What the outlet has edited while the AI was writing is read again.
+  sql: `INSERT INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, shared, created_at)
+    SELECT ?, id, ?, ?, ?, ?, ?, ?, ? FROM articles WHERE id = ? AND edited_at IS ?
+    ON CONFLICT (user_id, article_id) DO UPDATE SET title = excluded.title, excerpt = excluded.excerpt, reason = excluded.reason,
+    model = excluded.model, prompt = excluded.prompt, shared = excluded.shared, created_at = excluded.created_at
+    WHERE ${isForgotten('ai_texts')}`,
+  params: [userId, title, summary, reason, model, prompt, Number(shared), now, id, editedAt],
 })
 
 interface TextAnswer {

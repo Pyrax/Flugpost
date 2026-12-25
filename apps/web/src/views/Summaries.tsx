@@ -2,7 +2,8 @@ import { useAiTrouble } from '@flugpost/app/ai'
 import { guessLanguage } from '@flugpost/app/content'
 import { useClient, useData, useRun } from '@flugpost/app/data'
 import { dropTeaser, markSummary } from '@flugpost/app/home'
-import { longTime, plural, t } from '@flugpost/app/language'
+import { language, longTime, plural, t } from '@flugpost/app/language'
+import { shown } from '@flugpost/app/shown'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import {
   factsOf,
@@ -32,7 +33,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSingle } from '../app/platform.ts'
-import { cameBack, closeLayers, goBack, navigate, pathOf } from '../app/router.ts'
+import { cameBack, goBack, leadTo, navigate, pathOf } from '../app/router.ts'
 import { canShare, useFiles } from '../reading/actions.ts'
 import { AiText } from '../reading/Content.tsx'
 import {
@@ -90,11 +91,16 @@ export function Summaries({ id }: { id?: string }) {
             value={filter}
             options={summaryFilters()}
             onChange={(filter) => setShown({ filter })}
-            className="segments-small"
+            className="segments-small segments-tabs"
           />
           {settings && hasFeeds && (
             <p className="pt-2.5 pb-1.5 text-muted text-sm">
-              {scheduleLine(settings.digests, filter)}{' '}
+              {scheduleLine(
+                settings.digests,
+                filter,
+                Date.now(),
+                data?.map(({ id }) => id),
+              )}{' '}
               <a
                 className="link reach inline-block"
                 href={pathOf({ view: 'settings', id: 'summaries' })}
@@ -146,15 +152,12 @@ export function Summaries({ id }: { id?: string }) {
                 href={pathOf({ view: 'summaries', id: summary.id })}
                 className="row"
                 aria-current={summary.id === (isAlone ? id : shown) || undefined}
+                lang={guessLanguage(summary.content)}
               >
                 <span className="min-w-0">
-                  <span className="row-title" lang={guessLanguage(summary.content)}>
-                    {summary.title}
-                  </span>
-                  <span className="row-excerpt" lang={guessLanguage(summary.content)}>
-                    {firstLine(summary.content)}
-                  </span>
-                  <span className="meta">
+                  <span className="row-title">{summary.title}</span>
+                  <span className="row-excerpt">{firstLine(summary.content)}</span>
+                  <span className="meta" lang={language}>
                     {factsOf(summary).map((fact) => (
                       <span key={fact}>{fact}</span>
                     ))}
@@ -190,6 +193,15 @@ function SummaryView({ id }: { id: string }) {
   const { data: summary, error } = useData('summaries.get', { id })
   const { data: settings } = useData('settings.get')
   const [dialog, confirm] = useConfirm()
+  // Whoever reads one of its articles goes on with the next one of them.
+  useEffect(() => {
+    if (!summary) return
+    const { named, others } = sourcesOf(summary)
+    shown.set({
+      list: { view: 'summaries', id: summary.id },
+      ids: [...named, ...others].map(({ id }) => id),
+    })
+  }, [summary])
   const back = (
     <Button look="quiet" className="back back-phone" onClick={() => goBack({ view: 'summaries' })}>
       <ArrowLeft className="size-5" /> {t('Back')}
@@ -212,6 +224,8 @@ function SummaryView({ id }: { id: string }) {
           {canListen() && (
             <Button
               look="quiet"
+              data-listen
+              title={`${t('Read aloud')} (l)`}
               onClick={() =>
                 listenToMarkdown({ view: 'summaries', id }, summary.title, summary.content)
               }
@@ -221,6 +235,7 @@ function SummaryView({ id }: { id: string }) {
           )}
           <Menu
             label={t('More')}
+            shortcut="."
             trigger={<Ellipsis className="size-5" />}
             items={[
               canShare() && {
@@ -238,7 +253,7 @@ function SummaryView({ id }: { id: string }) {
                 icon: <FileDown />,
                 run: () => void files.saveMarkdown(id),
               },
-              Boolean(settings?.markdown.vault) && {
+              Boolean(settings?.markdown.vault || settings?.markdown.folder) && {
                 label: t('Open in Obsidian'),
                 icon: <NotebookPen />,
                 run: () => void files.openInObsidian(id, settings?.markdown.vault ?? ''),
@@ -296,7 +311,7 @@ function Sources({ summary }: { summary: Summary }) {
   const show = (sources: Source[]) => (
     <ol className="mt-2 text-[0.9375rem]">
       {sources.map((source) => (
-        <li key={source.id} className="outside" lang={guessLanguage(source.title)}>
+        <li key={source.id} className="outside wrap-anywhere" lang={guessLanguage(source.title)}>
           <a
             className="block pointer-coarse:py-[0.7rem] py-1.5 hover:underline"
             href={pathOf({ view: 'summaries', id: summary.id, article: source.id })}
@@ -320,7 +335,7 @@ function Sources({ summary }: { summary: Summary }) {
       </summary>
       {named.length > 0 && show(named)}
       {named.length > 0 && others.length > 0 && (
-        <h2 className="mt-5 text-muted text-sm">{t('Read, but not mentioned')}</h2>
+        <h2 className="mt-5 text-muted text-sm">{t('Not mentioned in the summary')}</h2>
       )}
       {others.length > 0 && show(others)}
     </details>
@@ -343,7 +358,7 @@ function WrittenBy({ summary }: { summary: Summary }) {
       <summary className="cursor-pointer">
         <span className="font-semibold text-ai">{t('Written by AI')}</span>{' '}
         <span className="text-muted">
-          {summary.model}, {longTime(summary.createdAt)}
+          {summary.model}, {longTime(summary.endsAt)}
         </span>
       </summary>
       <p className="mt-2 max-h-56 overflow-y-auto whitespace-pre-wrap rounded-ui border border-line bg-raised p-3 text-xs leading-relaxed">
@@ -366,9 +381,10 @@ function Create({
   const { period, topic, change, busy, write } = useNewSummary()
   const { data: ai } = useData('ai.state')
   const isPlain = ai && !ai.ready.chat
-  // biome-ignore lint/correctness/useExhaustiveDependencies: every new summary begins without a topic
+  // A topic that was typed before the window closed is still there, together with its time.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when it opens
   useEffect(() => {
-    if (open) change({ topic: '', period: length })
+    if (open && !topic) change({ period: length })
   }, [open])
   return (
     <Dialog title={t('New summary')} open={open} onClose={onClose}>
@@ -379,10 +395,7 @@ function Create({
           const form = event.currentTarget
           const id = await write()
           if (!id) return
-          const show = () => {
-            closeLayers()
-            navigate({ view: 'summaries', id })
-          }
+          const show = () => leadTo({ view: 'summaries', id })
           // Whoever closed the window in the meantime does something else by now, and goes there when they like.
           if (form.isConnected) show()
           else toast(t('Your summary is ready'), { action: { label: t('Open'), run: show } })
@@ -392,6 +405,7 @@ function Create({
           <span className="font-semibold text-[0.9375rem]">{t('Time')}</span>
           <Segments
             label={t('Time')}
+            className="segments-tabs max-[520px]:justify-self-stretch"
             value={period}
             options={lengths()}
             onChange={(period) => change({ period })}

@@ -86,11 +86,14 @@ flugpost.on('articleAction', async ({ article }) => {
 | `flugpost.fetch(url, options)`      | Loads something from a named host: `ok`, `status`, `text` and `json()`. CORS does not matter     |
 | `flugpost.keep(value)`              | Keeps something until the next start: anything that fits into JSON, up to one megabyte           |
 | `flugpost.kept`                     | What was kept, or `null`                                                                         |
+| `flugpost.locale`                   | How the app writes dates and numbers, such as `en-DE`, for `toLocaleDateString` and others       |
 | `flugpost.settings`                 | What the person chose                                                                            |
 | `flugpost.copy(text)`               | Copies                                                                                           |
 | `flugpost.save(name, text)`         | Saves a file                                                                                     |
 | `flugpost.open(target)`             | Opens a link, or an article by its id. `<a data-article="…">` does the same                      |
 | `flugpost.toast(text)`              | Shows a short message                                                                            |
+
+The keys of the app, such as `?`, also work on the page of a plugin. Code that uses a key itself calls `event.preventDefault()`.
 
 `articleAction` receives `{ action, article }`, where `action` is the `id` of the entry. `articlePanel` receives `{ article }`. An article has `id`, `title`, `url`, `excerpt`, `author`, `publishedAt`, `feedTitle`, `lang`, `words`, `tags`, `text` and `markdown`. `newArticles` receives `{ articles }`, up to 50 as `articles.list` returns them: with `title` and `excerpt`, but without the text.
 

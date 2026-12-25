@@ -26,6 +26,7 @@ import androidx.webkit.WebViewStartupException
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
+import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.hours
 
@@ -48,6 +49,9 @@ class MainActivity : TauriActivity() {
     var isVisible = false
         private set
 
+    /** A notification or another app has just opened this window. */
+    private var isCalled = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         startWebView()
         // The first thing that a window draws holds up the web view, so Android's own start picture stays until then.
@@ -60,7 +64,7 @@ class MainActivity : TauriActivity() {
         // The page itself lies below the buttons of Android, so they need no gray ground.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
-        path = savedInstanceState?.let(::placeBefore) ?: Arrival.of(intent)
+        path = savedInstanceState?.let(::placeBefore) ?: Arrival.of(intent).also { isCalled = it.isNotEmpty() }
         current = WeakReference(this)
         RefreshJob.finish()
         RefreshJob.schedule(this)
@@ -68,6 +72,7 @@ class MainActivity : TauriActivity() {
         val frame = findViewById<View>(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(frame) { view, all -> readInsets(view, all) }
         addCover()
+        thread { Shortcuts.offer(applicationContext) }
     }
 
     private fun colorBars(isDarkAbove: Boolean, isDarkBelow: Boolean) =
@@ -127,6 +132,9 @@ class MainActivity : TauriActivity() {
         super.onResume()
         isVisible = true
         RefreshJob.finish()
+        // Whoever opens the app sees by themselves what is new. Behind one notification, others may still be of use.
+        if (isCalled) isCalled = false else Notes.clear(this)
+        ReadingService.showAgain(this)
     }
 
     override fun onSaveInstanceState(state: Bundle) {
@@ -149,19 +157,24 @@ class MainActivity : TauriActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         web?.settings?.textZoom = (newConfig.fontScale * 100).toInt()
+        // The page measures its letters too.
+        tell("insets")
     }
 
     override fun onPause() {
         isVisible = false
         timesAway++
         super.onPause()
+        // Tauri has just told the web view to stop what it can. A podcast goes on.
+        if (!Sound.isPaused) web?.onResume()
     }
 
     override fun onDestroy() {
         super.onDestroy()
         if (!isChangingConfigurations) exitProcess(0)
-        // Android makes this window anew, with a page and an engine of its own. That page knows nothing of the voice.
+        // Android makes this window anew, with a page and an engine of its own. That page knows nothing of what is heard.
         Voice.stop()
+        Sound.end()
         web?.destroy()
         web = null
     }
@@ -170,9 +183,33 @@ class MainActivity : TauriActivity() {
         super.onNewIntent(intent)
         val next = Arrival.of(intent)
         if (next.isEmpty()) return
+        isCalled = true
         // Plugins can call the shell too. A script that comes from here only runs in the page itself, so no plugin
         // sees the key of a server.
         if (path != null) path = next else tell("arrival", next)
+    }
+
+    /** The page asks from a thread of its own. */
+    @Volatile private var isWaking = false
+
+    /**
+     * About a minute after nobody sees or hears the page any more, the web view puts it to sleep, and then no button of
+     * Android reaches it. When it is shown for a moment, it stays awake for as long again. The page asks whether that is
+     * why it is visible.
+     */
+    fun wake() {
+        val page = web ?: return
+        if (isWaking || page.windowVisibility == View.VISIBLE) return
+        isWaking = true
+        page.onResume()
+        page.dispatchWindowVisibilityChanged(View.VISIBLE)
+        page.postDelayed({
+            isWaking = false
+            if (page !== web) return@postDelayed
+            page.dispatchWindowVisibilityChanged(View.GONE)
+            // Someone may have come back in the meantime, and the page has not heard of it.
+            if (page.windowVisibility == View.VISIBLE) page.dispatchWindowVisibilityChanged(View.VISIBLE)
+        }, 500)
     }
 
     /** Lets something happen in the page. It hears the detail as text. */
@@ -229,8 +266,11 @@ class MainActivity : TauriActivity() {
         fun takePath(): String = path.orEmpty().also { path = null }
 
         @JavascriptInterface
+        fun isWaking(): Boolean = isWaking
+
+        @JavascriptInterface
         fun ready() = runOnUiThread {
-            web?.webChromeClient = fullScreen
+            web?.let(fullScreen::replaceIn)
             if (cover == null) return@runOnUiThread
             // What the page knows is not yet what it shows. Android says when that is drawn.
             val isDrawn = object : WebView.VisualStateCallback() {

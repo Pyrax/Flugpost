@@ -1,4 +1,5 @@
 import { useClient, useData } from '@flugpost/app/data'
+import type { Client } from '@flugpost/core'
 import { useEffect, useRef } from 'react'
 import { inTurn, keepTold, placeOf, sortNotices, toldBefore } from './notices.ts'
 import { platform } from './platform.ts'
@@ -18,6 +19,14 @@ export function useAlerts() {
   const client = useClient()
   const route = useRoute()
   const alerts = useAlertCount()
+  const hasPush = settings?.notifications.channels.includes('push')
+  useEffect(() => {
+    // The server knows it by its last sign-in, and that may be over.
+    if (hasPush)
+      void pushHere()
+        .then((address) => address && signUpForPush(client, address))
+        .catch(() => {})
+  }, [client, hasPush])
   useEffect(() => {
     // What was kept from the last time says nothing about what is new since then.
     if (!notices || !settings || isStale) return
@@ -40,7 +49,7 @@ export function useAlerts() {
       play(late.some(({ kind }) => kind === 'alert') ? 'alert' : 'news')
       // On a phone, a notification would come with a second sound, for something that is on the screen already.
       if (isPhone || !channels.includes('app')) return
-      void (channels.includes('push') ? isPushedHere() : Promise.resolve(false)).then(
+      void (channels.includes('push') ? pushHere() : Promise.resolve(undefined)).then(
         (isPushed) => {
           if (isPushed) return // Once is enough.
           for (const notice of late.slice(0, 3)) platform().notify(notice, placeOf(notice))
@@ -79,7 +88,17 @@ export function useAlerts() {
 /** How many alerts nobody has seen yet. */
 export const useAlertCount = (): number => useData('feeds.list').data?.alerts ?? 0
 
-async function isPushedHere(): Promise<boolean> {
+/** The address of this browser for push, if someone allowed it here. */
+async function pushHere(): Promise<PushSubscription | null | undefined> {
   const worker = await navigator.serviceWorker?.getRegistration()
-  return Boolean(await worker?.pushManager?.getSubscription())
+  return worker?.pushManager?.getSubscription()
+}
+
+/** Tells the server where it reaches this browser while Flugpost is closed. */
+export async function signUpForPush(client: Client, subscription: PushSubscription): Promise<void> {
+  const { endpoint = '', keys } = subscription.toJSON()
+  await client.call('push.add', {
+    endpoint,
+    keys: { p256dh: keys?.p256dh ?? '', auth: keys?.auth ?? '' },
+  })
 }

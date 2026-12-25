@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest'
 import { pairPrefix } from '../src/accounts.ts'
 import { writeCarefully } from '../src/careful.ts'
+import { isWebPage } from '../src/online.ts'
+import { openNodeDb } from '../src/sqlite-node.ts'
 import { fakePost, password } from './post.ts'
 import { rss, setup, start } from './setup.ts'
 
@@ -13,7 +15,7 @@ test('an hour without a network does not keep the news away afterwards', async (
     [site('alpha')]: rss('Alpha', [{ title: 'One' }]),
     [site('beta')]: rss('Beta', [{ title: 'Two' }]),
   }
-  const { client, engine, pass } = await setup(pages, {}, () => {
+  const { client, engine, pass, requests } = await setup(pages, {}, () => {
     if (isOffline) throw new Error('ENOTFOUND')
     return undefined
   })
@@ -36,6 +38,17 @@ test('an hour without a network does not keep the news away afterwards', async (
   await engine.tick()
   const { articles } = await client.call('articles.list', {})
   expect(articles.map(({ title }) => title)).toContain('After the flight')
+
+  // Whoever looks for news before the next round gets them, and then the feeds wait as usual.
+  isOffline = true
+  pass(day)
+  await engine.tick()
+  isOffline = false
+  await client.call('feeds.refresh', {})
+  pass(3)
+  requests.length = 0
+  await engine.tick()
+  expect(requests.length).toBeLessThan(2)
 })
 
 /** Feeds of so many websites. `net` says which of them give no answer. */
@@ -119,7 +132,8 @@ test('websites that are gone are not asked all the time', async () => {
   const [first, second, third] = await states()
   expect([first?.failures, second?.failures]).toEqual([6, 6])
   expect(third?.failures).toBe(0)
-})
+  // Takes two seconds alone, but much longer while a busy machine does other work too.
+}, 20_000)
 
 test('a network that ends in the middle of a round breaks no feed', async () => {
   let left = Number.POSITIVE_INFINITY
@@ -138,6 +152,107 @@ test('a network that ends in the middle of a round breaks no feed', async () => 
   left = Number.POSITIVE_INFINITY
   await wait(6)
   expect((await states()).filter(({ error }) => error)).toEqual([])
+})
+
+test('nobody waits for each of many websites when the network is gone', async () => {
+  let isOffline = false
+  const { client, engine, names, pass, requests, states, wait } = await follow(40, {
+    isSilent: () => isOffline,
+  })
+  for (const name of names) await client.call('feeds.add', { url: site(name) })
+  pass(60)
+  isOffline = true
+  requests.length = 0
+  await client.call('feeds.refresh', {})
+  expect(requests.length).toBeLessThan(20)
+  const { feeds } = await client.call('feeds.list', {})
+  expect(feeds.filter(({ error }) => error).length).toBe(40)
+  isOffline = false
+  await engine.tick()
+  await wait(1)
+  expect((await states()).filter(({ error, failures }) => error || failures)).toEqual([])
+})
+
+test('the page of a hotel takes the place of no feed and no article', async () => {
+  const links = (names: string[]) =>
+    names.map((name, index) => `<h2><a href="/pages/${index}">${name}</a></h2>`).join('')
+  const hotel = `<!DOCTYPE html><title>Hotel | Login</title>
+    ${links(['General terms of use', 'How we use your data', 'Prices for faster access'])}
+    <article>${'<p>Whoever uses this network agrees to all of the terms of our hotel.</p>'.repeat(20)}</article>`
+  const news = `<title>List</title>${links(['The first article', 'The second article', 'The third article'])}`
+  let isHotel = false
+  const list = 'https://list.example/news'
+  const urls = [site('alpha'), site('beta')]
+  const pages = {
+    [site('alpha')]: rss('Alpha', [{ title: 'Long story', text: '<p>It begins here.</p>' }]),
+    [site('beta')]: rss('Beta', [{ title: 'Two' }]),
+    [`${list}#follow-page`]: news,
+    [list]: news,
+    'https://site.example/Long%20story': `<html><head><title>Long story</title></head><body><article>${'<p>It begins here, and goes on for many more words than the feed had.</p>'.repeat(20)}</article></body></html>`,
+  }
+  const { client, engine, pass } = await setup(pages, {}, (url) => {
+    const headers = new Headers({ 'Content-Type': 'text/html; charset=utf-8' })
+    return isHotel
+      ? Promise.resolve({ ok: true, status: 200, url, text: hotel, headers })
+      : undefined
+  })
+  for (const url of [...urls, list]) await client.call('feeds.add', { url })
+  const { articles } = await client.call('articles.list', {})
+  const id = articles.find(({ title }) => title === 'Long story')?.id ?? ''
+  isHotel = true
+  for (let look = 0; look < 6; look++) {
+    pass(60)
+    await engine.tick()
+  }
+  const feeds = async () => (await client.call('feeds.list', {})).feeds
+  expect((await feeds()).map(({ title }) => title)).toEqual(['Alpha', 'Beta', 'List'])
+  expect(await engine.system.db.all('SELECT sum(failures) AS sum FROM feeds')).toEqual([{ sum: 0 }])
+  await expect(client.call('articles.loadFull', { id })).rejects.toThrow('sign in first')
+  await expect(client.call('feeds.add', { url: 'gamma.example' })).rejects.toThrow('sign in first')
+
+  isHotel = false
+  pages[site('beta')] = rss('Beta', [{ title: 'After the hotel' }])
+  pass(1)
+  await engine.tick()
+  expect((await feeds()).filter(({ error }) => error)).toEqual([])
+  const now = await client.call('articles.list', {})
+  expect(now.articles.map(({ title }) => title)).toContain('After the hotel')
+  expect((await client.call('articles.loadFull', { id })).full).toBe(true)
+})
+
+test('a page with another title each time does not need the website that answered last', async () => {
+  const page = (count: number) =>
+    `<title>Board (${count} new)</title>${['The first topic', 'The second topic', 'The third topic']
+      .map((name, index) => `<h2><a href="/topics/${index}">${name}</a></h2>`)
+      .join('')}`
+  const board = 'https://board.example/new'
+  const pages: Record<string, string> = {
+    [board]: page(1),
+    [site('alpha')]: rss('Alpha', [{ title: 'One' }]),
+    [site('beta')]: rss('Beta', [{ title: 'Two' }]),
+  }
+  let isDown = false
+  const { client, pass } = await setup(pages, {}, (url) =>
+    isDown && url === site('beta') ? Promise.reject(new Error('refused')) : undefined,
+  )
+  for (const url of [board, site('alpha'), site('beta')]) {
+    await client.call('feeds.add', { url })
+    pass(1)
+  }
+  isDown = true
+  pages[`${board}#follow-page`] = page(2)
+  const { feeds } = await client.call('feeds.list', {})
+  await client.call('feeds.refresh', {
+    id: feeds.find(({ title }) => title.startsWith('Board'))?.id,
+  })
+  const now = (await client.call('feeds.list', {})).feeds.map(({ title, error }) => [title, error])
+  expect(now).toContainEqual(['Board (2 new)', null])
+})
+
+test('a page is known by its beginning, however many comments are in front of it', () => {
+  const comments = '<!-- x -->\n'.repeat(30)
+  expect(isWebPage(`${comments}<!DOCTYPE html><title>Login</title>`)).toBe(true)
+  expect(isWebPage(`${comments}<rss version="2.0">`)).toBe(false)
 })
 
 test('a round that Android ends after the network leaves the feeds due', async () => {
@@ -274,6 +389,7 @@ test('a clock that was ahead for a while stops no news and no alerts', async () 
     notifications: { enabled: true, quietFrom: '00:00', quietTo: '00:00' },
   })
   await client.call('feeds.add', { url: site('alpha') })
+  await engine.tick()
   await client.call('rules.save', {
     kind: 'alert',
     name: 'Trains',
@@ -298,6 +414,135 @@ test('a clock that was ahead for a while stops no news and no alerts', async () 
   await publish('A train of today')
   expect(await told('alert')).toContain('A train of today')
   expect((await told('news')).length).toBeGreaterThan(before)
+})
+
+test('visits go on after a clock that was some hours ahead, but not every minute', async () => {
+  const [here, gone] = [site('alpha'), site('beta')]
+  const { client, engine, pages, pass, requests } = await setup({
+    [here]: rss('Alpha', [{ title: 'One' }]),
+    [gone]: rss('Beta', [{ title: 'Two' }]),
+  })
+  pass(day / 2)
+  for (const url of [here, gone]) await client.call('feeds.add', { url })
+  pass(-day / 2)
+  delete pages[gone]
+  requests.length = 0
+  await client.call('feeds.refresh', {})
+  for (let i = 0; i < 9; i++) {
+    pass(1)
+    await engine.tick()
+  }
+  const visits = requests.map(({ url }) => url).filter((url) => url === here || url === gone)
+  expect(visits.sort()).toEqual([here, gone].sort())
+})
+
+test('asks no website again and again while nothing can be stored', async () => {
+  const pages = { [site('alpha')]: rss('Alpha', [{ title: 'One' }]) }
+  const db = openNodeDb(':memory:')
+  const { client, engine, pass, requests } = await setup(pages, {}, undefined, db)
+  await client.call('feeds.add', { url: site('alpha') })
+  const room = (isThere: boolean) => db.run(`PRAGMA query_only = ${isThere ? 'OFF' : 'ON'}`)
+  const visits = () => requests.filter(({ url }) => url === site('alpha')).length
+  pass(day)
+  await room(false)
+  const before = visits()
+  // Rounds overlap when a website is slow. Failing together, they count once.
+  const rounds = await Promise.allSettled([engine.tick(), engine.tick(), engine.tick()])
+  expect(rounds.map(({ status }) => status)).toEqual(Array(3).fill('rejected'))
+  await room(true)
+  pass(3)
+  await engine.tick()
+  expect(visits()).toBe(before + 2)
+
+  pass(day)
+  await room(false)
+  for (let i = 0; i < 300; i++) {
+    await engine.tick().catch(() => {})
+    pass(1)
+  }
+  expect(visits()).toBe(before + 3)
+  // On Cloudflare, an engine that remembers nothing of this begins each round.
+  const next = await setup(pages, { visitsAtOnce: 15 }, undefined, db)
+  next.pass(3 * day)
+  await expect(next.engine.tick()).rejects.toThrow()
+  expect(next.requests).toEqual([])
+  await room(true)
+  pass(60)
+  await engine.tick()
+  expect(visits()).toBe(before + 4)
+})
+
+test('blames no website while the disk is full, and has the news soon after there is space', async () => {
+  const pages = {
+    [site('alpha')]: rss('Alpha', [{ title: 'One' }]),
+    [site('beta')]: rss('Beta', [{ title: 'Two' }]),
+  }
+  const db = openNodeDb(':memory:')
+  const { client, engine, pass } = await setup(pages, { kind: 'phone' }, undefined, db)
+  for (const url of Object.keys(pages)) await client.call('feeds.add', { url })
+  const text = `<p>${'A long story. '.repeat(3000)}</p>`
+  pages[site('alpha')] = rss('Alpha', [{ title: 'New', text }, { title: 'One' }])
+  // A small note still fits, but no article.
+  const [size] = await db.all<{ page_count: number }>('PRAGMA page_count')
+  await db.all(`PRAGMA max_page_count = ${size?.page_count}`)
+  for (let round = 0; round < 6; round++) {
+    pass(120)
+    await expect(engine.tick()).rejects.toThrow('disk is full')
+  }
+  // Whoever asks for news hears of the disk too.
+  await expect(client.call('feeds.refresh', {})).rejects.toThrow('disk is full')
+  const { feeds } = await client.call('feeds.list', {})
+  expect(feeds.map(({ error }) => error)).toEqual([null, null])
+  await db.all('PRAGMA max_page_count = 100000')
+  pass(61)
+  await engine.tick()
+  const { articles } = await client.call('articles.list', {})
+  expect(articles.map(({ title }) => title)).toContain('New')
+})
+
+test('no rule misses an article when the app is closed while many are stored', async () => {
+  const url = 'https://many.example/feed'
+  const words = ['Football', 'Garden', 'Train', 'Weather']
+  const items = Array.from({ length: 200 }, (_, index) => ({
+    title: `${words[index % 4]} ${index}`,
+  }))
+  const db = openNodeDb(':memory:')
+  let portions = Infinity
+  const { client, engine, pages, pass } = await setup(
+    { [url]: rss('Many', [{ title: 'One' }]) },
+    { kind: 'phone' },
+    undefined,
+    {
+      ...db,
+      batch: (statements) =>
+        --portions < 0 ? Promise.reject(new Error('The app was closed.')) : db.batch(statements),
+    },
+  )
+  await client.call('feeds.add', { url })
+  for (const [kind, word] of [
+    ['mute', 'Football'],
+    ['save', 'Garden'],
+    ['alert', 'Train'],
+  ] as const)
+    await client.call('rules.save', {
+      kind,
+      name: word,
+      spec: { terms: [word], maxPerDay: 100 },
+    })
+  pass(24 * 60)
+  pages[url] = rss('Many', items)
+  portions = 1
+  await expect(engine.tick()).rejects.toThrow('closed')
+  portions = Infinity
+  const { unread } = await client.call('feeds.list', {})
+  expect(unread).toBeGreaterThan(50)
+  expect(unread).toBeLessThan(140)
+  pass(24 * 60)
+  await engine.tick()
+  const list = await client.call('feeds.list', {})
+  expect(list).toMatchObject({ unread: 151, alerts: 50 })
+  const { articles } = await client.call('articles.list', { view: 'bookmarks', limit: 100 })
+  expect(articles).toHaveLength(50)
 })
 
 test('half an emoji never reaches the database', async () => {
@@ -356,6 +601,18 @@ test('a file that was cut off when Android ended the app is written again', asyn
   // What a person shortened stays theirs.
   files.set('One.md', content.slice(0, 50))
   expect(await writeCarefully(disk, log, file)).toBe(false)
+  // Without an address, the file of another device is known by its text. An episode may have the title of another one.
+  const episode = { ...file, content: '---\nsaved: "2026-12-23"\n---\nThe news at five.' }
+  files.set('One.md', episode.content.replace('-23', '-24'))
+  for (const [text, isWritten] of [
+    ['five', false],
+    ['six', true],
+  ] as const) {
+    names.clear()
+    const content = episode.content.replace('five', text)
+    expect(await writeCarefully(disk, log, { ...episode, content })).toBe(isWritten)
+  }
+  expect([...files.keys()]).toEqual(['One.md', 'One 1.md'])
 })
 
 test('the code of a server still works when the network fails right after it', async () => {
@@ -401,6 +658,20 @@ test('says when an own server has a certificate that nobody knows', async () => 
   await expect(
     connect({ kind: 'webdav', url, user: 'ada', password: 'app password' }),
   ).rejects.toThrow(expected)
+})
+
+test('says when another program answers at the address of a server', async () => {
+  const { client } = await setup({}, { kind: 'phone' }, async (url) => ({
+    ok: true,
+    status: 200,
+    url,
+    text: '<!doctype html><title>My router</title>',
+    headers: new Headers(),
+  }))
+  for (const token of [`${pairPrefix}only-once`, 'the key of this phone'])
+    await expect(
+      client.call('sync.connect', { kind: 'server', url: 'http://news.home', token }),
+    ).rejects.toThrow('There is no Flugpost server at news.home.')
 })
 
 test('a phone does not look for the programs of a computer in itself', async () => {

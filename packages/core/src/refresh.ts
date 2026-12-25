@@ -1,11 +1,11 @@
 import { sideBySide } from './breathe.ts'
 import type { System } from './context.ts'
-import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
+import { type Db, first, type Statement, storageTrouble } from './db.ts'
 import { explain, noAnswer, noWebsite, statusText, tooFast } from './feed/health.ts'
 import { type Hub, hubOf } from './feed/hub.ts'
 import { takePage } from './feed/kept.ts'
 import { isPage, pageMark, readCalmly } from './feed/page.ts'
-import type { ParsedFeed } from './feed/parse.ts'
+import { type ParsedFeed, readWith } from './feed/parse.ts'
 import { findIcon } from './feed/previews.ts'
 import { sourceOf } from './feed/sources.ts'
 import { type HttpResponse, isAtHome, isOpenRss, mayOpen, userAgent, wantsFeed } from './http.ts'
@@ -14,11 +14,13 @@ import { openPost, type Post } from './mail/post.ts'
 import { isMail } from './mail/privacy.ts'
 import { visitMail } from './mail/visit.ts'
 import { NoServer } from './mail/wire.ts'
-import { hostIn, isOnline } from './online.ts'
+import { cutOff, isHeldUp } from './online.ts'
 import { longestKeep } from './prune.ts'
 import { forgetOldNames, oldRead, type Reader, readersOf } from './readers.ts'
 import { askedToWait, cachedFor, type Hearing, habit, isTold, pauseAfter } from './rhythm.ts'
+import { failureStatement, isCutOff, judge, parallel, type Silence } from './silence.ts'
 import { compareArticles, type Found, type Round, storeArticles } from './storing.ts'
+import { inTurn } from './turns.ts'
 
 export interface FeedRow extends Hearing {
   id: string
@@ -47,15 +49,10 @@ const minute = 60_000
 const hour = 60 * minute
 const day = 24 * hour
 
-/** How many websites are asked at the same time. */
-const parallel = 6
-
 /** What is under way in one database. */
-interface Desk {
+interface Desk extends Silence {
   /** Feeds that wait for their visit or are visited now. */
   visits: Map<string, () => Promise<number>>
-  /** The feed that is read now and the one that is stored now, see `inTurn`. */
-  turns: { read: Promise<unknown>; store: Promise<unknown> }
   round: Round
   /** The mailboxes that are open. */
   post: Post
@@ -65,40 +62,36 @@ interface Desk {
   asked: number
   /** Websites that want to be left alone, and until when. */
   resting: Map<string, number>
-  /** Whether any website has answered, the feeds whose website was not found, and all without an answer, see `judge`. */
-  isOnline: boolean
-  missing: string[]
-  unanswered: Map<string, FeedRow>
   /** Feeds that were asked for since nothing was under way, and those of them that were visited. */
-  total: number
-  done: number
+  wanted: Set<string>
+  done: Set<string>
   users: number
 }
 
 const desks = new WeakMap<Db, Desk>()
 
 async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Promise<T> {
-  const { db, host } = system
+  const { db, host, now } = system
   const desk = desks.get(db) ?? {
     visits: new Map(),
-    turns: { read: Promise.resolve(), store: Promise.resolve() },
     round: {},
-    post: openPost(host),
+    post: openPost(host, now),
     later: [],
     asked: 0,
     resting: new Map(),
     isOnline: false,
-    missing: [],
+    missing: new Map(),
     unanswered: new Map(),
-    total: 0,
-    done: 0,
+    silence: 0,
+    wanted: new Set(),
+    done: new Set(),
     users: 0,
   }
   desks.set(db, desk)
   desk.users++
   try {
     const result = await work(desk)
-    if (desk.unanswered.size > 0 || desk.missing.length > 0) await judge(system, desk)
+    if (desk.unanswered.size > 0 || desk.missing.size > 0) await judge(system, desk)
     await sideBySide(desk.later, parallel)
     return result
   } finally {
@@ -110,43 +103,6 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
 }
 
 /**
- * A device without a network is no fault of the feeds, so they do not have to wait for hours once it is back. The
- * network can also end in the middle of a round, for example because someone left the app on Android. The feeds stay due
- * until this is known, because Android may end the round before that.
- */
-async function judge(system: System, desk: Desk): Promise<void> {
-  const { db, now, emit } = system
-  const silent = [...desk.unanswered.values()]
-  const missing = desk.missing.splice(0)
-  desk.unanswered.clear()
-  // Read before the question, because the next round may begin meanwhile.
-  const hasAnswer = desk.isOnline
-  const websites = new Set(silent.map((feed) => hostIn(feed.fetch_url)))
-  const isThere = silent.length > 0 ? await isOnline(system, websites) : undefined
-  const longest = isThere || hasAnswer ? day : 30 * minute
-  await runAll(
-    db,
-    silent.map((feed) =>
-      isThere === false
-        ? {
-            sql: 'UPDATE feeds SET next_fetch_at = ? WHERE id = ?',
-            params: [now() + 5 * minute, feed.id],
-          }
-        : failureStatement(feed, now(), 0, longest),
-    ),
-  )
-  // Someone who is offline finds no website at all. One that is missing while others answer is really not there.
-  if (missing.length === 0 || !(isThere ?? hasAnswer)) return
-  for (const ids of chunk(missing))
-    await db.run(`UPDATE feeds SET error = ? WHERE error = ? AND id IN (${marks(ids.length)})`, [
-      noWebsite,
-      noAnswer,
-      ...ids,
-    ])
-  emit({ type: 'changed', topics: ['feeds'] })
-}
-
-/**
  * Visits every feed that is due. One that is visited already, because someone asked a moment ago, is not visited twice.
  * `onVisit` tells how far all of this is together.
  */
@@ -155,19 +111,20 @@ export async function refreshDue(
   limit: number,
   onVisit?: (done: number, total: number) => void,
 ): Promise<number> {
-  // No pause is much longer than a day. A later time is from a clock that was ahead for a while. New feeds go first, and
-  // those with news according to their hub, unless it says so all the time. When there are too many for the host, all
-  // other pauses grow by the same factor. The time since the last good visit is no pause when a website is down. Only
-  // for the first in this line, the database looks whether someone still follows them, because Cloudflare counts every
-  // row that it reads.
+  // No pause is much longer than a day. A later time is from a clock that was ahead for a while, and so is a last visit
+  // in the future. A rest that came after that visit still counts. New feeds go first, and those with news according to
+  // their hub, unless it says so all the time. When there are too many for the host, all other pauses grow by the same
+  // factor. The time since the last good visit is no pause when a website is down. Only for the first in this line, the
+  // database looks whether someone still follows them, because Cloudflare counts every row that it reads.
   const time = system.now()
   const due = await system.db.all<FeedRow>(
     `SELECT * FROM (SELECT * FROM feeds WHERE next_fetch_at <= ? OR next_fetch_at > ?
+          OR (fetched_at > ? AND rest_until IS NULL)
         ORDER BY next_fetch_at > ifnull(fetched_at, next_fetch_at)
           AND (ifnull(told_at, 0) <= fetched_at OR fetched_at > ?),
           abs((? - next_fetch_at) * 1.0 / min(next_fetch_at - fetched_at, ${day})) DESC NULLS FIRST LIMIT -1) f
       WHERE EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = f.id AND s.deleted = 0) LIMIT ?`,
-    [time, time + day + hour, time - 5 * minute, time, limit],
+    [time, time + day + hour, time + 5 * minute, time - 5 * minute, time, limit],
   )
   if (due.length === 0) return 0
   return atDesk(system, async (desk) => {
@@ -179,7 +136,7 @@ export async function refreshDue(
           // Several work side by side, so the sum is read only after the visit.
           const found = await visit()
           added += found
-          onVisit?.(desk.done, desk.total)
+          onVisit?.(desk.done.size, desk.wanted.size)
           if (rest && visits.length > 0) await new Promise((resolve) => setTimeout(resolve, rest))
         }
       })
@@ -195,7 +152,7 @@ export async function refreshDue(
 }
 
 /**
- * Visits one feed now, also when it waits in a line. Never throws, see `visitNow`. Someone waits for the articles, so
+ * Visits one feed now, also when it waits in a line. When it throws, see `visitNow`. Someone waits for the articles, so
  * the icon comes later.
  */
 export const refreshFeed = (system: System, feed: FeedRow): Promise<number> =>
@@ -233,7 +190,9 @@ function visitOf(system: System, desk: Desk, feed: FeedRow): () => Promise<numbe
   const visit = () => {
     running ??= visitNow(system, desk, feed).finally(() => {
       desk.visits.delete(feed.id)
-      desk.done++
+      desk.done.add(feed.id)
+      // It has been asked since, and has to wait like any other.
+      cutOff.get(system.db)?.delete(feed.id)
     })
     return running
   }
@@ -241,13 +200,15 @@ function visitOf(system: System, desk: Desk, feed: FeedRow): () => Promise<numbe
   if (desk.visits.size === 0)
     Object.assign(desk, {
       round: {},
-      total: 0,
-      done: 0,
+      wanted: new Set(),
+      done: new Set(),
       asked: 0,
       resting: new Map(),
       isOnline: false,
     })
-  desk.total++
+  // One that failed may be asked for again, and is still only one feed.
+  desk.wanted.add(feed.id)
+  desk.done.delete(feed.id)
   desk.visits.set(feed.id, visit)
   return visit
 }
@@ -256,32 +217,54 @@ function visitOf(system: System, desk: Desk, feed: FeedRow): () => Promise<numbe
  * Feeds are loaded side by side, but only one at a time is read, because more would hold up everything else for longer.
  * Why only one is stored at a time, see `storeArticles`.
  */
-function inTurn<T>({ turns }: Desk, part: keyof Desk['turns'], work: () => Promise<T>): Promise<T> {
-  const mine = turns[part].catch(() => {}).then(work)
-  turns[part] = mine
-  return mine
-}
+const oneByOne = <T>({ db }: System, part: 'read' | 'store', work: () => Promise<T>): Promise<T> =>
+  inTurn({ db, userId: '' }, `feed ${part}`, work)
 
-/** Visits a feed and stores what is new. Never throws: a failure is saved with the feed and shown to the reader. */
+/**
+ * Visits a feed and stores what is new. A failure is saved with the feed and shown to the reader. So this only throws
+ * when nothing can be stored.
+ */
 async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<number> {
   const website = originOf(feed)
-  // An iPhone may stand still for hours in the middle of a round, and by then the rest is over.
-  const restOf = () => {
-    const until = desk.resting.get(website) ?? 0
-    return until > system.now() ? until : 0
+  if (restOf(system, desk, website) || (await isVisited(system, feed))) return 0
+  if (!isAtHome(feed.url) && (await isCutOff(system, desk))) {
+    desk.unanswered.set(feed.id, feed)
+    return 0
   }
-  if (restOf()) return 0
   const added = await visitWebsite(system, desk, feed, website)
   // The website may have asked for a rest while this visit was on its way.
-  const until = restOf()
+  const until = restOf(system, desk, website)
   if (until) await letRest(system.db, desk, website, until)
   return added
 }
 
+/**
+ * Whether someone else was there since this row was read. A phone that stood still for hours goes on with its old rows
+ * after its background has visited the same feeds, and would take their articles for the ones of a first visit.
+ */
+const isVisited = async ({ db }: System, { id, fetched_at }: FeedRow) =>
+  (await rowOf(db, id))?.fetched_at !== fetched_at
+
+/** Until when a website has to be left alone. That may be long over when an iPhone stood still in the middle of a round. */
+function restOf({ now }: System, { resting }: Desk, website: string): number {
+  const until = resting.get(website) ?? 0
+  return until > now() ? until : 0
+}
+
+/**
+ * Whether the address that a feed moved to is gone, and not only away for a while. Its own address may show an old copy
+ * by then, or belong to someone else, and going back there is for good. Failures alone say little, because someone may
+ * check again and again, and days alone neither, because this device may have been off.
+ */
+const isGone = ({ failures, fetched_at }: FeedRow, time: number) =>
+  failures >= 5 && time - (fetched_at ?? 0) > 3 * day
+
 interface Attempt {
+  /** When it was asked the last time. */
+  begin: number
   isThere: boolean
-  /** Whether it was asked once more. */
-  isSecond: boolean
+  /** What came is not the feed. In a hotel, a page of the network comes instead of every website. */
+  isOther: boolean
   /** How long the website wants to be left alone. */
   rest: number
 }
@@ -293,23 +276,25 @@ async function visitWebsite(
   website: string,
 ): Promise<number> {
   const { host, now } = system
-  const begin = now()
-  const answer: Attempt = { isThere: false, isSecond: false, rest: 0 }
+  const answer: Attempt = { begin: now(), isThere: false, isOther: false, rest: 0 }
   try {
     if (isMail(feed.id)) return await takeMail(system, desk, feed.id)
     return await askWebsite(system, desk, feed, website, answer).catch((error) => {
-      if (feed.fetch_url === feed.url || desk.resting.has(website)) throw error
-      // The address it moved to may be gone, while its own works again.
-      const own = { ...feed, fetch_url: feed.url, etag: null, last_modified: null, print: null }
+      if (feed.fetch_url === feed.url || !isGone(feed, now()) || restOf(system, desk, website))
+        throw error
+      // Its own address may work again.
+      const own = { ...feed, fetch_url: feed.url, etag: null, last_modified: null, print: readWith }
       return askWebsite(system, desk, own, originOf(own), answer).catch(() => {
         throw error
       })
     })
   } catch (error) {
+    // The website did nothing wrong. The feed stays due, and the whole round fails, see `withPauses` in engine.ts.
+    if (storageTrouble(error)) throw error
     const isSilent = feed.mail ? error instanceof NoServer : !answer.isThere && !isAtHome(feed.url)
     // Nothing is noted, so the feed is still due, and the next round asks again.
-    if (isSilent && !answer.isSecond && (await host.wasAway?.(begin))) return 0
-    await noteFailure(system, desk, feed, error, isSilent ? undefined : answer.rest)
+    if (isSilent && (await host.wasAway?.(answer.begin))) return 0
+    await noteFailure(system, desk, feed, error, isSilent ? undefined : answer.rest, answer.isOther)
     return 0
   }
 }
@@ -325,27 +310,37 @@ async function askWebsite(
   const { db, http, now } = system
   const begin = now()
   const headers = wantsFeed(feed.fetch_url)
-  if (feed.etag) headers['If-None-Match'] = feed.etag
-  if (feed.last_modified) headers['If-Modified-Since'] = feed.last_modified
+  // An update may read the same file in another way. That is found out now, and not with the next change of the website,
+  // which would then go unnoticed.
+  const isParserNew = !feed.print?.startsWith(readWith)
+  if (feed.etag && !isParserNew) headers['If-None-Match'] = feed.etag
+  if (feed.last_modified && !isParserNew) headers['If-Modified-Since'] = feed.last_modified
   const found = feed.fetched_at ? undefined : takePage(http, feed.fetch_url)
   const ask = () => http(feed.fetch_url, { headers })
   const askAgain = (error: unknown) => {
     // No website gets this long to answer. The iPhone stood still in between.
     if (now() - begin < 5 * minute) throw error
-    answer.isSecond = true
+    answer.begin = now()
     return ask()
   }
   const response = found ?? (await ask().catch(askAgain))
-  answer.isThere = true
-  if (!isAtHome(feed.url)) desk.isOnline = true
+  const arrive = (isThere: boolean) => {
+    answer.isThere = isThere
+    answer.isOther = !isThere
+    if (!isThere || isAtHome(feed.url)) return
+    desk.isOnline = true
+    desk.silence = 0
+  }
+  if (await isVisited(system, feed)) return 0
   // Many websites send the same file again instead of saying that nothing is new. What is taken from it also depends on
-  // the days that articles are kept, and on this version of the app.
+  // the days that articles are kept, and on this version of the app. The one of the parser stays in front.
   desk.round.keepDays ??= longestKeep(db)
   const print = response.ok
-    ? hashId(`${userAgent} ${await desk.round.keepDays} ${response.text}`)
+    ? readWith + hashId(`${userAgent} ${await desk.round.keepDays} ${response.text}`)
     : feed.print
   // A page without dates always counts as new, and an icon that was not found is looked for again.
   const isSame = response.ok && print === feed.print && feed.icon_url && !isPage(feed.url)
+  arrive(!response.ok || Boolean(isSame))
   if (response.status === 304 || isSame) {
     const [readers, times] = await Promise.all([readersOf(db, feed.id), timesOf(db, feed.id)])
     await db.batch([visitStatement(system, feed, response, { readers, times })])
@@ -359,8 +354,12 @@ async function askWebsite(
   if (!response.ok) throw new Error(sourceOf(feed.url)?.gone ?? statusText(response.status))
   // Links are relative to where the file really is. The mark of a page does not survive a redirect.
   const address = isPage(feed.url) ? response.url.replace(/#.*/, '') + pageMark : response.url
-  const parsed = await inTurn(desk, 'read', () => readCalmly(response.text, address, now()))
-  return take(system, desk, { ...feed, print }, response, parsed)
+  const parsed = await oneByOne(system, 'read', () => readCalmly(response.text, address, now()))
+  // Of a page that is read for its links, only its name tells whether it is another one.
+  const isRenamed = isPage(feed.url) && parsed.title !== feed.title
+  if (isRenamed && (await isHeldUp(system, feed.fetch_url))) throw new Error(noAnswer)
+  arrive(true)
+  return take(system, desk, { ...feed, print, isParserNew }, response, parsed)
 }
 
 const originOf = ({ fetch_url }: FeedRow) => /^\w+:\/\/[^/?#]*/.exec(fetch_url)?.[0] ?? fetch_url
@@ -386,11 +385,16 @@ async function noteFailure(
   feed: FeedRow,
   error: unknown,
   rest: number | undefined,
+  isOther: boolean,
 ) {
   const problem = explain(error)
-  const isUnsure = problem === noWebsite && feed.error !== noWebsite
-  if (isUnsure) desk.missing.push(feed.id)
-  if (rest === undefined) desk.unanswered.set(feed.id, feed)
+  const isNew = isOther && rest === undefined && feed.failures === 0
+  const isUnsure = (problem === noWebsite || isNew) && feed.error !== problem
+  if (isUnsure) desk.missing.set(feed.id, problem)
+  if (rest === undefined) {
+    desk.unanswered.set(feed.id, feed)
+    if (feed.failures === 0) desk.silence++
+  }
   await db.batch([
     {
       sql: 'UPDATE feeds SET error = ? WHERE id = ?',
@@ -399,21 +403,6 @@ async function noteFailure(
     ...(rest === undefined ? [] : [failureStatement(feed, now(), rest)]),
   ])
   emit({ type: 'changed', topics: ['feeds'] })
-}
-
-/**
- * `rest` is how long the website wants to be left alone. The visit does not count, so that the next one is still the
- * first where none worked yet. When a hub told something in the meantime, the website is probably back.
- */
-function failureStatement(feed: FeedRow, time: number, rest: number, longest = day): Statement {
-  const failures = feed.failures + 1
-  const wait = Math.max(rest, Math.min(longest, 15 * minute * 2 ** Math.min(failures, 7)))
-  const until = time + Math.max(rest, 15 * minute)
-  return {
-    sql: `UPDATE feeds SET failures = ?, next_fetch_at = iif(told_at IS NOT ?, ?, ?), rest_until = ?
-      WHERE id = ?`,
-    params: [failures, feed.told_at, until, time + wait, until, feed.id],
-  }
 }
 
 /** What a visit leaves behind besides the articles. */
@@ -432,7 +421,7 @@ async function takeMail(system: System, desk: Desk, id: string): Promise<number>
 async function take(
   system: System,
   desk: Desk,
-  feed: FeedRow,
+  feed: FeedRow & { isParserNew?: boolean },
   response: Answer,
   parsed: ParsedFeed,
 ): Promise<number> {
@@ -456,7 +445,7 @@ async function take(
   const listed = found.undated.length > 0 ? JSON.stringify(found.undated) : null
   const visited = { ...feed, last_article_at: latest, listed }
   const isDated = !isPage(feed.url) && parsed.articles.some(({ publishedAt }) => publishedAt)
-  const { stored } = await inTurn(desk, 'store', () =>
+  const { stored } = await oneByOne(system, 'store', () =>
     storeArticles(system, feed, found, desk.round, [
       ...(feed.fetched_at
         ? []
@@ -481,8 +470,8 @@ async function take(
 
 async function saveIcon({ db, http, emit }: System, feed: FeedRow, parsed: ParsedFeed) {
   const { siteUrl, logoUrl } = parsed
-  const found = siteUrl && mayOpen(siteUrl, feed.url) ? await findIcon(http, siteUrl) : undefined
-  const icon = found ?? logoUrl
+  const isOpen = siteUrl && mayOpen(siteUrl, feed.url)
+  const icon = isOpen ? await findIcon(http, siteUrl, logoUrl) : logoUrl
   if (!icon) return
   await db.run('UPDATE feeds SET icon_url = ? WHERE id = ? AND icon_url IS NULL', [icon, feed.id])
   emit({ type: 'changed', topics: ['feeds'] })
@@ -565,11 +554,12 @@ function visitStatement(
   })
   return {
     // What the hub tells during the visit may be too new for it.
-    sql: `UPDATE feeds SET failures = 0, error = NULL, rest_until = NULL, fetched_at = ?, next_fetch_at = iif(told_at IS NOT ?, ?, ?),
+    sql: `UPDATE feeds SET failures = 0, error = NULL, rest_until = NULL, first_at = iif(fetched_at IS NULL, ?, first_at), fetched_at = ?, next_fetch_at = iif(told_at IS NOT ?, ?, ?),
       found_at = ?, etag = ?, last_modified = ?, print = ?, listed = ?, ttl = ?,
       last_article_at = ?, fetch_url = ?, title = ?, site_url = ?, description = coalesce(?, description),
       icon_url = coalesce(icon_url, ?), lang = coalesce(?, lang) WHERE id = ?`,
     params: [
+      time,
       time,
       feed.told_at,
       time + minute,
@@ -578,7 +568,7 @@ function visitStatement(
       etag ?? feed.etag,
       modified ?? feed.last_modified,
       // The new address may change what links in the file mean.
-      movedTo ? null : feed.print,
+      movedTo ? readWith : feed.print,
       feed.listed,
       ttl ?? null,
       feed.last_article_at,

@@ -39,6 +39,8 @@ const lineOf = (text: string): Element[] => (text.trim() ? [{ tag: 'p', children
 const isList = (node: Node): node is Element =>
   typeof node === 'object' && (node.tag === 'ul' || node.tag === 'ol')
 
+const stepOf = (list?: Element) => (list?.reversed ? -1 : 1)
+
 /** What is compared: paragraphs, headings, and each item of a list. Pictures say nothing. */
 export const unitsOf = (nodes: Node[]): Element[] =>
   nodes
@@ -47,7 +49,11 @@ export const unitsOf = (nodes: Node[]): Element[] =>
         ? node.children
             // There are line breaks between them, too.
             .filter((item) => typeof item === 'object')
-            .map((item, at) => ({ ...node, children: [item], start: at + (node.start ?? 1) }))
+            .map((item, at) => ({
+              ...node,
+              children: [item],
+              start: (node.start ?? 1) + at * stepOf(node),
+            }))
         : [node],
     )
     .filter((node): node is Element => typeof node === 'object' && toText([node]) !== '')
@@ -59,7 +65,7 @@ export function joined(units: Element[]): Element[] {
   const result: Element[] = []
   for (const unit of units) {
     const last = result.at(-1)
-    const next = (last?.start ?? 1) + (last?.children.length ?? 0)
+    const next = (last?.start ?? 1) + (last?.children.length ?? 0) * stepOf(last)
     if (last && isList(unit) && last.tag === unit.tag && unit.start === next)
       result.splice(-1, 1, { ...last, children: [...last.children, ...unit.children] })
     else result.push(unit)
@@ -199,7 +205,7 @@ function piecesOf(changes: Change[], own: 'added' | 'removed'): Piece[] {
 /** Puts the changed words into `mark` elements. The pieces together are the whole text of the nodes. */
 function withMarks(nodes: Node[], pieces: Piece[]): Node[] {
   let [at, used] = [0, 0]
-  return replaceText(nodes, (text) => {
+  const marks = replaceText(nodes, (text) => {
     const result: Node[] = []
     for (let rest = text; rest; ) {
       const piece = pieces[at] ?? { text: rest, isMarked: false }
@@ -211,6 +217,23 @@ function withMarks(nodes: Node[], pieces: Piece[]): Node[] {
     }
     return result
   })
+  return marks.map(aroundFormula)
+}
+
+/** Within a formula, a browser would show neither a mark nor its words. So the whole formula gets it. */
+function aroundFormula(node: Node): Node {
+  if (typeof node === 'string') return node
+  if (node.tag !== 'math') return { ...node, children: node.children.map(aroundFormula) }
+  let isMarked = false
+  const bare = (nodes: Node[]): Node[] =>
+    nodes.flatMap((node) => {
+      if (typeof node === 'string') return node
+      if (node.tag !== 'mark') return { ...node, children: bare(node.children) }
+      isMarked = true
+      return node.children
+    })
+  const formula = { ...node, children: bare(node.children) }
+  return isMarked ? { tag: 'mark', children: [formula] } : formula
 }
 
 /** The spaces around marked words and the signs before them stay without a mark, except for a currency. */

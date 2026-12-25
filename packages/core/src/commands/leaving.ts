@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { asideChanges } from '../aside.ts'
 import { type Context, command, UserError } from '../context.ts'
-import { first } from '../db.ts'
+import { first, type Statement } from '../db.ts'
 import { discover, type FeedCandidate } from '../feed/discover.ts'
 import { applyMutes } from '../muting.ts'
 
@@ -18,20 +18,28 @@ export async function assertOwn({ db, userId }: Context, id: string): Promise<vo
     )
 }
 
-async function place(
-  context: Context,
+interface Place {
+  isFollowed?: boolean
+  isAside?: boolean
+}
+
+/** With an empty place, the feed is removed. */
+export const placing = (
+  { userId, now }: Context,
   id: string,
-  { isFollowed = false, isAside = false }: { isFollowed?: boolean; isAside?: boolean },
-) {
-  const { db, userId, now, changed } = context
-  await db.run(
-    `UPDATE subscriptions SET deleted = ?, ${asideChanges[`${isAside}`]}, updated_at = ?
-      WHERE user_id = ? AND feed_id = ?`,
-    [Number(!isFollowed), now(), now(), userId, id],
-  )
+  { isFollowed = false, isAside = false }: Place,
+): Statement => ({
+  sql: `UPDATE subscriptions SET deleted = ?, ${asideChanges[`${isAside}`]}, updated_at = ?
+    WHERE user_id = ? AND feed_id = ?`,
+  params: [Number(!isFollowed), now(), now(), userId, id],
+})
+
+async function place(context: Context, id: string, where: Place) {
+  const { db, changed } = context
+  await db.batch([placing(context, id, where)])
   // The rules may have changed while it was away.
-  if (isFollowed) await applyMutes(context)
-  changed('feeds', 'articles')
+  if (where.isFollowed) await applyMutes(context)
+  changed('feeds', 'articles', 'lists')
 }
 
 export const remove = command({
@@ -62,9 +70,12 @@ export const restore = command({
   effect: 'write',
   input: z.object({ id: z.string() }),
   async run(context, { id }) {
-    await context.db.run('UPDATE feeds SET next_fetch_at = 0 WHERE id = ? AND error IS NOT NULL', [
-      id,
-    ])
+    const { db, userId } = context
+    const known = 'SELECT 1 AS yes FROM subscriptions WHERE user_id = ? AND feed_id = ?'
+    // Such as by a link from someone else on this server.
+    if (!(await first(db, known, [userId, id])))
+      throw new UserError('You have not followed this feed before. Add it by its address.', 404)
+    await db.run('UPDATE feeds SET next_fetch_at = 0 WHERE id = ? AND error IS NOT NULL', [id])
     await place(context, id, { isFollowed: true })
   },
 })

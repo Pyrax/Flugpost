@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { problemOf } from '../src/ai/answer.ts'
 import type { Host } from '../src/index.ts'
-import { rss, setup } from './setup.ts'
+import { fakeAi, rss, setup } from './setup.ts'
 
 // Each AI service as its documentation describes it, and not as Flugpost would like it to be.
 
@@ -11,7 +11,7 @@ type Reply = (body: any, url: string) => object
 async function connected(
   provider: string,
   {
-    listed = { data: [] },
+    listed = { data: [{ id: 'model' }] },
     reply = () => said('Fine.'),
     ...input
   }: Record<string, any> & { reply?: Reply },
@@ -161,6 +161,126 @@ test('says so when the assistant gets nothing, and the chat goes on', async () =
   expect((await send('Hi again', chat?.id))?.text).toBe('Hello')
   const contents = asked.at(-1)?.body.messages.map(({ content }: { content: string }) => content)
   expect(contents.every(Boolean)).toBe(true)
+})
+
+test('says so when something other than an AI answers, or only half of it arrives', async () => {
+  const headers = { 'Content-Type': 'text/event-stream' }
+  const cases: [Response, string][] = [
+    [new Response('<!doctype html>Please sign in'), 'not like an AI'],
+    [new Response(''), 'not like an AI'],
+    [Response.json(null), 'not like an AI'],
+    [new Response('data: {"choices":[]}\n\ndata: {"choi', { headers }), 'broke off its answer'],
+  ]
+  for (const [answer, problem] of cases) {
+    const { send } = await connected('mistral', { reply: () => answer })
+    await expect(send('Hi')).rejects.toThrow(problem)
+  }
+})
+
+test('tells when an answer is not complete', async () => {
+  const cut = { choices: [{ delta: { content: 'A long' }, finish_reason: 'length' }] }
+  const replies = [parts(cut), said('All.')]
+  const { send } = await connected('mistral', { reply: () => replies.shift() as object })
+  for (const isCut of [true, undefined]) expect((await send('Hi'))?.isCut).toBe(isCut)
+})
+
+test('keeps a question for which something was done already, and asks it again without a copy', async () => {
+  const look = {
+    choices: [{ message: { tool_calls: [{ id: 'c', function: run('feeds.list') }] } }],
+  }
+  const refused = () => new Response('', { status: 500 })
+  const replies = [look, refused(), refused(), said('Nothing yet.')]
+  const { client, send } = await connected('mistral', { reply: () => replies.shift() as object })
+  await expect(send('Which feeds?')).rejects.toThrow('has a problem')
+  const [chat] = await client.call('chat.list', {})
+  const read = async () => {
+    const { isUnanswered, messages } = await client.call('chat.get', { id: chat?.id ?? '' })
+    return { isUnanswered, texts: messages.map(({ text }) => text) }
+  }
+  expect(await read()).toEqual({ isUnanswered: true, texts: ['Which feeds?', ''] })
+  await expect(send('Which feeds?', chat?.id)).rejects.toThrow('has a problem')
+  expect(await read()).toEqual({ isUnanswered: true, texts: ['Which feeds?', ''] })
+  await send('Which feeds?', chat?.id)
+  expect(await read()).toEqual({
+    isUnanswered: false,
+    texts: ['Which feeds?', '', 'Nothing yet.'],
+  })
+})
+
+test('goes on with a chat although the app was closed while a command ran', async () => {
+  const calls = ['c0', 'c1'].map((id) => ({ id, function: run('feeds.list') }))
+  const reply: Reply = ({ messages }) =>
+    messages.at(-1).role === 'tool'
+      ? said('Nothing yet.')
+      : { choices: [{ message: { tool_calls: calls } }] }
+  for (const done of [0, 1]) {
+    const { asked, client, engine, send } = await connected('mistral', { reply })
+    await send('Which feeds?')
+    // The question, the calls, and what was done until then.
+    await engine.system.db.run(
+      'DELETE FROM chat_messages WHERE id NOT IN (SELECT id FROM chat_messages ORDER BY created_at, id LIMIT ?)',
+      [2 + done],
+    )
+    const [chat] = await client.call('chat.list', {})
+    const id = chat?.id ?? ''
+    expect((await client.call('chat.get', { id })).isUnanswered).toBe(true)
+    expect((await send('Which feeds?', id))?.text).toBe('Nothing yet.')
+    const sent = asked.at(-1)?.body.messages.slice(1)
+    expect(sent.map((message: any) => message.tool_call_id ?? message.role).sort()).toEqual([
+      'assistant',
+      'c0',
+      'c1',
+      'user',
+    ])
+  }
+})
+
+test('keeps what was read when somebody stops an answer, and says nothing about a deleted chat', async () => {
+  const part = JSON.stringify({ choices: [{ delta: { content: 'Some words' } }] })
+  const start = new TextEncoder().encode(`data: ${part}\n\n`)
+  const headers = { 'Content-Type': 'text/event-stream' }
+  // It never ends by itself.
+  const reply = () =>
+    new Response(new ReadableStream({ start: (parts) => parts.enqueue(start) }), { headers })
+  const { client } = await connected('mistral', { reply })
+  const sendUntil = async (hasRead: boolean, end: (chatId: string) => Promise<unknown>) => {
+    const stop = client.subscribe((event) => {
+      if (event.type === 'chat' && Boolean(event.text) === hasRead) void end(event.chatId)
+    })
+    const { chatId } = await client.call('chat.send', { text: 'Hi' })
+    stop()
+    return client.call('chat.get', { id: chatId })
+  }
+  const stop = (chatId: string) => client.call('chat.stop', { chatId })
+  expect(await sendUntil(true, stop)).toMatchObject({
+    messages: [{ text: 'Hi' }, { text: 'Some words', isCut: true }],
+    isUnanswered: false,
+  })
+  expect(await sendUntil(false, stop)).toMatchObject({
+    messages: [{ text: 'Hi' }],
+    isUnanswered: true,
+  })
+  const remove = (id: string) => client.call('chat.remove', { id })
+  await expect(sendUntil(true, remove)).rejects.toThrow('no longer exists')
+})
+
+test('knows a new chat at once, and stops it while its article is still loading', async () => {
+  const feed = 'https://alpha.example/feed'
+  const { fetch, bodies } = fakeAi(() => 'Fine.')
+  const pages = { [feed]: rss('Alpha', [{ title: 'Teaser' }]) }
+  let isSlow = false
+  const { client } = await setup(pages, { fetch }, () =>
+    isSlow ? new Promise(() => {}) : undefined,
+  )
+  await client.call('feeds.add', { url: feed })
+  await client.call('ai.connect', { provider: 'custom', baseUrl: 'https://ai.example/v1' })
+  const [article] = (await client.call('articles.list', {})).articles
+  isSlow = true
+  client.subscribe((event) => {
+    if (event.type === 'chat') void client.call('chat.stop', { chatId: event.chatId })
+  })
+  await client.call('chat.send', { text: 'Hi', articleId: article?.id })
+  expect(bodies).toEqual([])
 })
 
 test('sends each service the history of a chat as it wants it', async () => {
@@ -372,7 +492,13 @@ test('sends only decision models to the address for decisions', async () => {
 
 test('does not take half an answer for a rewritten article', async () => {
   const feed = 'https://alpha.example/feed'
-  const texts = ['```json\n{"title": "Long", "text": "It began', 'Just the *text*.']
+  const texts = [
+    // Much of it looks like the end of the JSON, which must not keep the engine busy.
+    `\`\`\`json\n{"title": "Long", "text": "It began${' \\"{}\\"'.repeat(1000)}`,
+    'Just the *text*.',
+    // No proper JSON, but nothing is missing.
+    '{"text": "One.\n\nTwo \\"three\\"."}',
+  ]
   const { client, pages } = await connected('mistral', { reply: () => said(texts.shift()) })
   pages[feed] = rss('Alpha', [{ title: 'Long read' }])
   await client.call('feeds.add', { url: feed })
@@ -380,6 +506,44 @@ test('does not take half an answer for a rewritten article', async () => {
   const rewrite = () => client.call('articles.rewrite', { id: article?.id ?? '' })
   await expect(rewrite()).rejects.toThrow('no usable answer')
   expect((await rewrite()).change?.content).toBe('Just the *text*.')
+  expect((await rewrite()).change?.content).toBe('One.\n\nTwo "three".')
+})
+
+test('knows what a version was asked for, so that it can be written anew', async () => {
+  const feed = 'https://alpha.example/feed'
+  const { client, pages } = await connected('mistral', { reply: () => said('Other *text*.') })
+  pages[feed] = rss('Alpha', [{ title: 'Long read' }])
+  await client.call('feeds.add', { url: feed })
+  const id = (await client.call('articles.list', {})).articles[0]?.id ?? ''
+  for (const style of ['shorten', 'simplify', 'points'] as const)
+    expect((await client.call('articles.rewrite', { id, style })).change?.style).toBe(style)
+})
+
+test('does not take a refusal in plain words for a translation', async () => {
+  const feed = 'https://alpha.example/feed'
+  const whole = 'Der Hafen ist zu. '.repeat(30).trim()
+  const texts = ["I'm sorry, but I can't help with that.", whole]
+  const { client, pages } = await connected('mistral', { reply: () => said(texts.shift()) })
+  pages[feed] = rss('Alpha', [{ title: 'Harbour', text: 'The harbour is closed. '.repeat(30) }])
+  await client.call('feeds.add', { url: feed })
+  const id = (await client.call('articles.list', {})).articles[0]?.id ?? ''
+  const wish = { id, style: 'translate', language: 'German' } as const
+  await expect(client.call('articles.rewrite', wish)).rejects.toThrow('no usable answer')
+  expect((await client.call('articles.rewrite', wish)).change?.content).toBe(whole)
+})
+
+test('makes nothing up for an article without a text, but translates its title', async () => {
+  const feed = 'https://alpha.example/feed'
+  const reply = () => said('{"title": "Nur ein Titel", "text": ""}')
+  const { client, pages, asked } = await connected('mistral', { reply })
+  pages[feed] = rss('Alpha', [{ title: 'Only a title', text: ' ' }])
+  await client.call('feeds.add', { url: feed })
+  const id = (await client.call('articles.list', {})).articles[0]?.id ?? ''
+  await expect(client.call('articles.rewrite', { id, style: 'points' })).rejects.toThrow('no text')
+  expect(asked).toEqual([])
+  const wish = { id, style: 'translate', language: 'German' } as const
+  const { title, change } = await client.call('articles.rewrite', wish)
+  expect([title, change?.content]).toEqual(['Nur ein Titel', null])
 })
 
 test('tells what a refusal means', () => {
@@ -535,4 +699,75 @@ test('starts both versions of OpenCode with their limits', async () => {
   // Lines without a text are not an answer.
   const silent = await start('1.9.0', lines({ type: 'step_start', part: {} }))
   expect(await silent.ask()).toContain('no usable answer')
+})
+
+test('changes the key or the address of a service and keeps its models', async () => {
+  const keys: (string | undefined)[] = []
+  const urls: string[] = []
+  const fetch: Host['fetch'] = async (url, init) => {
+    const { Authorization: key } = (init?.headers ?? {}) as Record<string, string>
+    keys.push(key)
+    urls.push(url)
+    if (key === 'Bearer wrong') return Response.json({}, { status: 401 })
+    return Response.json({ data: [{ id: 'small' }, { id: 'large' }] })
+  }
+  const { client, engine } = await setup({}, { fetch })
+  const connect = (input: object) =>
+    client.call('ai.connect', { provider: 'custom', baseUrl: 'https://ai.example/v1', ...input })
+  const { id } = await connect({ key: 'old' })
+  await client.call('ai.assign', { role: 'chat', connection: id, model: 'large' })
+  const second = await connect({ key: 'other' })
+  const state = async () => (await client.call('ai.state', {})).own
+  const names = async () => (await state()).connections.map(({ name }) => name)
+  // In a list, two of the same service can be told apart.
+  expect(second.name).toBe('ai.example 2')
+  expect(await names()).toEqual(['ai.example', 'ai.example 2'])
+  const { roles } = await state()
+
+  await expect(connect({ id, key: 'wrong' })).rejects.toThrow('did not accept the key')
+  await connect({ id })
+  expect(keys.at(-1)).toBe('Bearer old')
+  await connect({ id, key: 'new', baseUrl: 'https://other.example/v1' })
+  expect([keys.at(-1), urls.at(-1)]).toEqual(['Bearer new', 'https://other.example/v1/models'])
+  expect(await state()).toMatchObject({ roles, connections: [{ id }, { id: second.id }] })
+  // It keeps the number that people know by now.
+  expect(await names()).toEqual(['other.example', 'ai.example 2'])
+  await expect(connect({ id: 'gone' })).rejects.toThrow('no longer exists')
+  await expect(client.call('ai.connect', { id, provider: 'mistral' })).rejects.toThrow()
+
+  // Nobody else can send the key that everyone uses to an address of their own.
+  const shared = await connect({ key: 'common', shared: true })
+  const count = keys.length
+  const steal = { ...shared, provider: 'custom', baseUrl: 'https://evil.example/v1', shared: true }
+  await expect(engine.client('ada', 'member').call('ai.connect', steal)).rejects.toThrow(
+    'Only an administrator',
+  )
+  expect(keys).toHaveLength(count)
+})
+
+test('connects a service that does not list its models', async () => {
+  const asked: unknown[] = []
+  let known = 'mine'
+  const fetch: Host['fetch'] = async (_, init) => {
+    if (init?.method !== 'POST') return Response.json({}, { status: 404 })
+    const { model } = JSON.parse(String(init.body))
+    asked.push(model)
+    return model === known ? Response.json(said('Ready.')) : Response.json({}, { status: 404 })
+  }
+  const { client } = await setup({}, { fetch })
+  const connect = (model?: string) =>
+    client.call('ai.connect', { provider: 'custom', baseUrl: 'https://ai.example/v1', model })
+  await expect(connect()).rejects.toThrow('enter the name of a model')
+  await expect(connect('yours')).rejects.toThrow('does not know this model')
+  const { id } = await connect('mine')
+  expect((await client.call('ai.models', { id })).models).toEqual(['mine'])
+  await client.call('chat.send', { text: 'Hello' })
+  expect(asked).toEqual(['yours', 'mine', 'mine'])
+
+  // The service has another one by now, so nothing asks for the first one again.
+  known = 'next'
+  for (const role of ['texts', 'chat'] as const)
+    await client.call('ai.assign', { role, connection: id, model: known })
+  await client.call('ai.connect', { id, provider: 'custom', key: 'new' })
+  expect((await client.call('ai.models', { id })).models).toEqual(['next'])
 })

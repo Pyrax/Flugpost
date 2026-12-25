@@ -13,13 +13,22 @@ import { t } from '@flugpost/app/language'
 import { isAboutMail, isMailAddress, mailWindow } from '@flugpost/app/mail'
 import type { FeedCandidate } from '@flugpost/core'
 import { CircleAlert } from 'lucide-react'
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { smooth } from '../app/platform.ts'
-import { navigate } from '../app/router.ts'
+import { leadTo } from '../app/router.ts'
 import { Button, cx, Dialog, Field } from '../ui/index.tsx'
 import { PackagesDialog, usePackageFile } from './Packages.tsx'
 
-export const openFeed = (id: string) => navigate({ view: 'feed', id })
+export const openFeed = (id: string) => leadTo({ view: 'feed', id })
+
+/** An answer may come up below the edge of the screen, or behind the button of the first start. */
+const glideTo = (element: HTMLElement | null) => {
+  element?.scrollIntoView({ block: 'nearest', behavior: smooth() })
+}
+/** While someone types, the next letter would end a movement. */
+const jumpTo = (element: HTMLElement | null) => {
+  element?.scrollIntoView({ block: 'nearest' })
+}
 
 /** Services such as YouTube, Bluesky or GitHub, where a name is enough to follow something. */
 export function Sources({ query, language }: { query: string; language: Language }) {
@@ -42,6 +51,7 @@ export function Sources({ query, language }: { query: string; language: Language
       <Services
         sources={isAll ? sources : sources.filter(({ isPopular }) => isPopular)}
         hasMail={hasMail}
+        address={isMailAddress(query) ? query.trim() : undefined}
         language={language}
         open={openFeed}
       />
@@ -66,7 +76,7 @@ export function ServicesFor({ text, open }: { text: string; open?: (id: string) 
   const hasMail = Boolean(open) && isAboutMail(text)
   if (name.length < 3 || (sources.length === 0 && !hasMail)) return null
   return (
-    <div className="grid gap-2">
+    <div ref={jumpTo} className="grid gap-2">
       <p className="text-muted text-sm">{t('Follow by name')}</p>
       <Services
         sources={sources}
@@ -185,6 +195,17 @@ function SourceForm({
   )
 }
 
+/** Why an address or a name leads nowhere. */
+export const Trouble = ({ text }: { text: string }) => (
+  <p
+    ref={glideTo}
+    role="alert"
+    className="wrap-anywhere flex scroll-mb-28 items-start gap-2 text-[0.9375rem] text-alert"
+  >
+    <CircleAlert className="mt-0.5 size-4 flex-none" /> {text}
+  </p>
+)
+
 /** What a search for feeds found, or why it found nothing. */
 export function Found({
   finder: { found, problem, adding, add },
@@ -193,23 +214,10 @@ export function Found({
   finder: ReturnType<typeof useAddFeed>
   onAdded?: () => void
 }) {
-  // The answer may come up below the edge of the screen, or behind the button of the first start.
-  const answer = useCallback((element: HTMLElement | null) => {
-    element?.scrollIntoView({ block: 'nearest', behavior: smooth() })
-  }, [])
-  if (problem)
-    return (
-      <p
-        ref={answer}
-        role="alert"
-        className="wrap-anywhere flex scroll-mb-28 items-start gap-2 text-[0.9375rem] text-alert"
-      >
-        <CircleAlert className="mt-0.5 size-4 flex-none" /> {problem}
-      </p>
-    )
+  if (problem) return <Trouble text={problem} />
   if (!found) return null
   return (
-    <div ref={answer} className="scroll-mb-28">
+    <div ref={glideTo} className="scroll-mb-28">
       <FoundFeeds
         title={foundTitle(found)}
         feeds={found}
@@ -249,9 +257,9 @@ export function FoundFeeds({
       {feeds.map((feed) => (
         <div
           key={feed.url}
-          className="flex items-center gap-3 border-line px-4 py-2.5 not-first:border-t"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 border-line px-4 py-2.5 not-first:border-t"
         >
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-32">
             <div className="truncate font-medium">{feed.title}</div>
             <div className={cx('text-muted text-sm', !feed.isPage && 'truncate')}>
               {foundAbout(feed, feeds)}

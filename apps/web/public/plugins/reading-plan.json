@@ -2,7 +2,7 @@
   "flugpost": 1,
   "id": "reading-plan",
   "name": "Reading plan",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Say how much time you have, and get unread articles that fit into it.",
   "author": "Flugpost",
   "commands": ["articles.list", "feeds.list", "stats.reading"],

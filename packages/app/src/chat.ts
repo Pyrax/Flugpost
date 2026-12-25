@@ -15,7 +15,9 @@ export interface Panel {
 
 export const chatPanel = store<Panel>({ open: false })
 
-type Answer = Pick<ChatMessage, 'id' | 'text' | 'steps' | 'pending'> & { isWriting?: boolean }
+type Answer = Pick<ChatMessage, 'id' | 'text' | 'steps' | 'pending' | 'isCut'> & {
+  isWriting?: boolean
+}
 
 /** A question with everything the assistant wrote and did for it. */
 export interface Turn {
@@ -76,29 +78,33 @@ export function turnsOf(stored: ChatMessage[], now?: Live): Turn[] {
 }
 
 const readChat = (chatId?: string) =>
-  queries.getQueryData<Output<'chat.get'>>(['chat.get', { id: chatId }])?.messages ?? []
+  queries.getQueryData<Output<'chat.get'>>(['chat.get', { id: chatId }])
 
 /** The chat that is open. */
 export function useChat() {
   const { chatId, articleId } = chatPanel.use()
   const now = lives.use().find((live) => live.chatId === chatId)
   const { data: chat } = useData('chat.get', { id: chatId ?? '' }, { enabled: Boolean(chatId) })
+  const turns = turnsOf((chatId && chat?.messages) || [], now)
+  const isBusy = Boolean(now?.isBusy)
   return {
     chatId,
     about: chat?.articleId ?? articleId,
-    turns: turnsOf((chatId && chat?.messages) || [], now),
+    turns,
     isLoading: Boolean(chatId) && !chat && !now,
-    isBusy: Boolean(now?.isBusy),
+    isBusy,
+    /** The last question of the chat, when it can be asked again. */
+    unanswered: !isBusy && chat?.isUnanswered ? turns.at(-1)?.question : undefined,
   }
 }
 
-/** A new chat gets its id with the first sign of an answer. From then on its stored messages can be read. */
+/** A new chat gets its id as soon as its question is stored. From then on its messages can be read. */
 function nameChat(chatId: string) {
   const list = lives.get()
   const mine = list.find((live) => !live.chatId)
   if (!mine || list.some((live) => live.chatId === chatId)) return
   change(mine.key, () => ({ chatId }))
-  chatPanel.set((panel) => ({ ...panel, chatId }))
+  chatPanel.set((panel) => (panel.chatId ? panel : { ...panel, chatId }))
 }
 
 export function useChatEvents(): void {
@@ -107,10 +113,11 @@ export function useChatEvents(): void {
     () =>
       client.subscribe((event) => {
         if (event.type !== 'chat') return
-        nameChat(event.chatId)
-        const mine = lives.get().find((live) => live.isBusy && live.chatId === event.chatId)
+        const { chatId, messageId: id, text } = event
+        // Words may also belong to a chat in another window.
+        if (!id) return nameChat(chatId)
+        const mine = lives.get().find((live) => live.isBusy && live.chatId === chatId)
         if (!mine) return
-        const { messageId: id, text } = event
         change(mine.key, ({ answers }) => {
           const last = answers.at(-1)
           return {
@@ -125,42 +132,43 @@ export function useChatEvents(): void {
   )
 }
 
-/** Shows what comes back while the assistant works. Holds false when that failed. */
-async function follow<T>(start: Pick<Live, 'chatId' | 'question'>, work: () => Promise<T | false>) {
-  const before = turnsOf(readChat(start.chatId)).length
+/** Shows what comes back while the assistant works. Holds false when the question is not in a chat after a failure. */
+async function follow(start: Pick<Live, 'chatId' | 'question'>, work: () => Promise<boolean>) {
+  const { messages = [], isUnanswered } = readChat(start.chatId) ?? {}
+  const turns = turnsOf(messages)
+  // A question that is asked again stands there already.
+  const isAgain = Boolean(isUnanswered) && turns.at(-1)?.question === start.question
+  const before = turns.length - (isAgain ? 1 : 0)
   const key = ++asked
   lives.set((list) => [
     ...list.filter(({ isBusy, chatId }) => isBusy && chatId !== start.chatId),
     { ...start, key, before, answers: [], isBusy: true },
   ])
-  const result = await work()
-  if (result !== false) {
+  if (await work()) {
     change(key, () => ({ isBusy: false }))
-    return result
+    return true
   }
-  const chatId = lives.get().find((live) => live.key === key)?.chatId
+  const failed = lives.get().find((live) => live.key === key)
   lives.set((list) => list.filter((live) => live.key !== key))
+  // Once the assistant has looked something up, the question stays in its chat with that, and can be asked again there.
+  if (isAgain || (failed && failed.answers.length > 1)) return true
   // The question is back in its field then, so a new chat starts anew. Whoever went on to another chat stays there.
-  chatPanel.set((panel) => (panel.chatId === chatId ? { ...panel, chatId: start.chatId } : panel))
-  return result
+  chatPanel.set((panel) =>
+    panel.chatId === failed?.chatId ? { ...panel, chatId: start.chatId } : panel,
+  )
+  return false
 }
 
 export function useSend() {
   const run = useRun()
-  return async (text: string) => {
+  return (text: string) => {
     const { chatId, articleId } = chatPanel.get()
     const input = { chatId, articleId: chatId ? undefined : articleId, text }
-    const result = await follow({ chatId, question: text }, () => run('chat.send', input))
-    if (result) nameChat(result.chatId)
-    return Boolean(result)
-  }
-}
-
-export function useStop() {
-  const run = useRun()
-  return () => {
-    const id = chatPanel.get().chatId
-    if (id) void run('chat.stop', { id })
+    return follow({ chatId, question: text }, async () => {
+      const sent = await run('chat.send', input)
+      if (sent) nameChat(sent.chatId)
+      return sent !== false
+    })
   }
 }
 
@@ -185,7 +193,7 @@ export const starters = (hasArticle: boolean) =>
 export function useAnswer() {
   const run = useRun()
   return (chatId: string, callIds: string[]) =>
-    follow({ chatId }, () => run('chat.confirm', { chatId, callIds }))
+    follow({ chatId }, async () => (await run('chat.confirm', { chatId, callIds })) !== false)
 }
 
 /** What the assistant did, for someone who does not know the commands behind it. */
@@ -197,7 +205,8 @@ const done: Record<string, string> = {
   'articles.list': 'Looked through your articles',
   'articles.loadFull': 'Loaded a whole article',
   'articles.mark': 'Marked articles',
-  'articles.markAllRead': 'Marked articles as read',
+  // Or as unread, when it undid that.
+  'articles.markAllRead': 'Marked articles',
   'articles.note': 'Wrote a note',
   'articles.rewrite': 'Rewrote an article',
   'articles.top': 'Looked at the most reported stories',
@@ -220,6 +229,7 @@ const done: Record<string, string> = {
   'feeds.update': 'Changed a feed',
   'folders.add': 'Created a folder',
   'folders.remove': 'Deleted a folder',
+  'folders.restore': 'Brought a folder back',
   'folders.sort': 'Sorted your folders',
   'folders.update': 'Changed a folder',
   'home.get': 'Looked at your home page',
@@ -241,7 +251,7 @@ const done: Record<string, string> = {
 /** The same for what did not happen, where the description of a command says too much. */
 const wishes: Record<string, string> = {
   'articles.mark': 'Mark articles',
-  'articles.markAllRead': 'Mark articles as read',
+  'articles.markAllRead': 'Mark articles',
   'feeds.add': 'Add a feed',
   'feeds.move': 'Move feeds',
   'feeds.update': 'Change a feed',
@@ -258,6 +268,6 @@ export function stepText({ name, summary, failed }: Step): string {
   if (!failed) return t(done[name] ?? summary)
   const what = t(wishes[name] ?? summary)
   return failed === 'refused'
-    ? t('You said no: {what}', { what })
+    ? t('Not done: {what}', { what })
     : t('This did not work: {what}', { what })
 }

@@ -35,7 +35,12 @@ export function connect(id: string, answers: Answers = {}, given: Record<string,
     find: async (item) => names.get(item),
     keep: async (item, path, hash) => void names.set(item, { path, hash }),
   }
-  const context = { http, now: () => 1_790_000_000_000, host: { url: 'https://flug.example' } }
+  const context = {
+    http,
+    now: () => 1_790_000_000_000,
+    host: { url: 'https://flug.example' },
+    db: { all: async () => [] },
+  }
   let ready: Values = {}
   return {
     sent,

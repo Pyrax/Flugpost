@@ -39,6 +39,8 @@ function find({ text, publishedAt }) {
   const found = new Map()
   for (const [pattern, [dayAt, monthAt, yearAt]] of patterns)
     for (const match of text.matchAll(pattern)) {
+      // "12 may have died" and "they march 10 kilometres" are no dates.
+      if (/^(may|mar|march)$/.test(match[monthAt]) && !match[yearAt]) continue
       const day = Number(match[dayAt])
       const index = Number(months[match[monthAt].toLowerCase()] ?? match[monthAt]) - 1
       const year = Number(match[yearAt] ?? written.getFullYear())
@@ -89,7 +91,7 @@ flugpost.on('articlePanel', ({ article }) => {
     <h2>Dates in this article</h2>
     ${found.map(
       ([time, words], index) => html`<div class="row">
-        <div><strong>${new Date(time).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</strong>
+        <div><strong>${new Date(time).toLocaleDateString(flugpost.locale, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</strong>
           <div class="muted">${words}</div></div>
         <button class="quiet" data-index="${index}">Save</button>
       </div>`,

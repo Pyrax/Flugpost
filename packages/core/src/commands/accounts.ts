@@ -12,7 +12,7 @@ import {
 import { monthOf } from '../ai/usage.ts'
 import { command, UserError } from '../context.ts'
 import { type Db, first } from '../db.ts'
-import { readPushSubscriptions, savePushSubscriptions } from '../notices.ts'
+import { forgetUnknownBrowsers, readBrowsers, saveBrowsers } from '../notices.ts'
 
 const name = z.string().trim().min(1, 'Enter a name.').max(60)
 
@@ -54,6 +54,7 @@ const changePassword = command({
     if (!user?.password || !(await checkPassword(current, user.password)))
       throw new UserError('The current password is wrong.')
     await setPassword(context, context.userId, next, { keep: context.sessionId, devices })
+    await forgetUnknownBrowsers(context)
   },
 })
 
@@ -107,8 +108,10 @@ const removeDevice = command({
   effect: 'danger',
   access: 'person',
   input: z.object({ id: z.string() }),
-  run: ({ db, userId }, { id }) =>
-    db.run('DELETE FROM sessions WHERE id = ? AND user_id = ?', [id, userId]),
+  async run(context, { id }) {
+    await context.db.run('DELETE FROM sessions WHERE id = ? AND user_id = ?', [id, context.userId])
+    await forgetUnknownBrowsers(context)
+  },
 })
 
 const listPeople = command({
@@ -276,11 +279,13 @@ const addPush = command({
   effect: 'write',
   access: 'person',
   input: subscription,
-  async run(context, input) {
-    const others = (await readPushSubscriptions(context)).filter(
-      ({ endpoint }) => endpoint !== input.endpoint,
-    )
-    await savePushSubscriptions(context, [...others.slice(-9), input])
+  async run(context, { endpoint, keys }) {
+    const session = context.sessionId
+    const browsers = await readBrowsers(context)
+    // A browser says at each start that it is there.
+    if (browsers.some((known) => known.endpoint === endpoint && known.session === session)) return
+    const others = browsers.filter((known) => known.endpoint !== endpoint)
+    await saveBrowsers(context, [...others.slice(-9), { endpoint, keys, session }])
   },
 })
 
@@ -290,9 +295,10 @@ const removePush = command({
   access: 'person',
   input: z.object({ endpoint: z.string() }),
   async run(context, { endpoint }) {
-    await savePushSubscriptions(
+    const browsers = await readBrowsers(context)
+    await saveBrowsers(
       context,
-      (await readPushSubscriptions(context)).filter((entry) => entry.endpoint !== endpoint),
+      browsers.filter((known) => known.endpoint !== endpoint),
     )
   },
 })

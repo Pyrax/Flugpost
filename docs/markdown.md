@@ -28,11 +28,11 @@ The first line starts in March. …
 
 ## A folder
 
-Choose a folder under Settings, Markdown and Obsidian. New bookmarks, notes and summaries appear there by themselves, in `Articles` and `Summaries`.
+Choose a folder under Settings, Markdown and Obsidian. New bookmarks, notes and summaries appear there by themselves, in `Articles` and `Summaries`. By the property `flugpost`, the app knows a summary again, because there may be several of the same day.
 
 - **Obsidian**: choose a folder in your vault. With the name of the vault, every article also gets an "Open in Obsidian" button. On an iPhone, your vaults are in the folder "Obsidian" under "On My iPhone" or "iCloud Drive".
 - **Logseq, Zettlr, Hugo, a Git repository**: the same files work everywhere.
-- In the browser the folder is on your computer (Chrome and Edge) or on the server, if it has `FLUGPOST_FOLDER`.
+- In the browser the folder is on your computer (Chrome and Edge) or on the server, if it has `FLUGPOST_FOLDER`. After a restart, Chrome and Edge want you to allow the folder on your computer again. Flugpost says so, and what was missing follows then.
 
 A filter under Settings, Muting and filters can bookmark articles for you, so that everything about a topic ends up in your notes.
 

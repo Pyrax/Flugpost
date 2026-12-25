@@ -1,6 +1,7 @@
 import { t } from '@flugpost/app/language'
 import { X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { photoFrom } from '../app/photos.ts'
 import { useLayer } from '../app/router.ts'
 import { showBars } from '../app/shell.ts'
 import { IconButton } from '../ui/index.tsx'
@@ -10,7 +11,7 @@ import { makeZoomable } from './zoom.ts'
 interface Large {
   /** The one in the article, which is here already. */
   src: string
-  /** The file that the article links to, which is often larger. */
+  /** The file that the article links to, or the photo on its website. Both are often larger. */
   full?: string
   words: string
   width?: number
@@ -28,14 +29,15 @@ function largeOf(target: EventTarget | null, photo: string | null): Large | unde
   if (photo && target.matches('canvas')) return { src: photo, words: '' }
   if (!(target instanceof HTMLImageElement) || !target.naturalWidth) return undefined
   // Each theme shows the photo above the article in a place of its own.
-  if (target.getAttribute('src') !== photo && !target.matches('.prose img')) return undefined
+  const isPhoto = photo && target.getAttribute('src') === photoFrom(photo)
+  if (!isPhoto && !target.matches('.prose img')) return undefined
   const link = target.closest('a')?.href
   const isFile = link && /^https?:[^?#]+\.(avif|gif|jpe?g|png|webp)([?#]|$)/i.test(link)
   if (link ? !isFile : target.naturalWidth < 120) return undefined
   const words = target.closest('figure')?.querySelector('figcaption')?.textContent ?? target.alt
   return {
     src: target.currentSrc,
-    full: isFile ? link : undefined,
+    full: isFile ? link : isPhoto ? photo : undefined,
     words: words.trim(),
     width: target.naturalWidth,
     height: target.naturalHeight,
@@ -58,19 +60,31 @@ export function LargePicture({ photo }: { photo: string | null }) {
     // The keyboard and a screen reader find the pictures too, as soon as they are here.
     const offer = (image: EventTarget | null) => {
       const found =
-        image instanceof HTMLImageElement && !image.closest('a') && largeOf(image, photo)
+        image instanceof HTMLElement &&
+        // Archive mirrors the photo in its floor, and nobody needs to go through it twice.
+        !image.closest('[aria-hidden]') &&
+        largeOf(image, photo)
       if (!found) return
+      const name = [t('Show the picture large'), found.words].filter(Boolean).join(': ')
+      // A key presses the link around it, which often has no words of its own.
+      const link = image.closest('a')
+      if (link) {
+        if (!link.textContent?.trim()) link.ariaLabel = name
+        return
+      }
       image.tabIndex = 0
       image.role = 'button'
-      image.ariaLabel = [t('Show the picture large'), found.words].filter(Boolean).join(': ')
+      image.ariaLabel = name
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Enter' || !(event.target instanceof HTMLImageElement)) return
+      const { key, target } = event
+      if (!/^( |Enter)$/.test(key) || !(target instanceof HTMLElement)) return
+      if (!target.matches('img, canvas')) return
       // Otherwise the same key would press the button that closes the picture.
       event.preventDefault()
-      event.target.click()
+      target.click()
     }
-    for (const image of document.querySelectorAll('.reader-body img')) offer(image)
+    for (const image of document.querySelectorAll('.reader-body :is(img, canvas)')) offer(image)
     const listeners = new AbortController()
     const heard = { signal: listeners.signal, capture: true }
     document.addEventListener('click', open, heard)
@@ -122,7 +136,14 @@ function Shown({ picture, onClose }: { picture: Large; onClose: () => void }) {
     }
   }, [])
   return (
-    <dialog ref={dialog} className="large" aria-label={words || t('Picture')} onClose={onClose}>
+    <dialog
+      ref={dialog}
+      className="large"
+      aria-label={words || t('Picture')}
+      onClose={onClose}
+      // The key that opened it may still be down, and would press the button that closes it.
+      onKeyDown={(event) => event.repeat && event.preventDefault()}
+    >
       <div ref={box} className="large-box">
         <img
           ref={image}

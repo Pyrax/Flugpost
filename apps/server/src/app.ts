@@ -11,6 +11,7 @@ import {
   endSession,
   hasPassword,
   hasUsers,
+  isOccupied,
   login,
   pairDevice,
   readSession,
@@ -22,7 +23,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { streamSSE } from 'hono/streaming'
 import type { Hubs } from './hubs.ts'
-import { createLimit } from './limit.ts'
+import { createLimit, visitorOf } from './limit.ts'
 import { answerMcp } from './mcp.ts'
 
 export interface AppOptions {
@@ -54,13 +55,14 @@ function isOwnPage(c: Context): boolean {
   return !origin || (URL.canParse(origin) && new URL(origin).host === c.req.header('host'))
 }
 
+/** Android also calls itself Linux, and Edge and Opera also say Chrome, so the more exact names come first. */
+const systems = ['Android', 'iPhone', 'iPad', 'Windows', 'Mac OS', 'Linux']
+const browsers = ['Edg', 'OPR', 'Firefox', 'Chrome', 'Safari']
 const deviceName = (agent = '') => {
-  const system = /Android|iPhone|iPad|Windows|Mac OS|Linux/
-    .exec(agent)?.[0]
-    .replace('Mac OS', 'Mac')
-  const browser = /Edg|OPR|Firefox|Chrome|Safari/
-    .exec(agent)?.[0]
-    .replace('Edg', 'Edge')
+  const system = systems.find((name) => agent.includes(name))?.replace('Mac OS', 'Mac')
+  const browser = browsers
+    .find((name) => agent.includes(name))
+    ?.replace('Edg', 'Edge')
     .replace('OPR', 'Opera')
   return [browser, system].filter(Boolean).join(', ') || 'Browser'
 }
@@ -102,7 +104,8 @@ function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: A
 
   /** Only wrong answers count. The limit for the name comes with the address, so nobody locks out someone else. */
   const guard = (c: Context, name: string) => {
-    const visitor = addressOf(c)
+    const address = addressOf(c)
+    const visitor = visitorOf(address)
     const both = `${visitor} ${name.trim().toLowerCase()}`
     const isFree = visitors.take(visitor)
     if (!isFree || !guesses.take(both)) {
@@ -115,15 +118,21 @@ function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: A
         guesses.giveBack(both)
       },
       /** For tools such as fail2ban, and for whoever wonders why a sign-in fails. */
-      failed: () => console.warn(`Flugpost: Failed sign-in from ${visitor}`),
+      failed: () => console.warn(`Flugpost: Failed sign-in from ${address}`),
     }
   }
 
   app.get('/api/door', async (c) => {
     const token = getCookie(c, cookie)
-    const signedIn = Boolean(token && (await readSession(system, token)))
+    const name = token && (await readSession(system, token))?.name
+    const signedIn = Boolean(name)
+    // Every start of the app comes by here first. The session may have become longer while a window was open, which had
+    // no way to tell the browser.
+    if (token && signedIn) giveCookie(c, token)
+    // Nobody in between may keep an answer with a cookie.
+    c.header('Cache-Control', 'no-store')
     const fresh = !signedIn && !(await hasUsers(system))
-    return c.json({ fresh, needsCode: Boolean(setupCode), signedIn })
+    return c.json({ fresh, needsCode: Boolean(setupCode), signedIn, name })
   })
 
   const door = ['setup', 'login', 'invite', 'invited', 'logout'].map((name) => `/api/${name}`)
@@ -134,11 +143,11 @@ function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: A
   app.post('/api/setup', async (c) => {
     const { passed } = guard(c, 'setup')
     const { name, password, code } = await fields(c)
-    if (await hasUsers(system)) throw new UserError('This server already has an account.', 403)
+    if (await hasUsers(system)) throw isOccupied()
     if (setupCode && code.trim().toUpperCase() !== setupCode.toUpperCase())
       throw new UserError('This is not the code from the log of the server.', 403)
     passed()
-    return signIn(c, await createUser(system, { name, password, role: 'owner' }))
+    return signIn(c, await createUser(system, { name, password, role: 'owner', isFirst: true }))
   })
   app.post('/api/login', async (c) => {
     const { name, password } = await fields(c)
@@ -182,8 +191,11 @@ function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: A
 
 /** Tells a page what changed for as long as it is open. */
 function sendEvents(c: Context<Env>, engine: Engine) {
-  const { userId } = c.get('session')
+  const { userId, kind } = c.get('session')
   const token = c.get('token')
+  /** The words of a chat or of a note on a private email are for the person. A script only hears where to look. */
+  const forKey = (event: EngineEvent) =>
+    event.type === 'changed' ? { type: event.type, topics: event.topics } : undefined
   return streamSSE(c, async (stream) => {
     let checkedAt = Date.now()
     let isOpen = true
@@ -199,8 +211,10 @@ function sendEvents(c: Context<Env>, engine: Engine) {
     let sending: Promise<void> = Promise.resolve()
     const send = (event: EngineEvent) => {
       if (event.userId && event.userId !== userId) return
+      const news = kind === 'device' ? forKey(event) : event
+      if (!news) return
       sending = sending.then(async () => {
-        if (await isSignedIn()) await stream.writeSSE({ data: JSON.stringify(event) })
+        if (await isSignedIn()) await stream.writeSSE({ data: JSON.stringify(news) })
         else await stream.close()
       })
     }
@@ -254,10 +268,14 @@ export function createApp(options: AppOptions) {
 
   /** Browsers come with a cookie, apps and scripts with a key. Links and codes open nothing else. */
   const signedIn = async (c: Context<Env>, next: () => Promise<void>) => {
-    const key = c.req.header('authorization')?.replace(/^Bearer\s+/i, '')
+    // A name and a password in this header are for a web server in front of this one, and open nothing here.
+    const key = /^(?:Bearer\s+)?(\S+)$/i.exec(c.req.header('authorization') ?? '')?.[1]
     const token = key ?? getCookie(c, cookie)
     const session = token ? await readSession(system, token) : undefined
-    if (!session || session.kind === 'invite' || session.kind === 'pair')
+    // Someone else may have signed in in this browser while an older window is still open for the person before.
+    const person = c.req.header('x-flugpost-person')
+    const isOther = person !== undefined && person !== encodeURIComponent(session?.name ?? '')
+    if (!session || session.kind === 'invite' || session.kind === 'pair' || isOther)
       return c.json({ error: 'Please sign in.' }, 401, {
         'WWW-Authenticate': 'Bearer realm="Flugpost"',
       })
@@ -293,7 +311,7 @@ export function createApp(options: AppOptions) {
 
   app.all('/mcp', signedIn, sizeLimit(5_000_000), (c) =>
     answerMcp(c.req.raw, (name, input) =>
-      engine.call({ ...c.get('session'), isForOthers: true }, name, input),
+      engine.call({ ...c.get('session'), isForOthers: true, isAi: true }, name, input),
     ),
   )
 

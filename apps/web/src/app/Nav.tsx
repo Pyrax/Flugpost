@@ -1,4 +1,3 @@
-import { openChat } from '@flugpost/app/chat'
 import { useData } from '@flugpost/app/data'
 import { plural, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
@@ -17,10 +16,10 @@ import {
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { usePlugins } from '../plugins/enabled.ts'
 import { CheckNow } from '../reading/trouble.tsx'
-import { Count, cx, IconButton } from '../ui/index.tsx'
+import { Count, cx, IconButton, IconLink } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { useAlertCount } from './alerts.ts'
-import { isAsking } from './asking.ts'
+import { askAssistant, isAsking } from './asking.ts'
 import { platform } from './platform.ts'
 import { isIncoming, navigate, pathOf, type Route } from './router.ts'
 
@@ -81,19 +80,24 @@ export function Top({ route }: { route: Route }) {
         ))}
       </nav>
       <div className="tools">
-        <IconButton
+        <IconLink
           label={plural(alerts, '{n} new alert', '{n} new alerts')}
           className={cx('relative', alerts === 0 && 'bell-off')}
-          onClick={() => navigate({ view: 'alerts' })}
+          to={{ view: 'alerts' }}
         >
           <Bell className="size-[1.2rem]" />
           <span className="absolute end-1.5 top-1.5 size-2.5 rounded-full bg-scene-accent" />
-        </IconButton>
+        </IconLink>
         <CheckNow className="check-all" />
-        <IconButton label={t('Search')} shortcut="/" onClick={() => navigate({ view: 'search' })}>
+        <IconLink label={t('Search')} shortcut="/" to={{ view: 'search' }}>
           <Search className="size-[1.2rem]" />
-        </IconButton>
-        <IconButton label={t('Assistant')} shortcut="a" onClick={() => openChat()}>
+        </IconLink>
+        <IconButton
+          label={t('Assistant')}
+          shortcut="a"
+          className="to-chat"
+          onClick={() => askAssistant()}
+        >
           <MessageCircle className="size-[1.2rem]" />
         </IconButton>
         {pages.length > 0 && (
@@ -113,13 +117,13 @@ export function Top({ route }: { route: Route }) {
             ]}
           />
         )}
-        <IconButton
+        <IconLink
           label={t('Settings')}
-          onClick={() => navigate({ view: 'settings' })}
+          to={{ view: 'settings' }}
           aria-current={route.view === 'settings' ? 'page' : undefined}
         >
           <Gear className="size-[1.2rem]" />
-        </IconButton>
+        </IconLink>
       </div>
     </header>
   )

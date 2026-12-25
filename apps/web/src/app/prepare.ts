@@ -27,7 +27,13 @@ function needsOf(client: Client, { view, id, article }: Route, isReturn: boolean
         id === 'statistics' ? prepareData(client, 'stats.reading') : undefined,
       ]
     case 'settings':
-      return [SettingsView.prepare(), prepareData(client, 'accounts.me')]
+      return [
+        SettingsView.prepare(),
+        prepareData(client, 'accounts.me'),
+        id === 'ai' ? prepareData(client, 'ai.state') : undefined,
+        // It stands above the rest, which would move down when it comes later.
+        id === 'ai' ? prepareData(client, 'ai.device') : undefined,
+      ]
     case 'chat':
       return [ChatPage.prepare()]
     case 'plugin':

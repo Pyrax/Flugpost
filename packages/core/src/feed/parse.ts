@@ -10,8 +10,17 @@ import {
   toText,
   withLinks,
 } from '../content/text.ts'
+import { playersOnlyIn } from '../content/whole.ts'
 import { hashId } from '../id.ts'
 import type { HubLinks } from './hub.ts'
+import { inParagraphs, inSentences, teaserFrom } from './teaser.ts'
+
+/**
+ * To be raised when the same file gives another title or text than before. Then the first visit after the update takes
+ * the difference quietly, instead of telling people that the website has edited its articles.
+ */
+const parserVersion = 4
+export const readWith = `${parserVersion}:`
 
 export interface ParsedFeed {
   title: string
@@ -187,7 +196,7 @@ const productOf = (url: string): string | undefined =>
 
 /** Many projects call a release only "v19.2.5". Outside of their own page nobody would know what that is. */
 function withProduct(title: string, feed: string, product?: string): string {
-  const isNumber = /^(?:version |release )?v?\d+(?:\.\d+)+(?:[-+.]?\w+)*$/i.test(title)
+  const isNumber = /^(?:version |release )?v?\d+\.\d(?:[-+.]?\w)*$/i.test(title)
   const name = product ?? (isNumber ? feed : '')
   const plain = (text: string) => text.toLowerCase().replace(/[\s_.-]+/g, '')
   return name && !plain(title).includes(plain(name)) ? `${name} ${title}` : title
@@ -225,31 +234,50 @@ export function readDate(date: string | null | undefined, now: number): number |
   return time > 0 ? Math.min(time, now) : undefined
 }
 
+/**
+ * Reddit puts a picture and the text beside it into a table, which would be drawn with its lines. The text may have tables
+ * of its own.
+ */
+const frame = /^\s*<table> <tr><td>(?= <a href="https:\/\/www\.reddit\.com\/)/
+const withoutFrame = (html: string) =>
+  frame.test(html)
+    ? html
+        .replace(frame, '')
+        .replace('</td><td>', '')
+        .replace(/<\/td><\/tr><\/table>\s*$/, '')
+    : html
+
 /** Turns what a feed says about an article into one shape. */
 export function normalize(item: RawItem, base: string, now: number): ParsedArticle | undefined {
   const url = safeUrl(item.url, base)
   const guid = item.guid ?? (url && withoutTracking(url)) ?? item.title
   if (!guid) return undefined
-  const body = item.content || item.summary || ''
+  const body = withoutFrame(item.content || item.summary || '')
   const nodes = parseContent(body, url ?? base)
   const text = toText(nodes)
-  const teaser =
-    (item.summary && item.content ? toText(parseContent(item.summary, url ?? base)) : '') || text
-  const title = titleToLine(item.title ?? '') || excerpt(text, 90) || (url ? hostOf(url) : guid)
+  const title =
+    titleToLine(item.title ?? '') ||
+    excerpt(inSentences(inParagraphs(nodes)), 90) ||
+    (url ? hostOf(url) : guid)
+  const summary = item.summary && item.content ? parseContent(item.summary, url ?? base) : []
   const width = Number(item.image?.width)
   const photo = isIcon(item.image?.url, width) ? undefined : safeUrl(item.image?.url, base)
+  const inside = firstImage(nodes)
+  // The text of many podcasts has the player already.
+  const hasPlayer = playersOnlyIn(parseContent(item.player ?? '', url ?? base), nodes).length === 0
   return {
     guid,
     url,
     // Scripts that write JSON sometimes cut an emoji in half.
     title: title.toWellFormed(),
     // Some feeds send only a link that says "Comments".
-    excerpt: isOnlyLink(nodes) ? '' : excerpt(teaser).toWellFormed(),
-    content: `${item.player ?? ''}${body}`.toWellFormed(),
+    excerpt: isOnlyLink(nodes) ? '' : (teaserFrom(summary) || teaserFrom(nodes)).toWellFormed(),
+    content: (hasPlayer ? body : `${item.player}${body}`).toWellFormed(),
     text: text.toWellFormed(),
     author: toLine(item.author ?? '') || undefined,
-    imageUrl: photo ?? firstImage(nodes),
-    isImageSmall: Boolean(photo) && width < 400,
+    imageUrl: photo ?? inside?.src,
+    // Several German outlets begin their teasers with a tiny photo. Many blogs have photos of 300 pixels in their text.
+    isImageSmall: photo ? width < 400 : Number(inside?.width) < 200,
     tags: [
       ...new Set((item.tags ?? []).flatMap((tag) => (tag?.trim() ? [titleToLine(tag)] : []))),
     ].slice(0, 12),
@@ -312,20 +340,49 @@ const unwrapped = (url?: string) =>
     ? new URL(url).searchParams.get('url') || url
     : url
 
+/**
+ * A post on Mastodon has no title, and names its pictures, videos and sounds only beside the text. In other feeds, the
+ * same place has one picture in several sizes.
+ */
+function filesOfPost(item: Loose) {
+  const files: Loose[] = item.title
+    ? []
+    : (item.media?.contents ?? []).filter(({ url }: Loose) => url)
+  const pictures = files.filter(
+    ({ medium, type }) => medium === 'image' || /^image/.test(type ?? ''),
+  )
+  const tags = pictures.map(
+    ({ url, description }) =>
+      `<p><img src="${escapeHtml(url)}" alt="${escapeHtml(description?.value ?? '')}"></p>`,
+  )
+  return {
+    player: player(files),
+    first: pictures[0],
+    // A single one stands above the text anyway.
+    pictures: tags.length > 1 && !/<img/i.test(item.description ?? '') ? tags.join('') : '',
+    about: files.find(({ description }) => description?.value)?.description.value,
+  }
+}
+
 /** Some episodes of a podcast describe themselves only for iTunes. `cover` is that of the whole podcast. */
 function fromRss(item: Loose, cover?: string): RawItem {
   const { itunes } = item
+  const post = filesOfPost(item)
+  const summary = item.description ?? itunes?.summary
   // Few feeds say that their ids are no addresses.
   const isAddress = item.guid?.isPermaLink !== false && /^(https?:\/)?\//i.test(item.guid?.value)
   return {
     guid: item.guid?.value ?? item.rdf?.about,
     url: unwrapped(item.link) ?? (isAddress ? item.guid.value : undefined),
-    title: item.title ?? item.dc?.titles?.[0],
-    summary: item.description ?? itunes?.summary,
-    content: item.content?.encoded,
-    player: player(item.enclosures),
+    title: item.title ?? item.dc?.titles?.[0] ?? (summary ? undefined : post.about),
+    summary,
+    content: post.pictures
+      ? `${item.content?.encoded ?? summary ?? ''}${post.pictures}`
+      : item.content?.encoded,
+    player: player(item.enclosures) || post.player,
     author: item.authors?.[0]?.name ?? item.dc?.creators?.[0] ?? itunes?.author,
     image:
+      post.first ??
       pictureOf(item.media, item.enclosures) ??
       (itunes?.image === cover ? undefined : { url: itunes?.image }),
     tags: item.categories?.map((category: Loose) => category.name),
@@ -342,8 +399,12 @@ const player = (enclosures: Loose[] | undefined) => {
   return file ? `<${tag} src="${escapeHtml(file.url)}"></${tag}>` : ''
 }
 
-/** In Atom, a single end of a line is only a space. arXiv has many in the middle of a sentence. */
-const fromText = (text: string) => withLinks(text.trim()).replace(/(?:\r?\n){2,}/g, '<p>')
+/**
+ * In Atom, a single end of a line is only a space. arXiv has many in the middle of a sentence. Movable Type and others
+ * forget that a text has no `&nbsp;`.
+ */
+const fromText = (text: string) =>
+  withLinks(text.trim().replaceAll('&nbsp;', ' ')).replace(/(?:\r?\n){2,}/g, '<p>')
 
 const fromPlain = (text: string) => fromText(text).replace(/\r?\n/g, '<br>')
 

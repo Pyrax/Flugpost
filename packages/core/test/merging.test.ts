@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 import { createUser } from '../src/accounts.ts'
 import { createEngine } from '../src/index.ts'
 import { migrations } from '../src/schema.ts'
@@ -63,8 +63,11 @@ const stateOf = async ({ client }: Device, id: string) => {
   return { read, bookmarked, noteText }
 }
 
-test('what was read on another device is no news on this one', async () => {
-  const { laptop, phone, passAll } = await pair()
+test.each([
+  ['of a phone', false],
+  ['of an iPhone that stood still in the middle of a sync', true],
+])('what was read on another device is no news in a round %s', async (_, isShort) => {
+  const { storage, laptop, phone, passAll } = await pair()
   await phone.client.call('settings.update', {
     notifications: { enabled: true, quiet: false },
     digests: { daily: false },
@@ -72,12 +75,34 @@ test('what was read on another device is no news on this one', async () => {
   await phone.engine.tick()
   const items = [{ title: 'Four', age: -30 }, { title: 'Five', age: -30 }, { title: 'One' }]
   laptop.pages[alpha] = rss('Alpha', items)
+  let breakOff = () => {}
+  if (isShort) {
+    storage.pause = new Promise((_, refuse) => {
+      breakOff = () => refuse(new TypeError('fetch failed'))
+    })
+    passAll(hour)
+    const before = storage.log.length
+    void phone.engine.tick(true)
+    await expect.poll(() => storage.log.length).toBeGreaterThan(before)
+    storage.pause = undefined
+  }
   passAll(31 * hour)
   await laptop.client.call('feeds.refresh', {})
   await laptop.client.call('articles.markAllRead', {})
   await laptop.sync()
   // A website that gives no answer holds up neither the sync nor what comes after it.
-  await phone.engine.tick()
+  const round = phone.engine.tick(isShort)
+  if (isShort) {
+    // It goes on by itself too, for the pauses in which the engine lets others have their turn.
+    vi.useFakeTimers({ toFake: ['setTimeout'], shouldAdvanceTime: true })
+    onTestFinished(() => void vi.useRealTimers())
+    // The connection was lost, and a new one takes its time. The last moments pass at their real speed.
+    storage.pause = new Promise((done) => setTimeout(done, 5000))
+    breakOff()
+    await expect.poll(() => phone.titles('unread')).toContain('Five')
+    await vi.advanceTimersByTimeAsync(4800)
+  }
+  await round
   expect(await phone.titles('unread')).toEqual([])
   expect(await phone.client.call('notices.list', {})).toEqual([])
 })
@@ -114,12 +139,62 @@ test('reading an article on one device leaves the bookmark and the note of anoth
   await phone.client.call('articles.track', { id: one, seconds: 3 })
   await rounds()
   for (const device of [laptop, phone]) expect((await stateOf(device, one)).noteText).toBe('')
+
+  // Leaving an article only adds to its time. Whether it is read was chosen on the other device.
+  await phone.client.call('articles.mark', { ids: [one], read: true })
+  passAll(5)
+  await laptop.client.call('articles.track', { id: one, seconds: 40 })
+  await rounds()
+  for (const device of [laptop, phone]) {
+    expect(await stateOf(device, one)).toMatchObject({ read: true })
+    const sql = 'SELECT seconds FROM marks WHERE article_id = ?'
+    expect(await device.engine.system.db.all(sql, [one])).toEqual([{ seconds: 46 }])
+  }
 })
 
 const stories = Array.from({ length: 12 }, (_, index) => ({
   title: `Story ${index}`,
   age: 1 + index * 48,
 }))
+
+test('what was read on another device raises no alert, whichever comes first', async () => {
+  const { laptop, phone, rounds, passAll } = await pair()
+  const spec = { terms: ['train'], maxPerDay: 5 }
+  await laptop.client.call('rules.save', { kind: 'alert', name: 'Trains', spec })
+  await rounds()
+  const alerts = async (status: 'new' | 'any') =>
+    (await phone.client.call('notices.list', { status })).map(({ title }) => title)
+  const items = [{ title: 'One' }]
+  const readOnLaptop = async (title: string) => {
+    items.unshift({ title })
+    laptop.pages[alpha] = rss('Alpha', items)
+    passAll(3 * hour)
+    if (title === 'A night train') await phone.client.call('feeds.refresh', {})
+    expect(await alerts('new')).toEqual(title === 'A night train' ? [title] : [])
+    await laptop.client.call('feeds.refresh', {})
+    await laptop.client.call('articles.mark', { ids: [await laptop.idOf(title)], read: true })
+    await rounds()
+  }
+  const bell = async () => (await phone.client.call('feeds.list', {})).alerts
+  await readOnLaptop('A night train')
+  expect(await alerts('new')).toEqual([])
+  expect(await bell()).toBe(0)
+  await readOnLaptop('A fast train')
+  await phone.client.call('feeds.refresh', {})
+  expect(await alerts('new')).toEqual([])
+  expect(await bell()).toBe(0)
+  expect((await alerts('any')).sort()).toEqual(['A fast train', 'A night train'])
+})
+
+test('opening an article that was old when its feed was added counts on all devices', async () => {
+  const { laptop, phone, rounds, passAll } = await pair(stories)
+  const id = await laptop.idOf('Story 9')
+  passAll(5)
+  await laptop.client.call('articles.track', { id, seconds: 40 })
+  await rounds()
+  const { daily } = await phone.client.call('stats.reading', {})
+  expect(daily).toMatchObject([{ opened: 1, seconds: 40 }])
+})
 
 test('a device that follows the same feed already takes nothing away', async () => {
   const { device } = shared(stories)
@@ -283,6 +358,67 @@ test('removing a folder leaves alone what another device did with its feeds', as
   }
 })
 
+test('a folder that was deleted by mistake comes back as it was, on every device', async () => {
+  const { laptop, phone, rounds } = await pair()
+  const { client } = laptop
+  const [news, tech] = [
+    (await client.call('folders.add', { name: 'News' })).id,
+    (await client.call('folders.add', { name: 'Tech' })).id,
+  ]
+  const [feed] = (await client.call('feeds.list', {})).feeds
+  await client.call('feeds.update', { id: feed?.id ?? '', folderId: news })
+  await client.call('folders.update', { id: news, options: { home: true } })
+  const listOf = async ({ client }: Device) => {
+    const { folders, feeds } = await client.call('feeds.list', {})
+    return [folders, feeds.map(({ folderId }) => folderId)]
+  }
+  const before = await listOf(laptop)
+  const { feeds } = await client.call('folders.remove', { id: news })
+  await rounds()
+  expect(await listOf(phone)).toMatchObject([[{ id: tech }], [null]])
+  await client.call('folders.restore', { id: news, feeds })
+  await rounds()
+  for (const one of [laptop, phone]) expect(await listOf(one)).toEqual(before)
+
+  // Another one may have its name by now.
+  await client.call('folders.remove', { id: news })
+  await client.call('folders.update', { id: tech, name: 'news' })
+  await expect(client.call('folders.restore', { id: news, feeds })).rejects.toThrow(
+    'You already have a folder with this name.',
+  )
+})
+
+test('a new order of the folders undoes neither a name nor a removal on another device', async () => {
+  const { laptop, phone, rounds, passAll } = await pair()
+  const ids: string[] = []
+  for (const name of ['News', 'Old', 'Tech'])
+    ids.push((await laptop.client.call('folders.add', { name })).id)
+  const [news = '', old = '', tech = ''] = ids
+  await rounds()
+  passAll(5)
+  await phone.client.call('folders.update', { id: news, name: 'World' })
+  await phone.client.call('folders.remove', { id: old })
+  passAll(5)
+  await laptop.client.call('folders.sort', { ids: [tech, old, news] })
+  await rounds()
+  const names = async ({ client }: Device) =>
+    (await client.call('feeds.list', {})).folders.map(({ name }) => name)
+  expect([await names(laptop), await names(phone)]).toEqual([
+    ['Tech', 'World'],
+    ['Tech', 'World'],
+  ])
+  // An older version knows one time for all of it.
+  const data = await laptop.client.call('data.export', {})
+  const time = start + 10 * 60_000
+  expect(data.folders.map(({ updatedAt }) => updatedAt)).toEqual([time, time, time])
+  const folders = data.folders
+    .filter(({ id }) => id === news)
+    .map(({ id, options, deleted }) => ({ id, options, deleted, name: 'Europe', position: -1 }))
+    .map((folder) => ({ ...folder, updatedAt: time + 1 }))
+  await phone.client.call('data.import', { data: { ...data, folders } })
+  expect(await names(phone)).toEqual(['Europe', 'Tech'])
+})
+
 test('a rule does not bookmark again what was removed on another device', async () => {
   const { laptop, phone, passAll } = await pair()
   await laptop.client.call('rules.save', {
@@ -424,12 +560,86 @@ test('hides what a new rule names, also when the app was closed while the rule a
   expect(await phone.titles()).toEqual(['Three', 'One'])
 })
 
-const writeSummary = ({ engine }: Device, name: string, time: number) =>
+const writeSummary = (
+  { engine }: Device,
+  name: string,
+  time: number,
+  model: string | null = null,
+) =>
   engine.system.db.run(
-    `INSERT INTO summaries (id, user_id, kind, title, content, sources, articles, starts_at, ends_at, created_at)
-        VALUES ('day', 'local', 'day', ?, ?, ?, 1, 0, 1, ?)`,
-    [name, `${name} [1]`, JSON.stringify([{ id: name, title: name, outlet: '', url: null }]), time],
+    `INSERT INTO summaries (id, user_id, kind, title, content, sources, model, articles, starts_at, ends_at, created_at)
+        VALUES ('day', 'local', 'day', ?, ?, ?, ?, 1, 0, 1, ?)`,
+    [
+      name,
+      `${name} [1]`,
+      JSON.stringify([{ id: name, title: name, outlet: '', url: null }]),
+      model,
+      time,
+    ],
   )
+
+test('a filter also finds what an AI on another device calls an article, whichever comes first', async () => {
+  const { laptop, phone, rounds, passAll } = await pair()
+  const { feeds } = await laptop.client.call('feeds.list', {})
+  const rule = (kind: 'mute' | 'alert', name: string, spec: object) =>
+    laptop.client.call('rules.save', { kind, name, spec })
+  await rule('mute', 'Quakes', { terms: ['quake'], fields: ['title'] })
+  await rule('mute', 'Both words', { terms: ['five', 'shakes'], match: 'all' })
+  await rule('alert', 'All of Alpha', { feeds: feeds.map(({ id }) => id) })
+  await rounds()
+  const write = async (name: string, title: string | null, excerpt = '', prompt = 'p') =>
+    laptop.engine.system.db.run(
+      `INSERT INTO ai_texts (user_id, article_id, title, excerpt, model, prompt, created_at) VALUES ('local', ?, ?, ?, 'm', ?, ?)`,
+      [await laptop.idOf(name), title, excerpt, prompt, laptop.engine.system.now()],
+    )
+  await write('One', 'A quake')
+  // Whoever opens and translates an article wants to read it, so it is hidden nowhere.
+  await write('Two', 'Quake two', '', 'Rewrite the article in the language below.')
+  await laptop.sync()
+  await phone.sync()
+  expect(await phone.titles()).toEqual(['Quake two'])
+  // The phone looks at its feeds less often, so it has the title before the article.
+  const names = ['One', 'Two', 'Four', 'Five']
+  laptop.pages[alpha] = rss(
+    'Alpha',
+    names.map((title) => ({ title })),
+  )
+  passAll(2 * hour)
+  await laptop.client.call('feeds.refresh', {})
+  await write('Four', 'A quake')
+  await write('Five', null, 'The ground shakes')
+  await laptop.sync()
+  await phone.sync()
+  await phone.client.call('feeds.refresh', {})
+  expect(await phone.titles()).toEqual(['Quake two'])
+  // Nobody is told about what is hidden.
+  expect(await phone.client.call('notices.list', {})).toEqual([])
+})
+
+test('a filter finds a title by an AI that arrives while its article is being stored', async () => {
+  const { laptop, phone, rounds, passAll } = await pair()
+  await laptop.client.call('rules.save', { kind: 'mute', name: 'Q', spec: { terms: ['quake'] } })
+  await rounds()
+  laptop.pages[alpha] = rss('Alpha', [{ title: 'One' }, { title: 'Four' }])
+  passAll(2 * hour)
+  await laptop.client.call('feeds.refresh', {})
+  await laptop.engine.system.db.run(
+    `INSERT INTO ai_texts (user_id, article_id, title, model, prompt, created_at) VALUES ('local', ?, 'A quake', 'm', 'p', ?)`,
+    [await laptop.idOf('Four'), laptop.engine.system.now()],
+  )
+  await laptop.sync()
+  const { db } = phone.engine.system
+  const { batch } = db
+  db.batch = async (statements) => {
+    if (statements.some(({ sql }) => sql.includes('INTO articles '))) {
+      db.batch = batch
+      await phone.sync()
+    }
+    return batch.call(db, statements)
+  }
+  await phone.client.call('feeds.refresh', {})
+  expect(await phone.titles()).toEqual(['Two', 'One'])
+})
 
 test('a device that was away for most of a year learns what was removed', async () => {
   const { laptop, phone, passAll } = await pair()
@@ -510,6 +720,38 @@ test.each(['laptop', 'phone'])(
   },
 )
 
+test.each(['laptop', 'phone'])(
+  'a new name survives when another device joins the folder with its own, and the older one is on the %s',
+  async (older) => {
+    const { device } = shared()
+    const [laptop, phone] = [await device('desktop'), await device()]
+    const folder = async ({ client }: Device, url: string) => {
+      const { id } = await client.call('folders.add', { name: 'News' })
+      await client.call('feeds.add', { url, folderId: id })
+      return id
+    }
+    if (older === 'phone') laptop.pass(1)
+    const news = await folder(laptop, alpha)
+    await laptop.connect()
+    if (older === 'laptop') phone.pass(1)
+    await folder(phone, beta)
+    for (const { pass } of [laptop, phone]) pass(5)
+    // The phone does not know it yet when it joins.
+    await laptop.client.call('folders.update', { id: news, name: 'World' })
+    for (const { pass } of [laptop, phone]) pass(5)
+    await phone.connect()
+    for (const one of [laptop, phone, laptop, phone]) {
+      one.pass(6)
+      await one.engine.tick()
+    }
+    for (const { client } of [laptop, phone]) {
+      const { folders, feeds } = await client.call('feeds.list', {})
+      expect(folders).toMatchObject([{ name: 'World', options: {} }])
+      expect(feeds.map(({ folderId }) => folderId)).toEqual([folders[0]?.id, folders[0]?.id])
+    }
+  },
+)
+
 test('a choice on one device keeps the others of the same group', async () => {
   const { laptop, phone, storage, rounds, passAll } = await pair()
   await laptop.client.call('settings.update', {
@@ -538,6 +780,28 @@ test('a choice on one device keeps the others of the same group', async () => {
   await laptop.client.call('settings.update', { digests: { topics: [] } })
   await rounds()
   expect((await phone.client.call('settings.get', {})).digests.topics).toEqual([])
+})
+
+test('messages on one device are its own choice, and browser push is one for all', async () => {
+  const { laptop, phone, rounds, passAll } = await pair()
+  const choose = async ({ client }: Device, channels: ('app' | 'push')[]) => {
+    passAll(5)
+    await client.call('settings.update', { notifications: { channels } })
+    await rounds()
+  }
+  const chosen = () =>
+    Promise.all(
+      [laptop, phone].map(async ({ client }) =>
+        (await client.call('settings.get', {})).notifications.channels.toSorted(),
+      ),
+    )
+  await choose(laptop, [])
+  expect(await chosen()).toEqual([[], ['app']])
+  await choose(phone, ['app', 'push'])
+  expect(await chosen()).toEqual([['push'], ['app', 'push']])
+  await choose(phone, ['push'])
+  await choose(laptop, ['app'])
+  expect(await chosen()).toEqual([['app'], []])
 })
 
 test('the folder for Markdown and the time zone stay on their device', async () => {
@@ -590,6 +854,19 @@ test('the later daily summary comes with its own sources', async () => {
     })
 })
 
+test('what an AI wrote stays when a device without one puts together the same summary later', async () => {
+  const { laptop, phone, rounds } = await pair()
+  const now = laptop.engine.system.now()
+  await writeSummary(laptop, 'By an AI', now - 2, 'large')
+  await writeSummary(phone, 'A list', now - 1)
+  await rounds()
+  for (const { client } of [laptop, phone])
+    expect(await client.call('summaries.list', {})).toMatchObject([{ title: 'By an AI' }])
+  // An older version only looks at the time.
+  const [sent] = (await laptop.client.call('data.export', {})).summaries
+  expect(sent?.createdAt).toBeGreaterThan(now - 1)
+})
+
 test('what a backup brings back also comes back on the other device', async () => {
   const { laptop, phone, rounds, passAll } = await pair()
   const id = await laptop.idOf('One')
@@ -634,6 +911,23 @@ test('takes a backup from the first days', async () => {
     instructions: 'Short, please',
     titles: 'clickbait',
   })
+})
+
+test('opens as before after a file that was made to break it', async () => {
+  const device = await shared().device()
+  const data = await device.client.call('data.export', {})
+  const settings = ['constructor', 'toString', 'theme'].map((key) => ({
+    key,
+    value: 'station',
+    updatedAt: data.savedAt,
+  }))
+  await device.client.call('data.import', { data: { ...data, settings } })
+  expect(await device.client.call('settings.get', {})).toMatchObject({ theme: 'station' })
+  // No calendar knows this time, and the page that shows it would stay empty.
+  const late = settings.map((setting) => ({ ...setting, updatedAt: Number.MAX_SAFE_INTEGER }))
+  await expect(
+    device.client.call('data.import', { data: { ...data, settings: late } }),
+  ).rejects.toThrow()
 })
 
 test('an update keeps settings and feeds, also when a device with the new version was first', async () => {

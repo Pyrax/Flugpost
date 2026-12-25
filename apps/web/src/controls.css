@@ -9,6 +9,14 @@
   letter-spacing: var(--head-tracking);
   line-height: var(--head-leading);
 }
+/* The name of a page is often a single word, and a long one in German. */
+@media (max-width: 520px) {
+  .head.text-3xl {
+    --text-3xl: min(1.875rem, 12vw / var(--zoom));
+    overflow-wrap: break-word;
+    hyphens: auto;
+  }
+}
 
 .button {
   display: inline-flex;
@@ -28,6 +36,7 @@
     opacity 120ms;
 }
 .button:is(:disabled, [aria-disabled="true"]),
+.select:has(:disabled),
 form[aria-busy] [type="submit"] {
   opacity: 0.55;
 }
@@ -187,6 +196,8 @@ form[aria-busy] [type="submit"] {
   border: 1px solid var(--line);
   border-radius: calc(var(--radius) + 4px);
   box-shadow: 0 30px 90px rgb(0 0 0 / 0.45);
+  /* Above the keyboard of a phone, what follows a field is in sight as well. */
+  scroll-padding-block: 4rem;
 }
 .dialog-wide {
   width: min(52rem, calc(100vw - 24px));
@@ -207,10 +218,14 @@ form[aria-busy] [type="submit"] {
   /* With very large letters on a small phone, the words need the room more. */
   padding: 1.1rem min(1.5rem, 7.5vw) 1.5rem;
 }
+/* A long name or address breaks before the window has to scroll to the side. */
+.dialog-body > form {
+  grid-template-columns: minmax(0, 1fr);
+}
 /* Its first line has the height of the cross beside it. */
 .dialog-body > header > .head {
   margin-top: calc((2.5rem - 1lh) / 2);
-  font-size: min(1.5rem, 7.5vw);
+  font-size: min(1.5rem, 7.5vw / var(--zoom));
 }
 /* The button at the end of a long window is in sight from the beginning. */
 .dialog-end {
@@ -241,6 +256,7 @@ form[aria-busy] [type="submit"] {
   color: var(--muted);
   font-size: 0.875rem;
   line-height: 1.45;
+  text-wrap: pretty;
 }
 .input,
 .select select {
@@ -285,6 +301,13 @@ textarea.input {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E")
     center / 1.15rem no-repeat;
 }
+/* In WebKit the field would grow with it. */
+@supports (-webkit-hyphenate-limit-before: 4) {
+  .input::-webkit-search-cancel-button {
+    height: 1lh;
+    margin-block: 0;
+  }
+}
 /* An empty field keeps no room for it, so that its hint is not cut off. */
 .input:placeholder-shown::-webkit-search-cancel-button {
   display: none;
@@ -307,9 +330,14 @@ textarea.input {
   justify-content: space-between;
   gap: 0.4rem 1.5rem;
   padding-block: 0.85rem;
+  text-wrap: pretty;
 }
 .setting + .setting {
   border-top: 1px solid var(--line);
+}
+/* Alone between the fields of a window, it keeps the distance that they have. */
+.dialog form > .setting:not(.setting + *, :has(+ .setting)) {
+  padding-block: 0;
 }
 .setting > .min-w-0 {
   flex: 1 1 15rem;
@@ -349,6 +377,8 @@ textarea.input {
 .choices {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  /* Otherwise a name of three lines runs into the next one as soon as the list has to scroll. */
+  grid-auto-rows: max-content;
   gap: 0.25rem;
   max-height: 14rem;
   padding: 0.75rem;
@@ -383,7 +413,7 @@ textarea.input {
   /* On a small phone with very large text, a few short words stay in one line. */
   padding: 0 min(0.85rem, 3.4vw);
   border-radius: var(--radius);
-  font-size: min(0.9375rem, 4.7vw);
+  font-size: min(0.9375rem, 4.7vw / var(--zoom));
   font-weight: 500;
   color: var(--muted);
 }
@@ -413,7 +443,7 @@ textarea.input {
       flex: auto;
       justify-content: center;
       padding-inline: 0.25rem;
-      font-size: min(0.9375rem, 4.4vw);
+      font-size: min(0.9375rem, 4.4vw / var(--zoom));
       white-space: nowrap;
     }
   }

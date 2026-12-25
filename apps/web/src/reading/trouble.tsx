@@ -1,16 +1,33 @@
+import { holdsRows, queries, useClient } from '@flugpost/app/data'
+import { renewHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { newerLabel, refreshing, useRefresh } from '@flugpost/app/lists'
 import { ArrowUp, RefreshCw } from 'lucide-react'
-import type { CSSProperties } from 'react'
-import { navigate, useRoute } from '../app/router.ts'
+import { type CSSProperties, Suspense, useEffect } from 'react'
+import { FindFeed } from '../app/parts.tsx'
+import { isAtTop, leadTo, navigate, readRoute, useRoute } from '../app/router.ts'
+import { say } from '../app/wait.ts'
 import { Button, cx, Empty, IconButton, Spinner } from '../ui/index.tsx'
 
-export const openFeeds = () => navigate({ view: 'feeds' })
+/**
+ * Checks the feeds of the page that someone looks at. It takes in what came as long as they wait at its top. Whoever has
+ * gone on reading keeps the page, and is offered the new articles.
+ */
+export function useRefreshHere() {
+  const client = useClient()
+  const showBroken = () => leadTo({ view: 'feeds' })
+  const takeIn = async () => {
+    if (!isAtTop()) return
+    if (readRoute().view === 'home') return renewHome(client).catch(() => {})
+    await queries.refetchQueries({ type: 'active', predicate: holdsRows })
+  }
+  return useRefresh(showBroken, takeIn, () => offered)
+}
 
 /** Checks the feed that is open, or all of them. */
 export function useCheck() {
   const { view, id } = useRoute()
-  const refresh = useRefresh(openFeeds)
+  const refresh = useRefreshHere()
   return () => void refresh(view === 'feed' ? id : undefined)
 }
 
@@ -33,6 +50,11 @@ export function CheckNow({ className }: { className?: string }) {
 /** Shows quietly how many feeds have been checked. Nobody has to wait for it. */
 export function Checking() {
   const busy = refreshing.use()
+  const isBusy = Boolean(busy)
+  // Said once, and not again with every feed. A message tells how it ended.
+  useEffect(() => {
+    if (isBusy) say(t('Checking your feeds'))
+  }, [isBusy])
   if (!busy) return null
   const { done, total } = busy
   return (
@@ -62,7 +84,8 @@ export function Fetching() {
 
 /** Says that nothing could be loaded and why, instead of pretending that there is no news. */
 export function Broken({ broken }: { broken: { id: string; title: string; error: string }[] }) {
-  const refresh = useRefresh(openFeeds)
+  const refresh = useRefreshHere()
+  const { view } = useRoute()
   const [first, ...others] = broken
   if (!first) return null
   const isOne = others.length === 0
@@ -78,7 +101,13 @@ export function Broken({ broken }: { broken: { id: string; title: string; error:
           <Button look="solid" onClick={() => void refresh(isOne ? first.id : undefined)}>
             {t('Try again')}
           </Button>
-          <Button onClick={openFeeds}>{t('Show your feeds')}</Button>
+          {view === 'feed' ? (
+            <Suspense>
+              <FindFeed id={first.id} />
+            </Suspense>
+          ) : (
+            <Button onClick={() => navigate({ view: 'feeds' })}>{t('Show your feeds')}</Button>
+          )}
         </>
       }
     >
@@ -87,9 +116,19 @@ export function Broken({ broken }: { broken: { id: string; title: string; error:
   )
 }
 
+/** What the button on the page says. Whoever pulls the page down instead gets these too. */
+let offered = 0
+
 /** Offers what has arrived, without moving the page under the reader. */
-export const Newer = ({ count, onShow }: { count: number; onShow: () => void }) =>
-  count > 0 && (
+export function Newer({ count, onShow }: { count: number; onShow: () => void }) {
+  useEffect(() => {
+    offered = count
+    return () => {
+      offered = 0
+    }
+  }, [count])
+  if (count === 0) return null
+  return (
     <button
       type="button"
       className="button button-solid button-small h-8 shadow-lg"
@@ -99,3 +138,4 @@ export const Newer = ({ count, onShow }: { count: number; onShow: () => void }) 
       {newerLabel(count)}
     </button>
   )
+}

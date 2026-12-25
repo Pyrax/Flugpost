@@ -1,10 +1,18 @@
 import { expect, test } from 'vitest'
-import { createSession, createUser, login, readSession, setPassword } from '../src/accounts.ts'
+import {
+  createSession,
+  createUser,
+  login,
+  readSession,
+  removeUser,
+  setPassword,
+} from '../src/accounts.ts'
+import { readShared, writeConfig } from '../src/ai/connections.ts'
 import type { FileLog } from '../src/careful.ts'
 import { connectors } from '../src/connectors/index.ts'
 import { forUser, type Host } from '../src/context.ts'
 import type { Http } from '../src/http.ts'
-import { hasTimes, rss, setup } from './setup.ts'
+import { hasTimes, rss, setup, start } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
 const pages = () => ({
@@ -97,6 +105,15 @@ test('a server writes into no folder that a person names', async () => {
   ).rejects.toThrow()
 })
 
+test('a folder that cannot be written says why', async () => {
+  const full = 'The disk is full. Free some space and try again.'
+  const files = { ...sharedFiles().files, write: () => Promise.reject(full) } as Host['files']
+  const { client } = await setup(pages(), { files, kind: 'desktop' })
+  await expect(client.call('sync.connect', { kind: 'folder', folder: 'sync' })).rejects.toThrow(
+    full,
+  )
+})
+
 test('a feed that was removed stays away, also when an old device comes back later', async () => {
   const { files } = sharedFiles()
   const laptop = await setup(pages(), { files, kind: 'desktop' })
@@ -124,19 +141,37 @@ test('an export brings back what was removed after it', async () => {
   const one = await bookmark(app, 'One')
   const two = await bookmark(app, 'Two')
   await client.call('articles.note', { id: one, text: 'Mine' })
+  const summary = await client.call('summaries.create', { period: 'day' })
   const data = await client.call('data.export', {})
   pass(1)
   await client.call('articles.mark', { ids: [one], bookmarked: false })
   await client.call('articles.note', { id: one, text: '' })
   await client.call('articles.note', { id: two, text: 'Written later' })
   await client.call('feeds.remove', { id })
+  await client.call('summaries.remove', { id: summary.id })
   pass(1)
 
   expect(await client.call('data.import', { data })).toEqual({ feeds: 1, bookmarks: 1, rules: 0 })
   expect((await client.call('feeds.list', {})).feeds).toHaveLength(1)
   const read = async (id: string) => (await client.call('articles.get', { id })).noteText
   expect([await read(one), await read(two)]).toEqual(['Mine', 'Written later'])
+  expect(await client.call('summaries.list', {})).toMatchObject([{ id: summary.id }])
   expect(await client.call('data.import', { data })).toEqual({ feeds: 0, bookmarks: 0, rules: 0 })
+})
+
+test('a summary that an export brings back does not take the place of the newest one', async () => {
+  const { engine, client, pass } = await setup(pages())
+  await client.call('feeds.add', { url: feed })
+  const old = await client.call('summaries.create', { period: 'day' })
+  pass(1)
+  const fresh = await client.call('summaries.create', { period: 'day' })
+  await engine.system.db.run("UPDATE summaries SET model = 'large'")
+  const data = await client.call('data.export', {})
+  pass(1)
+  await client.call('summaries.remove', { id: old.id })
+  await client.call('data.import', { data })
+  expect(await client.call('summaries.list', {})).toHaveLength(2)
+  expect(await client.call('summaries.teaser', {})).toMatchObject({ id: fresh.id })
 })
 
 test('bookmarks keep their mark and their whole text on another server', async () => {
@@ -173,6 +208,22 @@ test('bookmarks keep their mark and their whole text on another server', async (
     'goes on and on',
   )
   expect(hasTimes(await next.client.call('data.export', {}))).toBe(true)
+})
+
+test('a bookmark that was marked as unread stays so when its feed arrives on a server', async () => {
+  const [old, next] = [await setup(pages()), await setup(pages())]
+  await old.client.call('feeds.add', { url: feed })
+  const [article] = (await old.client.call('articles.list', { view: 'all' })).articles
+  const ids = [article?.id ?? '']
+  for (const change of [{ read: true }, { read: false, bookmarked: true }]) {
+    old.pass(1)
+    await old.client.call('articles.mark', { ids, ...change })
+    await next.client.call('data.import', { data: await old.client.call('data.export', {}) })
+  }
+  next.pass(5)
+  await next.engine.tick()
+  const { articles } = await next.client.call('articles.list', { view: 'bookmarks' })
+  expect(articles).toMatchObject([{ id: ids[0], read: false }])
 })
 
 test('finds imported bookmarks, and nobody gets at those of others by their id', async () => {
@@ -269,6 +320,53 @@ test('gives two articles with the same title and day two files', async () => {
   expect(names[1]).toMatch(/Morning briefing \((Alpha|Beta), \w{4}\)\.md$/)
 })
 
+test('gives each summary of a day a file of its own, once for all devices', async () => {
+  const { disk, files } = sharedFiles()
+  const laptop = await setup(pages(), { files, kind: 'desktop' })
+  await laptop.client.call('feeds.add', { url: feed })
+  await laptop.client.call('settings.update', { markdown: { folder: 'vault' } })
+  for (let count = 0; count < 3; count++) {
+    await laptop.client.call('summaries.create', { period: 'day' })
+    laptop.pass(1)
+  }
+  await laptop.engine.tick()
+  const names = [...disk.keys()]
+  expect(names).toEqual([
+    'vault/Summaries/2026-12-23 Wednesday 23 December.md',
+    expect.stringMatching(/23 December \(day, \w{4}\)\.md$/),
+    expect.stringMatching(/23 December \(day, \w{4}\)\.md$/),
+  ])
+
+  // A second device adds nothing, also to a folder from a version that did not name its summaries.
+  const data = await laptop.client.call('data.export', {})
+  const addSecond = async () => {
+    const { client, engine } = await setup({}, { files, kind: 'desktop' })
+    await client.call('data.import', { data })
+    await client.call('settings.update', { markdown: { folder: 'vault' } })
+    await engine.tick()
+    return [...disk.keys()]
+  }
+  expect(await addSecond()).toEqual(names)
+  for (const name of names.slice(1)) disk.delete(name)
+  for (const [name, text] of disk) disk.set(name, text.replace(/^flugpost: .+\n/m, ''))
+  expect(await addSecond()).toEqual(names.slice(0, 1))
+})
+
+test('writes the bookmarks of a long time into a new folder at once', async () => {
+  const { disk, files } = sharedFiles()
+  const items = Array.from({ length: 45 }, (_, index) => ({ title: `Day ${index}` }))
+  const { client, engine } = await setup({ [feed]: rss('Alpha', items) }, { files })
+  await client.call('feeds.add', { url: feed })
+  const { articles } = await client.call('articles.list', { limit: 100 })
+  await client.call('articles.mark', { ids: articles.map(({ id }) => id), bookmarked: true })
+  await client.call('settings.update', {
+    markdown: { folder: 'vault', fullText: false },
+    digests: { daily: false },
+  })
+  await engine.tick()
+  expect(disk.size).toBe(45)
+})
+
 test('sends bookmarks and alerts to a connection and tries again after a failure', async () => {
   const app = await setup(pages())
   const { client, engine, pages: web, requests, pass } = app
@@ -308,6 +406,39 @@ test('sends bookmarks and alerts to a connection and tries again after a failure
   const [connection] = await client.call('connections.list', {})
   expect(connection).toMatchObject({ waiting: 0, lost: 0, error: null })
   expect(JSON.stringify(connection)).not.toContain('hook.example')
+})
+
+test('changes the entry of a bookmark at a service, also when its note comes months later', async () => {
+  const app = await setup(pages())
+  const { client, engine, pages: web, requests, pass } = app
+  web['https://api.raindrop.io/rest/v1/raindrop'] = '{"item":{"_id":7}}'
+  web['https://api.raindrop.io/rest/v1/raindrop/7'] = '{"item":{"_id":7}}'
+  await client.call('feeds.add', { url: feed })
+  const { id: connection } = await client.call('connections.save', {
+    connector: 'raindrop',
+    values: { key: 'k' },
+    sends: { bookmarks: true },
+  })
+  pass(1)
+  const id = await bookmark(app, 'One')
+  await engine.tick()
+  pass(75 * 24 * 60)
+  await engine.prune()
+  requests.length = 0
+  await client.call('articles.note', { id, text: 'Later' })
+  pass(1)
+  await engine.tick()
+  const sent = requests.filter(({ url }) => url.includes('raindrop'))
+  expect(sent.map(({ url }) => url)).toEqual(['https://api.raindrop.io/rest/v1/raindrop/7'])
+
+  // What is left of a service that is gone does not stay for as long as the bookmark.
+  const { db } = engine.system
+  await db.run(
+    "INSERT INTO deliveries SELECT user_id, 'gone', item_id, version, sent_at, 0, NULL, NULL, NULL, NULL FROM deliveries",
+  )
+  pass(75 * 24 * 60)
+  await engine.prune()
+  expect(await db.all('SELECT target FROM deliveries')).toEqual([{ target: connection }])
 })
 
 test('knows how to talk to every service', async () => {
@@ -537,6 +668,13 @@ test('nobody writes into the bookmarks of someone else through sync', async () =
     (await person?.call('articles.list', { view: 'bookmarks' }))?.articles.map(({ title }) => title)
   expect(await titles(ada)).toEqual(['Forged by Ada'])
   expect(await titles()).toEqual(['One'])
+  // The feed that holds it for one person cannot be given to others either.
+  const { system } = engine
+  const owner = engine.client(await createUser(system, { name: 'Cleo', role: 'owner' }), 'owner')
+  const own = await system.db.all<{ id: string }>("SELECT id FROM feeds WHERE url LIKE '%#only-%'")
+  expect(own).toHaveLength(2)
+  await owner.call('groups.save', { name: 'All', members: [], feeds: own.map(({ id }) => id) })
+  expect(await owner.call('groups.list', {})).toMatchObject([{ feeds: [] }])
   // Devices know the article by one name only.
   const back = await ben?.call('sync.exchange', { data: snapshots[1] })
   expect(back?.bookmarks.map(({ id }) => id)).toEqual(snapshots[1]?.bookmarks.map(({ id }) => id))
@@ -547,6 +685,137 @@ test('nobody writes into the bookmarks of someone else through sync', async () =
   expect(await titles(ada)).toEqual(['One'])
   expect(await titles()).toEqual(['One'])
   expect((await ben?.call('sync.exchange', { data: snapshots[1] }))?.bookmarks).toHaveLength(1)
+})
+
+test('nothing is left of a person who was removed while their phone was syncing', async () => {
+  const { engine } = await setup(pages())
+  const { system } = engine
+  const add = async (name: string) => {
+    const id = await createUser(system, { name, role: 'member' })
+    return { id, client: engine.client(id, 'member') }
+  }
+  const [ada, ben] = [await add('Ada'), await add('Ben')]
+  const phone = await setup(pages())
+  await phone.client.call('feeds.add', { url: feed })
+  await bookmark(phone, 'One')
+  const data = await phone.client.call('data.export', {})
+  await ada.client.call('sync.exchange', { data })
+  // The server let the phone in before the person was removed, and stores what it sent after that.
+  await removeUser(forUser(system, ada.id), ben.id)
+  await ben.client.call('sync.exchange', { data })
+  // What an administrator shares belongs to nobody in particular, but it has to stay.
+  await writeConfig(
+    forUser(system, ada.id, 'owner'),
+    { connections: [], roles: {}, monthlyTokens: 5 },
+    true,
+  )
+  await engine.prune()
+  expect(await readShared(system)).toMatchObject({ monthlyTokens: 5 })
+  const count = async (id: string) =>
+    (
+      await system.db.all<{ count: number }>(
+        `SELECT (SELECT count(*) FROM marks WHERE user_id = ?1) + (SELECT count(*) FROM subscriptions WHERE user_id = ?1)
+          + (SELECT count(*) FROM settings WHERE user_id = ?1) AS count`,
+        [id],
+      )
+    )[0]?.count
+  expect(await count(ben.id)).toBe(0)
+  expect(await count(ada.id)).toBeGreaterThan(1)
+})
+
+test('what was read on a phone is read in the browser, also with its longer text for only one of two people', async () => {
+  const { engine, pass } = await setup(pages())
+  const [ada, ben] = await Promise.all(
+    ['Ada', 'Ben'].map(async (name) =>
+      engine.client(await createUser(engine.system, { name, role: 'member' }), 'member'),
+    ),
+  )
+  const phone = await setup(pages())
+  await phone.client.call('feeds.add', { url: feed })
+  // The phone has loaded the whole article, and the server hears of it before it visits the feed.
+  const id = await bookmark(phone, 'One')
+  const { db } = phone.engine.system
+  const long = `<p>${'The harbour is closed until the storm is over. '.repeat(40)}</p>`
+  await db.run('UPDATE articles SET full_content = ?, words = 360 WHERE id = ?', [long, id])
+  await phone.client.call('articles.mark', { ids: [id], read: true })
+  const sync = async () =>
+    ada?.call('sync.exchange', { data: await phone.client.call('data.export', {}) })
+  await sync()
+  for (const person of [ada, ben]) await person?.call('feeds.add', { url: feed })
+  const unread = async (person = ada) =>
+    (await person?.call('articles.list', { view: 'unread' }))?.articles
+      .map(({ title }) => title)
+      .toSorted()
+  for (const isRead of [true, false, true]) {
+    pass(1)
+    phone.pass(1)
+    await phone.client.call('articles.mark', { ids: [id], read: isRead })
+    await sync()
+    expect(await unread()).toEqual(isRead ? ['Two'] : ['One', 'Two'])
+  }
+  expect(await unread(ben)).toEqual(['One', 'Two'])
+  // Nobody else gets the text.
+  const { articles = [] } = (await ben?.call('articles.list', { query: 'storm' })) ?? {}
+  expect(articles).toEqual([])
+  expect((await sync())?.bookmarks.map(({ content }) => content)).toEqual([long])
+})
+
+test('nobody opens an article of someone else by naming it in a file', async () => {
+  const { engine } = await setup({ [feed]: rss('Alpha', [{ title: 'Narwhal' }]) })
+  const [ada, ben] = await Promise.all(
+    ['Ada', 'Ben'].map(async (name) =>
+      engine.client(await createUser(engine.system, { name, role: 'member' }), 'member'),
+    ),
+  )
+  await ada?.call('feeds.add', { url: feed })
+  const id = (await ada?.call('articles.list', { view: 'all' }))?.articles[0]?.id ?? ''
+  // The email has not arrived yet.
+  const email = 'mail-abcdefghijklmnopqrstuvwx-1'
+  const data = await ben?.call('data.export', {})
+  const file = {
+    ...data,
+    marks: [id, email].map((id) => [id, 0, start, null, 0, start, null, start, 0]),
+  }
+  await ben?.call('data.import', { data: file })
+  expect((await ben?.call('data.export', {}))?.marks).toEqual([])
+  await expect(ben?.call('articles.mark', { ids: [id], read: true })).rejects.toThrow()
+
+  // A bookmark from another device brings its own text, and Ben sees no other.
+  await ada?.call('articles.mark', { ids: [id], bookmarked: true })
+  const { bookmarks = [] } = (await ada?.call('data.export', {})) ?? {}
+  const own = bookmarks.map((entry) => ({ ...entry, title: 'Kept by Ben' }))
+  await ben?.call('sync.exchange', { data: { ...file, bookmarks: own } })
+  const kept = await ben?.call('articles.list', { view: 'bookmarks' })
+  expect(kept?.articles.map(({ title }) => title)).toEqual(['Kept by Ben'])
+})
+
+test('a note from a device and one from the browser about the same article both stay', async () => {
+  const whole = `<p>${'The harbour is closed until the storm is over. '.repeat(40)}</p>`
+  const laptop = await setup({ [feed]: rss('Alpha', [{ title: 'One', text: whole }]) })
+  await laptop.client.call('feeds.add', { url: feed })
+  const id = await bookmark(laptop, 'One')
+  await laptop.client.call('articles.note', { id, text: 'From the laptop' })
+
+  const { engine, pages: web, pass } = await setup(pages())
+  const [ada] = await Promise.all(
+    ['Ada', 'Ben'].map(async (name) =>
+      engine.client(await createUser(engine.system, { name, role: 'member' }), 'member'),
+    ),
+  )
+  await ada?.call('data.import', { data: await laptop.client.call('data.export', {}) })
+  // The feed sends less than the laptop has, so its text stays beside the article until the whole one is here.
+  await engine.tick()
+  await ada?.call('articles.note', { id, text: 'From the browser' })
+  await laptop.client.call('data.import', { data: await ada?.call('data.export', {}) })
+  await engine.system.db.run('UPDATE articles SET full_content = ? WHERE id = ?', [whole, id])
+  web[feed] = rss('Alpha', [{ title: 'New' }, { title: 'One' }])
+  pass(24 * 60)
+  await engine.tick()
+  await laptop.client.call('data.import', { data: await ada?.call('data.export', {}) })
+  for (const client of [ada, laptop.client])
+    expect((await client?.call('articles.get', { id }))?.noteText).toBe(
+      'From the browser\n\nFrom the laptop',
+    )
 })
 
 test('a feed of two groups gets the folder of one of them', async () => {
@@ -596,13 +865,24 @@ test('gives a group its feeds and takes them back', async () => {
   await expect(member.call('feeds.remove', { id: feedId })).rejects.toThrow(
     'comes from the group Press',
   )
+  // A phone does not know about groups and removes it. The answer of the server has to win there.
+  const data = await member.call('data.export', {})
+  const feeds = data.feeds.map((entry) => ({ ...entry, deleted: true, updatedAt: start + 1000 }))
+  const answer = await member.call('sync.exchange', { data: { ...data, feeds } })
+  expect(answer.feeds).toMatchObject([{ deleted: false, updatedAt: start + 1001 }])
   await expect(member.call('accounts.list', {})).rejects.toThrow('Only an administrator')
   await owner.call('groups.save', { id: groupId, name: 'Media', members: [id], feeds: [feedId] })
   expect((await member.call('feeds.list', {})).folders.map(({ name }) => name)).toEqual(['Media'])
+  const reloaded: (string | undefined)[] = []
+  engine.subscribe(
+    (event) =>
+      event.type === 'changed' && event.topics.includes('lists') && reloaded.push(event.userId),
+  )
   await owner.call('groups.save', { id: groupId, name: 'Media', members: [], feeds: [feedId] })
   expect(await member.call('feeds.list', {})).toMatchObject({ feeds: [], folders: [] })
+  expect(reloaded).toEqual([id])
   // Someone who is invited into a group has its feeds from the first day.
   const { id: newcomer } = await owner.call('accounts.invite', { name: 'Cleo', groups: [groupId] })
-  const { feeds, folders } = await engine.client(newcomer, 'member').call('feeds.list', {})
-  expect([feeds.length, folders[0]?.name]).toEqual([1, 'Media'])
+  const seen = await engine.client(newcomer, 'member').call('feeds.list', {})
+  expect([seen.feeds.length, seen.folders[0]?.name]).toEqual([1, 'Media'])
 })

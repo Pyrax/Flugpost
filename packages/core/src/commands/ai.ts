@@ -4,18 +4,21 @@ import { ask } from '../ai/ask.ts'
 import {
   type AiConfig,
   type AiRole,
+  assertMine,
   type Connection,
   readConfig,
   readShared,
   writeConfig,
 } from '../ai/connections.ts'
 import { isOfPhone } from '../ai/device.ts'
-import { listModels, usual } from '../ai/models.ts'
+import { listModels, noList, usual } from '../ai/models.ts'
 import { type Provider, providerOf, providers } from '../ai/providers.ts'
 import { isWrittenIn, type Rewritten, rewriteArticle } from '../ai/rewrite.ts'
 import { restOf, translationFor } from '../ai/translate.ts'
 import { tokensThisMonth, usageThisMonth } from '../ai/usage.ts'
+import { onlyLast, stopWish } from '../ai/wishes.ts'
 import { htmlToText } from '../content/text.ts'
+import { shownText } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { newId } from '../id.ts'
 import { assertOpen } from '../mail/privacy.ts'
@@ -26,8 +29,20 @@ import { wholeArticle } from './whole.ts'
 
 const roles = z.enum(['texts', 'chat', 'decisions'])
 
-const configOf = (context: Context, shared: boolean) =>
-  shared ? readShared(context) : readConfig(context, context.userId)
+/** Two connections of the same service are told apart by a number. */
+function numbered(config: AiConfig): AiConfig {
+  const names = new Set<string>()
+  const connections = config.connections.map((connection) => {
+    let { name } = connection
+    for (let n = 2; names.has(name); n++) name = `${connection.name} ${n}`
+    names.add(name)
+    return { ...connection, name }
+  })
+  return { ...config, connections }
+}
+
+const configOf = async (context: Context, shared: boolean) =>
+  numbered(await (shared ? readShared(context) : readConfig(context, context.userId)))
 
 /** Connections as interfaces see them. A key never leaves the engine again. */
 const publicView = (config: AiConfig) => ({
@@ -62,8 +77,8 @@ const state = command({
   async run(context) {
     const { db, userId } = context
     const [own, shared, used, usedShared, usage, ...troubles] = await Promise.all([
-      readConfig(context, userId),
-      readShared(context),
+      configOf(context, false),
+      configOf(context, true),
       tokensThisMonth(context, userId),
       tokensThisMonth(context, userId, true),
       usageThisMonth(context, userId),
@@ -106,101 +121,166 @@ function addressOf(provider: Provider, typed?: string, account = ''): string | u
     : typed
 }
 
-const addConnection = command({
-  summary: 'Connect an AI service or an AI program on this computer',
-  effect: 'write',
-  access: 'person',
-  input: z.object({
-    provider: z.string(),
-    name: z.string().trim().max(60).optional(),
-    baseUrl: webAddress.optional(),
-    account: z
-      .string()
-      .max(500)
-      .optional()
-      .describe('Cloudflare only: the account ID, or an address of the dashboard that contains it'),
-    key: z
-      .string()
-      .trim()
-      .max(500)
-      // Examples show the key with this word in front.
-      .transform((key) => key.replace(/^Bearer\s+/i, ''))
-      .optional(),
-    shared: z
-      .boolean()
-      .default(false)
-      .describe('Administrators only: everyone on this server may use it'),
-  }),
-  async run(context, { shared, account, ...input }) {
-    const provider = available(context).find(({ id }) => id === input.provider)
-    if (!provider) throw new UserError('This AI is not available here.')
-    if (shared && provider.kind === 'program')
-      throw new UserError('A program is only for administrators and cannot be shared.')
-    const baseUrl = addressOf(provider, input.baseUrl, account)
-    if (provider.keyUrl && !input.key) throw new UserError('Enter the API key.')
-    const connection: Connection = {
-      ...input,
-      ...(baseUrl ? { baseUrl } : {}),
-      id: newId(context.now()),
-      // Several services of one's own are told apart by their address.
-      name:
-        input.name || (provider.id === 'custom' && baseUrl ? new URL(baseUrl).host : provider.name),
-    }
-    const models = await listModels(context, provider, connection)
-    if (provider.privacy === 'local' && models.length === 0)
-      throw new UserError(`${provider.name} has no model yet that can write. Load one in it first.`)
-    if (provider.kind === 'program') await tryOut(context, provider, connection)
-    const config = await configOf(context, shared)
-    const pick = (role: AiRole) => ({
-      connection: connection.id,
-      model: usual(provider, models, role),
-    })
-    const { texts } = config.roles
-    const isPhone = config.connections.some(
-      (entry) => entry.id === texts?.connection && isOfPhone(entry),
+const connecting = z.object({
+  id: z
+    .string()
+    .optional()
+    .describe('The connection to change. It keeps its jobs, and whatever is left out here'),
+  provider: z.string(),
+  name: z.string().trim().max(60).optional(),
+  baseUrl: webAddress.optional(),
+  account: z
+    .string()
+    .max(500)
+    .optional()
+    .describe('Cloudflare only: the account ID, or an address of the dashboard that contains it'),
+  key: z
+    .string()
+    .trim()
+    .max(500)
+    // Examples show the key with this word in front. Signs that nobody sees come along from some pages.
+    .transform((key) => key.replace(/^Bearer\s+/i, '').replace(/[\s\p{Cf}]/gu, ''))
+    // Nothing else can be sent, and the service would seem to be out of reach.
+    .refine(
+      (key) => /^[!-~]*$/.test(key),
+      'This key contains a sign that no key has. Copy it again at the service.',
     )
-    await writeConfig(
-      context,
-      {
-        ...config,
-        // Someone pays for what everyone uses, so it starts with a limit.
-        monthlyTokens: config.monthlyTokens ?? (shared ? 1_000_000 : undefined),
-        connections: [...config.connections, connection],
-        roles: {
-          texts: texts ?? pick('texts'),
-          chat: config.roles.chat ?? pick('chat'),
-          // Decision models cost money at some services, so a free setup is not changed without asking.
-          decisions:
-            config.roles.decisions ??
-            (provider.decisions && provider.id !== 'openrouter' ? pick('decisions') : undefined),
-        },
-        textsWithoutPhone: config.textsWithoutPhone ?? (isPhone ? pick('texts') : undefined),
-      },
-      shared,
-    )
-    await forgetTrouble(context)
-    return { id: connection.id, name: connection.name, models }
-  },
+    .optional(),
+  model: z
+    .string()
+    .trim()
+    .max(200)
+    .optional()
+    .describe('The name of a model, for a service that does not list what it has'),
+  shared: z
+    .boolean()
+    .default(false)
+    .describe('Administrators only: everyone on this server may use it'),
 })
 
-/** What went wrong with the connections of before says nothing about the ones of now. */
-export async function forgetTrouble({ db, userId, now, changed }: Context) {
-  await db.batch(
-    ['ai', 'summaries'].map((step) => writeValue(userId, troubleKey(step), null, now())),
-  )
-  changed('ai')
+/** The connection as someone typed it. What they left out stays as it was in `old`. */
+function connectionOf(
+  context: Context,
+  provider: Provider,
+  { account, shared: _, ...typed }: z.output<typeof connecting>,
+  old?: Connection,
+): Connection {
+  const isSame = old && !typed.baseUrl && !account
+  const baseUrl = isSame ? old.baseUrl : addressOf(provider, typed.baseUrl, account)
+  const key = typed.key || old?.key
+  if (provider.keyUrl && !key) throw new UserError('Enter the API key.')
+  // Several services of one's own are told apart by their address.
+  const usualName = provider.id === 'custom' && baseUrl ? new URL(baseUrl).host : provider.name
+  return {
+    id: old?.id ?? newId(context.now()),
+    provider: provider.id,
+    name: typed.name || (old?.baseUrl === baseUrl && old?.name) || usualName,
+    baseUrl,
+    key,
+    model: (typed.model ?? old?.model) || undefined,
+  }
 }
 
-async function tryOut(context: Context, provider: Provider, connection: Connection) {
+/** The model that someone typed at first may be gone by now, so the one that has a job stands for it. */
+function connectionAtWork({ connections, roles }: AiConfig, id?: string): Connection | undefined {
+  const found = connections.find((entry) => entry.id === id)
+  const job = Object.values(roles).find((role) => role?.connection === id && role.model)
+  return found?.model && job ? { ...found, model: job.model } : found
+}
+
+/** Finds out whether a connection works, and which models it has. */
+async function tryConnection(context: Context, provider: Provider, connection: Connection) {
+  const models = await listModels(context, provider, connection)
+  if (provider.privacy === 'local' && models.length === 0)
+    throw new UserError(`${provider.name} has no model yet that can write. Load one in it first.`)
+  if (provider.id === 'custom' && models.length === 0) throw new UserError(noList)
+  if (provider.kind !== 'program' && !connection.model) return models
+  const model = connection.model ?? (provider.id === 'claude-code' ? 'haiku' : '')
   await ask(
     context,
-    { provider, connection, model: provider.id === 'claude-code' ? 'haiku' : '' },
+    { provider, connection, model },
     {
       system: 'Answer with one word.',
       messages: [{ role: 'user', text: 'Say ready.' }],
       maxTokens: 20,
     },
   )
+  return models
+}
+
+/** Adds a connection. It gets the jobs that nothing does yet. */
+function withConnection(
+  config: AiConfig,
+  provider: Provider,
+  connection: Connection,
+  models: string[],
+): AiConfig {
+  const pick = (role: AiRole) => ({
+    connection: connection.id,
+    model: connection.model ?? usual(provider, models, role),
+  })
+  const { texts, chat, decisions } = config.roles
+  const isPhone = config.connections.some(
+    (entry) => entry.id === texts?.connection && isOfPhone(entry),
+  )
+  return {
+    ...config,
+    connections: [...config.connections, connection],
+    roles: {
+      texts: texts ?? pick('texts'),
+      chat: chat ?? pick('chat'),
+      // Decision models cost money at some services, so a free setup is not changed without asking.
+      decisions:
+        decisions ??
+        (provider.decisions && provider.id !== 'openrouter' ? pick('decisions') : undefined),
+    },
+    textsWithoutPhone: config.textsWithoutPhone ?? (isPhone ? pick('texts') : undefined),
+  }
+}
+
+const addConnection = command({
+  summary:
+    'Connect an AI service or an AI program on this computer, or change the key or address of one',
+  effect: 'write',
+  access: 'person',
+  input: connecting,
+  async run(context, input) {
+    const { shared, id } = input
+    // Otherwise, someone could send the key that everyone uses to an address of their own.
+    assertMine(context, shared)
+    const old = connectionAtWork(await configOf(context, shared), id)
+    if (id && !old) throw new UserError('This connection no longer exists.', 404)
+    const provider = available(context).find((entry) => entry.id === input.provider)
+    if (!provider || (old && old.provider !== provider.id))
+      throw new UserError('This AI is not available here.')
+    if (shared && provider.kind === 'program')
+      throw new UserError('A program is only for administrators and cannot be shared.')
+    const connection = connectionOf(context, provider, input, old)
+    const models = await tryConnection(context, provider, connection)
+    const config = await configOf(context, shared)
+    const next = numbered(
+      old
+        ? {
+            ...config,
+            connections: config.connections.map((entry) => (entry.id === id ? connection : entry)),
+          }
+        : withConnection(config, provider, connection, models),
+    )
+    // Someone pays for what everyone uses, so it starts with a limit.
+    next.monthlyTokens ??= shared ? 1_000_000 : undefined
+    await writeConfig(context, next, shared)
+    await forgetTrouble(context)
+    const name = next.connections.find((entry) => entry.id === connection.id)?.name ?? ''
+    return { id: connection.id, name, models }
+  },
+})
+
+/** What went wrong with the connections and settings of before says nothing about the ones of now. */
+export async function forgetTrouble({ db, userId, now, changed }: Context) {
+  await db.batch(
+    ['ai', 'summaries'].map((step) => writeValue(userId, troubleKey(step), null, now())),
+  )
+  changed('ai')
 }
 
 const removeConnection = command({
@@ -285,10 +365,14 @@ const limitShared = command({
 async function save(
   context: Context,
   { id, full, teaser, editedAt }: Article,
-  { title, content, model, prompt }: Omit<Rewritten, 'content'> & { content: string | null },
+  { content, model, prompt, ...written }: Omit<Rewritten, 'content'> & { content: string | null },
 ): Promise<void> {
   const { db, userId, now } = context
   const { editedAt: newest } = await articleCommands['articles.get'].run(context, { id })
+  const isEdited = newest !== null && newest !== editedAt
+  // Lists would show a title that the website may just have taken back.
+  const title = isEdited ? null : written.title
+  if (title === null && content === null) return
   await db.run(
     `INSERT INTO ai_texts (user_id, article_id, title, model, prompt, content, content_model, content_prompt, content_is_start, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET title = coalesce(excluded.title, title),
@@ -306,15 +390,15 @@ async function save(
       ...[userId, id, title, model, prompt, content, content && model, content && prompt],
       Number(!full && teaser === undefined),
       // What the website has edited in the meantime is not in it.
-      newest === null || newest === editedAt ? now() : newest - 1,
+      isEdited ? newest - 1 : now(),
     ],
   )
 }
 
-const textOf = ({ title, change, content, lang }: Article) => ({
-  title: change?.originalTitle ?? title,
-  text: htmlToText(content),
-  lang,
+const textOf = (article: Article) => ({
+  title: article.change?.originalTitle ?? article.title,
+  text: htmlToText(shownText(article)),
+  lang: article.lang,
 })
 
 const rewrite = command({
@@ -329,24 +413,43 @@ const rewrite = command({
   }),
   async run(context, { id, style, language, wishes }) {
     const { db, userId, changed } = context
-    await assertOpen(context, id)
-    const article = await wholeArticle(context, id)
-    const { ai } = await readSettings(db, userId)
-    const target = language || ai.language
-    if (style === 'translate' && !target) throw new UserError('Choose a language first.')
-    const wish = { ...textOf(article), style, language: target, wishes }
-    const work = rewriteArticle(context, wish).then((written) => save(context, article, written))
-    const isOver = () => {}
-    rewriting.set(userId, work.then(isOver, isOver))
-    await work
-    // Whoever asks for a new version wants to see it.
-    await db.run('UPDATE ai_texts SET hidden = 0 WHERE user_id = ? AND article_id = ?', [
-      userId,
-      id,
-    ])
-    changed('articles')
-    return articleCommands['articles.get'].run(context, { id })
+    const read = () => articleCommands['articles.get'].run(context, { id })
+    const what = JSON.stringify([style, language, wishes])
+    const last = await onlyLast(ofPerson(context, id), what, async (signal) => {
+      await assertOpen(context, id)
+      const article = await wholeArticle(context, id)
+      const { ai } = await readSettings(db, userId)
+      const target = language || ai.language
+      if (style === 'translate' && !target) throw new UserError('Choose a language first.')
+      const wish = { ...textOf(article), style, language: target, wishes, signal }
+      // From the title alone, an AI would make something up. It can still translate the title.
+      if (style !== 'translate' && !wish.text.trim())
+        throw new UserError('This article has no text that AI could rewrite.')
+      const work = rewriteArticle(context, wish).then(({ content, ...written }) => {
+        signal.throwIfAborted()
+        return save(context, article, { ...written, content: content || null })
+      })
+      const isOver = () => {}
+      rewriting.set(userId, work.then(isOver, isOver))
+      await work
+      // Whoever asks for a new version wants to see it.
+      await db.run('UPDATE ai_texts SET hidden = 0 WHERE user_id = ? AND article_id = ?', [
+        userId,
+        id,
+      ])
+      changed('articles')
+      return read()
+    })
+    return last ?? read()
   },
+})
+
+const stopRewrite = command({
+  summary: 'Stop to rewrite an article. The version that is there stays',
+  effect: 'write',
+  access: 'person',
+  input: z.object({ id: z.string() }),
+  run: async (context, { id }) => stopWish(ofPerson(context, id)),
 })
 
 const showOriginal = command({
@@ -466,6 +569,7 @@ export const aiCommands = {
   'ai.assign': assign,
   'ai.limitShared': limitShared,
   'articles.rewrite': rewrite,
+  'articles.stopRewrite': stopRewrite,
   'articles.translate': translate,
   'articles.leave': leave,
   'articles.showOriginal': showOriginal,

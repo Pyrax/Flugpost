@@ -3,41 +3,51 @@ import { clouds, registrationOf, SignedOutError } from './clouds/index.ts'
 import type { CloudKind, Invitation } from './clouds/types.ts'
 import { type Context, UserError } from './context.ts'
 import type { Db } from './db.ts'
-import { exchange, keepProgress } from './exchange.ts'
+import { exchange, keepProgress, noServer } from './exchange.ts'
 import { isUntrusted, noTrust } from './http.ts'
+import { isHeldUp, isWebPage, signInFirst } from './online.ts'
 import {
-  inTurn,
   isCurrent,
   type Place,
   readPlace,
   readProgress,
+  readStatus,
   type SyncState,
   syncState,
   writePlace,
 } from './places.ts'
 import { readValue, saveValue } from './settings.ts'
+import { inTurn } from './turns.ts'
 
 const openKey = 'secret:sync-open'
 
-/** The new place counts as soon as a first round worked there. Until then the old one stays. */
+/**
+ * The new place counts as soon as it was reached. Until then the old one stays. A first round can take hundreds of
+ * requests, and what got lost on the way comes with the next one. Settings say so until then.
+ */
 export async function connect(context: Context, place: Place): Promise<SyncState> {
   const progress = await exchange({ context, place, before: { at: 0 }, isWanted: async () => true })
-  if (progress.error) throw new (progress.signedOut ? SignedOutError : UserError)(progress.error)
+  const { error, signedOut, isReached } = progress
+  if (error && (signedOut || !isReached)) throw new (signedOut ? SignedOutError : UserError)(error)
   await writePlace(context, place, progress)
   return syncState(context)
 }
 
-export async function syncNow(context: Context): Promise<SyncState> {
+/** `isAsked` when a person wants it. Then it also tries again what has failed before. */
+export async function syncNow(context: Context, isAsked = true): Promise<SyncState> {
   const id = (await readPlace(context))?.id
   await inTurn(context, `round ${id}`, async () => {
     // The round before may have brought new tokens, or the person chose another place.
     const place = await readPlace(context)
     if (!place || place.id !== id) return
     const before = (await readProgress(context)) ?? { at: 0 }
-    const isWanted = () => isCurrent(context, place)
-    const round = { context, place, before, isWanted }
+    // On Android, the background may have done a round of its own while the window slept in the middle of this one.
+    const isWanted = async () =>
+      (await isCurrent(context, place)) && ((await readStatus(context))?.at ?? 0) === before.at
+    const round = { context, place, before, isWanted, isAsked }
     await keepProgress(round, await exchange(round))
-    context.changed('settings')
+    // Not the settings, because then everything that is open would be loaded again every five minutes.
+    context.changed('connections')
   })
   return syncState(context)
 }
@@ -87,6 +97,8 @@ async function keyFor(
     })
   if (response.status === 403)
     throw new UserError('This code was used already or is too old. Make a new one on the server.')
+  if (response.ok && isWebPage(response.text))
+    throw new UserError((await isHeldUp(context, url)) ? signInFirst : noServer(url))
   const { key } = (response.ok ? JSON.parse(response.text) : {}) as { key?: string }
   if (!key) throw new UserError(`The server answered with error ${response.status}.`)
   return key
@@ -100,11 +112,11 @@ export async function syncIfDue(context: Context, pause = 5 * minute): Promise<v
   if (open?.code && context.now() < open.until)
     await finishCloud(context, open.kind, undefined, true).catch(() => {})
   if (!(await readPlace(context))) return
-  const { at = 0, signedOut } = (await readProgress(context)) ?? {}
+  const { at = 0, signedOut } = (await readStatus(context)) ?? {}
   // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
   const every = signedOut ? 24 * 60 * minute : pause
   // A time that lies ahead is from a clock that was wrong for a moment.
-  if (Math.abs(context.now() - at) >= every) await syncNow(context)
+  if (Math.abs(context.now() - at) >= every) await syncNow(context, false)
 }
 
 /** A sign-in that is not finished yet. */
@@ -129,7 +141,7 @@ export const startCloud = (
       try {
         open = { kind, ...(await clouds[kind].start(context, registration)) }
       } catch (error) {
-        throw reachable(error, clouds[kind].name)
+        throw reachable(error, context, kind)
       }
       await writeOpen(context, open)
     }
@@ -160,7 +172,7 @@ export const finishCloud = (
     try {
       tokens = await clouds[kind].finish(context, registration, { key: open.key, code })
     } catch (error) {
-      const problem = reachable(error, clouds[kind].name)
+      const problem = reachable(error, context, kind)
       // The next question follows anyway, so a short break in the connection does not matter.
       if (problem.status === 503 && !code && context.now() < open.until) return 'waiting'
       // Someone who brought a wrong code may bring the right one next.
@@ -173,5 +185,10 @@ export const finishCloud = (
     return 'done'
   })
 
-const reachable = (error: unknown, name: string) =>
-  error instanceof UserError ? error : new UserError(`${name} could not be reached.`, 503)
+const reachable = (error: unknown, { host }: Context, kind: CloudKind) =>
+  error instanceof UserError
+    ? error
+    : new UserError(
+        `${clouds[kind].name} could not be reached.${host.kind === 'server' ? '' : ' Check your connection.'}`,
+        503,
+      )

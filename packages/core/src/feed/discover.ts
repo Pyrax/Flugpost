@@ -37,15 +37,17 @@ const guesses = [
 ]
 
 export function completeUrl(input: string): string | undefined {
-  const text = input.trim().replace(/^feed:(\/\/)?/i, '')
+  const text = input.trim().replace(/^(feed:(\/\/)?|mailto:)/i, '')
   // The part behind # marks bookmarks of one person, see sync.ts. Nobody else may read them.
   if (!text || /\s/.test(text) || text.includes('#only-')) return undefined
   const isComplete = /^https?:\/\//i.test(text)
   const url = safeUrl(isComplete ? text : `https://${text}`)
   if (!url || isComplete) return url
   // A single word is more likely a search than the name of a computer at home, unless a port follows.
-  const { hostname, port } = new URL(url)
+  const { hostname, port, username, password } = new URL(url)
   if (!hostname.includes('.') && !port) return undefined
+  // An email address is no website, and the name in it is nobody's business there.
+  if (username && !password) return undefined
   return isAtHome(url) ? url.replace('https:', 'http:') : url
 }
 
@@ -159,6 +161,13 @@ function problemAt({ id, name, refused }: FeedSource, url: string, status: numbe
     : `${name} has a problem right now or refuses this server (${status}). Try again later.`
 }
 
+export const isEmail = (text: string) => /^(mailto:)?[^@\s/:]+@[^@\s:]+$/i.test(text)
+
+export const nothingAt = (text: string): string =>
+  isEmail(text)
+    ? 'This looks like an email address. To read newsletters, choose “Follow emails” in the menu on the Feeds page.'
+    : `No articles were found at ${text}. Check the spelling, or try the name of the website.`
+
 /** Finds feeds at a service from whatever a person typed there. */
 export async function findAt(
   source: FeedSource,
@@ -234,12 +243,21 @@ const describe = (url: string, feed: ParsedFeed): FeedCandidate => ({
 
 function feedLinks(html: string, base: string): string[] {
   const links = new Set<string>()
-  new Parser({
+  let depth = 0
+  const parser = new Parser({
+    // A page does not go this deep, and each step down takes the parser longer than the last.
+    onopentagname() {
+      if (++depth > 1000) parser.pause()
+    },
+    onclosetag() {
+      depth--
+    },
     onopentag(name, { rel = '', type = '', href }) {
       if (name !== 'link' || !/\balternate\b/i.test(rel) || !feedTypes.test(type)) return
       const url = safeUrl(href, base)
       if (url && !/\/comments\/feed|oembed|wp-json/.test(url)) links.add(url)
     },
-  }).end(html)
+  })
+  parser.end(html)
   return [...links]
 }

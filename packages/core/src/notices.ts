@@ -44,6 +44,12 @@ export const noticeStatement = (notice: NoticeInput): Statement => ({
   ],
 })
 
+/**
+ * What was in a feed when this person or this device came to it is its past. The device can come later: after a sync,
+ * from a backup, or when there was no connection.
+ */
+export const isNews = 'a.fetched_at > max(s.added_at, ifnull(f.first_at, 0)) + 60000'
+
 /** Tells a reader about new articles, no more often than they asked for. */
 export async function announceNews(context: Context): Promise<void> {
   const { db, userId, now: clock, changed } = context
@@ -60,7 +66,7 @@ export async function announceNews(context: Context): Promise<void> {
   }
   const sent = await readValue<number | null>(db, userId, 'news-sent')
   // They were off until now. What came in the meantime is not told afterwards.
-  if (sent === null) {
+  if (!sent) {
     const [top] = await db.all<{ n: number }>('SELECT ifnull(max(n), 0) AS n FROM articles')
     await db.batch([
       writeValue(userId, 'news-sent', now, now),
@@ -71,7 +77,7 @@ export async function announceNews(context: Context): Promise<void> {
   if (isQuiet(notifications, timeZone, now)) return
   const pause = notifications.everyMinutes * 60_000
   // A later time is from a clock that was ahead for a while.
-  const last = !sent || sent > now + pause ? now - pause : sent
+  const last = sent > now + pause ? now - pause : sent
   if (now - last < pause) return
   const seen = await readValue<number>(db, userId, 'device:news-seen')
   const articles = await db.all<{
@@ -91,7 +97,7 @@ export async function announceNews(context: Context): Promise<void> {
       JOIN subscriptions s ON s.feed_id = a.feed_id AND s.user_id = ? AND s.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN folders d ON d.user_id = s.user_id AND d.id = s.folder_id AND d.deleted = 0
-      WHERE a.fetched_at > ? AND (a.fetched_at > ? OR a.n > ?) AND a.fetched_at <= ? AND a.fetched_at > s.added_at + 60000 AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0
+      WHERE a.fetched_at > ? AND (a.fetched_at > ? OR a.n > ?) AND a.fetched_at <= ? AND ${isNews} AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0
       AND coalesce(json_extract(s.options, '$.notify'), json_extract(d.options, '$.notify'), 1) = 1 ORDER BY a.published_at DESC LIMIT 3`,
     [userId, userId, last - 60 * 60_000, last, seen ?? Number.MAX_SAFE_INTEGER, now],
   )
@@ -132,11 +138,34 @@ export async function announceNews(context: Context): Promise<void> {
 
 const pushKey = 'secret:push'
 
-export const readPushSubscriptions = async (context: Context) =>
-  (await readValue<PushSubscription[]>(context.db, context.userId, pushKey)) ?? []
+interface Browser extends PushSubscription {
+  /** With which it is signed in. Unknown for one that signed up for push before December 2026. */
+  session?: string
+}
 
-export const savePushSubscriptions = (context: Context, list: PushSubscription[]) =>
-  saveValue(context, pushKey, list)
+/** The browsers that hear of news while Flugpost is closed there. One that was signed out sees no more titles. */
+export async function readBrowsers({ db, userId, now }: Context): Promise<Browser[]> {
+  const browsers = (await readValue<Browser[]>(db, userId, pushKey)) ?? []
+  if (browsers.length === 0) return browsers
+  const rows = await db.all<{ id: string }>(
+    'SELECT id FROM sessions WHERE user_id = ? AND (expires_at IS NULL OR expires_at > ?)',
+    [userId, now()],
+  )
+  const sessions = new Set(rows.map(({ id }) => id))
+  return browsers.filter(({ session }) => !session || sessions.has(session))
+}
+
+export const saveBrowsers = (context: Context, list: Browser[]) => saveValue(context, pushKey, list)
+
+/**
+ * After someone signed out a browser. One whose session is not known may be the one that was meant. If it is another
+ * one, it signs up again as soon as Flugpost is opened there.
+ */
+export async function forgetUnknownBrowsers(context: Context): Promise<void> {
+  const browsers = await readBrowsers(context)
+  const known = browsers.filter(({ session }) => session)
+  if (known.length < browsers.length) await saveBrowsers(context, known)
+}
 
 /** Shows a notice in every browser and phone where the person allowed it, even while Flugpost is closed. */
 export async function pushOut(context: Context, id: string): Promise<void> {
@@ -151,21 +180,24 @@ export async function pushOut(context: Context, id: string): Promise<void> {
     'SELECT title, body, article_id AS articleId, summary_id AS summaryId FROM notices WHERE user_id = ? AND id = ?',
     [userId, id],
   )
-  const subscriptions = await readPushSubscriptions(context)
-  if (!notice || !host.sendPush || subscriptions.length === 0) return
+  const browsers = await readBrowsers(context)
+  if (!notice || !host.sendPush || browsers.length === 0) return
   const payload = JSON.stringify({ ...notice, body: notice.body.slice(0, 300) })
   const gone = new Set<string>()
   const results = await Promise.allSettled(
-    subscriptions.map(async (subscription) => {
-      if (!(await host.sendPush?.(subscription, payload))) gone.add(subscription.endpoint)
+    browsers.map(async ({ endpoint, keys }) => {
+      const isThere = await host.sendPush?.({ endpoint, keys }, payload)
+      if (!isThere) gone.add(endpoint)
+      return isThere
     }),
   )
   if (gone.size > 0)
-    await savePushSubscriptions(
+    await saveBrowsers(
       context,
-      subscriptions.filter(({ endpoint }) => !gone.has(endpoint)),
+      (await readBrowsers(context)).filter(({ endpoint }) => !gone.has(endpoint)),
     )
   // One browser that got it is enough. Trying again would show it twice there.
-  if (results.every(({ status }) => status === 'rejected'))
+  const hasArrived = results.some((result) => result.status === 'fulfilled' && result.value)
+  if (!hasArrived && results.some(({ status }) => status === 'rejected'))
     throw new UserError('No browser could be reached for a notification.')
 }

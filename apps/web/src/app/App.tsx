@@ -1,7 +1,7 @@
-import { useChatEvents } from '@flugpost/app/chat'
-import { queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
+import { closeChat, useChatEvents } from '@flugpost/app/chat'
+import { prepareData, queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
 import { editedFolder } from '@flugpost/app/folders'
-import { checkHome, isOnHome } from '@flugpost/app/home'
+import { checkHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { mailWindow } from '@flugpost/app/mail'
 import { ruleAbout } from '@flugpost/app/rule-about'
@@ -9,7 +9,6 @@ import { prepareToListen } from '@flugpost/app/speech'
 import { useSyncStopped } from '@flugpost/app/sync-stopped'
 import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
-import type { Query } from '@tanstack/react-query'
 import { Activity, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { AtWindow } from '../mouse/late.tsx'
 import { useNewArticleHooks } from '../plugins/news.ts'
@@ -28,6 +27,7 @@ import { serverOffer } from './arrivals.ts'
 import { isAsking } from './asking.ts'
 import { saveToBrowserFolder } from './folder.ts'
 import { homeStays } from './glide.ts'
+import { useTimeZone } from './journey.ts'
 import { useShortcuts } from './keys.ts'
 import { ChatPage, ChatPanel, PluginPage, Reader } from './late.tsx'
 import { softly, useMoves } from './moves.ts'
@@ -47,12 +47,20 @@ import {
   Welcome,
 } from './parts.tsx'
 import { prepare, prepareStart } from './prepare.ts'
-import { isList, navigate, type Route, readRoute, useReturnToPlace, useRoute } from './router.ts'
+import {
+  isList,
+  leadTo,
+  navigate,
+  type Route,
+  readRoute,
+  useFocusOnPage,
+  useReturnToPlace,
+  useRoute,
+} from './router.ts'
 import { useShell } from './shell.ts'
 import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
 import { usePageTitle, useUnseen } from './title.ts'
-import { followTimeZone } from './zone.ts'
 import './voice.ts'
 import { drawn } from './wait.ts'
 
@@ -88,6 +96,8 @@ function useTheme(): ThemeModule | undefined {
       (next) => {
         if (old) return
         const change = () => {
+          // Two changes behind a veil can end in the other order.
+          if (old) return
           applyLook(now)
           setTheme(next)
         }
@@ -111,12 +121,9 @@ function useTheme(): ThemeModule | undefined {
   return theme
 }
 
-/** Home keeps still while someone looks at it. */
-const staysOnHome = (query: Query) => isOnHome(query) && readRoute().view === 'home'
-
 export function App() {
   const client = useClient()
-  useLiveUpdates(client, staysOnHome, checkHome)
+  useLiveUpdates(client, checkHome)
   useChatEvents()
   const theme = useTheme()
   const { data: feeds, error } = useData('feeds.list')
@@ -135,7 +142,7 @@ export function App() {
     setSyncing(false)
     if (feeds?.feeds.length) setWelcoming(false)
   }
-  useTimeZone()
+  const zone = useTimeZone()
   useShell(Boolean(error || (theme && feeds && isComplete)))
   if (error && !feeds)
     return (
@@ -152,6 +159,8 @@ export function App() {
           onDone={() => {
             localStorage.setItem(startedKey, 'yes')
             setWelcoming(false)
+            // The button had the focus and is gone.
+            void drawn().then(() => document.querySelector<HTMLElement>('#main')?.focus())
           }}
           onSync={() => {
             navigate({ view: 'settings', id: 'sync' })
@@ -162,7 +171,7 @@ export function App() {
         <Toasts />
       </Suspense>
     )
-  return <Main theme={theme} />
+  return <Main key={zone} theme={theme} />
 }
 
 /** The first page appears as a whole. On a slow server it does not have to be complete. */
@@ -206,20 +215,6 @@ function titleOf({ view, id, article }: Route): string | undefined {
   return title && !article ? t(title) : undefined
 }
 
-function useTimeZone() {
-  const client = useClient()
-  const { data: settings } = useData('settings.get')
-  const zone = settings?.timeZone
-  useEffect(() => {
-    if (!zone) return
-    // A phone may keep the page for days.
-    const look = () => document.hidden || void followTimeZone(client).catch(() => {})
-    look()
-    document.addEventListener('visibilitychange', look)
-    return () => document.removeEventListener('visibilitychange', look)
-  }, [client, zone])
-}
-
 function Main({ theme }: { theme: ThemeModule }) {
   const client = useClient()
   const route = useRoute()
@@ -228,11 +223,12 @@ function Main({ theme }: { theme: ThemeModule }) {
   useNewArticleHooks()
   useAlerts()
   useUnseen()
-  useSyncStopped(route.view === 'settings', () => navigate({ view: 'settings', id: 'sync' }))
+  useSyncStopped(route.view === 'settings', () => leadTo({ view: 'settings', id: 'sync' }))
   useFolderSaving()
   useMoves((route, isReturn) => prepare(client, route, isReturn))
   useMoveSound(route)
   useReturnToPlace(route)
+  useFocusOnPage(route)
   const isRule = Boolean(ruleAbout.use())
   const isFolder = Boolean(editedFolder.use())
   const isMail = Boolean(mailWindow.use())
@@ -243,9 +239,13 @@ function Main({ theme }: { theme: ThemeModule }) {
     void drawn()
       .then(prepare)
       .catch(() => {})
-    const timer = setTimeout(loadParts, 3000)
+    const timer = setTimeout(() => {
+      void loadParts()
+      // The settings begin with it, also when they are opened without a connection.
+      void prepareData(client, 'accounts.me')
+    }, 3000)
     return () => clearTimeout(timer)
-  }, [])
+  }, [client])
   usePageTitle(titleOf(route))
   const isHome = route.view === 'home' && !route.article
   // Behind an article or another page, Home stays as it is. So whoever comes back finds the same place at once.
@@ -290,7 +290,7 @@ function Main({ theme }: { theme: ThemeModule }) {
       </main>
       <Tabs route={route} />
       <SpeechBar />
-      <Assistant />
+      <Assistant isPage={route.view === 'chat' && !route.article} />
       <ArticleMenu />
       <AtWindow />
       {isRule && (
@@ -329,7 +329,7 @@ function Main({ theme }: { theme: ThemeModule }) {
         </Careful>
       </Dialog>
       <Toasts />
-      <p id="said" role="status" className="sr-only" />
+      <p id="said" role="status" aria-atomic={false} className="sr-only" />
     </div>
   )
 }
@@ -359,14 +359,21 @@ function Screen({ route, theme }: { route: Route; theme: ThemeModule }): ReactNo
 }
 
 /** On its own, so that the page does not have to be made again when it comes. */
-const Assistant = () =>
-  isAsking.use() && (
+function Assistant({ isPage }: { isPage: boolean }) {
+  const isOpen = isAsking.use()
+  // The page of the assistant shows the same chat. The panel closes, so that it does not come back on the next page.
+  useEffect(() => {
+    if (isPage && isOpen) closeChat()
+  }, [isPage, isOpen])
+  if (!isOpen || isPage) return null
+  return (
     <Careful place="assistant">
       <Suspense>
         <ChatPanel />
       </Suspense>
     </Careful>
   )
+}
 
 function useFolderSaving() {
   const client = useClient()

@@ -47,7 +47,7 @@ export function ListHead({
         {view === 'search' && <SearchBox route={route} />}
         {isIncoming(view) && <Filters route={route} />}
         {busy && busy.total > 4 && (
-          <span className="text-muted text-sm tabular-nums" role="status">
+          <span className="text-muted text-sm tabular-nums">
             {t('{done} of {total} feeds', busy)}
           </span>
         )}
@@ -55,7 +55,9 @@ export function ListHead({
         {view !== 'bookmarks' && <MarkAll input={input} disabled={isEmpty} />}
         <LayoutMenu canFilter={view === 'feed' || view === 'folder'} onRefresh={check} />
         {id && (view === 'feed' || view === 'folder') && (
-          <Suspense>{view === 'feed' ? <FeedTools id={id} /> : <FolderTools id={id} />}</Suspense>
+          <Suspense>
+            {view === 'feed' ? <FeedTools id={id} onCheck={check} /> : <FolderTools id={id} />}
+          </Suspense>
         )}
       </header>
       {view === 'bookmarks' && (
@@ -162,6 +164,8 @@ function SearchBox({ route }: { route: Route }) {
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
+          // These keys also choose the letters of a Japanese or Chinese word.
+          if (event.nativeEvent.isComposing) return
           if (event.key === 'Escape') {
             // The browser would empty the field.
             event.preventDefault()

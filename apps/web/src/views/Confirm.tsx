@@ -1,28 +1,40 @@
 import { askText, useAskLines } from '@flugpost/app/asking'
 import { useAnswer } from '@flugpost/app/chat'
 import { t } from '@flugpost/app/language'
+import { useSettings } from '@flugpost/app/settings'
 import type { Pending } from '@flugpost/core'
+import { fieldsOf } from '@flugpost/core/fields'
 import { ShieldQuestion } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { askToNotify } from '../app/notify.ts'
 import { smooth } from '../app/platform.ts'
+import { say } from '../app/wait.ts'
 import { Button } from '../ui/index.tsx'
 
 /** The assistant wants to change or delete something and waits for a yes. */
 export function Confirm({ chatId, pending }: { chatId: string; pending: Pending[] }) {
-  const say = useAnswer()
+  const answerWith = useAnswer()
+  const { settings } = useSettings()
   const [busy, setBusy] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  // Nothing goes on without an answer to this, so it has to be seen.
+  // Nothing goes on without an answer to this, so it has to be seen or heard.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when it appears
   useEffect(() => {
     void box.current?.scrollIntoView({ block: 'nearest', behavior: smooth() })
+    say([t('May I do this?'), ...pending.map(askText)].join('\n'))
   }, [])
+  const isAlert = pending.some(
+    ({ name, input }) => name === 'rules.save' && fieldsOf(input).kind === 'alert',
+  )
   const answer = async (yes: boolean) => {
+    // Without the permission of the phone or the browser, nobody would ever hear of the alert.
+    if (yes && isAlert && settings?.notifications.channels.includes('app')) void askToNotify()
     setBusy(true)
-    await say(chatId, yes ? pending.map(({ callId }) => callId) : [])
+    await answerWith(chatId, yes ? pending.map(({ callId }) => callId) : [])
     setBusy(false)
   }
   return (
-    <div ref={box} className="grid scroll-m-4 rounded-ui border border-accent px-4 pt-4">
+    <div ref={box} className="grid scroll-m-4 rounded-ui border border-accent bg-panel px-4 pt-4">
       <p className="flex items-center gap-2 font-semibold">
         <ShieldQuestion className="size-5 text-accent" /> {t('May I do this?')}
       </p>

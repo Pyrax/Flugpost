@@ -1,9 +1,12 @@
 import { z } from 'zod'
-import { type Feed, type Folder, isSameName } from '../commands/feeds.ts'
+import type { Article } from '../commands/articles.ts'
+import type { Feed } from '../commands/feeds.ts'
+import { type Folder, isSameName } from '../commands/folders.ts'
 import { type Versions, wholeArticle } from '../commands/whole.ts'
 import { toMarkdown } from '../content/markdown.ts'
 import { parseContent } from '../content/nodes.ts'
 import { excerpt } from '../content/text.ts'
+import { shownText } from '../content/whole.ts'
 import { type Command, type Context, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { hostOf } from '../feed/parse.ts'
@@ -12,7 +15,7 @@ import { newId } from '../id.ts'
 import { assertOpen, runForOthers, withoutHidden } from '../mail/privacy.ts'
 import { readSettings, type Settings } from '../settings.ts'
 import { guide } from './about.ts'
-import { type Message, noUse, parseJson, type Tool, type ToolCall } from './answer.ts'
+import { type Message, noUse, parseJson, stopped, type Tool, type ToolCall } from './answer.ts'
 import { askFor } from './ask.ts'
 import {
   chatCommands,
@@ -26,7 +29,7 @@ import {
   readOnce,
 } from './permission.ts'
 
-type Stored = Message & { pending?: Pending[] }
+type Stored = Message & { pending?: Pending[]; isCut?: boolean }
 
 export interface ChatMessage {
   id: string
@@ -35,6 +38,8 @@ export interface ChatMessage {
   /** What the assistant did after it had written this. */
   steps: { name: string; summary: string; failed?: 'refused' | 'problem' }[]
   pending?: Pending[]
+  /** It broke off, or somebody stopped it. */
+  isCut?: boolean
   createdAt: number
 }
 
@@ -54,6 +59,10 @@ const notAsked =
 /** For a call that was cut off at the longest answer that a service allows, for example. */
 const isBroken =
   'This is not valid JSON, so nothing was done. If the answer broke off because it was too long, send only a part of the changes now and the rest after the person has answered.'
+
+/** For a call without a result, because the app was closed while it ran. */
+const wasClosed =
+  'The app was closed before this was finished. Look whether it was done before you do it again.'
 
 /** One line for each command, such as: feeds.add {url, folderId?, title?}: Subscribe to a feed. */
 function signature(name: string, { summary, input }: Command): string {
@@ -152,23 +161,78 @@ function stepOf(
     : { name, summary }
 }
 
+/** The chats that are being answered right now. */
+const answering = new Map<string, AbortController>()
+const keyOf = ({ userId }: Context, chatId: string) => `${userId} ${chatId}`
+
+/** Works on an answer until it is finished or nobody wants it any more. */
+async function answerIn(
+  context: Context,
+  chatId: string,
+  work: (signal: AbortSignal) => Promise<unknown>,
+): Promise<void> {
+  const key = keyOf(context, chatId)
+  const ending = new AbortController()
+  answering.set(key, ending)
+  try {
+    await work(ending.signal)
+  } catch (error) {
+    if (!ending.signal.aborted) throw error
+  } finally {
+    if (answering.get(key) === ending) answering.delete(key)
+    context.changed('chats')
+  }
+}
+
+/** Waits no longer when the answer is stopped. */
+const unlessStopped = <T>(signal: AbortSignal, work: Promise<T>) => {
+  const end = Promise.withResolvers<never>()
+  if (signal.aborted) end.reject(stopped())
+  signal.addEventListener('abort', () => end.reject(stopped()))
+  return Promise.race([work, end.promise])
+}
+
+export const stopAnswer = (context: Context, chatId: string) =>
+  answering.get(keyOf(context, chatId))?.abort()
+
+/** Whether a chat ends without an answer and none is on its way: it failed, or the app was closed too early. */
+function isUnanswered(context: Context, chatId: string, stored: Stored[]): boolean {
+  const last = stored.at(-1)
+  if (!last || answering.has(keyOf(context, chatId))) return false
+  return last.role !== 'assistant' || Boolean(last.calls?.length && !last.pending)
+}
+
+/** AI services refuse a chat in which a call has no result. */
+const withResults = (messages: Stored[]): Stored[] =>
+  messages.flatMap((message, index) => {
+    if (message.role !== 'assistant' || !message.calls) return [message]
+    const known = new Set<string>()
+    for (const next of messages.slice(index + 1)) {
+      if (next.role !== 'tool') break
+      known.add(next.callId)
+    }
+    const missing = message.calls.filter(({ id }) => !known.has(id))
+    return [message, ...missing.map((call) => refuse(call, wasClosed))]
+  })
+
 /** In the order in which it happened, so that nothing new ever appears above what a person reads already. */
 export async function readChat(
   context: Context,
   registry: Registry,
   chatId: string,
-): Promise<ChatMessage[]> {
+): Promise<{ messages: ChatMessage[]; isUnanswered: boolean }> {
   const shown: ChatMessage[] = []
   const calls = new Map<string, { name?: string; steps: ChatMessage['steps'] }>()
-  for (const message of await readStored(context, chatId)) {
+  const stored = await readStored(context, chatId)
+  for (const message of stored) {
     if (message.role === 'tool') {
       const { name, steps } = calls.get(message.callId) ?? {}
       if (name && message.text !== notAsked) steps?.push(stepOf(registry, name, message))
     } else {
-      const { id, role, text, createdAt } = message
+      const { id, role, text, isCut, createdAt } = message
       const steps: ChatMessage['steps'] = []
       const { calls: made = [], pending } = message.role === 'assistant' ? message : {}
-      shown.push({ id, role, text, steps, pending, createdAt })
+      shown.push({ id, role, text, steps, pending, isCut, createdAt })
       for (const call of made)
         calls.set(call.id, {
           name: call.name === 'run' ? readCall(call).command : undefined,
@@ -176,7 +240,12 @@ export async function readChat(
         })
     }
   }
-  return shown.filter(({ text, steps, pending }) => text.trim() || steps.length > 0 || pending)
+  return {
+    messages: shown.filter(
+      ({ text, steps, pending }) => text.trim() || steps.length > 0 || pending,
+    ),
+    isUnanswered: isUnanswered(context, chatId, stored),
+  }
 }
 
 export async function send(
@@ -185,31 +254,39 @@ export async function send(
   input: { chatId?: string; text: string; articleId?: string },
 ): Promise<{ chatId: string }> {
   const { db, userId, now } = context
-  let { chatId } = input
-  if (chatId) {
+  const { chatId = newId(now()), text } = input
+  if (input.chatId) {
     const chat = await first(db, 'SELECT 1 AS yes FROM chats WHERE id = ? AND user_id = ?', [
       chatId,
       userId,
     ])
     if (!chat) throw new UserError('This chat no longer exists.', 404)
-    // A new message instead of an answer to a question means no.
-    await settle(context, registry, chatId, [])
   } else {
-    chatId = newId(now())
     await db.run(
       'INSERT INTO chats (id, user_id, title, article_id, updated_at) VALUES (?, ?, ?, ?, ?)',
       [chatId, userId, excerpt(input.text, 80), input.articleId ?? null, now()],
     )
   }
-  const id = newId(now())
-  await append(context, chatId, { role: 'user', text: input.text }, id)
-  context.changed('chats')
-  try {
-    await think(context, registry, chatId)
-  } catch (error) {
-    await takeBack(context, chatId, id)
-    throw error
-  }
+  const stored = await readStored(context, chatId)
+  // Who asks the same once more after a failure wants an answer, and not the question twice.
+  const isAgain =
+    isUnanswered(context, chatId, stored) &&
+    text === stored.findLast(({ role }) => role === 'user')?.text
+  await answerIn(context, chatId, async (signal) => {
+    // A new message instead of an answer to a question means no.
+    await settle(context, registry, chatId, [])
+    const id = newId(now())
+    if (!isAgain) await append(context, chatId, { role: 'user', text }, id)
+    context.changed('chats')
+    // The app knows a new chat by this. It can be left or stopped then, however long its article takes to load.
+    context.emit({ type: 'chat', chatId, messageId: '', text: '', userId })
+    try {
+      await think(context, registry, chatId, signal)
+    } catch (error) {
+      if (!signal.aborted) await takeBack(context, chatId, id)
+      throw error
+    }
+  })
   return { chatId }
 }
 
@@ -229,7 +306,10 @@ export async function confirm(
   chatId: string,
   callIds: string[],
 ): Promise<void> {
-  if (await settle(context, registry, chatId, callIds)) await think(context, registry, chatId)
+  await answerIn(context, chatId, async (signal) => {
+    if (await settle(context, registry, chatId, callIds))
+      await think(context, registry, chatId, signal)
+  })
 }
 
 async function settle(
@@ -260,25 +340,7 @@ async function settle(
   return true
 }
 
-/** What ends an answer early, for each chat in which the assistant writes. */
-const writing = new Map<string, AbortController>()
-const placeOf = ({ userId }: Context, chatId: string) => `${userId} ${chatId}`
-
-export const stop = (context: Context, chatId: string) =>
-  writing.get(placeOf(context, chatId))?.abort()
-
-async function think(context: Context, registry: Registry, chatId: string): Promise<void> {
-  const ending = new AbortController()
-  const place = placeOf(context, chatId)
-  writing.set(place, ending)
-  try {
-    await write(context, registry, chatId, ending.signal)
-  } finally {
-    writing.delete(place)
-  }
-}
-
-async function write(
+async function think(
   context: Context,
   registry: Registry,
   chatId: string,
@@ -292,14 +354,16 @@ async function write(
   )
   const system =
     systemPrompt(context, registry, settings) +
-    (chat?.articleId ? await openArticle(context, chat.articleId) : '')
+    (chat?.articleId ? await unlessStopped(signal, openArticle(context, chat.articleId)) : '')
   for (let step = 0; step < maxSteps; step++) {
-    const messages = trim(await withoutHidden(context, await readStored(context, chatId)))
+    const messages = trim(
+      withResults(await withoutHidden(context, await readStored(context, chatId))),
+    )
     const typed = typedIn(messages)
     const messageId = newId(context.now())
-    let said = ''
+    let written = ''
     const say = (text: string) => {
-      said += text
+      written += text
       context.emit({ type: 'chat', chatId, messageId, text, userId: context.userId })
     }
     say('')
@@ -310,10 +374,11 @@ async function write(
       maxTokens: 4000,
       onText: say,
       signal,
-    }).catch((error) => {
-      if (!signal.aborted) throw error
-      // What the person has read already stays, and the changes it wanted to make do not happen.
-      return { text: said.trim() || 'I stopped.', calls: [], raw: undefined }
+    }).catch(async (error) => {
+      // Someone who stops an answer has read its beginning.
+      if (signal.aborted && written.trim())
+        await append(context, chatId, { role: 'assistant', text: written, isCut: true }, messageId)
+      throw error
     })
     const pending = await questionsIn(context, registry, answer.calls, typed)
     const message: Stored = {
@@ -321,6 +386,8 @@ async function write(
       text: answer.text.trim() || answer.calls.length > 0 ? answer.text : noUse,
       calls: answer.calls,
       raw: answer.raw,
+      // A call that broke off comes back to the assistant as a mistake.
+      ...(answer.isCut && answer.text.trim() && answer.calls.length === 0 ? { isCut: true } : {}),
       ...(pending.length > 0 ? { pending } : {}),
     }
     await append(context, chatId, message, messageId)
@@ -415,14 +482,27 @@ async function execute(
   }
 }
 
+/** Long lists only say what is true. Everywhere else, leaving it out would hide that something is off. */
+const manyRows = new Set([
+  'articles.list',
+  'articles.top',
+  'connections.catalog',
+  'discover.browse',
+])
+
+/** The beginning of an article. Without a word about the rest, the assistant would take it for the whole one. */
+function beginningOf(text: string, room: number): string {
+  if (text.length <= room) return text
+  const part = Math.floor((room / text.length) * 100)
+  return `${text.slice(0, room)} (cut, this is only the first ${part} % of the article)`
+}
+
 /** Articles come as Markdown, and long lists lose what the assistant does not need. */
 function shorten(name: string, result: unknown): string {
   if (result === undefined) return 'Done.'
   if (name === 'articles.get') {
-    const { id, title, url, feedTitle, publishedAt, content, noteText } = result as Record<
-      string,
-      string
-    >
+    const article = result as Article
+    const { id, title, url, feedTitle, publishedAt, noteText } = article
     return JSON.stringify({
       id,
       title,
@@ -430,16 +510,20 @@ function shorten(name: string, result: unknown): string {
       feedTitle,
       publishedAt,
       noteText,
-      text: toMarkdown(parseContent(content ?? '', url)).slice(0, 14_000),
+      text: beginningOf(toMarkdown(parseContent(shownText(article), url)), 14_000),
     })
   }
   if (name === 'articles.versions') return versionsText(result as Versions)
+  if (name === 'articles.markAllRead') {
+    // One time undoes it. Thousands of ids would not fit into an answer.
+    const { ids, at } = result as { ids: string[]; at: number }
+    return JSON.stringify({ count: ids.length, at })
+  }
   const text = JSON.stringify(
     name === 'feeds.list' ? inRows(result as FeedList) : result,
     (key, value) =>
       value === null ||
-      // Except for a rule that is paused, where leaving it out would sound as if it was not.
-      (value === false && key !== 'enabled') ||
+      (value === false && manyRows.has(name)) ||
       ['imageUrl', 'iconUrl', 'storyId', 'fetchedAt', 'textAt', 'prompt', 'words'].includes(key)
         ? undefined
         : typeof value === 'number' && /(At|since|until)$/i.test(key) && value > 1e12
@@ -492,15 +576,15 @@ function inRows({ folders, feeds, aside, unread }: FeedList) {
     lastArticle: lastArticleAt && new Date(lastArticleAt).toISOString().slice(0, 10),
     options: Object.keys(options).length > 0 ? options : undefined,
     error: feed.error,
-    isGone: feed.isGone,
-    isAssigned: Boolean(feed.groupId),
+    isGone: feed.isGone || undefined,
+    isAssigned: feed.groupId ? true : undefined,
   })
   return { unread, folders, feeds: feeds.map(row), aside: aside.map(row) }
 }
 
 /** Long chats lose their oldest rounds, always at a message of the person, so tool calls keep their results. */
 function trim(messages: Stored[]): Message[] {
-  const clean = messages.map(({ pending: _, ...message }) => message as Message)
+  const clean = messages.map(({ pending: _, isCut: __, ...message }) => message as Message)
   let size = 0
   let start = clean.length
   for (let index = clean.length - 1; index >= 0; index--) {

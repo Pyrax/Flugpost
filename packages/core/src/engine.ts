@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { commandsForAi, isChange } from './ai/permission.ts'
+import { assertWorks, commandsForAi, isChange } from './ai/permission.ts'
 import { monthOf } from './ai/usage.ts'
 import { readForPerson } from './ai/work.ts'
 import { accountCommands } from './commands/accounts.ts'
@@ -11,6 +11,7 @@ import { deviceCommands } from './commands/device.ts'
 import { discoverCommands } from './commands/discover.ts'
 import { extraCommandsOf } from './commands/extras.ts'
 import { feedCommands } from './commands/feeds.ts'
+import { folderCommands } from './commands/folders.ts'
 import { mailCommands } from './commands/mail.ts'
 import { packageCommands } from './commands/packages.ts'
 import { personalCommands } from './commands/personal.ts'
@@ -37,11 +38,13 @@ import { deliver } from './deliver.ts'
 import { fillGaps } from './feed/previews.ts'
 import type { Http } from './http.ts'
 import { runForOthers } from './mail/privacy.ts'
+import { applyMutes } from './muting.ts'
 import { announceNews } from './notices.ts'
+import { lookForNetwork } from './online.ts'
 import { prune } from './prune.ts'
 import { refreshDue } from './refresh.ts'
 import { migrate } from './schema.ts'
-import { readTrouble, saveValue, type Trouble, troubleKey } from './settings.ts'
+import { readTrouble, saveValue, type Trouble, troubleKey, troubleOf } from './settings.ts'
 import { writeDueSummaries } from './summaries.ts'
 
 const registry = (): Record<string, Command> => commands as unknown as Record<string, Command>
@@ -50,6 +53,7 @@ export const commands = {
   ...articleCommands,
   ...wholeCommands,
   ...feedCommands,
+  ...folderCommands,
   ...packageCommands,
   ...personalCommands,
   ...statisticsCommands,
@@ -86,6 +90,16 @@ interface EngineOptions {
   now?: () => number
 }
 
+interface Caller {
+  userId: string
+  role: Role
+  id?: string
+  /** A script, a plugin or an AI, which does not get private emails. */
+  isForOthers?: boolean
+  /** An AI hears of it when a change would do nothing. */
+  isAi?: boolean
+}
+
 export type Engine = Awaited<ReturnType<typeof createEngine>>
 
 export async function createEngine({ db, http, host, now = Date.now }: EngineOptions) {
@@ -104,7 +118,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   }
 
   async function call<Name extends CommandName>(
-    who: { userId: string; role: Role; id?: string; isForOthers?: boolean },
+    who: Caller,
     name: Name,
     input: unknown,
   ): Promise<Output<Name>> {
@@ -114,6 +128,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
       throw new UserError('Only an administrator can do this.', 403)
     const wanted = readInput(definition, input)
     const context = forUser(system, who.userId, who.role, who.id)
+    if (who.isAi) await assertWorks(context, registry(), name, definition, input ?? {})
     // What syncs goes to another device of the same person, and the snapshot leaves out emails on its own.
     return (await (who.isForOthers && name !== 'sync.exchange'
       ? runForOthers(context, definition, wanted)
@@ -149,6 +164,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     let added = 0
     do {
       isWaiting = false
+      await lookForNetwork(system)
       added += await refreshDue(system, limit)
       await lookUp()
       // Cloudflare allows only so many requests in one go.
@@ -162,17 +178,25 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
       return quietly(context, 'sync', () => syncIfDue(context))
     })
 
+  /**
+   * The first may be one that an iPhone had stopped hours ago and that breaks off now. After one that worked, the second
+   * has nothing to do.
+   */
+  const syncWell = (userId: string) => syncFor(userId).then(() => syncFor(userId))
+
   async function sendTo(userId: string, patience = 30_000): Promise<void> {
     const context = forUser(system, userId)
     // What was read on another device is no news here. But a slow storage does not hold up messages.
-    await isDoneIn(syncFor(userId), patience)
+    await isDoneIn(syncWell(userId), patience)
     // Messages can take long, and an iPhone may have stood still in the middle of it. News never wait for that.
     await once(`news ${userId}`, () => quietly(context, 'news', () => announceNews(context)))
     await once(`send ${userId}`, () => quietly(context, 'messages', () => deliver(context)))
   }
 
+  const muteOnce = afterStart(system)
   /** Messages go first and people do not wait for each other, because an AI can take minutes to answer. */
   async function workFor(userId: string): Promise<void> {
+    await muteOnce(userId)
     await sendTo(userId)
     const wrote = await once(`think ${userId}`, () => thinkFor(forUser(system, userId)))
     if (wrote) await sendTo(userId)
@@ -213,13 +237,15 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
    * what is due now, so this one never joins it.
    */
   async function workShortly(): Promise<number> {
+    const begin = system.now()
     let added = 0
-    forEveryone(syncFor).catch(() => {})
+    forEveryone(syncWell).catch(() => {})
     const visits = refreshDue(system, limit).then((count) => {
       added = count
     })
     await isDoneIn(visits, 12_000)
-    await forEveryone((userId) => sendTo(userId, 3000))
+    const patience = Math.max(3000, begin + 15_000 - system.now())
+    await forEveryone((userId) => sendTo(userId, patience))
     return added
   }
 
@@ -227,7 +253,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     system,
     call,
     /** Called on a timer by the host, about once a minute. Returns the number of new articles. */
-    tick: (isShort = false) => (isShort ? workShortly() : work()),
+    tick: withPauses(system, (isShort) => (isShort ? workShortly() : work())),
     prune: () => prune(system),
     subscribe,
     client: (userId = 'local', role: Role = 'owner'): Client => ({
@@ -237,6 +263,17 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
           if (!event.userId || event.userId === userId) listener(event)
         }),
     }),
+  }
+}
+
+/** The app may have been closed before a mute rule counted for all that is here. That is made up for after the start. */
+function afterStart(system: System) {
+  const done = new Set<string>()
+  return async (userId: string) => {
+    if (done.has(userId)) return
+    done.add(userId)
+    const context = forUser(system, userId)
+    await quietly(context, 'filters', () => applyMutes(context))
   }
 }
 
@@ -260,7 +297,38 @@ async function thinkFor(context: Context): Promise<boolean> {
   return Boolean(asked || wrote)
 }
 
-const rest = 10 * 60_000
+const minute = 60_000
+
+/**
+ * What goes wrong in a round is noted, so the round itself only fails when nothing can be stored: on a full disk, or
+ * after the last row that Cloudflare writes on a day. Every minute it would then ask the same websites and send the same
+ * messages again, because nobody remembers that it did. So the next rounds come later and later, up to an hour, and
+ * first try to store something. Cloudflare forgets this between two rounds, so there each one begins with that.
+ */
+function withPauses(system: System, round: (isShort: boolean) => Promise<number>) {
+  let failures = 0
+  let restsUntil = 0
+  return async (isShort = false): Promise<number> => {
+    const time = system.now()
+    // A later time is from a clock that was ahead for a while.
+    if (time < restsUntil && restsUntil <= time + 60 * minute) return 0
+    // Several rounds wait for the same slow website. When they fail together, that counts once.
+    const before = failures
+    try {
+      if (before > 0 || system.host.visitsAtOnce)
+        await saveValue({ ...system, userId: 'server' }, troubleKey('round'), null)
+      const added = await round(isShort)
+      failures = 0
+      return added
+    } catch (error) {
+      failures = Math.max(failures, before + 1)
+      restsUntil = system.now() + Math.min(60, 2 ** failures) * minute
+      throw error
+    }
+  }
+}
+
+const rest = 10 * minute
 
 /**
  * After a failure, a step rests for ten minutes instead of failing every minute. The steps do not depend on each other:
@@ -280,15 +348,14 @@ async function quietly<T>(
   try {
     result = await run()
   } catch (error) {
-    next = {
-      message: error instanceof UserError ? error.message : 'This failed for an unknown reason.',
-      until: now() + rest,
-    }
+    next = troubleOf(error, now() + rest)
     if (!(error instanceof UserError)) console.error(`Flugpost: ${step} failed. ${error}`, error)
   }
-  if (!next && !trouble) return result
+  const needsAi = step === 'ai' || step === 'summaries'
+  // Without a failure, there may just have been nothing to do. Only an answer of the AI ends its trouble, see askFor.
+  if (!next && (!trouble || needsAi)) return result
   await saveValue(context, troubleKey(step), next)
-  context.changed(step === 'ai' || step === 'summaries' ? 'ai' : 'settings')
+  context.changed(needsAi ? 'ai' : 'connections')
   return result
 }
 

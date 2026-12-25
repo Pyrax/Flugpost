@@ -10,6 +10,7 @@ import {
   useSources,
 } from '@flugpost/app/feeds'
 import { t } from '@flugpost/app/language'
+import { isMailAddress } from '@flugpost/app/mail'
 import { languages, topics } from '@flugpost/core'
 import { Check, Plus } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
@@ -27,6 +28,7 @@ export function Discover() {
   const isSearch = query.trim() !== ''
   const words = useDeferredValue(query)
   const isWebsite = isAddress(query)
+  const isMail = isMailAddress(query)
   const { busy, follow } = useFollow(openFeed)
   const services = useSources(words)
   const own = language === 'every' ? undefined : language
@@ -38,9 +40,10 @@ export function Discover() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-      <div className="flex flex-wrap gap-2">
+      {/* On a narrow phone, the language fills a line of its own. */}
+      <div className="flex flex-wrap gap-2 [&>.select]:grow">
         <SearchField
-          className="min-w-[min(12rem,100%)]"
+          className="min-w-[min(12rem,100%)] !grow-999"
           label={t('Outlet, service or address')}
           placeholder={t('Name or address')}
           value={query}
@@ -50,12 +53,15 @@ export function Discover() {
             setTopic(undefined)
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && isWebsite) void finder.find()
+            if (event.key === 'Enter' && isWebsite && !event.nativeEvent.isComposing)
+              void finder.find()
           }}
         />
         <Select
           aria-label={t('Language')}
           value={isSearch ? 'every' : language}
+          // Nothing could be chosen there while a search looks through all of them.
+          disabled={isSearch}
           onChange={(event) => setLanguage(event.target.value as Choice)}
         >
           <option value="every">{t('Every language')}</option>
@@ -67,7 +73,7 @@ export function Discover() {
         </Select>
       </div>
       {isWebsite && (
-        <div className="grid gap-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <Button
             look="solid"
             className="justify-self-start"
@@ -91,7 +97,7 @@ export function Discover() {
         />
       )}
       {!data && <Waiting for={['discover.browse']} />}
-      {data?.length === 0 && !isWebsite && !(words && services.length > 0) && (
+      {data?.length === 0 && !isWebsite && !isMail && !(words && services.length > 0) && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 py-6">
           <p className="text-muted">
             {t('No feed matches. You can also type the address of any website.')}

@@ -57,20 +57,28 @@ export const syncPlaces = ({ can }: SyncState) =>
 export function missingClouds({ can }: SyncState): string {
   const names = cloudKinds.filter((kind) => !can[kind]).map((kind) => cloudNames[kind])
   if (names.length === 0) return ''
-  return t(can.server ? 'Not in this build: {names}.' : 'Not set up on this server: {names}.', {
-    names: names.join(', '),
-  })
+  return t(
+    can.server
+      ? 'Not in this version of Flugpost: {names}.'
+      : 'Not set up on this server: {names}.',
+    {
+      names: names.join(', '),
+    },
+  )
 }
 
 export const aboutMissing = 'https://github.com/Pyrax/Flugpost/blob/main/docs/sync.md#registration'
 
 /** A storage that speaks WebDAV. Whoever uses a known one does not have to look for its address. */
-export interface Storage {
+interface Storage {
   id: string
   name: string
   /** Missing when only the person knows it. */
   address?: (user: string) => string
-  hint: string
+  /** Where to find an address that has to be typed. */
+  addressHint?: string
+  /** What to know about the name and password. */
+  hint?: string
 }
 
 const mailHint =
@@ -81,13 +89,14 @@ const pcloudHint = 'pCloud allows this in paid plans, and only without two-facto
 const nextcloud: Storage = {
   id: 'nextcloud',
   name: 'Nextcloud',
-  hint: 'Nextcloud creates an app password under Settings, Security.',
+  addressHint: 'The address in your browser while your Nextcloud is open.',
+  hint: 'Best is an app password, which Nextcloud makes under Settings, Security.',
 }
 
 const otherStorage: Storage = {
   id: 'other',
   name: 'Another one',
-  hint: 'Look for WebDAV in the help of your storage. It names the address.',
+  addressHint: 'Look for WebDAV in the help of your storage. It names the address.',
 }
 
 export const storages: Storage[] = [
@@ -150,6 +159,15 @@ export function storageAddress(storage: Storage, typed: string, user: string): s
     : `${address.replace(/\/(index\.php|apps|login|settings|f|s)(\/.*)?$/, '')}/remote.php/webdav`
 }
 
+export const storageCalled = (id: string): Storage =>
+  storages.find((storage) => storage.id === id) ?? nextcloud
+
+/** What an address holds that a Flugpost server shows for its apps, such as https://server/#/connect/CODE. */
+export function serverIn(typed: string): { url: string; token: string } | undefined {
+  const [, url, token] = /^(.+)#\/connect\/([\w-]{20,})$/.exec(typed.trim()) ?? []
+  return url && token ? { url, token } : undefined
+}
+
 /** The storage behind an address that was saved. */
 export const storageOf = (url: string): Storage =>
   storages.find(({ address }) => address && hostOf(address('')) === hostOf(url)) ??
@@ -179,10 +197,10 @@ export function useCloud(kind: CloudKind, onDone: () => void) {
   const [busy, setBusy] = useState(false)
   const sync = async () => {
     setBusy(true)
-    await run('sync.now', {})
+    const isSynced = await run('sync.now', {})
     setBusy(false)
     // The feeds are here now, but not yet their articles.
-    void visit()
+    if (isSynced) void visit()
     onDone()
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: one sign-in for each time this opens

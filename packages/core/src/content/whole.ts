@@ -1,5 +1,6 @@
-import type { Element, Node } from './nodes.ts'
-import { toText } from './text.ts'
+import { toHtml } from './html.ts'
+import { type Element, type Node, parseContent } from './nodes.ts'
+import { countWords, toText } from './text.ts'
 
 /** Below this many words, a feed most likely sends only the beginning of its articles. */
 export const teaserWords = 120
@@ -30,8 +31,57 @@ const lettersOf = (nodes: Node[]) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '')
 
+/** Some feeds say the title once more in the first line of the text. */
+export function withoutTitle(nodes: Node[], title: string): Node[] {
+  const [first] = nodes
+  const isTitle =
+    typeof first === 'object' &&
+    /^h\d$/.test(first.tag) &&
+    lettersOf([first]) === lettersOf([title])
+  return isTitle ? nodes.slice(1) : nodes
+}
+
 const silent = new Set<Element['tag']>(['figure', 'img', 'video', 'audio', 'embed', 'hr', 'table'])
 const isSilent = (node: Node) => typeof node !== 'string' && silent.has(node.tag)
+/** Whether a picture, a player or a table is in it. */
+export const showsMore = (node: Node): boolean =>
+  typeof node !== 'string' && (silent.has(node.tag) || node.children.some(showsMore))
+
+const players = new Set<Element['tag']>(['video', 'audio', 'embed'])
+const playersIn = (nodes: Node[]): Element[] =>
+  nodes.flatMap((node) =>
+    typeof node === 'string' ? [] : players.has(node.tag) ? [node] : playersIn(node.children),
+  )
+/** The same film can have other options at the end of its address. */
+const fileOf = ({ src }: Element) => src?.split('?')[0]
+
+/** The players that another version of the text does not have. */
+export function playersOnlyIn(nodes: Node[], other: Node[]): Element[] {
+  const files = new Set(playersIn(other).map(fileOf))
+  return playersIn(nodes).filter((node) => !files.has(fileOf(node)))
+}
+
+const hasPlayer = (node: Node) => playersIn([node]).length > 0
+
+/** The same text without these players, and without what held nothing else. */
+function withoutPlayers(nodes: Node[], files: Set<string | undefined>): Node[] {
+  if (files.size === 0) return nodes
+  return nodes.flatMap((node) => {
+    if (typeof node === 'string' || !hasPlayer(node)) return [node]
+    if (players.has(node.tag)) return files.has(fileOf(node)) ? [] : [node]
+    const children = withoutPlayers(node.children, files)
+    return children.length > 0 ? [{ ...node, children }] : []
+  })
+}
+
+/** Above the first line, many websites have the date, the place or the topic in a few words. */
+function withoutLead(nodes: Node[], known: string): { lead: Node[]; text: Node[] } {
+  const start = known.slice(0, 24)
+  const at = nodes.slice(0, 4).findIndex((node) => lettersOf([node]).startsWith(start))
+  const lead = nodes.slice(0, Math.max(0, at))
+  const isLead = start.length === 24 && lead.every((node) => lettersOf([node]).length < 80)
+  return isLead ? { lead, text: nodes.slice(lead.length) } : { lead: [], text: nodes }
+}
 
 /**
  * Puts the whole article below what the feed sent, so that nothing someone has read moves or changes. Most teasers are
@@ -40,7 +90,7 @@ const isSilent = (node: Node) => typeof node !== 'string' && silent.has(node.tag
  */
 export function continueTeaser(
   teaser: Node[],
-  whole: Node[],
+  all: Node[],
 ): {
   start: Node[]
   rest: Node[]
@@ -48,12 +98,23 @@ export function continueTeaser(
   /** The feed cut off the last paragraph of the start. */
   isCut: boolean
 } {
-  const known = lettersOf(teaser)
-  if (!known) return { start: [], rest: whole, goesOn: true, isCut: false }
+  const opening = teaser.findIndex((node) => !isSilent(node) && lettersOf([node]))
+  // Someone may hear a player above the first line already, so it stays there, and the one of the website is left out.
+  const sounds = (opening < 0 ? teaser : teaser.slice(0, opening)).filter(hasPlayer)
+  const whole = withoutPlayers(all, new Set(playersIn(sounds).map(fileOf)))
+  if (opening < 0) return { start: sounds, rest: whole, goesOn: true, isCut: false }
+  const known = lettersOf(teaser.filter((node) => !isSilent(node)))
   // Pictures above the first line would push it down. They follow after it.
   const first = whole.findIndex((node) => !isSilent(node))
   const above = first > 0 ? whole.slice(0, first) : []
-  const text = first > 0 ? whole.slice(first) : whole
+  const { lead, text } = withoutLead(first > 0 ? whole.slice(first) : whole, known)
+  const saysMore = (node: Node) => {
+    const line = toText([node])
+    const isQuoted = typeof node === 'object' && /^(pre|blockquote)$/.test(node.tag)
+    return isQuoted || showsMore(node) || countWords(line) > 4 || /[.!?…。]\W*$/u.test(line)
+  }
+  // Below a picture, it can be the caption.
+  const kept = above.length > 0 ? lead : lead.filter(saysMore)
 
   let same = 0
   let count = 0
@@ -73,7 +134,60 @@ export function continueTeaser(
   // Behind the last line, many feeds add a link such as "Read more".
   const isStart =
     same >= Math.min(12, known.length) && known.length - same <= Math.max(90, known.length * 0.35)
-  return isStart
-    ? { start: text.slice(0, count), rest: [...above, ...text.slice(count)], goesOn: true, isCut }
-    : { start: teaser, rest: whole, goesOn: false, isCut: false }
+  if (!isStart) return { start: teaser, rest: whole, goesOn: false, isCut: false }
+  return {
+    start: [...sounds, ...text.slice(0, count)],
+    // The player of a website is often made by a script and missing in `whole`. Then the one from the feed stays.
+    rest: [...playersOnlyIn(teaser.slice(opening), whole), ...above, ...kept, ...text.slice(count)],
+    goesOn: true,
+    isCut,
+  }
+}
+
+interface Shown {
+  content: string
+  teaser?: string
+  full: boolean
+  editedAt: number | null
+  url: string | null
+}
+
+/** Whether the feed has edited what it sends, and the whole text was loaded before that. */
+export const isFromBefore = ({
+  full,
+  teaser,
+  editedAt,
+}: Pick<Shown, 'teaser' | 'full' | 'editedAt'>) =>
+  !full && teaser !== undefined && editedAt !== null
+
+const spoken = (nodes: Node[]) => lettersOf(nodes.filter((node) => !isSilent(node)))
+
+/** Whether an article begins like a teaser, but lacks some of its words. Then one of the two was corrected. */
+export function lacksWords(whole: Node[], teaser: Node[]): boolean {
+  const { start, goesOn } = continueTeaser(teaser, whole)
+  return goesOn && !spoken(start).startsWith(spoken(teaser))
+}
+
+/**
+ * The two parts of an article as the page shows them. Where a whole text from before an edit lacks the corrected words,
+ * the teaser stays as it is, and all of the old text follows below it.
+ */
+export const partsOf = (
+  article: Pick<Shown, 'teaser' | 'full' | 'editedAt'>,
+  teaser: Node[],
+  whole: Node[],
+): ReturnType<typeof continueTeaser> => {
+  if (!isFromBefore(article) || !lacksWords(whole, teaser)) return continueTeaser(teaser, whole)
+  const rest = withoutPlayers(whole, new Set(playersIn(teaser).map(fileOf)))
+  return { start: teaser, rest, goesOn: false, isCut: false }
+}
+
+/** All that the page shows of an article. A whole text from before an edit lacks what the feed has corrected since. */
+export function shownText(article: Shown): string {
+  const { content, teaser = '', url } = article
+  if (!isFromBefore(article)) return content
+  const { start, rest } = partsOf(article, parseContent(teaser, url), parseContent(content, url))
+  // As on the page. An AI or a voice would else say both one after the other, as if both were true.
+  const hint: Node = { tag: 'p', children: ['The whole article, from before the edit:'] }
+  return toHtml([...start, { tag: 'hr', children: [] }, hint, ...rest])
 }

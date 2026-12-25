@@ -1,7 +1,7 @@
 import type { Article } from '@flugpost/core'
 import { guessLanguage, langOf } from './content.ts'
 import { t } from './language.ts'
-import { inVersion, isOriginal } from './original.ts'
+import { inVersion, readsOriginal } from './original.ts'
 import type { Route } from './route.ts'
 import { store } from './store.ts'
 import { toast } from './toast.ts'
@@ -14,6 +14,8 @@ export interface Voice {
   pause(): void
   /** Another speed for later, where something else than this page can go on, such as the lock screen of a phone. */
   pace?(rate: number): void
+  /** Called in a tap that has to wait for its text, where the voice would refuse to begin without one. */
+  wake?(): void
   stop(): void
 }
 
@@ -39,6 +41,17 @@ export const setVoice = (next: Voice) => {
   voice = next
 }
 export const canListen = () => Boolean(voice)
+
+/** Someone waits until a text is there and can be read to them. */
+let waiting: AbortController | undefined
+/** They have left the article, stopped it or listen to something else by now. */
+export const stopWaiting = () => waiting?.abort()
+export function waitToListen(): AbortController {
+  stopWaiting()
+  waiting = new AbortController()
+  return waiting
+}
+export const wakeVoice = () => voice?.wake?.()
 
 /** Every start and stop begins a new turn, so that an old one does not go on in the background. */
 let turn = 0
@@ -93,12 +106,14 @@ export function listen(
   lang?: string,
   spokenTitle = title,
 ) {
+  stopWaiting()
   const parts = [spokenTitle, ...split(text)]
   speech.set({ place, title, lang: guessLanguage(text) ?? lang, parts, at: 0, isPaused: false })
   speak()
 }
 
 export function stopListening(): void {
+  stopWaiting()
   turn++
   voice?.stop()
   speech.set(undefined)
@@ -160,12 +175,12 @@ export async function prepareToListen() {
 
 /** The text someone sees when the article is open: the AI version when there is one, unless they chose the original. */
 export async function listenToArticle(article: Article): Promise<void> {
-  const { id, change, content } = article
-  const isAi = Boolean(change?.content) && !isOriginal(id)
+  const { id, change } = article
+  const isAi = Boolean(change?.content) && !readsOriginal(id)
   const shown = change?.content ? inVersion(article, !isAi) : article
-  const { textOfHtml, textOfMarkdown } = texts ?? (await prepareToListen())
+  const { textOfArticle, textOfMarkdown } = texts ?? (await prepareToListen())
   const { title, excerpt } = shown
-  const text = (isAi ? textOfMarkdown(change?.content ?? '') : textOfHtml(content)) || excerpt
+  const text = (isAi ? textOfMarkdown(change?.content ?? '') : textOfArticle(article)) || excerpt
   // One voice reads all of it, and could not say a title that AI wrote in another language.
   const isOther = !isAi && change && (guessLanguage(title) ?? '') !== guessLanguage(text)
   listen(

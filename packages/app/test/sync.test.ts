@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { placeTitle, storageAddress, storageOf, storages } from '../src/sync.ts'
+import { placeTitle, serverIn, storageAddress, storageOf, storages } from '../src/sync.ts'
 
 const storage = (id: string) => storages.find((entry) => entry.id === id) as (typeof storages)[0]
 
@@ -23,6 +23,14 @@ test('for Nextcloud, the address of any of its pages is enough', () => {
   expect(storageAddress(storage('other'), 'https://nas.home/files/', 'ada')).toBe(
     'https://nas.home/files',
   )
+})
+
+test('one address is enough to connect with a server', () => {
+  const token = 'once-8sJ2-_kd93jfk20dkfj30fkj3'
+  for (const url of ['https://news.example.org/', 'http://192.168.1.4:4400/', 'nas/flugpost/'])
+    expect(serverIn(` ${url}#/connect/${token}\n`)).toEqual({ url, token })
+  expect(serverIn('https://news.example.org')).toBeUndefined()
+  expect(serverIn('https://news.example.org/#/settings/sync')).toBeUndefined()
 })
 
 test('a known storage keeps its name after connecting', () => {

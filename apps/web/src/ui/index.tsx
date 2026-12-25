@@ -1,5 +1,6 @@
 import { messageOf } from '@flugpost/app/data'
 import { number, t } from '@flugpost/app/language'
+import { store } from '@flugpost/app/store'
 import { toast } from '@flugpost/app/toast'
 import { ArrowLeft, ChevronDown, LoaderCircle, Search, X } from 'lucide-react'
 import {
@@ -14,7 +15,8 @@ import {
 } from 'react'
 import { photoFrom } from '../app/photos.ts'
 import { platform } from '../app/platform.ts'
-import { useLayer } from '../app/router.ts'
+import { navigate, pathOf, type Route, readRoute, useLayer } from '../app/router.ts'
+import { textOf } from '../client/text.ts'
 
 export const cx = (...names: (string | false | null | undefined)[]) =>
   names.filter(Boolean).join(' ')
@@ -78,6 +80,33 @@ export function IconButton({
   )
 }
 
+/** One that leads to a page, which can also open in a new tab. */
+export function IconLink({
+  label,
+  shortcut,
+  className,
+  to,
+  ...props
+}: ComponentProps<'a'> & { label: string; shortcut?: string; to: Route }) {
+  const href = pathOf(to)
+  return (
+    <a
+      aria-label={label}
+      title={shortcut ? `${label} (${shortcut})` : label}
+      {...props}
+      href={href}
+      // By itself, the link would open a moment later, when an iPhone no longer brings up the keyboard for the search.
+      onClick={(event) => {
+        const isOpen = href === pathOf(readRoute())
+        if (isOpen || event.ctrlKey || event.metaKey || event.shiftKey) return
+        event.preventDefault()
+        navigate(to)
+      }}
+      className={cx('icon-button', className)}
+    />
+  )
+}
+
 export const Spinner = ({ className }: { className?: string }) => (
   <LoaderCircle aria-hidden className={cx('size-[1.1em] animate-spin', className)} />
 )
@@ -105,7 +134,7 @@ export function Empty({
   return (
     <div className="empty">
       <h2 className="head text-xl">{title}</h2>
-      {children && <p className="max-w-[44ch] text-muted">{children}</p>}
+      {children && <p className="max-w-[44ch] text-balance text-muted">{children}</p>}
       {action && <div className="mt-2 flex flex-wrap justify-center gap-2">{action}</div>}
     </div>
   )
@@ -219,6 +248,7 @@ export function Dialog({
           {children}
         </div>
       )}
+      <p role="status" aria-atomic={false} className="sr-only" />
     </dialog>
   )
 }
@@ -227,6 +257,8 @@ interface Question {
   title: string
   text?: string
   action: string
+  /** Nothing is lost, so the button does not warn. */
+  isSafe?: boolean
 }
 
 /** Asks before something is lost. The question names what happens; the button repeats the verb. */
@@ -251,7 +283,7 @@ export function useConfirm(): [ReactNode, (question: Question) => Promise<boolea
       {question?.text && <p className="text-muted">{question.text}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         <Button onClick={() => finish(false)}>{t('Cancel')}</Button>
-        <Button look="danger" onClick={() => finish(true)}>
+        <Button look={question?.isSafe ? 'solid' : 'danger'} onClick={() => finish(true)}>
           {question?.action}
         </Button>
       </div>
@@ -263,7 +295,7 @@ export function useConfirm(): [ReactNode, (question: Question) => Promise<boolea
 /** Explains a field or a switch, and is read aloud with it. */
 const Hint = ({ id, children }: { id: string; children: ReactNode }) =>
   children && (
-    <div id={`${id}-hint`} className="hint wrap-anywhere">
+    <div id={`${id}-hint`} className="hint wrap-anywhere [&_a]:relative [&_a]:z-1">
       {children}
     </div>
   )
@@ -284,9 +316,12 @@ export function Switch({
 }) {
   const id = useId()
   return (
-    <div className="setting">
+    <div className="setting relative">
       <div className="max-w-full flex-1">
-        <label htmlFor={id}>{label}</label>
+        {/* It reaches over the whole row, below the switch and links. A tap anywhere is meant for the switch. */}
+        <label htmlFor={id} className="after:absolute after:inset-0">
+          {label}
+        </label>
         <Hint id={id}>{hint}</Hint>
       </div>
       <input
@@ -399,7 +434,12 @@ export function Checkbox({
   children: ReactNode
 }) {
   return (
-    <label className={cx('flex items-center text-[0.9375rem] pointer-coarse:min-h-11', className)}>
+    <label
+      className={cx(
+        'flex items-center wrap-anywhere text-[0.9375rem] pointer-coarse:min-h-11',
+        className,
+      )}
+    >
       <input
         type="checkbox"
         className="size-4 flex-none accent-accent pointer-coarse:size-5"
@@ -455,30 +495,46 @@ export const SearchField = ({
   </label>
 )
 
-/** The back button takes a field away while someone is still in it. What they typed is not lost. */
-function useOnLeave(finish: () => void) {
+/**
+ * The back button takes a field away while someone is still in it, and Android may end an app that somebody left. What
+ * they typed is not lost.
+ */
+function useOnLeave(finish: () => unknown) {
   const latest = useRef(finish)
   latest.current = finish
-  useEffect(() => () => latest.current(), [])
+  useEffect(() => {
+    const onHide = () => document.hidden && void latest.current()
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      void latest.current()
+    }
+  }, [])
 }
 
-/** Keeps what someone types and saves it when they leave the field, so no "Save" button is needed. */
-export function useDraft(value: string, save: (value: string) => void) {
+/**
+ * Keeps what someone types and saves it when they leave the field, so no "Save" button is needed. Where `save` resolves
+ * with false, the text goes back into the field and can be corrected.
+ */
+export function useDraft(value: string, save: (value: string) => unknown) {
   const [draft, setDraft] = useState<string>()
-  const finish = () => {
-    if (draft !== undefined && draft !== value) save(draft)
+  const finish = async () => {
+    if (draft === undefined || draft === value) return
+    if ((await save(draft)) === false) setDraft((now) => now ?? draft)
   }
-  useOnLeave(finish)
+  const onBlur = () => {
+    void finish()
+    setDraft(undefined)
+  }
+  useOnLeave(onBlur)
   return {
     value: draft ?? value,
     onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
-    onBlur: () => {
-      finish()
-      setDraft(undefined)
-    },
+    onBlur,
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
-      if (event.key === 'Enter' && event.currentTarget instanceof HTMLInputElement)
-        event.currentTarget.blur()
+      // The Enter that ends a Japanese or Chinese word stays in the field.
+      if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+      if (event.currentTarget instanceof HTMLInputElement) event.currentTarget.blur()
     },
   }
 }
@@ -505,6 +561,20 @@ export const soft = (address: string, eager?: boolean) =>
 /** Photos that do not exist. They take no room the next time, so nothing has to move up. */
 const missing = new Set<string>()
 
+/** How often the connection came back. */
+const returns = store(0)
+addEventListener('online', () => {
+  missing.clear()
+  returns.set((count) => count + 1)
+})
+
+/** Whether a picture could not be loaded. Once the connection is back, it gets another try. */
+export function useBroken(address: string | null | undefined): [boolean, () => void] {
+  const [broken, setBroken] = useState<string>()
+  const attempt = `${returns.use()} ${address}`
+  return [broken === attempt, () => setBroken(attempt)]
+}
+
 /** A photo from a feed. When it cannot be loaded it disappears instead of showing a broken picture. */
 export function Photo({
   src,
@@ -515,10 +585,8 @@ export function Photo({
   className?: string
   eager?: boolean
 }) {
-  const [broken, setBroken] = useState<string>()
-  // It may only have been the connection. Home stays as it is behind other pages, so it tries again when someone leaves it.
-  useEffect(() => () => void (navigator.onLine && setBroken(undefined)), [])
-  if (!src || broken === src || missing.has(src)) return null
+  const [isBroken, onBroken] = useBroken(src)
+  if (!src || isBroken || missing.has(src)) return null
   return (
     <img
       {...soft(photoFrom(src), eager)}
@@ -528,7 +596,7 @@ export function Photo({
       className={cx('photo', className)}
       onError={() => {
         if (navigator.onLine) missing.add(src)
-        setBroken(src)
+        onBroken()
       }}
     />
   )
@@ -570,7 +638,7 @@ export const pickFiles = (accept: string, several = true) =>
         Promise.all(
           [...(input.files ?? [])].map(async (file) => ({
             name: file.name,
-            text: await file.text(),
+            text: await textOf(file),
           })),
         ),
       )

@@ -1,20 +1,21 @@
-import { useClient, useData } from '@flugpost/app/data'
+import { keepStill, useClient, useData } from '@flugpost/app/data'
 import { wantedFolder } from '@flugpost/app/folders'
-import { keepStill, renewHome, useHome } from '@flugpost/app/home'
+import { renewHome, useHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
-import { useEmptyReason, useRefresh } from '@flugpost/app/lists'
+import { useEmptyReason } from '@flugpost/app/lists'
 import { shown } from '@flugpost/app/shown'
 import { memo, useEffect, useLayoutEffect } from 'react'
 import { finishMoves } from '../app/moves.ts'
-import { cameBack, navigate, returnTo } from '../app/router.ts'
+import { cameBack, navigate, returnTo, rowsInSight } from '../app/router.ts'
+import { useSameLine } from '../reading/open.tsx'
 import { PullToRefresh } from '../reading/Pulls.tsx'
-import { Broken, Fetching, Newer, openFeeds } from '../reading/trouble.tsx'
+import { Broken, Fetching, Newer, useRefreshHere } from '../reading/trouble.tsx'
 import type { ThemeModule } from '../themes/types.ts'
 import { Button, Empty, Loading, Problem } from '../ui/index.tsx'
 
 /** The story that was opened last on Home. Coming back puts the focus there again. */
 let opened: string | undefined
-/** The one that Home led to, before someone went on to others. */
+/** The one that Home led to, before someone went on to others. Empty while nothing was opened since Home was here. */
 let first: string | undefined
 export const rememberOpened = (id: string) => {
   first ??= id
@@ -23,6 +24,9 @@ export const rememberOpened = (id: string) => {
 
 const homePage = () => document.querySelector<HTMLElement>('.main > .home')
 
+/** The large ones come first, and the rows that follow them are many. */
+const storiesNear = (box: HTMLElement) => [...box.querySelectorAll('.story'), ...rowsInSight(box)]
+
 /** Whoever comes back after a while wants to see what is new, and not what was new then. */
 function useRenewal() {
   const client = useClient()
@@ -30,10 +34,8 @@ function useRenewal() {
     let left = Date.now()
     const onChange = () => {
       if (document.hidden) left = Date.now()
-      else if (Date.now() - left > 5 * 60_000 && !homePage()?.scrollTop) {
-        void client.call('home.visit', {}).catch(() => {})
+      else if (Date.now() - left > 5 * 60_000 && !homePage()?.scrollTop)
         void renewHome(client).catch(() => {})
-      }
     }
     document.addEventListener('visibilitychange', onChange)
     return () => document.removeEventListener('visibilitychange', onChange)
@@ -44,8 +46,11 @@ function useRenewal() {
 const storyOf = (id: string) =>
   homePage()?.querySelector<HTMLElement>(`:is(.story, .row)[data-id="${CSS.escape(id)}"]`)
 
-/** Whoever reads one story after the other goes through the page the way it looks, wherever a theme puts something. */
-function useReadingOrder(all: string[]) {
+/**
+ * Whoever reads one story after the other goes through the page the way it looks, wherever a theme puts something. A theme
+ * that changes its stories by itself uses this too.
+ */
+export function useReadingOrder(all: string[]) {
   // The alerts and other things come a little later and move stories, so this looks again whenever the page has changed.
   useEffect(() => {
     const places = [...(homePage()?.querySelectorAll<HTMLElement>('[data-id]') ?? [])].map(
@@ -68,17 +73,22 @@ export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme:
   const client = useClient()
   useRenewal()
   useReadingOrder(home.ids)
-  // Runs each time Home comes to the front again.
+  // Before the stories are here, and with another theme, the page is another one.
+  const goToLine = useSameLine(homePage, storiesNear, home.latest.length > 0 && Home)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs each time Home comes to the front again
   useLayoutEffect(() => {
-    const hasGoneOn = opened !== first
+    const led = first
     first = undefined
+    // Also before a new visit, or the page would do it by itself a little later and leave its top.
+    const isTurned = goToLine()
     if (!cameBack()) {
       homePage()?.scrollTo({ top: 0, behavior: 'instant' })
       return
     }
     finishMoves(homePage())
-    // Whoever went on from one article to the next comes back to the last one.
-    if (opened && hasGoneOn) returnTo('page', storyOf(opened))
+    // Whoever went on from one article to the next comes back to the last one, and after a turn of the phone to theirs.
+    const goal = opened && led && (opened !== led || isTurned) ? storyOf(opened) : undefined
+    if (goal || isTurned) returnTo('page', goal, isTurned)
   }, [])
   const folder = wantedFolder.use()
   useLayoutEffect(() => {
@@ -127,7 +137,7 @@ export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme:
 })
 
 function Nothing() {
-  const refresh = useRefresh(openFeeds)
+  const refresh = useRefreshHere()
   const { isWaiting, broken } = useEmptyReason({ view: 'home' })
   const { data: feeds } = useData('feeds.list')
   const hasFeeds = feeds?.feeds.length !== 0

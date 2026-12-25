@@ -4,7 +4,7 @@ import { t } from '@flugpost/app/language'
 import { FolderPlus } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { useAlertCount } from '../app/alerts.ts'
-import { pathOf, type Route } from '../app/router.ts'
+import { cameBack, pathOf, type Route } from '../app/router.ts'
 import { Pointed } from '../mouse/late.tsx'
 import { Count } from '../ui/index.tsx'
 import { Swipes } from './Swipes.tsx'
@@ -22,15 +22,27 @@ export function Filters({ route }: { route: Route }) {
   const line = useRef<HTMLElement>(null)
   const { view, id } = route
   const feed = view === 'feed' ? data?.feeds.find((feed) => feed.id === id) : undefined
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another choice may be out of sight, also one that comes a little later
+  /** The choice that the line has moved to. After that it stays where the reader moves it. */
+  const placed = useRef('')
+  // Home stays behind other pages, and a new visit begins with the front page also in this line.
+  useLayoutEffect(() => {
+    if (!cameBack()) placed.current = ''
+  }, [])
+  // Another choice may be out of sight, also one that comes a little later or stood behind an open article.
   useLayoutEffect(() => {
     const box = line.current
-    const chosen = box?.querySelector<HTMLElement>('[aria-current]')
-    if (!box || !chosen) return
-    const start = chosen.offsetLeft - 56
+    // Another size of the text moves all of them.
+    const choice = `${view} ${id} ${Boolean(feed)} ${document.documentElement.dataset.text}`
+    if (placed.current === choice || !box?.clientWidth) return
+    const chosen = box.querySelector<HTMLElement>('[aria-current]')
+    if (!chosen) return
+    placed.current = choice
+    // A long name needs the room of its neighbour itself, and its number ends before the line fades out.
+    const free = box.clientWidth - chosen.offsetWidth - 28
+    const start = chosen.offsetLeft - Math.max(8, Math.min(56, free))
     const end = chosen.offsetLeft + chosen.offsetWidth + 56 - box.clientWidth
     box.scrollLeft = Math.min(start, Math.max(end, moved))
-  }, [view, id, !feed])
+  })
 
   const ofFeed = feed && {
     to: { view: 'feed', id: feed.id } as const,

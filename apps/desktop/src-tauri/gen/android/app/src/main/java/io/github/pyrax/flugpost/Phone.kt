@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
 import android.webkit.MimeTypeMap
@@ -31,6 +32,7 @@ class Phone(private val activity: Activity) : Plugin(activity) {
     /** A folder may lie in a cloud, so files never hold up the window. */
     private val files = Executors.newSingleThreadExecutor()
     private val kept = activity.getSharedPreferences("phone", Context.MODE_PRIVATE)
+    private var askedAt = 0L
 
     override fun load(webView: WebView) = Notes.prepare(activity)
 
@@ -69,6 +71,13 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
+    /** What the page plays by itself. It hears the buttons of Android through the event "sound". */
+    @Command
+    fun sound(invoke: Invoke) {
+        Sound.show(activity.applicationContext, invoke.getArgs())
+        invoke.resolve()
+    }
+
     @Command
     fun note(invoke: Invoke) {
         Notes.show(activity, invoke.getArgs())
@@ -83,19 +92,30 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         Notes.mayShow(activity) -> "yes"
         Notes.isAllowed(activity) || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> "no"
         !kept.getBoolean(ASKED, false) -> "ask"
-        ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS) -> "ask"
+        mayExplain() -> "ask"
         else -> "no"
     }
 
     @Command
     fun askToNote(invoke: Invoke) {
         if (noteState() != "ask") return mayNote(invoke)
-        kept.edit().putBoolean(ASKED, true).apply()
+        askedAt = SystemClock.elapsedRealtime()
         requestPermissionForAlias("notes", invoke, "onNotes")
     }
 
+    /**
+     * Whoever closes the question with the back button has refused nothing, and Android would show it again. When Android
+     * refuses by itself, that takes no time.
+     */
     @PermissionCallback
-    fun onNotes(invoke: Invoke) = mayNote(invoke)
+    fun onNotes(invoke: Invoke) {
+        val isDecided = Notes.isAllowed(activity) || mayExplain() || SystemClock.elapsedRealtime() - askedAt < 500
+        if (isDecided) kept.edit().putBoolean(ASKED, true).apply()
+        mayNote(invoke)
+    }
+
+    private fun mayExplain() =
+        ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
 
     @Command
     fun noteSettings(invoke: Invoke) {
@@ -169,7 +189,7 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         val chosen = if (several == null) listOfNotNull(result.data?.data) else List(several.itemCount) { several.getItemAt(it).uri }
         chosen.map { uri ->
             if ((DocumentFile.fromSingleUri(activity, uri)?.length() ?: 0) > MOST_BYTES) error("This file is too large.")
-            val text = activity.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+            val text = activity.contentResolver.openInputStream(uri)?.use { textOf(it.readBytes()) }
             mapOf("name" to DocumentFile.fromSingleUri(activity, uri)?.name.orEmpty(), "text" to text.orEmpty())
         }
     }

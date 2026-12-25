@@ -1,14 +1,12 @@
 import { useClient, useData, useRun } from '@flugpost/app/data'
-import { imported, readExport } from '@flugpost/app/feeds'
+import { readExport, useImport } from '@flugpost/app/feeds'
 import { t } from '@flugpost/app/language'
-import { useVisit } from '@flugpost/app/lists'
 import { about, useSettings } from '@flugpost/app/settings'
 import { canListen } from '@flugpost/app/speech'
-import { during, toast } from '@flugpost/app/toast'
 import { FolderOpen, X } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { saveToBrowserFolder, useBrowserFolder } from '../../app/folder.ts'
-import { askToNotify } from '../../app/notify.ts'
+import { type ReactNode, useEffect, useRef } from 'react'
+import { allowFolder, fillFolder, useBrowserFolder } from '../../app/folder.ts'
+import { askToNotify, useNoticeState } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
 import {
   Button,
@@ -24,7 +22,7 @@ import {
 import { Waiting } from '../../ui/Waiting.tsx'
 import { useOpmlFiles } from '../Feeds.tsx'
 import { Permission } from './Notifications.tsx'
-import { Section } from './parts.tsx'
+import { Section, TimeField } from './parts.tsx'
 
 /** A list of short words, such as topics or tags. Enter or a comma adds one. */
 function Words({
@@ -38,12 +36,27 @@ function Words({
   hint?: ReactNode
   value: string[]
   placeholder?: string
-  onChange: (next: string[]) => void
+  /** Resolves with false when it could not be saved. */
+  onChange: (next: string[]) => Promise<boolean>
 }) {
-  const field = useDraft('', (text) => {
-    const words = new Set([...value, ...text.split(',').map((word) => word.trim())])
-    words.delete('')
-    onChange([...words])
+  // A tap on an X first leaves the field, which adds what was typed there, and both have to count.
+  const latest = useRef(value)
+  useEffect(() => {
+    latest.current = value
+  }, [value])
+  const change = async (next: string[]) => {
+    latest.current = next
+    const isSaved = await onChange(next)
+    if (!isSaved) latest.current = value
+    return isSaved
+  }
+  const field = useDraft('', async (text) => {
+    const words = [...latest.current]
+    // "coffee" is there already with "Coffee".
+    const isNew = (word: string) =>
+      word && !words.some((one) => one.toLowerCase() === word.toLowerCase())
+    for (const word of text.split(',').map((word) => word.trim())) if (isNew(word)) words.push(word)
+    return words.length === latest.current.length || change(words)
   })
   return (
     <div className="field py-3">
@@ -52,26 +65,27 @@ function Words({
         {value.map((word) => (
           <span
             key={word}
-            className="inline-flex items-center rounded-ui bg-raised ps-3 text-[0.9375rem]"
+            className="wrap-anywhere inline-flex max-w-full items-center rounded-ui bg-raised ps-3 text-[0.9375rem]"
           >
             {word}
             <button
               type="button"
               aria-label={t('Remove {name}', { name: word })}
-              className="grid size-8 place-items-center"
-              onClick={() => onChange(value.filter((entry) => entry !== word))}
+              className="grid size-8 flex-none place-items-center"
+              onClick={() => void change(latest.current.filter((entry) => entry !== word))}
             >
               <X className="size-3.5" />
             </button>
           </span>
         ))}
         <input
-          className="input !w-52 max-w-full"
+          className="input !w-52 max-w-full max-md:grow"
           aria-label={label}
           placeholder={placeholder}
           {...field}
           onKeyDown={(event) => {
-            if (event.key !== 'Enter' && event.key !== ',') return
+            if ((event.key !== 'Enter' && event.key !== ',') || event.nativeEvent.isComposing)
+              return
             event.preventDefault()
             // The keyboard stays open for the next one.
             field.onBlur()
@@ -85,6 +99,7 @@ function Words({
 
 export function SummarySettings() {
   const { settings, set } = useSettings()
+  const notices = useNoticeState()
   if (!settings) return null
   const { digests, notifications } = settings
   const tellsHere = notifications.channels.includes('app')
@@ -114,15 +129,7 @@ export function SummarySettings() {
       />
       <div className="setting">
         <label htmlFor="summary-time">{t('Ready at')}</label>
-        <input
-          id="summary-time"
-          type="time"
-          className="input !w-auto"
-          value={digests.at}
-          onChange={(event) =>
-            event.target.value && void set({ digests: { at: event.target.value } })
-          }
-        />
+        <TimeField id="summary-time" value={digests.at} onSave={(at) => set({ digests: { at } })} />
       </div>
       <Switch
         label={t('Tell me when one is ready')}
@@ -132,7 +139,7 @@ export function SummarySettings() {
           if (notify && tellsHere) void askToNotify()
         }}
       />
-      {digests.notify && tellsHere && platform().noticeState() !== 'yes' && <Permission />}
+      {digests.notify && tellsHere && notices !== 'yes' && <Permission />}
       <Switch
         label={t('Show the newest one on Home')}
         hint={t('Its beginning, until there is a newer one. Only for those written by an AI.')}
@@ -144,7 +151,7 @@ export function SummarySettings() {
         hint={t('Each topic gets its own daily summary when something about it arrived.')}
         placeholder={t('Add a topic')}
         value={digests.topics}
-        onChange={(topics) => void set({ digests: { topics } })}
+        onChange={(topics) => set({ digests: { topics } })}
       />
     </Section>
   )
@@ -154,13 +161,11 @@ export function MarkdownSettings() {
   const { settings, set } = useSettings()
   const { data: me } = useData('accounts.me')
   const { data: state } = useData('markdown.state')
-  const folder = useDraft(
-    settings?.markdown.folder ?? '',
-    (next) => void set({ markdown: { folder: next } }),
+  const folder = useDraft(settings?.markdown.folder ?? '', (next) =>
+    set({ markdown: { folder: next } }),
   )
-  const vault = useDraft(
-    settings?.markdown.vault ?? '',
-    (next) => void set({ markdown: { vault: next } }),
+  const vault = useDraft(settings?.markdown.vault ?? '', (next) =>
+    set({ markdown: { vault: next } }),
   )
   const browserFolder = useBrowserFolder()
   if (!settings || !me) return <Waiting for={['settings.get', 'accounts.me']} />
@@ -177,8 +182,10 @@ export function MarkdownSettings() {
         title={t('Save as Markdown files')}
         about={t(
           canSave
-            ? 'Bookmarks, notes and summaries become plain files with title, source, date and tags at the top. Obsidian and other programs read them directly.'
-            : 'Flugpost cannot write into a folder here. What you choose counts for single files and for your connections.',
+            ? 'Bookmarks, notes and summaries become plain text files with title, source, date and tags at the top. Obsidian and other programs read them directly.'
+            : kind === 'web'
+              ? 'To write into a folder, open Flugpost in Chrome or Edge on a computer, at an address that starts with https://, or ask your administrator to allow a folder on the server. What you choose here counts for single files and for your connections.'
+              : 'Flugpost cannot write into a folder here. What you choose counts for single files and for your connections.',
         )}
       >
         {me.can.folder && nameFolder && (
@@ -208,6 +215,7 @@ export function MarkdownSettings() {
                 )
               }
               spellCheck={false}
+              maxLength={500}
               {...folder}
             />
             {pickFolder && (
@@ -235,14 +243,15 @@ export function MarkdownSettings() {
           label={t('Tags')}
           placeholder={t('Add a tag')}
           value={markdown.tags}
-          onChange={(tags) => void set({ markdown: { tags } })}
+          onChange={(tags) => set({ markdown: { tags } })}
         />
       </Section>
       <Section title="Obsidian">
         <Field
           className="py-3"
           label={t('Name of your vault')}
-          hint={t('Adds an "Open in Obsidian" button to every article and summary.')}
+          hint={t('Adds the button “Open in Obsidian” to every article and summary.')}
+          maxLength={200}
           {...vault}
         />
       </Section>
@@ -253,7 +262,7 @@ export function MarkdownSettings() {
 /** Browsers with folder access can write into a vault on this computer although the server is elsewhere. */
 function BrowserFolder() {
   const client = useClient()
-  const { name, supported, choose, forget } = useBrowserFolder()
+  const { name, problem, supported, choose, forget } = useBrowserFolder()
   if (!supported) return null
   return (
     <ChosenFolder
@@ -263,11 +272,11 @@ function BrowserFolder() {
           ? t('{name}. New files are written while Flugpost is open here.', { name })
           : t('This browser can write the files into a folder you choose.')
       }
+      problem={problem?.text}
       isChosen={Boolean(name)}
+      onAllow={problem?.canAllow ? () => void allowFolder(client) : undefined}
       onChoose={async () => {
-        if (!(await choose())) return
-        const count = await during(t('Saving the files'), saveToBrowserFolder(client))
-        toast(t('{n} files saved', { n: count }))
+        if (await choose()) await fillFolder(client)
       }}
       onStop={() => void forget()}
     />
@@ -280,6 +289,7 @@ const ChosenFolder = ({
   hint,
   problem,
   isChosen,
+  onAllow,
   onChoose,
   onStop,
 }: {
@@ -287,6 +297,8 @@ const ChosenFolder = ({
   hint: string
   problem?: string
   isChosen: boolean
+  /** The way out of the problem, where there is one. */
+  onAllow?: () => void
   onChoose: () => Promise<void>
   onStop: () => void
 }) => (
@@ -296,6 +308,11 @@ const ChosenFolder = ({
       <div className={cx('hint', problem && '!text-alert')}>{problem ?? hint}</div>
     </div>
     <span className="flex gap-2">
+      {onAllow && (
+        <Button small look="solid" onClick={onAllow}>
+          {t('Allow')}
+        </Button>
+      )}
       {isChosen && (
         <Button small onClick={onStop}>
           {t('Stop')}
@@ -310,14 +327,16 @@ const ChosenFolder = ({
 
 export function Data() {
   const run = useRun()
-  const visit = useVisit()
   const opml = useOpmlFiles()
+  const importAll = useImport()
   const [dialog, confirm] = useConfirm()
   return (
     <>
       <Section
         title={t('Feeds')}
-        about={t('OPML is the format that every feed reader understands.')}
+        about={t(
+          'Bring your feeds from another reader, or take them there. All readers understand this kind of file, which is called OPML.',
+        )}
       >
         <div className="flex flex-wrap gap-2 py-3">
           <Button onClick={() => void opml.load()}>{t('Import feeds')}</Button>
@@ -327,7 +346,7 @@ export function Data() {
       <Section
         title={t('Everything')}
         about={t(
-          'Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries and what you have read, in one file. Connections, plugins, chats with the assistant and all keys are left out.',
+          'Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries and what you have read, in one file. Keep it as a backup, or import it on another device. Connections, plugins, chats with the assistant and all keys are left out.',
         )}
       >
         <div className="flex flex-wrap gap-2 py-3">
@@ -347,7 +366,7 @@ export function Data() {
           <Button
             onClick={async () => {
               const text = await pickFile('.json,application/json')
-              if (!text) return
+              if (text === undefined) return
               const data = readExport(text)
               // Says what is wrong with the file.
               if (!data) return void run('data.import', { data })
@@ -357,12 +376,9 @@ export function Data() {
                   'It is added to what is here, and what you removed since then comes back. Where both know the same thing, the newer one wins.',
                 ),
                 action: t('Import'),
+                isSafe: true,
               })
-              if (!yes) return
-              const result = await run('data.import', { data }, t('Importing the file'))
-              if (!result) return
-              toast(imported(result))
-              void visit()
+              if (yes) await importAll(data)
             }}
           >
             {t('Import')}
@@ -389,8 +405,9 @@ export const shortcuts: [string[], string][] = [
   [['+', '-'], 'Larger or smaller text'],
   [['c'], 'Compare with the original'],
   [['e'], 'What the website has changed'],
+  [['w'], 'Rewrite with AI'],
   [['a'], 'Ask the assistant'],
-  [['.'], 'Everything one can do with it'],
+  [['.'], 'Everything you can do with it'],
   [['/'], 'Search'],
   [['r'], 'Check for new articles'],
   [['Shift', 'A'], 'Mark all as read'],
@@ -409,6 +426,7 @@ const windowShortcuts: typeof shortcuts = [
   [['Alt ←', 'Alt →'], 'Back and forward'],
   [['Ctrl +', 'Ctrl −', 'Ctrl 0'], 'Larger, smaller, normal size'],
   [['F11'], 'Full screen'],
+  [['Ctrl', 'P'], 'Print'],
   [['Ctrl', 'W'], 'Close the window'],
   [['Ctrl', 'Q'], 'Quit'],
 ]

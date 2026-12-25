@@ -3,10 +3,20 @@ import { type Article, articleCommands } from './commands/articles.ts'
 import { wholeArticle } from './commands/whole.ts'
 import { paragraphs } from './connectors/texts.ts'
 import type { Item } from './connectors/types.ts'
-import { escapeText, firstLine, toMarkdown } from './content/markdown.ts'
+import {
+  escapeSigns,
+  escapeText,
+  firstLine,
+  toMarkdown,
+  withoutAddresses,
+  withoutElements,
+} from './content/markdown.ts'
 import { parseContent } from './content/nodes.ts'
+import { inVersion } from './content/version.ts'
+import { shownText } from './content/whole.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
+import { hashId } from './id.ts'
 import { assertAllOpen, isMail, mayLeave, mayTell } from './mail/privacy.ts'
 import { readSettings, type Settings } from './settings.ts'
 import { getSummary } from './summaries.ts'
@@ -59,6 +69,13 @@ const tagName = (text: string) =>
     .replace(/^-+|-+$/g, '')
 const tagsOf = (...lists: string[][]) => [...new Set(lists.flat().map(tagName).filter(Boolean))]
 
+/**
+ * Obsidian with Templater can run what follows these signs in a new file as a program, also in a title or in an example
+ * of code, and anyone may write an article.
+ */
+const asFile = (...parts: Parameters<typeof paragraphs>) =>
+  `${paragraphs(...parts).replaceAll('<%', '< %')}\n`
+
 /** What the AI wrote about an article, in words that stand beside it outside of Flugpost. */
 function aiNote({ ai, change }: Article): Pick<Item, 'ai' | 'originalTitle'> {
   if (!change || !(ai.title || ai.excerpt)) return {}
@@ -69,18 +86,29 @@ function aiNote({ ai, change }: Article): Pick<Item, 'ai' | 'originalTitle'> {
   }
 }
 
-/** One article in every form that files and connections need. */
+/** Which of two texts someone sees, when AI has written an article anew. */
+export type TextVersion = 'ai' | 'original'
+
+/** One article in every form that files and connections need. Its text is the original, unless someone wants another. */
 export async function articleItem(
   context: Context,
   id: string,
   settings?: Settings,
+  version?: TextVersion,
 ): Promise<Item & { file: MarkdownFile }> {
   const { markdown, timeZone } = settings ?? (await readSettings(context.db, context.userId))
-  const article = markdown.fullText
+  const found = markdown.fullText
     ? await wholeArticle(context, id)
     : await articleCommands['articles.get'].run(context, { id })
+  // The title belongs to the text.
+  const isChoice = version && found.change?.content
+  const article = isChoice ? inVersion(found, version === 'original') : found
+  const byAi = isChoice && version === 'ai' ? article.change : null
   const { title, url, author, feedTitle, publishedAt, noteText, change } = article
-  const body = markdown.fullText ? toMarkdown(parseContent(article.content, url)) : article.excerpt
+  const text = byAi?.content
+    ? withoutElements(withoutAddresses(byAi.content))
+    : toMarkdown(parseContent(shownText(article), url))
+  const body = markdown.fullText ? text : article.excerpt
   const tags = tagsOf(markdown.tags, article.tags.slice(0, 5))
   const day = isoDay(publishedAt, timeZone)
   const front = frontMatter({
@@ -92,7 +120,8 @@ export async function articleItem(
     published: day,
     saved: isoDay(article.bookmarkedAt ?? context.now(), timeZone),
     tags,
-    ai_model: article.ai.title || article.ai.excerpt ? change?.model : undefined,
+    ai_model:
+      byAi?.contentModel ?? (article.ai.title || article.ai.excerpt ? change?.model : undefined),
   })
   const name = `Articles/${day} ${fileName(title)}`
   return {
@@ -112,14 +141,14 @@ export async function articleItem(
     file: {
       path: `${name}.md`,
       otherPath: `${name} (${cut(fileName(feedTitle), 60)}, ${isMail(id) ? id.slice(-4) : id.slice(0, 4)}).md`,
-      content: `${paragraphs(
+      content: asFile(
         front,
-        `# ${escapeText(title)}`,
+        `# ${escapeSigns(title)}`,
         url ? `[${escapeText(feedTitle)}](${url})` : escapeText(feedTitle),
         noteText && `## Note\n\n${noteText}`,
         noteText && '## Article',
         body,
-      )}\n`,
+      ),
       source: { kind: 'article', id },
     },
   }
@@ -133,7 +162,8 @@ export async function summaryItem(
   const { markdown, timeZone } = settings ?? (await readSettings(context.db, context.userId))
   const summary = await getSummary(context, id)
   if (context.isForOthers) await assertAllOpen(context, summary.sources)
-  const { title, content, topic, kind } = summary
+  const { title, topic, kind } = summary
+  const content = summary.model ? withoutAddresses(summary.content) : summary.content
   const day = isoDay(summary.endsAt, timeZone)
   const tags = tagsOf(markdown.tags, ['summary'])
   const front = frontMatter({
@@ -144,6 +174,8 @@ export async function summaryItem(
     articles: summary.articles,
     tags,
     ai_model: summary.model,
+    // There may be several of the same day, see careful.ts.
+    flugpost: id,
   })
   const sources = summary.sources.map(
     (source, index) =>
@@ -152,7 +184,7 @@ export async function summaryItem(
   const ai = summary.model ? 'Written by AI.' : undefined
   const body = paragraphs(
     ai && `*${ai}*`,
-    content,
+    withoutElements(content),
     sources.length > 0 && `## Sources\n\n${sources.join('\n')}`,
   )
   const name = `Summaries/${day} ${fileName(title)}`
@@ -161,15 +193,16 @@ export async function summaryItem(
     kind: 'summary',
     title,
     url: null,
-    text: firstLine(content),
+    // Without the signs that only Markdown needs.
+    text: firstLine(summary.content),
     markdown: body,
     ai,
     tags,
     publishedAt: summary.createdAt,
     file: {
       path: `${name}.md`,
-      otherPath: `${name} (${kind}).md`,
-      content: `${paragraphs(front, `# ${escapeText(title)}`, body)}\n`,
+      otherPath: `${name} (${kind}, ${hashId(id).slice(0, 4)}).md`,
+      content: asFile(front, `# ${escapeSigns(title)}`, body),
       source: { kind: 'summary', id },
     },
   }
@@ -178,9 +211,13 @@ export async function summaryItem(
 /** What someone names by one of two ids. */
 export async function namedItem(
   context: Context,
-  { articleId, summaryId }: { articleId?: string; summaryId?: string },
+  {
+    articleId,
+    summaryId,
+    version,
+  }: { articleId?: string; summaryId?: string; version?: TextVersion },
 ) {
-  if (articleId) return articleItem(context, articleId)
+  if (articleId) return articleItem(context, articleId, undefined, version)
   if (summaryId) return summaryItem(context, summaryId)
   throw new UserError('Name an article or a summary.')
 }

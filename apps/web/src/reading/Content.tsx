@@ -5,6 +5,7 @@ import { ExternalLink, Play } from 'lucide-react'
 import { createElement, Fragment, memo, type ReactNode, useMemo } from 'react'
 import { pathOf, readRoute } from '../app/router.ts'
 import { Picture } from './Picture.tsx'
+import { keepPlace } from './playing.ts'
 
 type LinkFor = (href: string) => { href: string; label?: string; title?: string } | undefined
 
@@ -14,46 +15,81 @@ interface Options {
   link?: LinkFor
 }
 
+const soundIn = (node: Node, index: number, nodes: Node[]) => {
+  if (typeof node === 'string' || (node.tag !== 'audio' && node.tag !== 'video')) return undefined
+  const isFirst = nodes.findIndex((other) => Object(other).src === node.src) === index
+  return isFirst ? node.src : undefined
+}
+
 const render = (nodes: Node[], options: Options): ReactNode =>
   nodes.map((node, index) => (
-    // The tree is built once from a finished text, so the position is a stable key.
-    // biome-ignore lint/suspicious/noArrayIndexKey: see above
-    <Fragment key={index}>
+    // The position is a stable key until the whole article arrives. A podcast that plays by then goes on.
+    <Fragment key={soundIn(node, index, nodes) ?? index}>
       {typeof node === 'string' ? node : renderElement(node, options)}
     </Fragment>
   ))
 
 const roomFor = (cell: Node[]) => (toText(cell).length > 30 ? 'sentence' : undefined)
 
+/** What has a sign, a line or its beginning at one side. In an article of the other direction, it is on the other one. */
+const sided = new Set<Element['tag']>(['ul', 'ol', 'blockquote', 'pre'])
+
+/** Links to a place in the same article lead there, see jumps.ts. */
+function renderLink({ href, goal, id, lang }: Element, inside: ReactNode, options: Options) {
+  const target = href && options.link?.(href)
+  if (target)
+    return (
+      <a href={target.href} title={target.title} className={target.label ? 'cite' : undefined}>
+        {target.label ?? inside}
+      </a>
+    )
+  if (!options.trusted) return inside
+  // In an email. Without an address, only jumps.ts knows where it leads.
+  if (!href && goal)
+    return (
+      // biome-ignore lint/a11y/useValidAnchor: a button would not break into lines like the words around it
+      <a role="link" tabIndex={0} lang={lang} data-place={id} data-goal={goal}>
+        {inside}
+      </a>
+    )
+  if (!href) return id ? <span data-place={id}>{inside}</span> : inside
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      lang={lang}
+      data-place={id}
+      data-goal={goal}
+    >
+      {inside}
+    </a>
+  )
+}
+
 function renderElement(element: Element, options: Options): ReactNode {
-  const { tag, children, href, src, alt, title, lang, start, width, height } = element
+  const { tag, children, src, alt, title, lang, width, height, linethickness } = element
   const inside = render(children, options)
+  const common = {
+    lang,
+    dir: sided.has(tag) ? 'auto' : undefined,
+    'data-place': options.trusted ? element.id : undefined,
+  }
   switch (tag) {
-    case 'a': {
-      const target = href && options.link?.(href)
-      if (target)
-        return (
-          <a href={target.href} title={target.title} className={target.label ? 'cite' : undefined}>
-            {target.label ?? inside}
-          </a>
-        )
-      if (!href || !options.trusted) return inside
-      return (
-        <a href={href} target="_blank" rel="noopener noreferrer">
-          {inside}
-        </a>
-      )
-    }
+    case 'a':
+      return renderLink(element, inside, options)
     case 'img':
       return src && options.trusted ? (
         <Picture src={src} {...{ alt, title, width, height }} />
       ) : null
     case 'video':
+      if (!src || !options.trusted) return null
       // biome-ignore lint/a11y/useMediaCaption: feeds do not send captions
-      return src && options.trusted ? <video src={src} controls preload="none" /> : null
+      return <video ref={keepPlace} src={src} controls preload="none" />
     case 'audio':
+      if (!src || !options.trusted) return null
       // biome-ignore lint/a11y/useMediaCaption: feeds do not send captions
-      return src && options.trusted ? <audio src={src} controls preload="none" /> : null
+      return <audio ref={keepPlace} src={src} controls preload="none" />
     case 'embed':
       // Players of other companies follow people around the web. They open only after a click, on their own page.
       return src && options.trusted ? <Embed src={src} /> : null
@@ -63,38 +99,46 @@ function renderElement(element: Element, options: Options): ReactNode {
       return <hr />
     case 'ol':
       return (
-        <ol lang={lang} start={start}>
+        <ol {...common} start={element.start} reversed={element.reversed}>
           {inside}
         </ol>
       )
     case 'table':
       return (
-        <table>
+        <table {...common}>
           <tbody>{inside}</tbody>
         </table>
       )
     case 'td':
       return (
-        <td lang={lang} className={roomFor(children)}>
+        <td {...common} className={roomFor(children)}>
           {inside}
         </td>
       )
     default:
-      return createElement(tag, lang ? { lang } : null, inside)
+      return createElement(tag, { ...common, linethickness }, inside)
   }
+}
+
+/** The page of a player. The player alone would not open in the app of YouTube. */
+function pageOf(src: string): string {
+  const [, id] = src.match(/youtube(?:-nocookie)?\.com\/embed\/([\w-]*)/) ?? []
+  if (id === undefined) return src
+  const values = new URL(src).searchParams
+  const list = values.get('list')
+  const channel = values.get('channel')
+  if (id === 'live_stream' && channel)
+    return `https://www.youtube.com/channel/${encodeURIComponent(channel)}/live`
+  if (id && !['live_stream', 'videoseries'].includes(id))
+    return `https://www.youtube.com/watch?v=${id}`
+  return list ? `https://www.youtube.com/playlist?list=${encodeURIComponent(list)}` : src
 }
 
 function Embed({ src }: { src: string }) {
   const host = new URL(src).hostname.replace(/^www\./, '')
   const video = /youtube|vimeo/.test(host)
-  const id = src.match(/youtube(?:-nocookie)?\.com\/embed\/([\w-]+)/)?.[1]
   return (
-    <a
-      href={id ? `https://www.youtube.com/watch?v=${id}` : src}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="embed"
-    >
+    <a href={pageOf(src)} target="_blank" rel="noopener noreferrer" className="embed">
       {video ? <Play className="size-5" /> : <ExternalLink className="size-5" />}
       {video ? t('Watch on {host}', { host }) : t('Open on {host}', { host })}
     </a>

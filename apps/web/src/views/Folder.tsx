@@ -8,7 +8,8 @@ import { toast } from '@flugpost/app/toast'
 import type { AiChoices, Feed, Folder } from '@flugpost/core'
 import { CheckCheck, Ellipsis, House, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { leavePage, navigate } from '../app/router.ts'
+import { leadTo, leavePage } from '../app/router.ts'
+import { Choices } from '../ui/Choices.tsx'
 import {
   Button,
   Checkbox,
@@ -17,7 +18,6 @@ import {
   Field,
   Switch,
   TextArea,
-  useConfirm,
   useDraft,
 } from '../ui/index.tsx'
 import { Menu, type MenuEntry } from '../ui/menu.tsx'
@@ -32,7 +32,8 @@ export function AiOptions({
   value: AiChoices
   /** What the folder of a feed says. */
   folder?: AiChoices
-  onChange: (patch: AiChoices) => void
+  /** Answers with false when it could not be saved. */
+  onChange: (patch: AiChoices) => unknown
 }) {
   const options = useAiChoices()
   const language = useDraft(value.language ?? '', (next) => onChange({ language: next || null }))
@@ -56,9 +57,10 @@ export function AiOptions({
         onChange={(next) => onChange({ summaries: fromAnswer(next) })}
       />
       <Field
-        className="mt-3"
+        className="my-1"
         label={t('Translate titles and summaries into')}
         placeholder={options.language || t('Never')}
+        maxLength={40}
         {...language}
       />
       <Choice<string>
@@ -69,9 +71,10 @@ export function AiOptions({
         onChange={(next) => onChange({ articles: fromAnswer(next) })}
       />
       <TextArea
-        className="mt-3"
+        className="mt-1"
         label={t('Extra instructions')}
         placeholder={t('For example: Always name the version number.')}
+        maxLength={2000}
         {...instructions}
       />
     </div>
@@ -91,64 +94,64 @@ export function FolderMenu({
   const run = useRun()
   const { data } = useData('feeds.list')
   const markAll = useMarkAll()
-  const [dialog, confirm] = useConfirm()
   const show = async () => {
     const home = !options.home
+    // The next change of a folder takes the message away, such as when it leaves Home again.
+    const of = 'folders.update'
     if ((await run('folders.update', { id, options: { home } })) === false || !home) return
     if (!data?.feeds.some(({ folderId }) => folderId === id))
       return toast(t('{name} appears on Home as soon as it has feeds', { name }), {
+        of,
         action: { label: t('Choose feeds'), run: () => editedFolder.set({ id }) },
       })
     toast(t('{name} is on Home', { name }), {
+      of,
       action: {
         label: t('Show'),
         run: () => {
           wantedFolder.set(id)
-          navigate({ view: 'home' })
+          leadTo({ view: 'home' })
         },
       },
     })
   }
   const remove = async () => {
-    const yes = await confirm({
-      title: t('Delete the folder {name}?', { name }),
-      text: t('Its feeds stay. They move out of the folder.'),
-      action: t('Delete the folder'),
+    const left = await run('folders.remove', { id })
+    if (left === false) return
+    toast(t('Folder {name} deleted. Its feeds stay.', { name }), {
+      undo: () => void run('folders.restore', { id, ...left }),
     })
-    if (yes && (await run('folders.remove', { id })) !== false) onGone?.()
+    onGone?.()
   }
   return (
-    <>
-      <Menu
-        label={t('Options for {name}', { name })}
-        trigger={<Ellipsis className="size-5" />}
-        items={[
-          { label: t('Edit'), icon: <Pencil />, run: () => editedFolder.set({ id }) },
-          {
-            label: t('Mark all as read'),
-            icon: <CheckCheck />,
-            disabled: !data?.feeds.some(({ folderId, unread }) => folderId === id && unread > 0),
-            run: () => void markAll({ folderId: id }),
-          },
-          {
-            label: t('Show on Home'),
-            hint: t('A section with what is unread in it'),
-            icon: <House />,
-            checked: options.home ?? false,
-            run: () => void show(),
-          },
-          ...more,
-          'line',
-          {
-            label: t('Delete the folder'),
-            icon: <Trash2 />,
-            danger: true,
-            run: () => void remove(),
-          },
-        ]}
-      />
-      {dialog}
-    </>
+    <Menu
+      label={t('Options for {name}', { name })}
+      trigger={<Ellipsis className="size-5" />}
+      items={[
+        { label: t('Edit'), icon: <Pencil />, run: () => editedFolder.set({ id }) },
+        {
+          label: t('Mark all as read'),
+          icon: <CheckCheck />,
+          disabled: !data?.feeds.some(({ folderId, unread }) => folderId === id && unread > 0),
+          run: () => void markAll({ folderId: id }),
+        },
+        {
+          label: t('Show on Home'),
+          hint: t('A section with what is unread in it'),
+          icon: <House />,
+          checked: options.home ?? false,
+          run: () => void show(),
+        },
+        ...more,
+        'line',
+        {
+          label: t('Delete the folder'),
+          icon: <Trash2 />,
+          danger: true,
+          run: () => void remove(),
+        },
+      ]}
+    />
   )
 }
 
@@ -192,7 +195,7 @@ function NewFolder({ feed }: { feed?: string }) {
       <Field
         className="min-w-0 flex-1"
         label={t('Name')}
-        placeholder={t('Like Cooking')}
+        placeholder={t('For example Cooking')}
         value={name}
         required
         maxLength={80}
@@ -220,12 +223,11 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
   /** The dialog grows with a new folder, and the second half of a double click would hit what appears there. */
   const isTooSoon = () => Date.now() - shownAt < 500
   const byPlace = (a: Feed, b: Feed) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)
-  const name = useDraft(
-    folder.name,
-    (next) => next.trim() && void run('folders.update', { id: folder.id, name: next }),
+  const name = useDraft(folder.name, (next) =>
+    next.trim() ? run('folders.update', { id: folder.id, name: next }) : undefined,
   )
   const set = (options: Folder['options']) =>
-    !isTooSoon() && void run('folders.update', { id: folder.id, options })
+    !isTooSoon() && run('folders.update', { id: folder.id, options })
   const move = (id: string, folderId: string | null) =>
     !isTooSoon() && void run('feeds.update', { id, folderId })
   return (
@@ -233,9 +235,9 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
       <Field label={t('Name')} maxLength={80} {...name} />
       {data && data.feeds.length > 0 && (
         <fieldset className="min-w-0">
-          <legend className="mb-2 font-semibold text-[0.9375rem]">{t('Feeds in it')}</legend>
-          <div className="choices">
-            {data.feeds.toSorted(byPlace).map((feed) => (
+          <legend className="font-semibold text-[0.9375rem]">{t('Feeds in it')}</legend>
+          <Choices items={data.feeds.toSorted(byPlace)} nameOf={({ title }) => title}>
+            {(feed) => (
               <Checkbox
                 key={feed.id}
                 checked={feed.folderId === folder.id}
@@ -248,8 +250,8 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
                   </span>
                 )}
               </Checkbox>
-            ))}
-          </div>
+            )}
+          </Choices>
         </fieldset>
       )}
       <div>
@@ -264,8 +266,8 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
           checked={folder.options.notify ?? true}
           onChange={(notify) => set({ notify })}
         />
-        <AiOptions value={folder.options.ai ?? {}} onChange={(ai) => set({ ai })} />
       </div>
+      <AiOptions value={folder.options.ai ?? {}} onChange={(ai) => set({ ai })} />
       <div className="dialog-end">
         <Button look="solid" onClick={() => !isTooSoon() && onClose()}>
           {t('Done')}

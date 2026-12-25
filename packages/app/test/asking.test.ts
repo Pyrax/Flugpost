@@ -1,6 +1,8 @@
 import { describeCommands, type Pending } from '@flugpost/core'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { askLines, askText } from '../src/asking.ts'
+
+vi.stubGlobal('navigator', { language: 'en-US' })
 
 const names = { a: 'Kernel Weekly', b: 'Hafenpost', f: 'Tech', r: 'Flaws' }
 const asked = (name: string, input: object, more: Partial<Pending> = {}): Pending => ({
@@ -71,6 +73,14 @@ test('says from what to what a setting changes, in the words of the settings', (
   ])
 })
 
+test('writes a time of day like everywhere else', () => {
+  const at = (quietFrom: string) => ({ notifications: { quietFrom } })
+  expect(said('settings.update', at('21:00'), { before: at('22:00') })).toEqual([
+    'Change your settings',
+    'Notifications, Quiet hours from: 10:00 PM → 09:00 PM',
+  ])
+})
+
 test('shows a name wherever a change has an id', () => {
   const before = {
     id: 'a',
@@ -112,6 +122,9 @@ test('shows a name wherever a change has an id', () => {
   // Some models fill every field.
   expect(said('articles.markAllRead', { folderId: '', query: '' })).toEqual([
     'Mark all articles as read',
+  ])
+  expect(said('articles.markAllRead', { undo: 1_798_000_000_000 })).toEqual([
+    'Undo “Mark all as read”',
   ])
   expect(said('connections.send', { articleId: 'a', id: 'r' })).toEqual([
     'Send to Flaws: Kernel Weekly',

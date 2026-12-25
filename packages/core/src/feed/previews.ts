@@ -4,6 +4,7 @@ import { excerpt, htmlToText, toLine } from '../content/text.ts'
 import type { System } from '../context.ts'
 import type { Statement } from '../db.ts'
 import { type Http, mayOpen } from '../http.ts'
+import { announceRulings } from '../judging.ts'
 import { hostIn, isOnline } from '../online.ts'
 import { judgeRewritten } from '../rulings.ts'
 import { indexAgainStatement } from '../search.ts'
@@ -55,10 +56,16 @@ function attribute(tag: string, name: string): string | undefined {
   return match?.[1] ?? match?.[2]
 }
 
-/** The largest icon that a website names, or the one at the usual place. */
-export async function findIcon(http: Http, siteUrl: string): Promise<string | undefined> {
+/** The largest icon that a website names, or the one at the usual place. `logo` is what its feed names. */
+export async function findIcon(
+  http: Http,
+  siteUrl: string,
+  logo: string | undefined,
+): Promise<string | undefined> {
   const page = await visit(http, siteUrl).catch(() => undefined)
-  if (!page?.ok) return undefined
+  if (!page?.ok && logo) return logo
+  // Whoever gets no answer is asked again after the next visit. But a page that is only for people never comes.
+  if (!page || page.status === 429 || page.status >= 500) return undefined
   const icons = [...page.text.matchAll(/<link\s[^<>]+>/gi)].flatMap(([tag]) => {
     const rel = attribute(tag, 'rel')?.toLowerCase() ?? ''
     const url = safeUrl(toLine(attribute(tag, 'href') ?? ''), page.url)
@@ -93,10 +100,12 @@ interface Row {
 export async function fillGaps(system: System, limit = 48): Promise<boolean> {
   const { db, http, host, now } = system
   const begin = now()
+  // The pages of Google News say nothing about an article, and those of Reddit only count its votes.
   const rows = await db.all<Row>(
     `SELECT a.id, a.feed_id, a.url, f.url AS feed_url, a.excerpt, coalesce(a.full_content, a.content) AS content, a.image_url, a.image_small
       FROM articles a JOIN feeds f ON f.id = a.feed_id
       WHERE a.looked_up = 0 AND a.published_at > ? AND a.url IS NOT NULL AND a.url NOT LIKE 'https://news.google.com/%'
+      AND a.url NOT LIKE 'https://www.reddit.com/%'
       AND (a.image_url IS NULL OR a.image_small = 1 OR a.excerpt = '')
       AND EXISTS (SELECT 1 FROM subscriptions s LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'previews'
         WHERE s.feed_id = a.feed_id AND s.deleted = 0 AND coalesce(x.value, 'true') = 'true')
@@ -155,19 +164,23 @@ export async function fillGaps(system: System, limit = 48): Promise<boolean> {
       params: [id],
     })
   // Before they are stored, because a rule only counts for what an article did not say until now.
-  await judgeTeasers(system, teasers)
+  const found = await judgeTeasers(system, teasers)
   await db.batch(statements)
   system.emit({
     type: 'changed',
     topics: teasers.length > 0 ? ['articles', 'feeds', 'notices'] : ['articles'],
   })
+  await announceRulings(system, found)
   return rows.length === limit && !isOver
 }
 
 async function judgeTeasers({ db, now }: System, teasers: Parameters<typeof judgeRewritten>[1]) {
-  if (teasers.length === 0) return
+  if (teasers.length === 0) return []
   const people = await db.all<{ userId: string }>(
     'SELECT DISTINCT user_id AS userId FROM rules WHERE enabled = 1 AND deleted = 0',
   )
-  for (const { userId } of people) await judgeRewritten({ db, userId, now }, teasers)
+  const found: string[] = []
+  for (const { userId } of people)
+    found.push(...(await judgeRewritten({ db, userId, now }, teasers)))
+  return found
 }

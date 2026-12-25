@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest'
+import { createUser } from '../src/accounts.ts'
+import { saveValue } from '../src/settings.ts'
 import { fakePost, type Letter, password } from './post.ts'
-import { fakeAi, setup, start } from './setup.ts'
+import { fakeAi, rss, setup, start } from './setup.ts'
 
 const hour = 3_600_000
 const letter = (subject: string, age: number, more: Partial<Letter> = {}): Letter => ({
@@ -20,7 +22,8 @@ async function withFeed(letters: Letter[], choice = {}, ...more: Parameters<type
   const app = await setup(pages, { openMail: post.openMail, ...host }, ...rest)
   const { id: mailbox } = await app.client.call('mail.connect', {
     address,
-    password,
+    // Copied from a page that puts a sign around it that nobody sees.
+    password: `${password}\u200b`,
     server: 'imap.mail.example',
   })
   const { id } = await app.client.call('mail.follow', { mailbox, name: 'Paper', ...choice })
@@ -74,6 +77,45 @@ describe('a feed of emails', () => {
     expect(await titles()).toHaveLength(3)
   })
 
+  test('has an email that is in two feeds of a person only once, and shares nothing with others', async () => {
+    const post = fakePost({
+      INBOX: [
+        letter('Issue 212', 2),
+        letter('Issue 213', 1, { from: 'me@else.example' }),
+        letter('Issue 212', 1),
+      ],
+    })
+    const { engine } = await setup({}, { openMail: post.openMail })
+    const people = await Promise.all(
+      ['Ada', 'Ben'].map(async (name) =>
+        engine.client(await createUser(engine.system, { name, role: 'member' }), 'member'),
+      ),
+    )
+    const [ada, ben] = await Promise.all(
+      people.map(async (client) => {
+        const server = 'imap.mail.example'
+        const { id: mailbox } = await client.call('mail.connect', { address, password, server })
+        await client.call('mail.follow', { mailbox, name: 'All' })
+        const from = ['news@paper.example']
+        const { id } = await client.call('mail.follow', { mailbox, name: 'Favourites', from })
+        const list = async () => (await client.call('articles.list', { view: 'unread' })).articles
+        return { client, id, list }
+      }),
+    )
+    if (!ada || !ben) throw new Error('Nobody is here')
+    const titles = async ({ list }: typeof ada) => (await list()).map(({ title }) => title)
+    expect((await titles(ada)).sort()).toEqual(['Issue 212', 'Issue 212', 'Issue 213'])
+    const { articles } = await ada.client.call('articles.list', { feedId: ada.id })
+    const { id, others } = await ada.client.call('articles.get', { id: articles[0]?.id ?? '' })
+    expect(others).toHaveLength(1)
+    await ada.client.call('articles.mark', { ids: [id, ...others.map(({ id }) => id)], read: true })
+    expect((await titles(ada)).sort()).toEqual(['Issue 212', 'Issue 213'])
+    expect(await titles(ben)).toHaveLength(3)
+    const stories = async ({ list }: typeof ada) => (await list()).map(({ storyId }) => storyId)
+    const own = await stories(ada)
+    expect((await stories(ben)).filter((story) => own.includes(story))).toEqual([])
+  })
+
   test('takes another choice and another password while a visit is under way', async () => {
     const { post, engine, client, id, titles, mailbox, pass } = await withFeed(
       [letter('Offer', 2), letter('News', 1)],
@@ -92,6 +134,18 @@ describe('a feed of emails', () => {
     await client.call('mail.connect', mine)
     await more
     expect((await client.call('feeds.list', {})).feeds[0]?.error).toBeNull()
+  })
+
+  test('reads letters that only the page of the email names', async () => {
+    const { client } = await withFeed([
+      letter('One', 1, {
+        html: '<meta charset="koi8-r"><p>ä</p>',
+        structure: '("TEXT" "HTML" ("CHARSET" "US-ASCII") NIL NIL "8BIT" 9 1)',
+      }),
+    ])
+    const { articles } = await client.call('articles.list', {})
+    // The invented server sends UTF-8, and this is how KOI8-R reads its two bytes.
+    expect(articles[0]?.excerpt).toBe('ц╓')
   })
 
   test('loses no email to a strange one', async () => {
@@ -117,6 +171,55 @@ describe('a feed of emails', () => {
     ])
     const { articles } = await client.call('articles.list', { query: 'Broken' })
     expect(articles[0]?.excerpt).toMatch(/cannot read/)
+  })
+
+  test('goes on without an email that the server refuses, and gets it once it comes', async () => {
+    const [head, structure, text] = ['ENVELOPE', 'BODYSTRUCTURE', 'BODY.PEEK'].map((refuses) =>
+      letter(`Without ${refuses}`, 0, { refuses }),
+    ) as [Letter, Letter, Letter]
+    const { post, client, id, titles, pass } = await withFeed([letter('One', 3), head, text])
+    const visit = async (days = 0) => {
+      pass(days * 24 * 60 + 60)
+      await client.call('feeds.refresh', { id })
+    }
+    expect(await titles()).toEqual(['One'])
+    post.folders.INBOX?.push(letter('Two', 2), structure, letter('Three', 1))
+    await visit()
+    expect(await titles()).toEqual(['Three', 'Two', 'One'])
+    head.refuses = undefined
+    await visit()
+    expect(await titles()).toHaveLength(4)
+    // After a few days, the others are shown as far as they are known.
+    await visit(3)
+    expect(await titles()).toHaveLength(6)
+    const { articles } = await client.call('articles.list', { query: 'Without' })
+    expect(articles.filter(({ excerpt }) => /cannot read/.test(excerpt))).toHaveLength(2)
+  })
+
+  test('goes on when the server hangs up over an email', async () => {
+    const bad = letter('Bad', 2, { refuses: 'BODY.PEEK', hangsUp: true })
+    const { post, client, id, titles, pass } = await withFeed([letter('One', 3), bad])
+    expect(await titles()).toEqual(['One'])
+    post.folders.INBOX?.push(letter('Two', 1))
+    pass(4 * 24 * 60)
+    await client.call('feeds.refresh', { id })
+    expect(await titles()).toEqual(['Two', 'Bad', 'One'])
+  })
+
+  test('loses no email while the server refuses all of them', async () => {
+    const { post, client, id, titles, pass } = await withFeed([letter('One', 3)])
+    const more = [letter('Two', 2), letter('Three', 1)]
+    post.folders.INBOX?.push(...more)
+    for (const refuses of ['ENVELOPE', 'BODY.PEEK']) {
+      for (const one of more) one.refuses = refuses
+      pass(5 * 24 * 60)
+      await client.call('feeds.refresh', { id }).catch(() => {})
+      expect((await client.call('feeds.list', {})).feeds[0]?.error).toMatch(/could not be fetched/)
+    }
+    for (const one of more) one.refuses = undefined
+    pass(24 * 60)
+    await client.call('feeds.refresh', { id })
+    expect(await titles()).toEqual(['Three', 'Two', 'One'])
   })
 
   test('never changes anything in the mailbox', async () => {
@@ -155,6 +258,12 @@ describe('a feed of emails', () => {
     ])
     expect(emails.map(({ subject }) => subject)).toEqual(['Second', 'First'])
     expect(found).toBe(2)
+    const from = ['friend.example', 'friend', 'jo']
+    expect((await client.call('mail.look', { mailbox, from })).unknown).toEqual(['friend'])
+    const many = await withFeed(Array.from({ length: 60 }, (_, index) => letter(`${index}`, index)))
+    const all = await many.client.call('mail.look', { mailbox: many.mailbox })
+    expect(all.found).toBe(60)
+    expect(await many.titles()).toHaveLength(all.atFirst)
   })
 
   test('asks once when a password no longer works, and goes on with the new one', async () => {
@@ -171,11 +280,12 @@ describe('a feed of emails', () => {
     expect(await errorOf()).not.toContain(password)
 
     const again = await client.call('mail.connect', {
-      address,
+      address: 'Me@Mail.example',
       password: 'changed',
       server: 'imap.mail.example',
     })
     expect(again.id).toBe(mailbox)
+    expect((await client.call('mail.list', {})).mailboxes).toHaveLength(1)
     expect(await errorOf()).toBeNull()
   })
 
@@ -188,12 +298,15 @@ describe('a feed of emails', () => {
     const kept = articles.find(({ title }) => title === 'Kept')
     await client.call('articles.mark', { ids: [kept?.id ?? ''], bookmarked: true })
     await client.call('feeds.setAside', { id })
+    const { db, now } = engine.system
+    // A part of a translation that never became finished.
+    await saveValue({ db, now, userId: 'local' }, 'device:draft', { texts: ['Sesame Teil 1'] })
     await client.call('mail.disconnect', { id: mailbox })
     expect(await client.call('feeds.list', {})).toMatchObject({ feeds: [], aside: [] })
     expect(await titles()).toEqual([])
     const saved = await client.call('articles.list', { view: 'bookmarks' })
     expect(saved.articles.map(({ title }) => title)).toEqual(['Kept'])
-    const secrets = await engine.system.db.all("SELECT * FROM settings WHERE value LIKE '%sesame%'")
+    const secrets = await db.all("SELECT * FROM settings WHERE value LIKE '%sesame%'")
     expect(secrets).toEqual([])
   })
 })
@@ -286,19 +399,58 @@ describe('private emails', () => {
     )
   })
 
-  test('have rules that sync with another device and count whoever changes them', async () => {
+  test('have rules that count whoever changes them, and stay on the device', async () => {
     const { client, engine, id, titles } = await app()
     const other = { userId: 'local', role: 'owner' as const, isForOthers: true }
     const spec = { terms: ['diagnosis'], feeds: [id] }
     const rule = await client.call('rules.save', { kind: 'mute', name: 'Quiet', spec })
     expect(await titles()).toEqual([])
-    const elsewhere = `mail-${'x'.repeat(24)}`
-    const sent = await client.call('data.export', {})
-    const data = JSON.parse(JSON.stringify(sent).replaceAll(`"${id}"`, `"${id}","${elsewhere}"`))
-    for (const one of data.rules) one.updatedAt++
-    const snapshot = await engine.call(other, 'sync.exchange', { data })
-    expect(JSON.stringify(snapshot)).toContain(`"feeds":["${id}","${elsewhere}"]`)
     await engine.call(other, 'rules.remove', { id: rule.id })
     expect(await titles()).toEqual(['Diagnosis'])
+
+    const phone = await app()
+    const laptop = await setup()
+    const alpha = 'https://alpha.example/feed'
+    phone.pages[alpha] = rss('Alpha', [{ title: 'One' }])
+    const { id: news } = await phone.client.call('feeds.add', { url: alpha })
+    const save = (name: string, feeds: string[]) =>
+      phone.client.call('rules.save', { kind: 'alert', name, spec: { feeds } })
+    await save('Paper', [phone.id])
+    const { id: both } = await save('Alpha, Paper', [news, phone.id])
+    // Older versions told each other everything.
+    for (const row of await phone.engine.system.db.all<object>('SELECT * FROM rules'))
+      await laptop.engine.system.db.run(
+        `INSERT INTO rules (${Object.keys(row)}) VALUES (${Object.keys(row).map(() => '?')})`,
+        Object.values(row),
+      )
+    const rulesOf = async ({ client }: typeof laptop) =>
+      (await client.call('rules.list', {})).map(({ name, spec }) => [name, spec.terms, spec.feeds])
+    const send = async (from: typeof laptop, to: typeof laptop) => {
+      const data = await from.client.call('data.export', {})
+      await to.client.call('sync.exchange', { data })
+      return data
+    }
+    const sent = await send(phone, laptop)
+    expect(JSON.stringify(sent)).not.toMatch(/mail-|Paper/)
+    expect(await rulesOf(laptop)).toEqual([['Alpha', [], [news]]])
+
+    // An older version may also have removed the alert that seemed to be of no use there.
+    laptop.pass(1)
+    await laptop.client.call('rules.save', { id: both, spec: { terms: ['trains'] } })
+    await send(laptop, phone)
+    const rules = sent.rules.map((rule) => ({ ...rule, deleted: true, updatedAt: start * 2 }))
+    await phone.client.call('sync.exchange', {
+      data: { ...sent, rules: rules.filter(({ id }) => id !== both) },
+    })
+    expect(await rulesOf(phone)).toEqual([
+      ['Alpha, Paper', ['trains'], [news, phone.id]],
+      ['Paper', [], [phone.id]],
+    ])
+    expect(await send(phone, laptop)).toMatchObject({ rules: [{}, { spec: { feeds: [news] } }] })
+    expect(await rulesOf(laptop)).toEqual([['Alpha', ['trains'], [news]]])
+
+    // Then the feed of emails is gone, and only the rule still has its name.
+    await phone.client.call('mail.disconnect', { id: phone.mailbox })
+    expect(JSON.stringify(await send(phone, laptop))).not.toMatch(/mail-|Paper/)
   })
 })

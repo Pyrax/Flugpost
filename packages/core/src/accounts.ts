@@ -1,5 +1,5 @@
-import { type Context, type Role, type System, UserError } from './context.ts'
-import { chunk, first, marks } from './db.ts'
+import { type Context, forUser, type Role, type System, UserError } from './context.ts'
+import { chunk, first, marks, type Statement } from './db.ts'
 import { newId } from './id.ts'
 import { isMail } from './mail/privacy.ts'
 import { applyMutes } from './muting.ts'
@@ -117,12 +117,21 @@ export async function readSession(system: System, token: string): Promise<Sessio
   const { usedAt, ...session } = row
   const time = system.now()
   // Browsers stay signed in as long as they are used. An invitation ends on its day.
-  const isLonger = time - usedAt > day / 24
-  if (isLonger)
-    await system.db.run(
-      "UPDATE sessions SET used_at = ?, expires_at = iif(kind = 'web', ?, expires_at) WHERE id = ?",
-      [time, time + lifetimes.web, id],
-    )
+  const isLonger =
+    time - usedAt > day / 24 &&
+    (await system.db
+      .run(
+        "UPDATE sessions SET used_at = ?, expires_at = iif(kind = 'web', ?, expires_at) WHERE id = ?",
+        [time, time + lifetimes.web, id],
+      )
+      .then(
+        () => true,
+        (error) => {
+          // When nothing more can be stored, people can still read.
+          console.error('Flugpost: a session was not extended.', error)
+          return false
+        },
+      ))
   return { ...session, isLonger }
 }
 
@@ -148,25 +157,27 @@ const checkRules = (password: string) => {
   if (password.length > 200) throw new UserError('This password is too long.')
 }
 
+/** For whoever comes second to a new server. */
+export const isOccupied = () => new UserError('This server already has an account.', 403)
+
+/** `isFirst` is for the account that a new server begins with. */
 export async function createUser(
   system: System,
-  user: { name: string; password?: string; role: Role },
+  user: { name: string; password?: string; role: Role; isFirst?: boolean },
 ): Promise<string> {
   const name = user.name.trim()
   if (!name || name.length > 60) throw new UserError('Enter a name.')
   if (user.password !== undefined) checkRules(user.password)
   if (await findUser(system, name)) throw new UserError('This name is taken.')
   const id = newId(system.now())
-  await system.db.run(
-    'INSERT INTO users (id, name, password, role, created_at) VALUES (?, ?, ?, ?, ?)',
-    [
-      id,
-      name,
-      user.password === undefined ? null : await hashPassword(user.password),
-      user.role,
-      system.now(),
-    ],
+  const password = user.password === undefined ? null : await hashPassword(user.password)
+  // Of two people at the same moment, one gets the row.
+  const added = await system.db.all(
+    `INSERT OR IGNORE INTO users (id, name, password, role, created_at) SELECT ?, ?, ?, ?, ?
+      ${user.isFirst ? 'WHERE NOT EXISTS (SELECT 1 FROM users)' : ''} RETURNING id`,
+    [id, name, password, user.role, system.now()],
   )
+  if (added.length === 0) throw user.isFirst ? isOccupied() : new UserError('This name is taken.')
   return id
 }
 
@@ -225,10 +236,10 @@ export async function setPassword(
 export async function applyGroups(context: Context): Promise<void> {
   const { db, now } = context
   // First, because another group may assign the same feed and bring it back.
-  await db.run(
+  const lost = await db.all<{ userId: string }>(
     `UPDATE subscriptions SET deleted = 1, group_id = NULL, updated_at = ? WHERE group_id IS NOT NULL AND NOT EXISTS
       (SELECT 1 FROM group_members gm JOIN group_feeds gf ON gf.group_id = gm.group_id
-        WHERE gm.group_id = subscriptions.group_id AND gm.user_id = subscriptions.user_id AND gf.feed_id = subscriptions.feed_id)`,
+        WHERE gm.group_id = subscriptions.group_id AND gm.user_id = subscriptions.user_id AND gf.feed_id = subscriptions.feed_id) RETURNING user_id AS userId`,
     [now()],
   )
   const missing = await db.all<{
@@ -283,7 +294,7 @@ export async function applyGroups(context: Context): Promise<void> {
     for (const { userId, feedId } of part) await markOldRead(context, feedId, userId)
   }
   for (const userId of new Set(missing.map(({ userId }) => userId)))
-    await applyMutes({ ...context, userId })
+    await applyMutes(forUser(context, userId))
   // A folder that a group brought goes when nothing is left in it.
   await db.run(
     `UPDATE folders SET deleted = 1, updated_at = ? WHERE group_id IS NOT NULL AND deleted = 0 AND NOT EXISTS
@@ -291,36 +302,48 @@ export async function applyGroups(context: Context): Promise<void> {
     [now()],
   )
   context.emit({ type: 'changed', topics: ['feeds', 'articles', 'accounts'] })
+  // Only for them, because the open lists of everyone else stay as they are.
+  for (const userId of new Set(lost.map(({ userId }) => userId)))
+    context.emit({ type: 'changed', topics: ['lists'], userId })
 }
 
+/** Everything that belongs to one person, besides the words in chats and the account itself. */
+const personal = [
+  'chats',
+  'folders',
+  'subscriptions',
+  'marks',
+  'settings',
+  'rules',
+  'notices',
+  'deliveries',
+  'ai_texts',
+  'versions',
+  'ai_usage',
+  'summaries',
+  'group_members',
+  'sessions',
+]
+
 export async function removeUser(context: Context, id: string): Promise<void> {
-  const tables = [
-    'folders',
-    'subscriptions',
-    'marks',
-    'settings',
-    'rules',
-    'notices',
-    'deliveries',
-    'ai_texts',
-    'versions',
-    'ai_usage',
-    'summaries',
-    'group_members',
-    'sessions',
-  ]
   await context.db.batch([
     {
       sql: 'DELETE FROM chat_messages WHERE chat_id IN (SELECT id FROM chats WHERE user_id = ?)',
       params: [id],
     },
-    ...['chats', ...tables].map((table) => ({
+    ...personal.map((table) => ({
       sql: `DELETE FROM ${table} WHERE user_id = ?`,
       params: [id],
     })),
     { sql: 'DELETE FROM users WHERE id = ?', params: [id] },
   ])
 }
+
+/** A phone may sync, or an AI may write, while its person is removed. What they store after that belongs to nobody. */
+export const forgetRemoved: Statement[] = personal.map((table) => ({
+  // What belongs to the server or to everyone has a short name in place of a person, such as "server" or "*".
+  sql: `DELETE FROM ${table} WHERE length(user_id) > 10 AND user_id NOT IN (SELECT id FROM users)`,
+}))
 
 export async function saveGroup(
   context: Context,
@@ -330,8 +353,9 @@ export async function saveGroup(
   await context.db.batch([
     {
       // Whoever gave the folder a name of their own keeps it.
-      sql: `UPDATE folders SET name = ?, updated_at = ? WHERE group_id = ? AND name = (SELECT name FROM groups WHERE id = ?)`,
-      params: [group.name, context.now(), id, id],
+      sql: `UPDATE folders SET name = ?, name_changed_at = ?, updated_at = ? WHERE group_id = ?
+        AND name = (SELECT name FROM groups WHERE id = ?)`,
+      params: [group.name, context.now(), context.now(), id, id],
     },
     {
       sql: 'INSERT INTO groups (id, name, created_at) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name',
@@ -346,10 +370,11 @@ export async function saveGroup(
       [id, ...part],
     )
   }
-  // Emails belong to one person, also when that is the administrator.
+  // Emails belong to one person, also when that is the administrator, and so do bookmarks from another device.
   for (const part of chunk(group.feeds.filter((feed) => !isMail(feed)))) {
     await context.db.run(
-      `INSERT INTO group_feeds (group_id, feed_id) SELECT ?, id FROM feeds WHERE id IN (${marks(part.length)})`,
+      `INSERT INTO group_feeds (group_id, feed_id) SELECT ?, id FROM feeds WHERE id IN (${marks(part.length)})
+        AND url NOT LIKE '%#only-%'`,
       [id, ...part],
     )
   }

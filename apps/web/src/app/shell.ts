@@ -20,6 +20,8 @@ interface AndroidShell extends Shell {
   insets(): string
   /** Where the page has to go at the start. Later an event "arrival" brings it along. */
   takePath(): string
+  /** Whether the page is only visible for a moment so that it does not fall asleep. */
+  isWaking(): boolean
 }
 
 interface Around {
@@ -59,6 +61,21 @@ if (androidShell) {
   }
   fit()
   addEventListener('insets', fit)
+  // The web view enlarges the letters after everything else is worked out, and tells nobody.
+  const probe = document.createElement('i')
+  probe.hidden = true
+  probe.style.fontSize = '10px'
+  root.append(probe)
+  const measure = () => {
+    if (!document.hidden)
+      root.style.setProperty(
+        '--zoom',
+        `${Number.parseFloat(getComputedStyle(probe).fontSize) / 10}`,
+      )
+  }
+  measure()
+  addEventListener('insets', measure)
+  document.addEventListener('visibilitychange', measure)
 }
 
 if (shell) {

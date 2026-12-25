@@ -1,7 +1,7 @@
 import type { Pending } from '@flugpost/core'
 import { type Fields, fieldsOf, isRecord } from '@flugpost/core/fields'
 import { useState } from 'react'
-import { longTime, number, plural, t } from './language.ts'
+import { clockAt, longTime, number, plural, t } from './language.ts'
 import { choices } from './settings.ts'
 
 /** What the assistant wants to change, in the words of the app, so that a person knows what they agree to. */
@@ -47,10 +47,13 @@ const sentences: Record<
   'articles.markAllRead': [
     (fields) =>
       t(
-        Object.values(fields).every(isEmpty)
-          ? 'Mark all articles as read'
-          : 'Mark all of these as read',
+        fields.undo
+          ? 'Undo “Mark all as read”'
+          : Object.values(fields).every(isEmpty)
+            ? 'Mark all articles as read'
+            : 'Mark all of these as read',
       ),
+    'undo',
   ],
   'articles.note': [
     ({ text }, what, { before }) =>
@@ -104,6 +107,7 @@ const sentences: Record<
   'folders.remove': [
     (_, what) => t('Delete {folder}. Its feeds stay.', { folder: inFolder(what) }),
   ],
+  'folders.restore': [(_, what) => t('Bring back {folder}', { folder: inFolder(what) })],
   'folders.sort': [(_, what) => t('Put the folders in this order: {what}', { what })],
   'folders.update': [(_, what) => t('Change {folder}', { folder: inFolder(what) })],
   'packages.follow': [() => t('Follow the new versions of these packages')],
@@ -305,6 +309,8 @@ const valueNames: Record<string, () => [value: unknown, label: string][]> = {
   ],
 }
 
+const timesOfDay = ['at', 'quietFrom', 'quietTo']
+
 /** What it means when nothing is chosen. */
 const emptyNames: Record<string, string> = {
   title: 'the one the publisher chose',
@@ -325,6 +331,7 @@ function inWords(value: unknown, path: string[], names: Asked['names']): string 
   if (Array.isArray(value)) return value.map((one) => inWords(one, path, names)).join(', ')
   if (isRecord(value)) return Object.values(value).join(' ')
   if (typeof value === 'number') return amount(value, field)
+  if (timesOfDay.includes(field)) return clockAt(String(value))
   return field === 'theme' ? words(`${value}`.replace('-', ' ')) : (nameIn(names, value) ?? '')
 }
 

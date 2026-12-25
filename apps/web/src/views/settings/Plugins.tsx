@@ -4,7 +4,7 @@ import { toast } from '@flugpost/app/toast'
 import type { Manifest, Output, Plugin } from '@flugpost/core'
 import { SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { navigate } from '../../app/router.ts'
+import { leadTo } from '../../app/router.ts'
 import {
   Button,
   Choice,
@@ -117,11 +117,12 @@ export function Plugins() {
       setOpen(plugin.id)
       return true
     }
-    toast(t('{name} is ready', { name: plugin.name }), {
-      action: plugin.hooks?.page && {
-        label: t('Open'),
-        run: () => navigate({ view: 'plugin', id: plugin.id }),
-      },
+    const isOff = plugins?.some(({ id, enabled }) => id === plugin.id && !enabled)
+    toast(t('{name} installed', { name: plugin.name }), {
+      action:
+        plugin.hooks?.page && !isOff
+          ? { label: t('Open'), run: () => leadTo({ view: 'plugin', id: plugin.id }) }
+          : undefined,
     })
     return true
   }
@@ -202,7 +203,7 @@ export function Plugins() {
             setting={setting}
             value={set.values[setting.id] ?? setting.default}
             save={(value) =>
-              void run('plugins.configure', { id: set.id, values: { [setting.id]: value } })
+              run('plugins.configure', { id: set.id, values: { [setting.id]: value } })
             }
           />
         ))}
@@ -229,7 +230,7 @@ function Gallery({
     <Section
       title={t('Add plugins')}
       about={t(
-        'Each one runs in a closed frame. It reads your articles only if it says so, and reaches only the sites it names.',
+        'Small extras for Flugpost. Each one reads your articles only if it says so, and reaches only the websites it names.',
       )}
     >
       {[...new Set(cards.map(({ group }) => group))].map((group) => (
@@ -397,7 +398,7 @@ function PluginSetting({
 }: {
   setting: Plugin['settings'][number]
   value: Value
-  save: (value: Value) => void
+  save: (value: Value) => unknown
 }) {
   const draft = useDraft(String(value), (text) => save(kind === 'number' ? Number(text) : text))
   if (kind === 'lines')

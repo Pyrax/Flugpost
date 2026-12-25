@@ -1,6 +1,6 @@
 import { countWords } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
-import { noAi, noUse, type Question, readJson } from './answer.ts'
+import { inSettings, noAi, noUse, type Question, readJson, stopped } from './answer.ts'
 import { askFor } from './ask.ts'
 import { modelFor } from './connections.ts'
 import { isAboutText, isSmall, problemOfDevice } from './device.ts'
@@ -31,6 +31,8 @@ interface Wish {
   wishes?: string
   /** Someone sees another title already, and it should not change under their eyes. */
   keepsTitle?: boolean
+  /** Ends the work when they want something else. */
+  signal?: AbortSignal
 }
 
 /** Follows a text while it is written. */
@@ -39,12 +41,9 @@ interface Follower {
   onTitle(title: Omit<Rewritten, 'content'>): Promise<unknown>
   /** All paragraphs that are finished. */
   onText(text: string): void
-  /** Asked before each part of a long text. The answer may take a while when something else comes first. */
+  /** Asked before each part of a long text. What is there of it stays for the next time. The answer may take a while when something else comes first. */
   isWanted(): Promise<boolean>
 }
-
-/** Nobody waits for this text right now. What is there of it stays for the next time. */
-const stopped = () => new UserError('Flugpost stopped writing this text.', 409)
 
 export interface Rewritten {
   /** Only a translation has a new one. */
@@ -61,7 +60,7 @@ export async function rewriteArticle(
   follower?: Follower,
 ): Promise<Rewritten> {
   const model = await modelFor(context, context.userId, 'texts')
-  if (!model) throw new UserError(noAi)
+  if (!model) throw inSettings(noAi)
   return isSmall(model)
     ? onScreen(context, () => rewriteInParts(context, wish, nameOf(model), follower))
     : rewriteWhole(context, wish, nameOf(model), follower)
@@ -71,9 +70,19 @@ export async function rewriteArticle(
 export const isWrittenIn = (language: string, prompt = '') =>
   prompt.toLowerCase().includes(`write in ${language.toLowerCase()}.`)
 
-/** Whether these instructions ask for a translation, and not for the main points or a shorter text. */
-export const isTranslation = (prompt: string | null = '') =>
-  /^(Rewrite|Translate) the article in(to)? the language below/.test(prompt ?? '')
+/** How the instructions for each style begin, for a large and for a small model. */
+const beginnings: [Style, RegExp][] = [
+  ['translate', /^(Rewrite|Translate) the article in(to)? the language below/],
+  ['shorten', /^Rewrite the article at about/],
+  ['simplify', /^Rewrite the article in simple words/],
+  ['points', /^List the main points/],
+]
+
+/** What these instructions ask for. */
+export const styleOf = (prompt: string | null = ''): Style | undefined =>
+  beginnings.find(([, beginning]) => beginning.test(prompt ?? ''))?.[0]
+
+export const isTranslation = (prompt: string | null = '') => styleOf(prompt) === 'translate'
 
 const rulesFor = ({ language, wishes }: Wish) => [
   language ? `Write in ${language}.` : 'Write in the language of the article.',
@@ -110,7 +119,7 @@ async function rewriteWhole(
     parts.length > 1 && 'You get one part of the article at a time.',
     'Answer with JSON: {"title": string, "text": string}. The text is Markdown without the title, images or links.',
   ])
-  const { draft, keep, drop } = draftFor(context.userId, prompt, wish.title, wish.text)
+  const { draft, keep, store, drop } = await draftFor(context, prompt, wish.title, wish.text)
   const takesTitle = wish.style === 'translate' && !wish.keepsTitle
   const show = () => follower?.onText(paragraphs([...draft.texts, draft.begun]))
   const setTitle = (title: string) => {
@@ -138,6 +147,7 @@ async function rewriteWhole(
         system: prompt,
         messages: [{ role: 'user', text: `${wish.title}\n\n${part}` }, ...restAfter(before)],
         maxTokens: 8000,
+        signal: wish.signal,
         onText: follower && read,
       }).catch((error) => {
         // Its last words may have ended a paragraph.
@@ -146,8 +156,10 @@ async function rewriteWhole(
       })
       by = model
       if (!isCut) {
+        if (!before && isRefusal(text, part, wish)) throw new UserError(noUse)
         setTitle(titleIn(text))
-        return contentOf(text, before)
+        // An article without a text only has a title to translate.
+        return part && contentOf(text, before)
       }
       const more = finishedIn(text)
       if (round === mostRounds) {
@@ -167,9 +179,11 @@ async function rewriteWhole(
     draft.texts.push(await write(part))
     draft.begun = undefined
     keep()
-    if (draft.texts.length < parts.length) show()
+    if (draft.texts.length >= parts.length) break
+    show()
+    await store()
   }
-  drop()
+  await drop()
   return {
     title: (takesTitle && draft.title) || null,
     content: paragraphs(draft.texts),
@@ -177,6 +191,13 @@ async function rewriteWhole(
     prompt,
   }
 }
+
+/**
+ * Some models say in plain words that they will not do this, and others write all they do without JSON. A translation is
+ * about as long as its article, unless the person wants less, so there the length tells them apart.
+ */
+const isRefusal = (answer: string, article: string, { style, wishes }: Wish) =>
+  style === 'translate' && !wishes && !isJson(answer) && answer.length < article.length / 10
 
 function titleIn(text: string): string {
   const title = (readJson(text) as { title?: unknown } | undefined)?.title
@@ -261,6 +282,7 @@ async function rewriteInParts(
       system,
       messages: [{ role: 'user', text }],
       maxTokens: 1800,
+      signal: wish.signal,
     })
     const content = withoutFence(answer.text)
     if (!content) throw new UserError(noUse)
@@ -268,7 +290,7 @@ async function rewriteInParts(
       throw problemOfDevice('refused')
     return { content, model: answer.model }
   }
-  const { draft, keep, drop } = draftFor(context.userId, prompt, wish.title, wish.text)
+  const { draft, keep, store, drop } = await draftFor(context, prompt, wish.title, wish.text)
   const takesTitle = wish.style === 'translate' && !wish.keepsTitle
   if (takesTitle && draft.title === undefined) {
     draft.title = await ask(titlePrompt(wish.language), wish.title).then(
@@ -291,8 +313,9 @@ async function rewriteInParts(
     if (answer.model !== model) return rewriteArticle(context, wish)
     draft.texts.push(answer.content)
     keep()
+    if (draft.texts.length < parts.length) await store()
   }
-  drop()
+  await drop()
   const content = draft.texts.join(wish.style === 'points' ? '\n' : '\n\n')
   return { title, content, model, prompt }
 }

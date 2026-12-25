@@ -1,12 +1,13 @@
-import { useData } from '@flugpost/app/data'
+import { messageOf, useData } from '@flugpost/app/data'
 import { plural, shortTime, t } from '@flugpost/app/language'
 import { mailWindow } from '@flugpost/app/mail'
 import { type Mailbox, type Sender, useMailboxForm, useMailChoice } from '@flugpost/app/mailbox'
 import { toast } from '@flugpost/app/toast'
 import type { Feed } from '@flugpost/core'
 import { hostOf } from '@flugpost/core'
-import { CircleAlert, ExternalLink, Eye, X } from 'lucide-react'
+import { ExternalLink, Eye, X } from 'lucide-react'
 import { type ReactNode, useId } from 'react'
+import { isTouch, platform } from '../app/platform.ts'
 import {
   Button,
   cx,
@@ -19,6 +20,7 @@ import {
   WebLink,
 } from '../ui/index.tsx'
 import { openFeed } from './Sources.tsx'
+import { Mistake } from './settings/parts.tsx'
 
 /** Connects a mailbox, and then asks which of its emails to follow. */
 export function MailWindow() {
@@ -70,12 +72,6 @@ export function MailWindow() {
   )
 }
 
-const Mistake = ({ children }: { children: ReactNode }) => (
-  <p role="alert" className="flex items-start gap-2 text-[0.9375rem] text-alert">
-    <CircleAlert className="mt-0.5 size-4 flex-none" /> <span>{children}</span>
-  </p>
-)
-
 function Connect({
   known,
   isOnServer,
@@ -87,6 +83,8 @@ function Connect({
 }) {
   const form = useMailboxForm(known, onDone)
   const { hint } = form
+  // It has a certificate that it made itself, which only the app on the same computer takes, see mail.rs.
+  const bridge = platform().kind === 'desktop' ? hint?.bridge : undefined
   return (
     <form
       className="grid gap-4"
@@ -109,14 +107,20 @@ function Connect({
         spellCheck={false}
         disabled={Boolean(known?.id)}
         value={form.address}
-        onChange={(event) => form.setAddress(event.target.value)}
+        onChange={(event) => form.change({ address: event.target.value })}
       />
       {hint && (
         <p className="rounded-ui bg-raised px-4 py-3 text-[0.9375rem] leading-relaxed">
-          {hint.text}
+          {bridge
+            ? t(
+                'This mailbox needs {bridge} on this computer. Choose SSL for IMAP there. Then enter its mail server here, such as 127.0.0.1:1143, and its password.',
+                { bridge },
+              )
+            : hint.text}
           {hint.link && (
-            <WebLink className="mt-1.5 flex items-center gap-1.5" href={hint.link}>
-              {t('Open {site}', { site: hostOf(hint.link) })} <ExternalLink className="size-4" />
+            <WebLink className="wrap-anywhere mt-1.5 flex items-center gap-1.5" href={hint.link}>
+              {t('Open {site}', { site: hostOf(hint.link) })}{' '}
+              <ExternalLink className="size-4 flex-none" />
             </WebLink>
           )}
         </p>
@@ -134,10 +138,10 @@ function Connect({
                 )
               : t('It stays on this device and is never synced.')
           }
-          onChange={(event) => form.setPassword(event.target.value)}
+          onChange={(event) => form.change({ password: event.target.value })}
         />
       )}
-      <details open={form.needsServer || undefined}>
+      <details open={form.needsServer || Boolean(bridge) || undefined}>
         <summary className="cursor-pointer text-[0.9375rem]">{t('Server and user name')}</summary>
         <div className="mt-3 grid gap-3">
           <Field
@@ -147,7 +151,7 @@ function Connect({
             autoCapitalize="none"
             spellCheck={false}
             value={form.server}
-            onChange={(event) => form.setServer(event.target.value)}
+            onChange={(event) => form.change({ server: event.target.value })}
           />
           <Field
             label={t('User name')}
@@ -156,7 +160,7 @@ function Connect({
             autoCapitalize="none"
             spellCheck={false}
             value={form.user}
-            onChange={(event) => form.setUser(event.target.value)}
+            onChange={(event) => form.change({ user: event.target.value })}
           />
         </div>
       </details>
@@ -246,6 +250,11 @@ function Choose({
             ))}
           </Select>
         </div>
+        {form.folderError && (
+          <div className="sm:col-span-2">
+            <Mistake retry={form.retry}>{messageOf(form.folderError)}</Mistake>
+          </div>
+        )}
       </div>
       <Words
         label={t('From')}
@@ -259,7 +268,7 @@ function Choose({
         onAdd={() => form.addSender()}
         onRemove={(gone) => form.change({ from: choice.from.filter((one) => one !== gone) })}
       >
-        {(choice.from.length === 0 || form.sender) && (
+        {(choice.from.length === 0 || form.sender || form.isPart) && (
           <Senders senders={senders} onChoose={form.addSender} />
         )}
       </Words>
@@ -272,7 +281,7 @@ function Choose({
         onAdd={form.addWords}
         onRemove={(gone) => form.change({ subject: choice.subject.filter((one) => one !== gone) })}
       />
-      <Preview form={form} />
+      <Preview form={form} isNew={!feed || form.isChanged} />
       {!feed && (
         <Field
           label={t('Name of the feed')}
@@ -324,8 +333,18 @@ function Words({
   children?: ReactNode
 }) {
   const id = useId()
+  /** The arrows lead from the field into the list below it, and back. */
+  const move = (event: React.KeyboardEvent<HTMLElement>) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+    const all = [...event.currentTarget.querySelectorAll<HTMLElement>('input, [data-sender]')]
+    const next = step && all[all.indexOf(event.target as HTMLElement) + step]
+    if (!next) return
+    event.preventDefault()
+    next.focus()
+  }
   return (
-    <div className="field">
+    // biome-ignore lint/a11y/noStaticElementInteractions: the keys belong to the field and the list
+    <div className="field" onKeyDown={move}>
       <label htmlFor={id}>{label}</label>
       {list.length > 0 && (
         <ul className="flex flex-wrap gap-1.5">
@@ -378,12 +397,19 @@ function Senders({
       aria-label={t('Recent senders')}
       className="max-h-52 overflow-y-auto rounded-ui border border-line"
     >
-      {senders.slice(0, 40).map(({ address, name, count }) => (
+      {senders.slice(0, 40).map(({ address, name, count }, index) => (
         <li key={address} className="border-line not-first:border-t">
           <button
             type="button"
-            className="flex w-full items-center gap-3 px-3 py-2 text-start hover:bg-raised"
-            onClick={() => onChoose(address)}
+            className="flex w-full items-center gap-3 px-3 py-2 text-start -outline-offset-2 hover:bg-raised"
+            data-sender
+            // Tab stops at the first one only, and the arrows lead to the others.
+            tabIndex={index > 0 ? -1 : 0}
+            onClick={({ currentTarget }) => {
+              onChoose(address)
+              // The list is gone with that. A finger would bring up the keyboard.
+              if (!isTouch()) currentTarget.closest('.field')?.querySelector('input')?.focus()
+            }}
           >
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[0.9375rem]">{name || address}</span>
@@ -401,11 +427,14 @@ function Senders({
 
 /** The newest emails that the feed would have. */
 function Preview({
-  form: { found, error, isLooking },
+  form: { found, error, isLooking, isPart, retry },
+  isNew,
 }: {
-  form: Pick<ReturnType<typeof useMailChoice>, 'found' | 'error' | 'isLooking'>
+  form: Pick<ReturnType<typeof useMailChoice>, 'found' | 'error' | 'isLooking' | 'isPart' | 'retry'>
+  /** The feed begins with these emails. */
+  isNew: boolean
 }) {
-  if (error) return <Mistake>{error.message}</Mistake>
+  if (error) return <Mistake retry={retry}>{messageOf(error)}</Mistake>
   return (
     <section
       aria-label={t('Preview')}
@@ -417,9 +446,23 @@ function Preview({
         {!found
           ? t('Looking into the mailbox')
           : found.found === 0
-            ? t('No email fits yet. New ones appear as soon as they arrive.')
+            ? t(
+                isPart
+                  ? 'No email fits yet.'
+                  : 'No email fits yet. New ones appear as soon as they arrive.',
+              )
             : plural(found.found, '{n} email fits', '{n} emails fit')}
       </p>
+      {isPart && (
+        <p className="text-sm">
+          {t('Choose the sender from the list, or type a whole address or domain.')}
+        </p>
+      )}
+      {found && isNew && found.found > found.atFirst && (
+        <p className="text-muted text-sm">
+          {t('The feed begins with the newest {n}.', { n: found.atFirst })}
+        </p>
+      )}
       {found && found.emails.length > 0 && (
         <ul className={cx('grid gap-1.5 transition-opacity', isLooking && 'opacity-50')}>
           {found.emails.map(({ subject, from, sentAt }) => (

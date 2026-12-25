@@ -12,7 +12,7 @@
 
   .brand {
     font-weight: 500;
-    font-size: 1.3125rem;
+    font-size: min(1.3125rem, 8vw / var(--zoom));
     letter-spacing: -0.03em;
   }
   .row-title {
@@ -155,7 +155,11 @@
   /* Calm behind the texts */
   .scene::after {
     background:
-      linear-gradient(to bottom, color-mix(in oklab, var(--bg) 80%, transparent), transparent 22%),
+      linear-gradient(
+        to bottom,
+        color-mix(in oklab, var(--bg) 80%, transparent) var(--calm, 0px),
+        transparent max(22%, var(--calm, 0px) * 1.5)
+      ),
       linear-gradient(to top, var(--bg) 2%, transparent 34%),
       linear-gradient(
         97deg,
@@ -163,6 +167,10 @@
         color-mix(in oklab, var(--bg) 78%, transparent) 38%,
         transparent 57%
       );
+  }
+  /* On a phone on its side, the photos reach up to behind the icons at the top. */
+  @media (max-height: 500px) and (pointer: coarse) {
+    --calm: calc(var(--inset-top) + var(--top));
   }
   .scene[data-calm="true"] .hall {
     opacity: 0.4;
@@ -237,6 +245,10 @@
     margin-inline-end: -0.6rem;
     background: color-mix(in oklab, var(--bg) 88%, transparent);
     backdrop-filter: blur(14px);
+  }
+  /* Nothing is older than the last article. */
+  .shelf:empty {
+    visibility: hidden;
   }
   .shelf-row {
     display: grid;
@@ -411,11 +423,12 @@
       align-items: end;
       min-height: var(--tall);
     }
-    .front-photo {
-      width: 100%;
-    }
     .timebar {
       grid-row: 2;
+    }
+    /* With very large text, the last two would touch. */
+    .timebar-marks {
+      font-size: min(1em, 4.4vw);
     }
     .timebar-marks > button:nth-child(even) {
       visibility: hidden;
@@ -456,6 +469,7 @@
     }
     .front-photo {
       grid-row: 1 / span 9;
+      width: 100%;
       margin-bottom: 0;
     }
   }

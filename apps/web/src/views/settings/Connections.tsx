@@ -31,7 +31,7 @@ import {
 import { Menu } from '../../ui/menu.tsx'
 import { once } from '../../ui/once.ts'
 import { Waiting } from '../../ui/Waiting.tsx'
-import { Section } from './parts.tsx'
+import { Mistake, Section } from './parts.tsx'
 
 export function Connections() {
   const { list, serviceOf, services, ...actions } = useConnections()
@@ -186,7 +186,7 @@ export function Services({
       {!only && (
         <input
           type="search"
-          className="input mt-2 max-w-xs"
+          className="input mt-2 md:max-w-xs"
           aria-label={t('Find a service')}
           placeholder={t('Find a service')}
           value={query}
@@ -305,7 +305,7 @@ function ConnectService({ service, connection, onClose }: Connecting & { onClose
         }}
       >
         {Note && <Note page="connect" />}
-        <p className="max-w-[60ch] leading-relaxed">{service.help}</p>
+        <p className="wrap-anywhere max-w-[60ch] leading-relaxed">{service.help}</p>
         {service.isNearby && (
           <p className="max-w-[60ch] text-muted leading-relaxed">
             {platform().kind === 'phone'
@@ -331,10 +331,11 @@ function ConnectService({ service, connection, onClose }: Connecting & { onClose
         )}
         {service.link && (
           <WebLink
-            className="inline-flex items-center gap-1.5 justify-self-start"
+            className="wrap-anywhere inline-flex items-center gap-1.5 justify-self-start"
             href={service.link}
           >
-            {t('Open {site}', { site: hostOf(service.link) })} <ExternalLink className="size-4" />
+            {t('Open {site}', { site: hostOf(service.link) })}{' '}
+            <ExternalLink className="size-4 flex-none" />
           </WebLink>
         )}
         {service.fields.map(({ id, label, placeholder, secret, isPrivate, optional, isLong }) => {
@@ -384,6 +385,7 @@ function ConnectService({ service, connection, onClose }: Connecting & { onClose
             onChange={(event) => form.setName(event.target.value)}
           />
         </details>
+        {form.problem && <Mistake>{form.problem}</Mistake>}
         <Button
           look="solid"
           type="submit"
@@ -430,7 +432,12 @@ function OwnLinks() {
       <form
         className="mt-3 flex flex-wrap items-end gap-3"
         onSubmit={once(async () => {
-          if (await set({ shareLinks: [...shareLinks, { name, url }] })) {
+          const link = { name: name.trim(), url: url.trim() }
+          // The same one again takes the place of the first, because twice in the menu helps nobody.
+          const others = shareLinks.filter(
+            (other) => other.name !== link.name || other.url !== link.url,
+          )
+          if (await set({ shareLinks: [...others, link] })) {
             setName('')
             setUrl('')
           }

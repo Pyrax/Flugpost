@@ -6,6 +6,7 @@ import { isMail } from '@flugpost/core/mail/privacy'
 import { type Platform, setPlatform } from '../app/platform.ts'
 import { isIphone } from '../app/shell.ts'
 import { ask } from './phone-native.ts'
+import { showPlayers } from './players.ts'
 
 type NoticeState = 'yes' | 'ask' | 'no'
 let notices: NoticeState = 'ask'
@@ -24,7 +25,12 @@ const phone: Platform = {
       .at(-1) || address,
   files: {
     save: (name, text) => ask('save_file', { name, text }),
-    pick: (several) => ask('pick_files', { several }),
+    // Programs on Windows put an invisible sign at the start. A browser takes it away, and JSON does not allow it.
+    pick: async (several) =>
+      (await ask<{ name: string; text: string }[]>('pick_files', { several })).map((file) => ({
+        ...file,
+        text: file.text.replace(/^\ufeff/, ''),
+      })),
   },
   openLink: (address) =>
     void ask<boolean>('open_link', { address }).then((isOpen) => {
@@ -106,6 +112,7 @@ export function startPhone(): void {
   if (!isIphone) {
     addEventListener('voice', (event) => listenToAndroid(event as CustomEvent<string>))
     Object.assign(navigator, { share })
+    showPlayers(report)
     return
   }
   // A page that iOS had to load again reads nothing aloud yet, but the app may still do.

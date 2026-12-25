@@ -1,4 +1,7 @@
 import { sayInParts, setVoice } from '@flugpost/app/speech'
+import { showPlaying } from './media-keys.ts'
+import { isTouch } from './platform.ts'
+import { shell } from './shell.ts'
 
 /** Browsers load their voices late, and some systems have none at all. */
 const voices = () =>
@@ -12,12 +15,15 @@ const voices = () =>
 
 const languageOf = (code: string) => code.toLowerCase().split(/[-_]/)[0]
 
-/** A voice of this language. The one of the person's own region, and one on the device, come first. */
+/**
+ * A voice of this language. One on the device comes first, because the others of a browser send every word to Google or
+ * Microsoft. After that, the one of the person's own region does.
+ */
 function choose(list: SpeechSynthesisVoice[], lang: string) {
   const own = navigator.languages.find((code) => languageOf(code) === languageOf(lang)) ?? lang
   const score = (voice: SpeechSynthesisVoice) =>
-    (voice.lang.replace('_', '-') === own ? 4 : 0) +
-    (voice.localService ? 2 : 0) +
+    (voice.localService ? 4 : 0) +
+    (voice.lang.replace('_', '-') === own ? 2 : 0) +
     (voice.default ? 1 : 0)
   return list
     .filter((voice) => languageOf(voice.lang) === languageOf(lang))
@@ -38,4 +44,9 @@ async function say(text: string, lang = navigator.language, rate: number): Promi
   })
 }
 
-if ('speechSynthesis' in window) setVoice(sayInParts(say, () => speechSynthesis.cancel()))
+/** An iPhone begins to speak in a tap, and after that whenever it is asked to. */
+const wake = () => speechSynthesis.speak(new SpeechSynthesisUtterance(''))
+
+if ('speechSynthesis' in window)
+  setVoice({ ...sayInParts(say, () => speechSynthesis.cancel()), wake })
+if (!shell && !isTouch() && 'mediaSession' in navigator) showPlaying()

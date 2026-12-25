@@ -20,7 +20,7 @@ export const social = inGroup('Social', [
     about: 'A person or a hashtag on any server',
     label: '@name@server or #hashtag',
     example: '@Mastodon@mastodon.social',
-    short: /^@[\w.-]+@[\w-]+\.[\w.-]+$/,
+    short: /^@?[\w.-]+@[\w-]+\.[\w.-]+$/,
     rules: [
       // The domain of a handle may differ from the address of the server, so its domain is asked for the profile.
       // People who are signed in see the same handle in the address of someone from another server.
@@ -58,7 +58,7 @@ export const social = inGroup('Social', [
     name: 'Bluesky',
     isPopular: true,
     about: 'The posts of a person',
-    label: 'Name or link',
+    label: '@name or link',
     example: 'bsky.app',
     host: /^bsky\.app$/,
     rules: [

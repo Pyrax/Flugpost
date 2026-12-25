@@ -3,22 +3,28 @@ import { openCloud, SignedOutError } from './clouds/index.ts'
 import { type SharedFile, type SharedFolder, wholeFile } from './clouds/types.ts'
 import { webdavFolder } from './clouds/webdav.ts'
 import { type Context, UserError } from './context.ts'
+import { chunk } from './db.ts'
 import { hashId, newId } from './id.ts'
+import { about, monthsOf, printOfMonth } from './months.ts'
 import { applyMutes } from './muting.ts'
-import { isEmpty, isLongAgo, lately, namesOf, without } from './parts.ts'
+import { isHeldUp, isWebPage, signInFirst } from './online.ts'
+import { isEmpty, isLongAgo, lately, nameOf, namesOf, type Told, without } from './parts.ts'
 import {
+  isResting,
   keep,
   type Place,
+  type Problem,
   type Progress,
   placeKey,
   problemOf,
-  readProgress,
+  readStatus,
   stateKey,
 } from './places.ts'
 import { markOldRead } from './readers.ts'
-import { readValue, saveValue } from './settings.ts'
-import { checkSnapshot, type Snapshot, takeSnapshot } from './snapshot.ts'
+import { readSettings, readValue, saveValue } from './settings.ts'
+import { checkSnapshot, readBookmarks, type Snapshot, sentDays, takeSnapshot } from './snapshot.ts'
 import { mergeSnapshot } from './sync.ts'
+import { firstTexts, type Kept, keptTexts, missingIn, partWith } from './texts.ts'
 
 export interface Round<Kind extends Place = Place> {
   context: Context
@@ -27,14 +33,22 @@ export interface Round<Kind extends Place = Place> {
   before: Progress
   /** Whether the place is still the one in use. */
   isWanted: () => Promise<boolean>
+  /** Whether a person waits for it. */
+  isAsked?: boolean
 }
 
 type Result = Omit<Progress, 'at'>
 
-/** When a backup was restored during the round, bringIn has removed `told`, and it stays so. */
+/**
+ * When a backup was restored during the round, bringIn has removed `told`, and it stays so. On Android, the window may
+ * have slept in the middle of a round while the background did another one, which knows more.
+ */
 export async function keepProgress({ context, place, before }: Round, progress: Progress) {
-  const isRestored = before.told && !(await readProgress(context))?.told
+  const stored = await readStatus(context)
+  if (stored && stored.at !== before.at) return
+  const isRestored = before.told && !stored?.told
   await keep(context, place, stateKey, isRestored ? { ...progress, told: undefined } : progress)
+  before.at = progress.at
 }
 
 /**
@@ -51,46 +65,125 @@ export async function exchange({ place, ...round }: Round): Promise<Progress> {
         : await exchangeFiles({ place, ...round })),
     }
   } catch (error) {
-    const { told, prints, seen } = round.before
-    return { at, told, prints, seen, ...problemOf(place, error) }
+    const { told, prints, seen, failed } = round.before
+    return { at, told, prints, seen, failed, ...(await troubleOf(round.context, place, error)) }
   }
+}
+
+/** What a server gets, and what it answers. */
+interface Sent {
+  data: Snapshot
+  seen?: string[]
+  /** Of which saved articles the device has the text. Those that the server lacks are the `wanted` ones. */
+  kept?: Kept[]
+  /** What the last answer had no room for. */
+  texts?: string[]
+}
+type Answer = Snapshot & {
+  wanted?: string[]
+  /** The bookmarks that did not fit into this answer. */
+  more?: string[]
+  /** Of bookmarks that came to the server lately. The device has them now and need not get them again. */
+  names?: string[]
 }
 
 type ServerPlace = Extract<Place, { kind: 'server' }>
 
 type FilePlace = Exclude<Place, { kind: 'server' }>
 
-async function exchangeWithServer({
-  context,
-  place,
-  before,
-  isWanted,
-}: Round<ServerPlace>): Promise<Result> {
+/** In a hotel, a page of the network looks like the wrong answer of a storage or a server. */
+const troubleOf = async (context: Context, place: Place, error: unknown): Promise<Problem> =>
+  error instanceof UserError && 'url' in place && (await isHeldUp(context, place.url))
+    ? { error: signInFirst }
+    : problemOf(place, error)
+
+/** Telling everything did not work. */
+const failedNow = async (
+  { context, place }: Pick<Round, 'context' | 'place'>,
+  { failed }: Pick<Progress, 'failed'>,
+  error: unknown,
+  at: number,
+) => ({
+  at,
+  count: (failed?.count ?? 0) + 1,
+  problem: await troubleOf(context, place, error),
+})
+
+async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
+  const { context, place, before, isWanted, isAsked } = round
   const { db, userId } = context
   const now = context.now()
-  const told = before.told && !isLongAgo(before.told, now) ? before.told : undefined
-  const recent = await takeSnapshot(db, userId, now, lately(now))
-  const names = new Set([...(told?.names ?? []), ...namesOf(recent)])
-  const text = await askServer(
-    context,
-    place,
-    told
-      ? { data: without(recent, told.names), seen: [...names] }
-      : { data: await takeSnapshot(db, userId, now) },
-  )
-  const answer = check(read(text))
-  if (await isWanted()) await bringIn(context, answer)
-  // An older server always answers with everything.
-  if (answer.isPart) for (const name of namesOf(answer)) names.add(name)
-  return { told: { at: told?.at ?? now, names: [...names] } }
+  let isReached = false
+  const tell = async (told?: Told): Promise<Told> => {
+    const recent = await takeSnapshot(db, userId, now, newHere(context, told))
+    const names = new Set([...(told?.names ?? []), ...namesOf(recent)])
+    const ask = async (input: Sent) => {
+      const text = read(await askServer(context, place, input))
+      const answer: Answer = check(text)
+      const { wanted, more = [], names: known = [] } = text as Partial<Answer>
+      if (await isWanted()) await bringIn(context, answer)
+      isReached = true
+      // An older server always answers with everything.
+      for (const name of answer.isPart ? namesOf(answer) : known) names.add(name)
+      // Both have all of these by now, also when the next answer gets lost.
+      if (told) told.names = [...names]
+      return { answer, wanted, more }
+    }
+    /** What an answer had no room for comes with the next ones, so that a phone never has all texts in memory. */
+    const send = async (input: Sent) => {
+      const { answer, wanted, more } = await ask(input)
+      const data = about([], answer)
+      let [texts, last] = [more, Number.POSITIVE_INFINITY]
+      while (texts.length > 0 && texts.length < last && (await isWanted())) {
+        last = texts.length
+        texts = (await ask({ data, texts })).more
+      }
+      return { bookmarks: answer.bookmarks, wanted }
+    }
+    const sendPart = (data: Snapshot, texts?: string[]) => {
+      for (const name of namesOf(data)) names.add(name)
+      return send({ data, seen: [...names], texts })
+    }
+    if (told) await sendPart(without(recent, told.names))
+    else {
+      const data = await takeSnapshot(db, userId, now, { days: sentDays, bookmarks: 'none' })
+      const kept = await keptTexts(context)
+      const { wanted, bookmarks } = await send({ data, kept })
+      const there = bookmarks.map(({ id }): Kept => [id, 2])
+      // Each part that arrived is there, also when the next one gets lost.
+      for (const ids of chunk(wanted ?? missingIn(there, kept), 100)) {
+        const part = await partWith(context, data, ids)
+        // It has nothing to say about them, and looking for that takes a server long.
+        if (part.bookmarks.length > 0 && (await isWanted())) await sendPart(part, [])
+      }
+    }
+    return { at: told?.at ?? now, names: [...names] }
+  }
+  // This also shows whether the server can be reached at all, before everything is collected for it.
+  const told = before.told && (await tell(before.told))
+  if (told && !isLongAgo(told, now)) return { told, isReached }
+  let { failed } = before
+  if (isAsked || !isResting(before, now))
+    try {
+      return { told: await tell(), isReached }
+    } catch (error) {
+      failed = await failedNow(round, before, error, now)
+    }
+  return { told, failed, isReached, ...failed?.problem }
+}
+
+/** What the place may not know yet. A server passes on what came to it, and a device does not have to. */
+function newHere({ host, now }: Context, told: Told | undefined) {
+  return { ...lately(Math.min(told?.at ?? now(), now())), isOwn: host.kind !== 'server' }
 }
 
 /**
- * Every device has two files of its own: a large one with everything, which it writes about once a day, and a small one
- * with what changed since. Both have the same form, so older versions of Flugpost read them like files of two devices.
+ * Every device has files of its own: a large one with everything but the bookmarks, which it writes about once a day, one
+ * for the bookmarks of each month, see months.ts, and a small one with what changed since. All have the same form, so
+ * older versions of Flugpost read them like files of so many devices.
  */
 async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
-  const { context, place, isWanted } = round
+  const { context, place, isWanted, isAsked } = round
   const { db, userId } = context
   const folder = await openFolder(context, place)
   const files = (await folder.list()).filter(({ name }) =>
@@ -102,7 +195,7 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   let { problem } = arrived
   const { told } = state
   const now = context.now()
-  const recent = await takeSnapshot(db, userId, now, lately(Math.min(told?.at ?? now, now)))
+  const recent = await takeSnapshot(db, userId, now, newHere(context, told))
   // What came from the file of another device does not have to be in this one as well.
   const elsewhere = new Set([...(told?.names ?? []), ...names])
   for (const name of told?.own ?? []) elsewhere.delete(name)
@@ -110,45 +203,91 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   const news = without(recent, left)
   if (told) told.names = left
 
-  const write = async (name: string, data: Snapshot) => {
+  const written = new Set<string>()
+  const write: Write = async (name, data, print = printOf(data)) => {
     const old = files.find((file) => file.name === name)
-    const print = printOf(data)
     const [held = '', ...others] = state.prints[name] ?? []
     if ((old && print === held) || !(await isWanted())) return
     state.prints[name] = [held, print, ...others.slice(0, 2)]
     await keepProgress(round, { at: now, ...state })
     await folder.write(name, JSON.stringify(data), old)
     state.prints[name] = [print, held, ...others.slice(0, 2)]
-    const written = (await folder.list()).find((file) => file.name === name)
-    if (written?.version) state.seen[written.id] = written.version
+    written.add(name)
   }
-  const isThere = files.some(({ name }) => name === own.large)
+  const isDue = !told || isLongAgo(told, now) || !files.some(({ name }) => name === own.large)
+  const waits = isDue && !isAsked && isResting(state, now)
   try {
-    if (!told || !isThere || isLongAgo(told, now)) {
-      await write(own.large, await takeSnapshot(db, userId, now))
+    if (isDue && !waits) {
+      await writeAll(context, now, files, arrived, write)
       state.told = { at: now, names: namesOf(recent) }
-    } else if (!isEmpty(news)) {
+      state.failed = undefined
+      // All of it is in the others. An update that wants something gone from the storage must not leave it here.
+      if (!told && files.some(({ name }) => name === own.small))
+        await write(own.small, without(recent, state.told.names))
+    } else if (told && !isEmpty(news)) {
       await write(own.small, news)
       told.own = namesOf(news)
     }
   } catch (error) {
     problem = error
+    if (isDue && !waits) state.failed = await failedNow(round, state, error, now)
   }
-  return { ...state, ...(problem ? problemOf(place, problem) : {}) }
+  // Otherwise the next round would load what this one has sent.
+  const sent = written.size > 0 ? await folder.list().catch(() => []) : []
+  for (const { id, name, version } of sent)
+    if (version && written.has(name)) state.seen[id] = version
+  return {
+    ...state,
+    isReached: wasReached(state, written, problem),
+    ...(problem ? await troubleOf(context, place, problem) : waits && state.failed?.problem),
+  }
 }
 
-/** Takes over what other devices wrote. Undefined when the place is no longer in use. */
-async function readFiles(
-  { context, before, isWanted }: Round<FilePlace>,
-  folder: SharedFolder,
+/** Whether it took something. When only the connection broke, files that came before show that it is the right place. */
+const wasReached = ({ told, seen }: Arrived['state'], written: Set<string>, problem: unknown) =>
+  Boolean(told) ||
+  written.size > 0 ||
+  (!(problem instanceof UserError) && Object.keys(seen).length > 0)
+
+type Write = (name: string, data: Snapshot, print?: string) => Promise<void>
+
+/** The bookmarks go first, so that the large file never counts before they are there. */
+async function writeAll(
+  context: Context,
+  now: number,
   files: SharedFile[],
-) {
+  { own, state }: Pick<Arrived, 'own' | 'state'>,
+  write: Write,
+): Promise<void> {
+  const span = { days: sentDays, bookmarks: 'brief' } as const
+  const whole = await takeSnapshot(context.db, context.userId, now, span)
+  const old = files.flatMap(({ name }) => own.monthIn(name) ?? [])
+  for (const month of await monthsOf(context, whole, old)) {
+    const name = own.month(month.name)
+    // Most of them are there already. Then nobody has to read all the texts.
+    if (old.includes(month.name) && state.prints[name]?.[0] === month.print) continue
+    const data = await month.read()
+    await write(name, data, printOfMonth(data))
+  }
+  await write(own.large, { ...whole, bookmarks: [] })
+}
+
+type Arrived = NonNullable<Awaited<ReturnType<typeof readFiles>>>
+
+/** Takes over what other devices wrote. Undefined when the place is no longer in use. */
+async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: SharedFile[]) {
+  const { context, before, isWanted } = round
   const state = {
     told: before.told,
     prints: { ...before.prints },
     seen: {} as Record<string, string>,
+    failed: before.failed,
   }
-  const names: string[] = []
+  // A set, because every device tells of the same tens of thousands of articles.
+  const names = new Set<string>()
+  const remember = (snapshot: Snapshot) => {
+    for (const name of namesOf(snapshot)) names.add(name)
+  }
   let own = await ownFiles(context)
   let problem: unknown
   // Trouble with the file of one device must not keep this one from sending its own.
@@ -156,47 +295,82 @@ async function readFiles(
     step().catch((error: unknown) => {
       problem ??= error
     })
-  const found: { file: SharedFile; data: { savedAt?: number } }[] = []
-  for (const file of files) {
+  type Found = { file: SharedFile; data: { savedAt?: number } }
+  /** Undefined when there is nothing new in it. */
+  const load = async (file: SharedFile) => {
+    let found: Found | undefined
     if (file.version && before.seen?.[file.id] === file.version) {
       state.seen[file.id] = file.version
-      continue
+      return found
     }
     await attempt(async () => {
       const text = await folder.read(file)
-      const data = text === undefined ? undefined : read(text)
-      // Otherwise it is gone, or another device is still writing it.
-      if (data) found.push({ file, data })
+      if (text === undefined) return
+      // A folder of this computer has no versions, and nothing has to be merged twice there either.
+      const version = file.version ?? hashId(text)
+      if (before.seen?.[file.id] === version) {
+        state.seen[file.id] = version
+        return
+      }
+      const data = read(text)
+      // Otherwise another device is still writing it.
+      if (data) found = { file: { ...file, version }, data }
     })
-    if (!(await isWanted())) return undefined
+    return found
   }
-  // The latest one first, so that a new device never takes the word of one that nobody uses any more.
-  found.sort((a, b) => (b.data.savedAt ?? 0) - (a.data.savedAt ?? 0))
   const bringFile = async (name: string, data: { savedAt?: number }) => {
-    const isOwn = name === own.large || name === own.small
+    const isOwn = own.has(name)
     const prints = isOwn ? state.prints[name] : undefined
-    const print = isOwn ? printOf(data) : ''
-    if (prints?.[0] === print) return
     const snapshot = check(data)
+    const print = !isOwn ? '' : own.monthIn(name) ? printOfMonth(snapshot) : printOf(data)
+    if (prints?.[0] === print) return
     if (prints?.includes(print)) {
       // An upload arrived whose answer got lost.
       state.prints[name] = [print, ...prints.filter((other) => other !== print)]
       if (name === own.large) state.told = { at: snapshot.savedAt, names: namesOf(snapshot) }
-      else if (state.told) state.told.own = namesOf(snapshot)
+      else if (name === own.small && state.told) state.told.own = namesOf(snapshot)
       return
     }
     await bringIn(context, snapshot)
-    // This database is a copy of another one, or an old one that came back. From now on, it has files of its own.
-    if (prints) own = await ownFiles(context, true)
-    if (prints || !isOwn) names.push(...namesOf(snapshot))
+    // This database is a copy of another one, or an old one that came back. From now on, it has files of its own. The large
+    // file shows that first. The print of a month may also differ because another version of the app made it.
+    const isCopy = prints && !own.monthIn(name)
+    if (isCopy) own = await ownFiles(context, true)
+    if (isCopy || !isOwn) remember(snapshot)
     // The person has chosen a place again where this device was before.
     else state.prints[name] = [print]
   }
-  for (const { file, data } of found)
-    await attempt(async () => {
+  const bring = ({ file, data }: Found) =>
+    attempt(async () => {
       await bringFile(file.name, data)
       if (file.version) state.seen[file.id] = file.version
     })
+  const { months = [], others = [] } = Object.groupBy(files, ({ name }) =>
+    isMonth(name) ? 'months' : 'others',
+  )
+  const all: Found[] = []
+  for (const file of others) {
+    const found = await load(file)
+    if (found) all.push(found)
+    if (!(await isWanted())) return undefined
+  }
+  // The latest one first, so that a new device never takes the word of one that nobody uses any more.
+  all.sort((a, b) => (b.data.savedAt ?? 0) - (a.data.savedAt ?? 0))
+  for (const found of all) await bring(found)
+  // There can be hundreds of these. Each one counts at once, because the app may be closed before the last.
+  for (const file of months) {
+    const found = await load(file)
+    if (!(await isWanted())) return undefined
+    if (!found) continue
+    await bring(found)
+    const { told } = state
+    await keepProgress(round, {
+      ...before,
+      ...state,
+      told: told && { ...told, names: [...new Set([...told.names, ...names])] },
+      seen: { ...before.seen, ...state.seen },
+    })
+  }
   return { own, names, state, problem }
 }
 
@@ -204,7 +378,7 @@ async function readFiles(
 async function askServer(
   { http }: Context,
   { url, token }: ServerPlace,
-  input: { data: Snapshot; seen?: string[] },
+  input: Sent,
 ): Promise<string> {
   const response = await http(`${url.replace(/\/+$/, '')}/api/call/sync.exchange`, {
     method: 'POST',
@@ -217,8 +391,11 @@ async function askServer(
   if (response.status === 401)
     throw new SignedOutError('The server does not accept the key of this device.')
   if (!response.ok) throw new UserError(`The server answered with error ${response.status}.`)
+  if (isWebPage(response.text)) throw new UserError(noServer(url))
   return response.text
 }
+
+export const noServer = (url: string) => `There is no Flugpost server at ${new URL(url).host}.`
 
 /** The folder where the devices meet, wherever it is. */
 async function openFolder(context: Context, place: FilePlace): Promise<SharedFolder> {
@@ -232,17 +409,31 @@ async function openFolder(context: Context, place: FilePlace): Promise<SharedFol
 /** What a snapshot holds, whenever it was taken. */
 const printOf = (snapshot: object) => hashId(JSON.stringify({ ...snapshot, savedAt: 0 }))
 
-/** The names of the two files of this device. `anew` gives it others. */
+const monthName = /b\d{6}(?=\.json$)/
+const isMonth = (name: string) => monthName.test(name)
+
+/** The names of the files of this device. `anew` gives it others. */
 async function ownFiles(context: Context, anew = false) {
   let id = anew ? undefined : await readValue<string>(context.db, context.userId, 'device:id')
   if (!id) {
     id = newId(context.now())
     await saveValue(context, 'device:id', id)
   }
-  return { large: `flugpost-${id}.json`, small: `flugpost-${id}new.json` }
+  const [large, small] = [`flugpost-${id}.json`, `flugpost-${id}new.json`]
+  const month = (name: string) => `flugpost-${id}${name}.json`
+  /** Which month a file is for, when it is one of this device. */
+  const monthIn = (name: string) => {
+    const [found] = monthName.exec(name) ?? []
+    return found && month(found) === name ? found : undefined
+  }
+  const has = (name: string) => name === large || name === small || monthIn(name) !== undefined
+  return { large, small, month, monthIn, has }
 }
 
-/** Takes over what changed elsewhere. New mute rules then also count for the articles that are here. */
+/**
+ * Takes over what changed elsewhere. New mute rules then also count for the articles that are here. Lists are only
+ * loaded again when something else belongs into them, not when an article was read.
+ */
 export async function bringIn(
   context: Context,
   snapshot: Snapshot,
@@ -251,28 +442,35 @@ export async function bringIn(
   const { db, userId, changed } = context
   if (isEmpty(snapshot)) return
   const visited = async () =>
-    (
-      await db.all<{ id: string }>(
-        `SELECT s.feed_id AS id FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
+    new Map(
+      (
+        await db.all<{ id: string; folder: string | null }>(
+          `SELECT s.feed_id AS id, s.folder_id AS folder FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
           WHERE s.user_id = ? AND s.deleted = 0 AND f.fetched_at IS NOT NULL`,
-        [userId],
-      )
-    ).map(({ id }) => id)
-  const known = new Set(await visited())
+          [userId],
+        )
+      ).map(({ id, folder }) => [id, folder]),
+    )
+  const known = await visited()
+  const old = await readSettings(db, userId)
   const hasNews = await mergeSnapshot(context, snapshot, restores)
+  const followed = await visited()
   // Someone else on this server follows the feed for long, so its first visit is over.
   if (hasNews)
-    for (const id of await visited()) if (!known.has(id)) await markOldRead(context, id, userId)
+    for (const id of followed.keys()) if (!known.has(id)) await markOldRead(context, id, userId)
   // Also without news, because the app may have been closed before this was done the last time.
   await applyMutes(context)
   if (!hasNews) return
+  const { order, mergeStories } = await readSettings(db, userId)
+  const isMoved = [...known].some(([id, folder]) => followed.get(id) !== folder)
+  if (isMoved || order !== old.order || mergeStories !== old.mergeStories) changed('lists')
   // What comes back is no recent change, so the other devices only learn of it when they are told everything.
   if (restores)
     await db.run(
       "UPDATE settings SET value = json_remove(value, '$.told') WHERE user_id = ? AND key = ?",
       [userId, stateKey],
     )
-  changed('feeds', 'articles', 'settings', 'rules', 'summaries')
+  changed('feeds', 'articles', 'settings', 'rules', 'summaries', 'notices')
 }
 
 /** Undefined when the text is not complete. */
@@ -300,13 +498,34 @@ function localFolder(
   }
 }
 
-/** With the names of what the other device has seen, only the rest of the latest changes comes back. */
-export async function receive(context: Context, data: unknown, seen?: string[]): Promise<Snapshot> {
+/**
+ * With the names of what the other device has seen, only the rest of the latest changes comes back. When it says which
+ * texts it has, it learns which others are wanted. It asks for `texts` when an answer had no room for all of them.
+ */
+export async function receive(
+  context: Context,
+  data: unknown,
+  { seen, kept, texts }: Omit<Sent, 'data'>,
+): Promise<Answer> {
   const { db, userId } = context
   const problem = 'This device uses another version of Flugpost. Update both.'
-  await bringIn(context, checkSnapshot(data, problem))
+  const sent = checkSnapshot(data, problem)
+  await bringIn(context, sent)
   const now = context.now()
-  return seen
-    ? without(await takeSnapshot(db, userId, now, lately(now)), seen)
-    : takeSnapshot(db, userId, now)
+  if (texts) return { ...about([], sent), savedAt: now, ...(await firstTexts(context, texts)) }
+  if (seen) {
+    const news = without(await takeSnapshot(db, userId, now, lately(now)), seen)
+    const ids = news.bookmarks.map(({ id }) => id)
+    return { ...news, ...(await firstTexts(context, ids)) }
+  }
+  if (!kept) return takeSnapshot(db, userId, now)
+  // Before the rest, so that none is named that came too late for this answer.
+  const names = (await readBookmarks(db, userId, lately(now))).map(nameOf)
+  const here = await keptTexts(context)
+  return {
+    ...(await takeSnapshot(db, userId, now, { days: sentDays, bookmarks: 'none' })),
+    ...(await firstTexts(context, missingIn(kept, here))),
+    wanted: missingIn(here, kept),
+    names,
+  }
 }

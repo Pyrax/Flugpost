@@ -102,6 +102,15 @@ test('stays below what Webex takes, and shows words in angle brackets', async ()
   await prepare({ key: 'k', room: 'news' })
   const { json } = await send({ title: 'The <dialog> element' })
   expect(json.markdown).toContain('The &lt;dialog> element')
+  // Other chats know no HTML and would show the code. A summary comes with it.
+  const today = { ...summary, markdown: json.markdown }
+  expect((await send(today)).json.markdown).toContain('The &lt;dialog> element')
+  for (const id of ['discord', 'teams', 'mattermost', 'zulip']) {
+    const chat = connect(id)
+    await chat.prepare({ url: 'https://chat.example/hook' })
+    const { body } = await chat.send(today)
+    expect(decodeURIComponent(body.replaceAll('+', ' '))).toContain('The <dialog> element')
+  }
   const long = await send({ ...summary, markdown: 'Поезд '.repeat(2000) })
   expect(new TextEncoder().encode(long.json.markdown).length).toBeLessThanOrEqual(7439)
 })
@@ -214,6 +223,10 @@ test('writes to old and new versions of Memos', async () => {
     })
     expect(url).toBe(`https://memos.example${path}`)
     expect(json.content).toMatch(/^# The &lt;dialog> element.*#Solar-power-Wind$/s)
+    // Some feeds put a whole list of words into one tag, which must not leave the rest without room.
+    const long = await memos.send({ tags: ['wind '.repeat(2000)], markdown: 'Text. '.repeat(2000) })
+    expect(long.json.content).toContain('Text. Text.')
+    expect(new TextEncoder().encode(long.json.content).length).toBeLessThan(8000)
   }
   // Every page of Memos answers with success.
   const page = connect('memos', { 'POST ': '<!doctype html>' })

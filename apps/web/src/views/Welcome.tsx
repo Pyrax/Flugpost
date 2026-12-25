@@ -3,7 +3,7 @@ import { plural, t } from '@flugpost/app/language'
 import { useVisit } from '@flugpost/app/lists'
 import { toasts } from '@flugpost/app/toast'
 import { languages } from '@flugpost/core'
-import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { platform } from '../app/platform.ts'
 import { navigate, readRoute, useLayer } from '../app/router.ts'
@@ -14,6 +14,7 @@ import { Button, cx, Segments } from '../ui/index.tsx'
 import { AddFeed, useOpmlFiles } from './Feeds.tsx'
 import { Amount } from './Sources.tsx'
 import { ThemePicker } from './settings/Appearance.tsx'
+import { takeFocus } from './settings/parts.tsx'
 
 /** Two questions, both can be left as they are: what to read, and how it should look. */
 export function Welcome({
@@ -39,12 +40,13 @@ export function Welcome({
       </header>
       {/* A new page for each step, so that the second one starts at its top. */}
       <main key={step} className="main page !pb-0 scroll-pb-28">
-        <div className="page-inner panel page-panel mb-10 !max-w-3xl">
+        <div className="page-inner panel page-panel mb-10 !max-w-3xl max-md:mb-0 max-md:!pb-3">
           {step === 'feeds' ? (
             <ChooseFeeds
               feeds={feeds}
               onNext={() => {
                 void visit()
+                void feeds.tidy()
                 toasts.set([])
                 setStep('look')
               }}
@@ -102,11 +104,13 @@ function Step({
   return (
     <div className="grid gap-6">
       <div>
-        <h1 className="head text-4xl">{title}</h1>
+        <h1 ref={takeFocus} tabIndex={-1} className="head text-4xl outline-none">
+          {title}
+        </h1>
         <p className="mt-2 text-muted leading-relaxed">{about}</p>
       </div>
       {children}
-      <div className="sticky bottom-0 -mx-1 -mb-3 flex justify-end gap-1 border-line border-t bg-panel px-1 pt-4 pb-[calc(0.75rem+var(--inset-bottom))]">
+      <div className="sticky bottom-0 -mx-1 -mb-3 flex justify-end gap-1 border-line border-t bg-panel px-1 max-md:-mx-5 max-md:px-5 pt-4 pb-[calc(0.75rem+var(--inset-bottom))]">
         {back}
         <span className="flex-1" />
         {action}
@@ -168,7 +172,7 @@ function ChooseFeeds({
                 feeds.toggleTopic(topic)
               }}
             >
-              {on && <Check className="size-4" />} {t(topic)}
+              {t(topic)}
             </button>
           )
         })}
@@ -181,7 +185,7 @@ function ChooseFeeds({
               <label key={feed.url} className="flex items-start gap-3 py-2">
                 <input
                   type="checkbox"
-                  className="mt-1 size-4 flex-none accent-accent"
+                  className="mt-1 size-4 flex-none accent-accent pointer-coarse:mt-0.5 pointer-coarse:size-5"
                   checked={feeds.isOn(feed.url)}
                   onChange={() => feeds.toggleFeed(feed.url)}
                 />

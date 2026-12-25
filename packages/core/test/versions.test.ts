@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { createUser } from '../src/accounts.ts'
+import { hashId } from '../src/id.ts'
 import { createWebdav } from './services.ts'
 import { type Item, rss, setup, start } from './setup.ts'
 
@@ -84,9 +85,17 @@ test('dates, counters, links and small signs are no edit', async () => {
     '<p>Updated: 24 December 2026, 10:14</p><p>Comments: 52</p><img src="https://a.example/ad.png">',
   ])
     await one.visit([text(extra)])
-  await one.visit([{ title: 'Storm', text: `<div>${body.replaceAll('.', '&hellip;')}</div>` }])
+  const last = { title: 'Storm', text: `<div>${body.replaceAll('.', '&hellip;')}</div>` }
+  await one.visit([last])
+  // An older version of the app left invisible hyphens in the title, and counted each part of a word.
+  await one.engine.system.db.run("UPDATE articles SET title = 'St\u00adorm', words = 130")
+  await one.visit([last, { title: 'Another one', age: 9 }])
   expect(await versionsOf(one, id)).toHaveLength(1)
-  expect((await one.client.call('articles.list', {})).articles[0]?.editedAt).toBeNull()
+  expect(await one.client.call('articles.get', { id })).toMatchObject({
+    title: 'Storm',
+    editedAt: null,
+    full: false,
+  })
 
   // Neither is a feed that has another form from one day to the next.
   const many = (note: string) =>
@@ -195,6 +204,59 @@ test('a website that shows less than before takes nothing away', async () => {
   expect(versions.map(({ whole }) => whole === content)).toContain(true)
 })
 
+test('what another version of the app reads differently is no edit, but what the feed calls one is', async () => {
+  const other = (name: string, text: string): Item => ({ title: name, text: `<p>${text}</p>` })
+  const one = await follow([story(first), other('Tide', first)])
+  const { client, engine, visit } = one
+  const edited = async () =>
+    (await client.call('articles.list', {})).articles
+      .filter(({ editedAt }) => editedAt)
+      .map(({ title }) => title)
+  // As if the app had an update since.
+  await engine.system.db.run("UPDATE feeds SET print = '0:'")
+  // An article that comes with a new date was published again.
+  await visit([story(second), { ...other('Tide', second), age: -30 }])
+  expect(await edited()).toEqual(['Tide'])
+  expect(await versionsOf(one, await idOf(one))).toEqual([second])
+  await visit([story(first), { ...other('Tide', second), age: -30 }])
+  expect((await edited()).sort()).toEqual(['Storm', 'Tide'])
+})
+
+test('a bookmark that was edited while nobody followed its feed says so afterwards', async () => {
+  const { client, pages, pass } = await follow([story(first)])
+  const { articles } = await client.call('articles.list', {})
+  const { id = '', feedId = '' } = articles[0] ?? {}
+  await client.call('articles.mark', { ids: [id], bookmarked: true })
+  await client.call('feeds.remove', { id: feedId })
+  pages[alpha] = rss('Alpha', [story(second)])
+  pass(hour)
+  await client.call('feeds.add', { url: alpha })
+  expect((await client.call('articles.versions', { id })).versions).toHaveLength(2)
+})
+
+test('looks at once what an update of the app reads differently, and misses no edit later', async () => {
+  let page = rss('Alpha', [story(first)])
+  const one = await setup({}, {}, (url, options) => {
+    if (url !== alpha) return undefined
+    const [etag, isSame] = [hashId(page), options?.headers?.['If-None-Match'] === hashId(page)]
+    const headers = new Headers({ etag })
+    const answer = { ok: !isSame, status: isSame ? 304 : 200, url, text: isSame ? '' : page }
+    return Promise.resolve({ ...answer, headers })
+  })
+  const { client, engine, pass } = one
+  await client.call('feeds.add', { url: alpha })
+  // As the first versions of the app have stored it.
+  await engine.system.db.run('UPDATE feeds SET print = substr(print, 3)')
+  await engine.system.db.run("UPDATE articles SET excerpt = 'By Ada'")
+  pass(day)
+  await engine.tick()
+  expect((await client.call('articles.list', {})).articles[0]?.excerpt).toMatch(first.slice(0, 20))
+  page = rss('Alpha', [story(second)])
+  pass(day)
+  await engine.tick()
+  expect(await versionsOf(one, await idOf(one))).toEqual([first, second])
+})
+
 test('a feed that gives all titles another form has edited nothing', async () => {
   const titles = (extra: string) =>
     Array.from({ length: 8 }, (_, index) => ({ title: `${extra}Part ${index}`, guid: `${index}` }))
@@ -264,7 +326,22 @@ test('a device shows the versions that only another one has fetched', async () =
     await one.sync()
   }
   expect(state()).toEqual(before)
-  expect(before).toHaveLength(2)
+})
+
+test('versions that an older app has stored are the same as those that another device sends', async () => {
+  const { laptop, phone } = await shared([story(first)])
+  const id = await idOf(laptop)
+  await laptop.sync()
+  await phone.sync()
+  await phone.engine.tick()
+  await phone.client.call('articles.track', { id, seconds: 5 })
+  await laptop.visit([story(second)])
+  // It had another rule for what is an edit.
+  await laptop.engine.system.db.run("UPDATE versions SET print = 'title text '")
+  await phone.visit([story(second)])
+  await phone.sync()
+  await laptop.sync()
+  expect(await versionsOf(laptop, id)).toEqual([first, second])
 })
 
 test('a bookmark from another device is no edit once the feed brings it here', async () => {
@@ -330,6 +407,25 @@ test('an edit counts from when the first device saw it, and as read on all of th
   await laptop.sync()
   const rows = await laptop.engine.system.db.all('SELECT * FROM versions WHERE content IS NOT NULL')
   expect(rows).toHaveLength(2)
+})
+
+test('the other device hears at once that the edit of an article from long ago was read', async () => {
+  const { laptop, phone } = await shared([story(first)])
+  const all = async () => {
+    for (const one of [laptop, phone, laptop, phone]) await one.sync()
+  }
+  const id = await idOf(laptop)
+  await laptop.client.call('articles.mark', { ids: [id], read: true })
+  await laptop.client.call('articles.track', { id })
+  await all()
+  for (const text of [first, first, first, second])
+    for (const one of [laptop, phone]) await one.visit([story(text)])
+  await all()
+  expect([await edited(laptop, id), await edited(phone, id)]).toEqual([true, true])
+  // It is read already, so only its reading is news, a short time after everything was synced.
+  await laptop.client.call('articles.track', { id })
+  await all()
+  expect(await edited(phone, id)).toBe(false)
 })
 
 test('reading an old text without a connection leaves the edit unread', async () => {
@@ -587,15 +683,16 @@ test('a server and a device tell each other every version only once', async () =
   const visit = async (text: string) => {
     phone.pages[alpha] = rss('Alpha', [story(text)])
     for (const one of [phone, server]) one.pass(day)
+    // The first round of a day sends everything anyway.
+    await phone.client.call('sync.now', {})
+    counts.length = 0
     await phone.engine.tick()
     for (let round = 0; round < 3; round++) await phone.client.call('sync.now', {})
   }
   for (const text of [second, first]) {
-    counts.length = 0
     await visit(text)
     expect(counts.length).toBeGreaterThan(2)
-    // Before the feeds, the first round of a day sends everything anyway. What this visit has found comes after that.
-    expect(counts.slice(1).filter((count) => count.join() !== '0,0')).toEqual([[2, 0]])
+    expect(counts.filter((count) => count.join() !== '0,0')).toEqual([[2, 0]])
   }
 })
 

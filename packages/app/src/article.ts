@@ -6,13 +6,13 @@ import {
   parseContent,
   toText,
 } from '@flugpost/core'
-import { continueTeaser, teaserWords } from '@flugpost/core/content/whole'
+import { partsOf, teaserWords, withoutTitle } from '@flugpost/core/content/whole'
 import { useEffect, useMemo } from 'react'
-import { withoutImage } from './content.ts'
 import { messageOf, patchArticles, queries, queryOf, useClient, useData, useMarks } from './data.ts'
 import { t } from './language.ts'
-import { isOriginal } from './original.ts'
-import { listenToArticle } from './speech.ts'
+import { readsOriginal } from './original.ts'
+import { comicOf, withoutImage } from './photo.ts'
+import { listenToArticle, waitToListen, wakeVoice } from './speech.ts'
 import { store } from './store.ts'
 import { during, toast } from './toast.ts'
 import { translated } from './translation.ts'
@@ -40,6 +40,8 @@ interface Asked {
   byHand: boolean
   /** Why there is not more. It holds for a while, then the website is asked again. */
   note?: string
+  /** There was no network, so the answer only holds until there is one. */
+  wasOffline?: boolean
   at: number
 }
 const asked = store<ReadonlyMap<string, Asked>>(new Map())
@@ -74,7 +76,8 @@ async function load(client: Client, id: string): Promise<Article | undefined> {
     remember(id, isMissed ? { isLoading: false, byHand: true, note } : undefined)
     return whole
   } catch (error) {
-    remember(id, { isLoading: false, byHand: isAwaited(), note: messageOf(error) })
+    const wasOffline = !navigator.onLine
+    remember(id, { isLoading: false, byHand: isAwaited(), note: messageOf(error), wasOffline })
     return undefined
   }
 }
@@ -100,7 +103,7 @@ export async function lookForEdits(client: Client, { id }: Article): Promise<voi
         ? t('The website shows less of this article by now. The text you have stays.')
         : now.isEdited
           ? t('The website has edited this article.')
-          : t('The website has not edited this article.'),
+          : t('There is no newer version of this article.'),
     )
   } catch (error) {
     toast(messageOf(error), { tone: 'error' })
@@ -111,28 +114,53 @@ export async function lookForEdits(client: Client, { id }: Article): Promise<voi
 const isMedia = (url: string) => /\/\/([\w-]+\.)*(youtube\.com|youtu\.be|vimeo\.com)\//.test(url)
 
 const read = (html: string, article: Article): Node[] => {
-  const nodes = parseContent(html, article.url)
-  return article.imageUrl ? withoutImage(nodes, article.imageUrl) : nodes
+  const nodes = withoutTitle(parseContent(html, article.url), article.title)
+  const comic = isComic(article) ? comicOf(nodes) : undefined
+  return comic ?? (article.imageUrl ? withoutImage(nodes, article.imageUrl) : nodes)
 }
+/** What the feed sent decides, so that nothing moves when the text of the website arrives. */
+export const isComic = ({ content, teaser, url }: Article) =>
+  comicOf(parseContent(teaser ?? content, url)) !== undefined
 const isBare = (nodes: Node[]) => countWords(toText(nodes)) < 4
 
 /** What the feed sent, or the summary in its place when that is only a title. */
 function teaserOf(article: Article): Node[] {
   const nodes = read(article.teaser ?? article.content, article)
   // The summary may be made from those few words.
-  if (!isBare(nodes) || toText(nodes).includes(article.excerpt)) return nodes
+  const words = toText(nodes).replace(/\s+/g, ' ')
+  if (!isBare(nodes) || words.includes(article.excerpt)) return nodes
   return [...nodes, { tag: 'p', children: [article.excerpt] }]
 }
 
+interface Parts {
+  start: Node[]
+  rest: Node[]
+  goesOn: boolean
+}
+
+export function readParts(article: Article): Parts {
+  const { teaser, content } = article
+  if (teaser === undefined) return { start: teaserOf(article), rest: [], goesOn: true }
+  const picture = isComic(article) ? read(teaser, article) : []
+  const words = teaserOf(article).slice(picture.length)
+  const { start, rest, goesOn } = partsOf(article, words, read(content, article))
+  return { start: [...picture, ...start], rest, goesOn }
+}
+
 /** The text of an article in two parts, so that what someone has read stays where it is when the rest arrives. */
-export function useParts(article: Article): { start: Node[]; rest: Node[]; goesOn: boolean } {
+export function useParts(article: Article): Parts {
   // biome-ignore lint/correctness/useExhaustiveDependencies: marks of the article do not change its text
   return useMemo(
-    () =>
-      article.teaser === undefined
-        ? { start: teaserOf(article), rest: [], goesOn: true }
-        : continueTeaser(teaserOf(article), read(article.content, article)),
-    [article.id, article.content, article.teaser, article.excerpt, article.imageUrl],
+    () => readParts(article),
+    [
+      article.id,
+      article.content,
+      article.teaser,
+      article.excerpt,
+      article.imageUrl,
+      article.full,
+      article.editedAt,
+    ],
   )
 }
 
@@ -140,12 +168,20 @@ export function useParts(article: Article): { start: Node[]; rest: Node[]; goesO
 const isTeaser = ({ words, full, url }: Article) =>
   words < teaserWords && !full && Boolean(url) && !isMedia(url ?? '')
 
-/** Reads the whole article aloud, also when only its teaser is open, or when its translation is not there yet. */
+/**
+ * Reads the whole article aloud, also when only its teaser is open, or when its translation is not there yet. Nobody
+ * hears it who has cancelled or left before that is here.
+ */
 export async function readAloud(client: Client, article: Article): Promise<void> {
-  const { id, more } = article
+  const { id, more, translateInto } = article
+  const stop = waitToListen()
   const work = isTeaser(article) && more !== 'no' ? loadWhole(client, id) : undefined
-  const whole = (work && (await during(t('Loading the whole article'), work))) ?? article
-  await listenToArticle(isOriginal(id) ? whole : await translated(client, whole))
+  if (work || translateInto) wakeVoice()
+  const text = t('Loading the article before reading aloud')
+  const whole = (work && (await during(text, work, stop))) ?? article
+  const isReady = readsOriginal(id) || stop.signal.aborted
+  const shown = isReady ? whole : await translated(client, whole, stop)
+  if (!stop.signal.aborted) await listenToArticle(shown)
 }
 
 /** Whether someone wants whole articles from this feed, if they chose that for it. */
@@ -165,7 +201,8 @@ function useRenewal({ id, feedId, stale }: Article) {
   }, [stale, isWanted, client, id])
 }
 
-const isFresh = ({ isLoading, at }: Asked) => isLoading || at > Date.now() - 10 * 60_000
+const isFresh = ({ isLoading, wasOffline, at }: Asked) =>
+  isLoading || (at > Date.now() - 10 * 60_000 && !(wasOffline && navigator.onLine))
 
 /**
  * Many feeds send only a teaser. The rest comes from the website by itself, or on demand for people who want it so.

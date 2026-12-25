@@ -1,4 +1,4 @@
-import { useData, useRun } from '@flugpost/app/data'
+import { messageOf, useClient, useData, useRun } from '@flugpost/app/data'
 import {
   isAddress,
   languageFrom,
@@ -18,6 +18,7 @@ import {
   Archive,
   ArrowDown,
   ArrowUp,
+  ArrowUpToLine,
   CheckCheck,
   Download,
   Ellipsis,
@@ -32,7 +33,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { siteOffer } from '../app/arrivals.ts'
 import { cameBack, leavePage, navigate, pathOf } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
@@ -57,15 +58,21 @@ import { Discover } from './Discover.tsx'
 import { AiOptions, FolderMenu } from './Folder.tsx'
 import { AsideFeeds, BrokenFeeds, lastArticle, NewAddress } from './Leaving.tsx'
 import { PackagesDialog, usePackageFile } from './Packages.tsx'
-import { Found, NewsAbout, openFeed, ServicesFor } from './Sources.tsx'
+import { Found, NewsAbout, openFeed, ServicesFor, Trouble } from './Sources.tsx'
 import { Statistics } from './Statistics.tsx'
 
 type Tab = 'yours' | 'discover' | 'statistics'
 
 export function Feeds({ tab = 'yours' }: { tab?: string }) {
   const now: Tab = tab === 'discover' || tab === 'statistics' ? tab : 'yours'
+  const page = useRef<HTMLDivElement>(null)
+  // Whoever goes back is brought to their old place after this.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the tabs share one page, and each starts at its top
+  useLayoutEffect(() => {
+    page.current?.scrollTo(0, 0)
+  }, [now])
   return (
-    <div className="page">
+    <div ref={page} className="page">
       <div className="page-inner panel page-panel">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h1 className="head text-3xl">{t('Feeds')}</h1>
@@ -106,19 +113,16 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
     setText(offer)
     void find(offer)
   }, [offer])
-  /** Such as name@example.org, which can also be someone on Mastodon. So it is looked for first. */
-  const isMail = Boolean(problem) && !stay && isMailAddress(text)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once for every address that was looked for in vain
-  useEffect(() => {
-    if (isMail) mailWindow.set({ address: text.trim(), isConnecting: true })
-  }, [isMail])
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <form
         className="flex gap-2"
         onSubmit={(event) => {
           event.preventDefault()
-          void find()
+          // The first screen has no window for a mailbox yet.
+          if (isMailAddress(text) && !stay)
+            mailWindow.set({ address: text.trim(), isConnecting: true })
+          else void find()
         }}
       >
         <input
@@ -140,7 +144,7 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
       </form>
       <Found finder={finder} />
       {!finder.found && <ServicesFor text={text} open={stay ? undefined : openFeed} />}
-      {problem && !isAddress(text) && !text.includes('@') && (
+      {(problem || finder.found?.[0]?.isAbout) && !isAddress(text) && !text.includes('@') && (
         <NewsAbout
           finder={finder}
           language={languageFrom(navigator.languages)}
@@ -161,7 +165,7 @@ export const useOpmlFiles = () =>
 let lastFilter = ''
 
 function YourFeeds({ isNew }: { isNew: boolean }) {
-  const { data, error } = useData('feeds.list')
+  const { data, error, refetch } = useData('feeds.list')
   const opml = useOpmlFiles()
   const packages = usePackageFile()
   const [filter, setFilter] = useState(() => (cameBack() ? lastFilter : ''))
@@ -171,7 +175,7 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
   const bringBack = useBringBack()
   // Emails have no address that could be a new one.
   const look = (feed: Feed) => (feed.mail ? void bringBack(feed) : setLooking(feed))
-  if (error) return <Problem error={error} />
+  if (error) return <Problem error={error} retry={() => void refetch()} />
   if (!data) return <Loading />
 
   const words = filter.trim().toLowerCase()
@@ -298,12 +302,18 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
           {t('No feed of this name. Add it above or look under Discover.')}
         </p>
       )}
-      {looking && <NewAddress feed={looking} onClose={() => setLooking(undefined)} />}
+      {looking && (
+        <NewAddress
+          feed={looking}
+          // A website may answer when the window of another feed is open already.
+          onClose={() => setLooking((now) => (now === looking ? undefined : now))}
+        />
+      )}
       {editing && (
         <EditFeed
           feed={data.feeds.find(({ id }) => id === editing.id) ?? editing}
           folders={data.folders}
-          onClose={() => setEditing(undefined)}
+          onClose={() => setEditing((now) => (now === editing ? undefined : now))}
         />
       )}
       <PackagesDialog packages={packages} />
@@ -315,12 +325,15 @@ interface FeedActions {
   feed: Feed
   onEdit: () => void
   onLook: () => void
+  /** Checks it in the way of the list that stands below. */
+  onCheck?: () => void
   /** After it was removed or set aside. */
   onGone?: () => void
 }
 
-function FeedMenu({ feed, onEdit, onLook, onGone }: FeedActions) {
+function FeedMenu({ feed, onEdit, onLook, onCheck, onGone }: FeedActions) {
   const refresh = useRefresh()
+  const check = onCheck ?? (() => void refresh(feed.id))
   const remove = useUnsubscribe()
   const setAside = useSetAside()
   const markAll = useMarkAll()
@@ -336,7 +349,7 @@ function FeedMenu({ feed, onEdit, onLook, onGone }: FeedActions) {
           disabled: feed.unread === 0,
           run: () => void markAll({ feedId: feed.id }),
         },
-        { label: t('Check now'), icon: <RefreshCw />, run: () => void refresh(feed.id) },
+        { label: t('Check now'), icon: <RefreshCw />, run: check },
         Boolean(feed.error && !feed.groupId && !feed.mail) && {
           label: t('Look for a new address'),
           icon: <Search />,
@@ -370,7 +383,7 @@ function FeedMenu({ feed, onEdit, onLook, onGone }: FeedActions) {
 }
 
 /** The same menu on the page of a feed, because there someone notices that they no longer want it. */
-export function FeedTools({ id }: { id: string }) {
+export function FeedTools({ id, onCheck }: { id: string; onCheck?: () => void }) {
   const { data } = useData('feeds.list')
   const [open, setOpen] = useState<'edit' | 'look'>()
   const feed = data?.feeds.find((feed) => feed.id === id)
@@ -382,6 +395,7 @@ export function FeedTools({ id }: { id: string }) {
         feed={feed}
         onEdit={() => setOpen('edit')}
         onLook={() => setOpen('look')}
+        onCheck={onCheck}
         onGone={() => leavePage(id)}
       />
       {open === 'edit' && <EditFeed feed={feed} folders={data.folders} onClose={close} />}
@@ -415,11 +429,13 @@ function FeedRow(props: FeedActions) {
 function FolderHead({ folder, folders }: { folder: Folder; folders: Folder[] }) {
   const run = useRun()
   const { id, name } = folder
-  const move = (step: -1 | 1) => {
-    const ids = folders.map((folder) => folder.id)
-    const at = ids.indexOf(id)
-    ids.splice(at + step, 0, ...ids.splice(at, 1))
-    void run('folders.sort', { ids })
+  const ids = folders.map((folder) => folder.id)
+  const at = ids.indexOf(id)
+  const move = (to: number) =>
+    run('folders.sort', { ids: ids.toSpliced(at, 1).toSpliced(to, 0, id) })
+  const lift = async () => {
+    // It leaves the screen with that, so somebody should read where it is.
+    if ((await move(0)) !== false) toast(t('{name} is at the top now', { name }))
   }
   return (
     <div className="whole-line flex items-center gap-2 border-line border-b pb-1.5">
@@ -431,17 +447,23 @@ function FolderHead({ folder, folders }: { folder: Folder; folders: Folder[] }) 
       <FolderMenu
         folder={folder}
         more={[
+          // From the second place, moving up does the same.
+          at > 1 && {
+            label: t('Move to the top'),
+            icon: <ArrowUpToLine />,
+            run: () => void lift(),
+          },
           {
             label: t('Move up'),
             icon: <ArrowUp />,
-            disabled: id === folders[0]?.id,
-            run: () => move(-1),
+            disabled: at === 0,
+            run: () => void move(at - 1),
           },
           {
             label: t('Move down'),
             icon: <ArrowDown />,
-            disabled: id === folders.at(-1)?.id,
-            run: () => move(1),
+            disabled: at === ids.length - 1,
+            run: () => void move(at + 1),
           },
         ]}
       />
@@ -463,18 +485,15 @@ function EditFeed({
 }) {
   const run = useRun()
   const [url, setUrl] = useState(feed.url)
-  const title = useDraft(
-    feed.title,
-    (next) => void run('feeds.update', { id: feed.id, title: next }),
-  )
-  const set = (options: Feed['options']) => void run('feeds.update', { id: feed.id, options })
+  const title = useDraft(feed.title, (next) => run('feeds.update', { id: feed.id, title: next }))
+  const set = (options: Feed['options']) => run('feeds.update', { id: feed.id, options })
   const inherited = folders.find(({ id }) => id === feed.folderId)?.options
   return (
     <Dialog title={feed.title} open onClose={onClose}>
       <div className="grid gap-4">
         <Field
           label={t('Name')}
-          hint={!feed.mail && t('Empty brings back the name of the publisher.')}
+          hint={!feed.mail && t('Leave it empty for the name that the publisher chose.')}
           maxLength={200}
           {...title}
         />
@@ -573,35 +592,44 @@ function FeedAddress({
   onChange: (url: string) => void
   onClose: () => void
 }) {
-  const run = useRun()
+  const client = useClient()
   const [isMoving, setMoving] = useState(false)
+  const [problem, setProblem] = useState('')
   return (
     <form
-      className="flex items-end gap-2"
+      className="flex flex-wrap items-end gap-2"
       onSubmit={async (event) => {
         event.preventDefault()
         setMoving(true)
-        const moved = await run('feeds.replace', { id: feed.id, url })
+        const moved = await client
+          .call('feeds.replace', { id: feed.id, url })
+          .catch((error) => setProblem(messageOf(error)))
         setMoving(false)
-        if (moved === false) return
+        if (!moved) return
         toast(t('The address is changed'))
         onClose()
         leavePage(feed.id, moved.id)
       }}
     >
       <Field
-        className="flex-1"
+        className="min-w-[min(13rem,100%)] flex-1"
         label={t('Address of the feed')}
         value={url}
         spellCheck={false}
         disabled={Boolean(feed.groupId)}
-        onChange={(event) => onChange(event.target.value)}
+        aria-invalid={Boolean(problem)}
+        onChange={(event) => {
+          setProblem('')
+          onChange(event.target.value)
+        }}
       />
       {url.trim() !== feed.url && (
         <Button look="solid" type="submit" busy={isMoving} disabled={!url.trim()}>
           {t('Change')}
         </Button>
       )}
+      {/* The field is at the end of the window, where a short message would cover it. */}
+      {problem && <Trouble text={problem} />}
     </form>
   )
 }

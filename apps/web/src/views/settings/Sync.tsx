@@ -1,4 +1,5 @@
-import { useData, useRun } from '@flugpost/app/data'
+import { useClient, useData, useRun } from '@flugpost/app/data'
+import { useAttempt, useKept } from '@flugpost/app/drafts'
 import { longTime, t } from '@flugpost/app/language'
 import { useVisit } from '@flugpost/app/lists'
 import {
@@ -9,8 +10,9 @@ import {
   type PlaceKind,
   placeNames,
   placeTitle,
-  type Storage,
+  serverIn,
   storageAddress,
+  storageCalled,
   storageOf,
   storages,
   syncPlaces,
@@ -23,7 +25,7 @@ import { serverOffer } from '../../app/arrivals.ts'
 import { platform } from '../../app/platform.ts'
 import { Button, Dialog, Field, Loading, Select, Spinner, WebLink } from '../../ui/index.tsx'
 import { Waiting } from '../../ui/Waiting.tsx'
-import { Section } from './parts.tsx'
+import { Mistake, Section, takeFocus } from './parts.tsx'
 
 /** Where a device or a server syncs, and the ways to choose such a place. */
 export function SyncPlace() {
@@ -119,8 +121,18 @@ export function SyncPlace() {
   )
 }
 
-/** For a `ref`: brings the keyboard to what appeared in the place of something else. */
-const takeFocus = (element: HTMLElement | null) => element?.focus()
+const StorageField = ({ value, onChange }: { value: string; onChange: (id: string) => void }) => (
+  <div className="field">
+    <label htmlFor="storage">{t('Storage')}</label>
+    <Select id="storage" value={value} onChange={(event) => onChange(event.target.value)}>
+      {storages.map(({ id, name }) => (
+        <option key={id} value={id}>
+          {t(name)}
+        </option>
+      ))}
+    </Select>
+  </div>
+)
 
 function ConnectPlace({
   kind,
@@ -131,35 +143,45 @@ function ConnectPlace({
   state: Output<'sync.state'>
   onClose: () => void
 }) {
-  const run = useRun()
+  const client = useClient()
   const visit = useVisit()
   // Someone who has to sign in again only types the new password.
   const { url = '', user = '' } = state.kind === kind ? state : {}
   const isAgain = url ? true : undefined
   const [offer] = useState(kind === 'server' ? serverOffer.get() : undefined)
-  const [fields, setFields] = useState({
+  const isAnew = !url && !offer
+  const {
+    value: fields,
+    change,
+    forget,
+  } = useKept(isAnew ? `sync ${kind}` : undefined, () => ({
+    storage: url ? storageOf(url).id : 'nextcloud',
     folder: '',
     url,
     user,
     password: '',
     token: '',
     ...offer,
-  })
-  const [storage, setStorage] = useState(url ? storageOf(url) : (storages[0] as Storage))
-  const [busy, setBusy] = useState(false)
-  const pick = platform().pickFolder
-  const change = (patch: Partial<typeof fields>) => setFields((now) => ({ ...now, ...patch }))
+  }))
+  const storage = storageCalled(fields.storage)
+  const { busy, problem, attempt } = useAttempt()
+  // The app only writes into folders that were chosen in its dialog, so nothing can be typed there.
+  const choose = async () => {
+    const folder = await platform().pickFolder?.(t('Folder for syncing'))
+    if (folder) change({ folder })
+  }
   const field = (name: keyof typeof fields) => ({
     value: fields[name],
     required: true,
     onChange: (event: { target: { value: string } }) => change({ [name]: event.target.value }),
   })
+  const server = kind === 'server' ? serverIn(fields.url) : undefined
   const connect = () => {
     const { folder, url, user, password, token } = fields
-    if (kind === 'folder') return run('sync.connect', { kind, folder })
-    if (kind === 'server') return run('sync.connect', { kind, url, token })
+    if (kind === 'folder') return client.call('sync.connect', { kind, folder })
+    if (kind === 'server') return client.call('sync.connect', { kind, url, token, ...server })
     const address = storageAddress(storage, url, user)
-    return run('sync.connect', { kind, url: address, user, password })
+    return client.call('sync.connect', { kind, url: address, user, password })
   }
   return (
     <Dialog title={t(placeNames[kind])} open onClose={onClose}>
@@ -167,9 +189,10 @@ function ConnectPlace({
         className="grid gap-4"
         onSubmit={async (event) => {
           event.preventDefault()
-          setBusy(true)
-          const isConnected = await connect()
-          setBusy(false)
+          const isConnected = await attempt(async () => {
+            await connect()
+            forget()
+          })
           if (!isConnected) return
           // The feeds are here now, but not yet their articles.
           void visit()
@@ -177,36 +200,18 @@ function ConnectPlace({
         }}
       >
         {kind === 'webdav' && (
-          <div className="field">
-            <label htmlFor="storage">{t('Storage')}</label>
-            <Select
-              id="storage"
-              value={storage.id}
-              onChange={(event) =>
-                setStorage(storages.find(({ id }) => id === event.target.value) ?? storage)
-              }
-            >
-              {storages.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {t(name)}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <StorageField value={storage.id} onChange={(storage) => change({ storage })} />
         )}
         {kind === 'folder' ? (
           <div className="flex items-end gap-2">
-            <Field className="flex-1" label={t('Folder')} spellCheck={false} {...field('folder')} />
-            {pick && (
-              <Button
-                onClick={async () => {
-                  const folder = await pick(t('Folder for syncing'))
-                  if (folder) change({ folder })
-                }}
-              >
-                {t('Choose')}
-              </Button>
-            )}
+            <Field
+              className="flex-1"
+              label={t('Folder')}
+              readOnly
+              value={fields.folder}
+              onClick={choose}
+            />
+            <Button onClick={choose}>{t('Choose')}</Button>
           </div>
         ) : (
           (kind === 'server' || !storage.address) && (
@@ -216,11 +221,19 @@ function ConnectPlace({
               autoCapitalize="none"
               spellCheck={false}
               placeholder="https://"
+              hint={
+                kind === 'webdav'
+                  ? t(storage.addressHint ?? '')
+                  : !offer &&
+                    t(
+                      'Open your server in a browser and go to Settings, Devices and account, Connect a phone. Copy the address there. It is all you need.',
+                    )
+              }
               {...field('url')}
             />
           )
         )}
-        {kind === 'server' && (
+        {kind === 'server' && !server && (
           <Field
             label={t(offer ? 'Code' : 'Device key')}
             type="password"
@@ -228,7 +241,7 @@ function ConnectPlace({
             hint={t(
               offer
                 ? 'Is this your server? Your feeds, bookmarks and notes go there.'
-                : 'Create one in the browser on your server, under Settings, Devices and account.',
+                : 'Only if you type the address yourself. You can create one on the same page.',
             )}
             data-first={isAgain}
             {...field('token')}
@@ -241,12 +254,13 @@ function ConnectPlace({
               label={t('Password')}
               type="password"
               autoComplete="off"
-              hint={t(storage.hint)}
+              hint={storage.hint && t(storage.hint)}
               data-first={isAgain}
               {...field('password')}
             />
           </>
         )}
+        {problem && <Mistake>{problem}</Mistake>}
         <Button
           look="solid"
           type="submit"

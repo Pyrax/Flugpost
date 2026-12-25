@@ -175,6 +175,18 @@ test('says what a change replaces, with names instead of ids', async () => {
   expect(questions[2]?.names).toEqual({ [id]: 'Flaws', [tech]: 'Tech' })
 })
 
+test('says which one of two feeds with the same name is meant', async () => {
+  const { ids, replies, client, ask } = await withAssistant(['Alpha', 'Beta', 'Gamma'])
+  const names = async (id = '') => {
+    replies.push([['feeds.remove', { id }]])
+    return (await ask()).questions.flatMap(({ names }) => Object.values(names ?? {}))
+  }
+  await client.call('feeds.update', { id: ids.Beta ?? '', title: 'alpha' })
+  expect(await names(ids.Alpha)).toEqual(['Alpha (alpha.example)'])
+  expect(await names(ids.Beta)).toEqual(['alpha (beta.example)'])
+  expect(await names(ids.Gamma)).toEqual(['Gamma'])
+})
+
 test('keeps what the assistant leaves out when it changes a rule', async () => {
   const { client, replies, bodies, ask, allow } = await withAssistant(['Alpha'])
   const { id: tech } = await client.call('folders.add', { name: 'Tech' })
@@ -202,14 +214,30 @@ test('keeps what the assistant leaves out when it changes a rule', async () => {
   ])
   await allow(next.chatId, [])
 
+  // Some models fill every field, so an empty id stands for something new.
+  const coffee = { id: '', kind: 'alert' as const, name: 'Coffee', spec: { terms: ['coffee'] } }
+  replies.push([
+    ['rules.save', coffee],
+    ['rules.save', { ...coffee, name: 'Tea', spec: { terms: ['tea'] } }],
+  ])
+  const two = await ask()
+  await allow(two.chatId, two.questions)
+  const names = (await client.call('rules.list', {})).map(({ name }) => name)
+  expect(names.sort()).toEqual(['Coffee', 'Flaws', 'Tea'])
+
   await client.call('rules.save', { id, spec: { question: '' } })
-  expect((await client.call('rules.list', {}))[0]?.spec.question).toBe('')
+  const rules = await client.call('rules.list', {})
+  expect(rules.find((one) => one.id === id)?.spec.question).toBe('')
   await expect(client.call('rules.save', { name: 'New' })).rejects.toThrow('needs a kind')
 })
 
 test('asks nothing that would do nothing, and tells the assistant why', async () => {
-  const { ids, client, replies, bodies, ask } = await withAssistant(['Alpha'])
+  const { ids, client, engine, pages, replies, bodies, ask } = await withAssistant(['Alpha'])
   const { id: tech } = await client.call('folders.add', { name: 'Tech' })
+  pages[address('Beta')] = rss('Beta', [{ title: 'Only for Eve' }])
+  const eve = engine.client('eve', 'member')
+  await eve.call('feeds.add', { url: address('Beta') })
+  const foreign = (await eve.call('articles.list', {})).articles[0]?.id
   const run = (input: unknown) => () => [{ name: 'run', input }]
   // Services end an answer that gets too long in the middle.
   const cut = { id: 'c', function: { name: 'run', arguments: '{"command": "feeds.mo' } }
@@ -218,6 +246,7 @@ test('asks nothing that would do nothing, and tells the assistant why', async ()
     [[['folders.remove', { id: ids.Alpha }]], 'None of the folders has the id'],
     [[['rules.save', { id: ids.Alpha, enabled: true }]], 'None of the rules has the id'],
     [[['feeds.update', { id: ids.Alpha, folderId: ids.Alpha }]], 'None of the folders has the id'],
+    [[['articles.mark', { ids: [foreign], read: true }]], 'None of the articles has the id'],
     [[['settings.update', { mode: 'system' }]], 'would change nothing'],
     [[['settings.update', {}]], 'would change nothing'],
     [[['feeds.move', { ids: [ids.Alpha], folder: '' }]], 'would change nothing'],
@@ -261,4 +290,88 @@ test('shows the assistant every feed of someone who has hundreds', async () => {
     site: 'alpha.example',
     lastArticle: '2026-12-23',
   })
+})
+
+test('tells the assistant when it gets only the beginning of an article', async () => {
+  const { client, replies, bodies, ask, pages, pass } = await withAssistant(['Alpha'])
+  const text = (count: number) => `<p>${'The train came late. '.repeat(count)}</p><p>The end.</p>`
+  pages[address('Alpha')] = rss('Alpha', [
+    { title: 'Long', text: text(1000) },
+    { title: 'Short', text: text(100) },
+  ])
+  pass(60)
+  await client.call('feeds.refresh', {})
+  const { articles } = await client.call('articles.list', {})
+  const read = async (title: string) => {
+    const id = articles.find((article) => article.title === title)?.id
+    replies.push([['articles.get', { id }]])
+    await ask()
+    const seen = JSON.parse(bodies.at(-1).messages.at(-1).content).text
+    // The same goes for the article beside the chat.
+    await client.call('chat.send', { text: 'What does it say?', articleId: id })
+    expect(bodies.at(-1).messages[0].content).toContain(JSON.stringify(seen))
+    return seen.slice(-60)
+  }
+  expect(await read('Long')).toContain(' (cut, this is only the first 66 % of the article)')
+  expect(await read('Short')).toMatch(/late\.\n\nThe end\.$/)
+})
+
+test('tells the assistant what is switched off, and that a feed was there already', async () => {
+  const { ids, client, replies, bodies, ask, allow } = await withAssistant(['Alpha'])
+  await client.call('feeds.update', { id: ids.Alpha ?? '', options: { notify: false } })
+  await client.call('settings.update', { sounds: false, notifications: { quiet: false } })
+  const told = async (...run: Run) => {
+    replies.push([run])
+    const { chatId, questions } = await ask()
+    if (questions.length > 0) await allow(chatId, questions)
+    return JSON.parse(bodies.at(-1).messages.at(-1).content)
+  }
+  expect(await told('settings.get', {})).toMatchObject({
+    sounds: false,
+    notifications: { quiet: false },
+  })
+  expect(await told('feeds.list', {})).toMatchObject({ feeds: [{ options: { notify: false } }] })
+  expect(await told('feeds.add', { url: address('Alpha') })).toMatchObject({ isNew: false })
+  // A long list has no room for what is not so.
+  expect((await told('articles.list', {})).articles[0]).not.toHaveProperty('bookmarked')
+})
+
+test('undoes that everything was marked as read, however much it was', async () => {
+  const { client, pages, pass, replies, bodies, ask, allow } = await withAssistant(['Alpha'])
+  const items = Array.from({ length: 1200 }, (_, index) => ({ title: `News ${index}` }))
+  pages[address('Alpha')] = rss('Alpha', items)
+  pass(60)
+  await client.call('feeds.refresh', {})
+  const { articles } = await client.call('articles.list', {})
+  const [old = '', opened = '', again = ''] = articles.map(({ id }) => id)
+  const unread = async () => (await client.call('feeds.list', {})).unread
+  await client.call('articles.mark', { ids: [old], read: true })
+  const before = await unread()
+  expect(before).toBeGreaterThan(1000)
+
+  pass(1)
+  replies.push([['articles.markAllRead', {}]])
+  const first = await ask()
+  await allow(first.chatId, first.questions)
+  expect(await unread()).toBe(0)
+  const { count, at, ...rest } = JSON.parse(bodies.at(-1).messages.at(-1).content)
+  expect([count, rest]).toEqual([before, {}])
+
+  // What the person has read since then stays read.
+  pass(1)
+  await client.call('articles.track', { id: opened, seconds: 20 })
+  await client.call('articles.mark', { ids: [again], read: true })
+  replies.push([['articles.markAllRead', { undo: at }]])
+  const { chatId, questions } = await ask()
+  await allow(chatId, questions)
+  expect(await unread()).toBe(before - 2)
+  const { articles: left } = await client.call('articles.list', { ids: [old, opened, again] })
+  expect(left.map(({ read }) => read)).toEqual([true, true, true])
+
+  // A place beside it would sound as if only that was undone.
+  await expect(client.call('articles.markAllRead', { undo: at, query: 'x' })).rejects.toThrow(
+    'Send undo alone',
+  )
+  // Small models fill in what they leave out. It would mark everything, under a question about “these”.
+  await expect(client.call('articles.markAllRead', { undo: 0 })).rejects.toThrow('“undo”')
 })

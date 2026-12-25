@@ -59,22 +59,30 @@ export function useVisit() {
   }
 }
 
+/** Without a network the feeds are not to blame. */
+export const offlineLine = () =>
+  navigator.onLine
+    ? undefined
+    : t('This device is offline. Your feeds load again as soon as it is back online.')
+
 /**
  * Checks one feed or all of them, and says what came of it. Some feeds are always down for a while, so among many only
  * their own page tells about it. It is worth an error when most of them failed, such as without a connection. Those that
- * were checked a moment ago were not asked again.
+ * were checked a moment ago were not asked again. `takeIn` brings what came to the page, together with what was there
+ * before the check and only `offered`.
  */
-export function useRefresh(showBroken?: () => void) {
+export function useRefresh(
+  showBroken?: () => void,
+  takeIn?: () => Promise<void>,
+  offered = () => 0,
+) {
   const visit = useVisit()
   return async (id?: string) => {
     if (refreshing.get()) return
+    const waiting = offered()
     const result = await visit(id)
     if (!result) return
-    await Promise.all([
-      queries.invalidateQueries({ queryKey: ['articles.list'] }),
-      queries.invalidateQueries({ queryKey: ['articles.top'] }),
-      queries.invalidateQueries({ queryKey: ['articles.sections'] }),
-    ])
+    await takeIn?.()
     const { added, broken } = result
     const count = id
       ? 1
@@ -82,30 +90,45 @@ export function useRefresh(showBroken?: () => void) {
     const [first] = broken
     if (!first || !count || added > 0 || broken.length * 2 <= count)
       return toast(
-        added > 0 ? plural(added, '{n} new article', '{n} new articles') : t('Nothing new'),
+        waiting > 0
+          ? newerLabel(waiting + added)
+          : added > 0
+            ? plural(added, '{n} new article', '{n} new articles')
+            : t('Nothing new'),
       )
     toast(
-      count === 1
-        ? t('{name} could not be loaded: {problem}', { name: first.title, problem: first.error })
-        : broken.length === count
-          ? t('None of your feeds could be loaded.')
-          : plural(
-              broken.length,
-              '{n} feed could not be loaded.',
-              '{n} feeds could not be loaded.',
-            ),
+      offlineLine() ??
+        (count === 1
+          ? t('{name} could not be loaded: {problem}', { name: first.title, problem: first.error })
+          : broken.length === count
+            ? t('None of your feeds could be loaded.')
+            : plural(
+                broken.length,
+                '{n} feed could not be loaded.',
+                '{n} feeds could not be loaded.',
+              )),
       {
         tone: 'error',
-        action: showBroken && !id ? { label: t('Show'), run: showBroken } : undefined,
+        // The next check takes it away, whatever that one says.
+        of: 'feeds.refresh',
+        action:
+          showBroken && !id && navigator.onLine ? { label: t('Show'), run: showBroken } : undefined,
       },
     )
   }
 }
 
-/** What a list holds. What arrived after it was loaded does not count, because the person has not seen it. */
-function seenIn(input: ListInput) {
-  const list = queries.getQueryData<InfiniteData<Output<'articles.list'>>>(['articles.list', input])
-  return { ...input, before: list?.pages[0]?.loadedAt }
+/**
+ * What a list holds. What arrived after it was loaded does not count while it is on the screen, because the person has
+ * not seen it. Elsewhere, such as in a menu under Feeds, they only see how many are unread by now.
+ */
+export function seenIn(input: ListInput) {
+  const queryKey = ['articles.list', input]
+  // The menu of a feed also stands above a list that shows only its unread articles.
+  const list = queries
+    .getQueryCache()
+    .find<InfiniteData<Output<'articles.list'>>>({ queryKey, exact: false, type: 'active' })
+  return { ...input, before: list?.state.data?.pages[0]?.loadedAt }
 }
 
 /** With `olderThan`, what was published in the last days stays unread. */
@@ -119,7 +142,14 @@ export function useMarkAll() {
     if (ids.length === 0) return toast(t('Everything was read already'))
     patchArticles(ids, { read: true })
     toast(plural(ids.length, '{n} marked as read', '{n} marked as read'), {
-      undo: () => void marks.read(ids, false),
+      async undo() {
+        const { list, ids: here } = shown.get()
+        if (!(await marks.read(ids, false)) || list.view === 'home') return
+        // A list that was opened after that does not hold them yet.
+        const back = new Set(ids)
+        if (!here.some((id) => back.has(id)))
+          await queries.refetchQueries({ queryKey: ['articles.list'], type: 'active' })
+      },
     })
   }
 }
@@ -134,7 +164,7 @@ export function useMarkAbove() {
     return {
       count: unread.length,
       async run() {
-        await readStories(unread)
+        if (!(await readStories(unread))) return
         toast(plural(unread.length, '{n} marked as read', '{n} marked as read'), {
           undo: () => void readStories(unread, false),
         })
@@ -219,6 +249,10 @@ export function useNewer(
 export function useEmptyReason({ view, id }: Route): {
   isWaiting: boolean
   isEmptyFolder: boolean
+  /** The feed was removed or set aside. Its bookmarks still lead to it. */
+  isLeft: boolean
+  /** An old address can lead to a folder that is not there any more. */
+  isGone: boolean
   /** Empty as long as one of the feeds works. */
   broken: { id: string; title: string; error: string }[]
 } {
@@ -226,11 +260,14 @@ export function useEmptyReason({ view, id }: Route): {
   const feeds = (data?.feeds ?? []).filter(
     (feed) => (view !== 'feed' || feed.id === id) && (view !== 'folder' || feed.folderId === id),
   )
+  const isKnown = data?.folders.some((folder) => folder.id === id)
   const broken = feeds.flatMap(({ id, title, error }) => (error ? [{ id, title, error }] : []))
   return {
     // Nothing can be said about a feed that was never visited.
     isWaiting: feeds.some(({ fetchedAt, error }) => fetchedAt === null && !error),
-    isEmptyFolder: view === 'folder' && Boolean(data) && feeds.length === 0,
+    isEmptyFolder: view === 'folder' && Boolean(isKnown) && feeds.length === 0,
+    isLeft: view === 'feed' && Boolean(data) && feeds.length === 0,
+    isGone: view === 'folder' && Boolean(data) && !isKnown,
     broken: broken.length === feeds.length ? broken : [],
   }
 }

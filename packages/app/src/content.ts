@@ -1,15 +1,6 @@
-import { type ArticleRow, countWords, type Node, type Source } from '@flugpost/core'
+import { type ArticleRow, countWords, type Source } from '@flugpost/core'
 import { number, t } from './language.ts'
-import { parseRoute, pathOf, type Route } from './route.ts'
-
-/** What different sizes of one picture have in common: the file name without its size and ending. */
-const pictureName = (url: string) => {
-  const path = url.split(/[?#]/)[0] ?? url
-  const name = (path.split('/').at(-1) ?? '')
-    .replace(/\.\w{3,4}$/, '')
-    .replace(/([-_@](\d{2,4}x\d{2,4}|\d{2,4}[wpx]?|\dx|scaled|large|medium|small|thumb))+$/i, '')
-  return name.length > 5 ? name : path
-}
+import { decode, parseRoute, pathOf, type Route } from './route.ts'
 
 const common = Object.entries({
   en: 'the and of is that for with was are this from have',
@@ -58,17 +49,12 @@ export function lengthChange(before: string, after: string): string {
   return `${words}, ${t(b < a ? '{n}% shorter' : '{n}% longer', { n: number(percent) })}`
 }
 
-/** Many articles start with the photo that is already shown above the title. */
-export function withoutImage(nodes: Node[], url: string): Node[] {
-  const name = pictureName(url)
-  const isSame = (node: Node | undefined): boolean =>
-    typeof node === 'object' &&
-    ((node.tag === 'img' && Boolean(node.src) && pictureName(node.src ?? '') === name) ||
-      (['figure', 'p', 'a'].includes(node.tag) &&
-        node.children.length <= 2 &&
-        isSame(node.children.find((child) => typeof child === 'object'))))
-  const at = nodes.slice(0, 3).findIndex(isSame)
-  return at < 0 ? nodes : nodes.filter((_, index) => index !== at)
+/** What a list says below a title. A post without one is called like its first words, so only the others follow. */
+export function wordsBelow({ title, excerpt }: Pick<ArticleRow, 'title' | 'excerpt'>): string {
+  const start = title.replace(/…$/, '')
+  if (!excerpt.startsWith(start)) return excerpt
+  const rest = excerpt.slice(start.length).trim()
+  return title.endsWith('…') || !rest ? rest : excerpt
 }
 
 /** The content parser only lets web addresses pass, so links inside the app travel under reserved names. */
@@ -76,13 +62,14 @@ export const linkCitations = (text: string, sources: Source[]) =>
   text
     .replace(
       /\]\((article|page):([^)\s]+)\)/g,
-      (_, kind, id) => `](https://${kind}.invalid/${encodeURIComponent(id)})`,
+      (_, kind, id) => `](https://${kind}.invalid/${encodeURIComponent(id.toWellFormed())})`,
     )
-    .replace(/\[(\d+(?:\s*,\s*\d+)*)\](?!\()/g, (match, list: string) => {
+    .replace(/\[(\d+(?:\s*,\s*\d+)*)\](?!\()/g, (match, list: string, at: number, whole) => {
       const numbers = list.split(',').map((entry) => Number(entry.trim()))
-      return numbers.every((entry) => sources[entry - 1])
-        ? numbers.map((entry) => `[${entry}](https://cite.invalid/${entry})`).join('')
-        : match
+      if (!numbers.every((entry) => sources[entry - 1])) return match
+      const links = numbers.map((entry) => `[${entry}](https://cite.invalid/${entry})`).join(' ')
+      // Each number becomes a name, and names need a space between them.
+      return /[^\s(]/.test(whole.charAt(at - 1)) ? ` ${links}` : links
     })
 
 /** Where a link in a text by AI leads: to a source, another article or a page, and nowhere the AI made up. */
@@ -91,7 +78,7 @@ export function readLink(
   sources: Source[],
 ): { article: string; source?: Source } | { page: Route } | undefined {
   const [, kind, name = ''] = href.match(/^https:\/\/(cite|article|page)\.invalid\/(.+)$/) ?? []
-  const target = decodeURIComponent(name)
+  const target = decode(name)
   if (kind === 'article') return { article: target }
   if (kind === 'page') {
     const page = parseRoute(target)

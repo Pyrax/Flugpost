@@ -1,4 +1,5 @@
 import type {
+  Article,
   ArticleRow,
   Client,
   CommandName,
@@ -7,6 +8,7 @@ import type {
   Settings,
   Topic,
 } from '@flugpost/core'
+import { storageTrouble } from '@flugpost/core/db'
 import { type Fields, fieldsOf, isRecord } from '@flugpost/core/fields'
 import {
   type InfiniteData,
@@ -24,6 +26,7 @@ import { t } from './language.ts'
 import { followChanges } from './pace.ts'
 
 import { pathOf } from './route.ts'
+import { store } from './store.ts'
 import { during, rememberUndo, settle, toast } from './toast.ts'
 
 export const ClientContext = createContext<Client | undefined>(undefined)
@@ -48,13 +51,15 @@ export const queries = new QueryClient({
 })
 
 /** What a command reads. When one of these topics changes, its answer is loaded again. */
-const readsFrom: Partial<Record<CommandName, Topic[]>> = {
-  'articles.get': ['articles', 'settings'],
+const readsFrom: Partial<Record<CommandName | 'head', Topic[]>> = {
+  'articles.get': ['articles', 'texts', 'settings'],
   'articles.versions': ['articles'],
-  // Not with every article that is read, because Home would then rearrange itself behind the open article.
-  'articles.top': ['feeds', 'rules'],
+  // Lists and Home stay as they are while someone reads. What is new only announces itself.
+  'articles.list': ['lists'],
+  'articles.top': ['lists'],
   // Home itself looks for folders that have other feeds, see fillSections.
-  'articles.sections': ['rules'],
+  'articles.sections': ['lists'],
+  head: ['lists', 'articles'],
   'home.get': ['articles', 'feeds', 'rules'],
   'feeds.list': ['feeds', 'articles', 'notices'],
   'settings.get': ['settings'],
@@ -69,12 +74,14 @@ const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'ai.state': ['ai'],
   'ai.device': ['ai'],
   'accounts.me': ['accounts'],
+  'accounts.devices': ['accounts'],
   'accounts.list': ['accounts'],
   'groups.list': ['accounts', 'feeds'],
-  'sync.state': ['settings'],
+  'sync.state': ['settings', 'connections'],
   'markdown.state': ['settings', 'connections'],
   'plugins.list': ['settings'],
   'connections.list': ['connections'],
+  'connections.catalog': ['connections'],
   'mail.list': ['connections'],
   'discover.browse': ['feeds'],
   'stats.reading': ['articles', 'feeds', 'rules'],
@@ -129,7 +136,9 @@ const longer = new Set<CommandName>([
   'articles.top',
   'articles.sections',
   'home.get',
+  'notices.list',
   'summaries.teaser',
+  'summaries.visit',
 ])
 
 /** How a command is asked and where its answer is kept. */
@@ -246,12 +255,13 @@ export function useRun() {
       return result
     } catch (error) {
       play('error')
-      // Only the settings of AI help when its limit is reached.
-      const isLimit = (error as { status?: number }).status === 402
-      const action = isLimit && {
+      // Only the settings of AI help, such as when there is none or its limit is reached.
+      const place = pathOf({ view: 'settings', id: 'ai' })
+      const isElsewhere = (error as { status?: number }).status === 402 && location.hash !== place
+      const action = isElsewhere && {
         label: t('Settings'),
         run: () => {
-          location.hash = pathOf({ view: 'settings', id: 'ai' })
+          location.hash = place
         },
       }
       toast(messageOf(error), { tone: 'error', action: action || undefined, of: name })
@@ -260,63 +270,136 @@ export function useRun() {
   }
 }
 
-/** What SQLite says about the file with everything in it, in words that help. */
-const fileProblems: [RegExp, string][] = [
-  [/disk is full/, 'The disk is full. Free some space and try again.'],
-  [
-    /readonly database|unable to open database/,
-    'Flugpost may not write to the folder of its data.',
-  ],
-  [
-    /malformed|not a database/,
-    'The file flugpost.db with your data is damaged. Put a copy of it back, or move it away to start again.',
-  ],
-]
-
-export function messageOf(error: unknown): string {
-  const text = error instanceof Error && error.message
-  if (!text) return t('Something went wrong. Try it again.')
-  const known = fileProblems.find(([words]) => words.test(text))
-  return known ? t(known[1]) : text
+/** Nobody can reach the file on a phone, but its system can throw it away. */
+const damaged: Record<string, string> = {
+  android:
+    'Your data on this phone is damaged. To start again, clear the storage of Flugpost in the settings of Android. That deletes everything here, and only an export or another device that syncs can bring it back.',
+  iphone:
+    'Your data on this phone is damaged. To start again, delete the app and install it again. That deletes everything here, and only an export or another device that syncs can bring it back.',
 }
 
-/** Changes rows in every loaded list at once, before the engine has answered. */
-export function patchArticles(ids: string[], patch: Partial<ArticleRow>): void {
-  const changed = new Set(ids)
-  const apply = <Row extends { id: string }>(row: Row): Row =>
-    changed.has(row.id) ? { ...row, ...patch } : row
-  const change = <Data>(queryKey: QueryKey, changed: (data: Data) => Data) => {
-    // It is as old as before. Otherwise a list that is opened now would not be loaded again.
-    for (const { queryKey: key, state } of queries.getQueryCache().findAll({ queryKey }))
+/** What is wrong with the file that has everything in it, in words that help. */
+export function storageProblem(error: unknown): string | undefined {
+  const trouble = storageTrouble(error)
+  if (trouble === 'full') return t('This device is full. Free some space and try again.')
+  if (trouble === 'closed') return t('Flugpost may not write to the folder of its data.')
+  if (trouble !== 'damaged') return undefined
+  return t(
+    damaged[document.documentElement.dataset.shell ?? ''] ??
+      'The file flugpost.db with your data is damaged. Put a copy of it back, or move it away to start again.',
+  )
+}
+
+export function messageOf(error: unknown): string {
+  // The commands of the app give a text alone.
+  const text = error instanceof Error ? error.message : typeof error === 'string' && error
+  if (!text) return t('Something went wrong. Try it again.')
+  // What Linux says about notifications.
+  if (/DBus\.Error\.ServiceUnknown/.test(text))
+    return t('This desktop has no service that shows notifications.')
+  return storageProblem(error) ?? text
+}
+
+/** The rows of every list and of Home. */
+const loadedRows = (): ArticleRow[] => [
+  ...(queries.getQueryData<ArticleRow[]>(['articles.top', {}]) ?? []),
+  ...queries
+    .getQueriesData<Output<'articles.sections'>>({ queryKey: ['articles.sections'] })
+    .flatMap(([, sections]) => sections?.flatMap(({ articles }) => articles) ?? []),
+  ...queries
+    .getQueriesData<InfiniteData<ListPage>>({ queryKey: ['articles.list'] })
+    .flatMap(([, data]) => data?.pages.flatMap(({ articles }) => articles) ?? []),
+]
+
+/** Puts other rows in the place of the loaded ones, wherever they are. */
+function changeRows(
+  change: <Row extends ArticleRow>(row: Row) => Row,
+  gone = new Set<string>(),
+): void {
+  const update = <Data>(queryKey: QueryKey, changed: (data: Data) => Data) => {
+    // It is as old as before. Otherwise a list that is opened now would not be loaded again, and an article that has
+    // changed on another device would stay as it was here.
+    for (const { queryKey: key, state } of queries.getQueryCache().findAll({ queryKey })) {
       queries.setQueryData<Data>(key, (data) => data && changed(data), {
         updatedAt: state.dataUpdatedAt,
       })
+      if (state.isInvalidated)
+        void queries.invalidateQueries({ queryKey: key, exact: true, refetchType: 'none' })
+    }
   }
   const inside = <Part extends { articles: ArticleRow[] }>(part: Part): Part => ({
     ...part,
-    articles: part.articles.map(apply),
+    articles: part.articles.filter(({ id }) => !gone.has(id)).map(change),
   })
-  change<InfiniteData<ListPage>>(['articles.list'], (data) => ({
+  update<InfiniteData<ListPage>>(['articles.list'], (data) => ({
     ...data,
     pages: data.pages.map(inside),
   }))
-  change<ArticleRow[]>(['articles.top'], (top) => top.map(apply))
-  change<Output<'articles.sections'>>(['articles.sections'], (sections) => sections.map(inside))
-  change<Output<'articles.get'>>(['articles.get'], apply)
+  update<ArticleRow[]>(['articles.top'], (top) => top.filter(({ id }) => !gone.has(id)).map(change))
+  update<Output<'articles.sections'>>(['articles.sections'], (sections) => sections.map(inside))
+  update<Output<'articles.get'>>(['articles.get'], change)
 }
 
-/** An article that some list or page has loaded already. */
-export const knownArticle = (id: string): ArticleRow | undefined =>
-  queries.getQueryData<ArticleRow>(['articles.get', { id }]) ??
-  queries.getQueryData<ArticleRow[]>(['articles.top', {}])?.find((row) => row.id === id) ??
-  queries
-    .getQueriesData<Output<'articles.sections'>>({ queryKey: ['articles.sections'] })
-    .flatMap(([, sections]) => sections?.flatMap(({ articles }) => articles) ?? [])
-    .find((row) => row.id === id) ??
-  queries
-    .getQueriesData<InfiniteData<ListPage>>({ queryKey: ['articles.list'] })
-    .flatMap(([, data]) => data?.pages.flatMap(({ articles }) => articles) ?? [])
-    .find((row) => row.id === id)
+/** Changes rows in every loaded list at once, before the engine has answered. */
+export function patchArticles(ids: string[], patch: Partial<Article>): void {
+  const changed = new Set(ids)
+  changeRows((row) => (changed.has(row.id) ? { ...row, ...patch } : row))
+}
+
+/** Takes over what was read or changed elsewhere. Which articles a list holds and where they are stays the same. */
+export async function checkRows(client: Client): Promise<void> {
+  const before = new Set(loadedRows())
+  const ids = [...new Set([...before].map(({ id }) => id))]
+  const found = new Map<string, ArticleRow>()
+  // One question takes 200 articles.
+  for (let at = 0; at < ids.length; at += 200) {
+    const part = { ids: ids.slice(at, at + 200), limit: 200 }
+    for (const row of (await client.call('articles.list', part)).articles) found.set(row.id, row)
+  }
+  changeRows((row) => {
+    const now = found.get(row.id)
+    // A row that was opened or marked in the meantime is another object by now, and newer than the answer.
+    return now && before.has(row) ? { ...row, ...now, others: row.others } : row
+  })
+}
+
+/**
+ * To be called before rows are asked for again. The function that it gives shows the answer, and then puts back what
+ * someone has marked since, because the answer does not know about it.
+ */
+export function keepingMarks(): (show: () => void) => void {
+  const before = new Set(loadedRows())
+  return (show) => {
+    const marked = new Map(loadedRows().flatMap((row) => (before.has(row) ? [] : [[row.id, row]])))
+    show()
+    changeRows((row) => {
+      const { read, bookmarked, note } = marked.get(row.id) ?? row
+      return { ...row, read, bookmarked, note }
+    })
+  }
+}
+
+/** An article that some list or page has loaded already, as whoever asked last got it. The others may be older. */
+export function knownArticle(id: string): ArticleRow | undefined {
+  const copies = <Data>(queryKey: QueryKey, rowsOf: (data: Data) => ArticleRow[]) =>
+    queries
+      .getQueryCache()
+      .findAll({ queryKey })
+      .flatMap(({ state: { data, dataUpdatedAt: at } }) => {
+        const row = (data ? rowsOf(data as Data) : []).find((row) => row.id === id)
+        return row ? [{ row, at }] : []
+      })
+  return [
+    ...copies<ArticleRow>(['articles.get', { id }], (article) => [article]),
+    ...copies<ArticleRow[]>(['articles.top'], (top) => top),
+    ...copies<Output<'articles.sections'>>(['articles.sections'], (sections) =>
+      sections.flatMap(({ articles }) => articles),
+    ),
+    ...copies<InfiniteData<ListPage>>(['articles.list'], ({ pages }) =>
+      pages.flatMap(({ articles }) => articles),
+    ),
+  ].sort((a, b) => b.at - a.at)[0]?.row
+}
 
 /** Marks on their way to the engine. What it says about their articles may be older than the screen. */
 const marking = new Set<Input<'articles.mark'>>()
@@ -333,24 +416,34 @@ export async function readPage(client: Client, input: ListInput): Promise<ListPa
   return { ...page, articles: page.articles.map(renew) }
 }
 
+/**
+ * On the first visit ever, the articles come in one feed after the other. Home takes them in until someone reads further
+ * down, or opens or marks one. From then on it keeps still and offers them.
+ */
+export const isGrowing = store(true)
+export const keepStill = () => isGrowing.set(false)
+
 export function useMarks() {
   const run = useRun()
   const save = async (input: Input<'articles.mark'>) => {
+    keepStill()
     marking.add(input)
     const answer = await run('articles.mark', input)
     marking.delete(input)
     if (answer !== false) marked = [...marked.slice(-9), { input, at: Date.now() }]
-    return answer !== false
+    return answer
   }
-  const read = async (ids: string[], read = true) => {
+  /** Says whether it has worked. */
+  const read = async (ids: string[], read = true): Promise<boolean> => {
     patchArticles(ids, { read })
     // One request takes 500 articles. A whole month of news can be more.
     for (let at = 0; at < ids.length; at += 500) {
       const part = ids.slice(at, at + 500)
-      if (await save({ ids: part, read })) continue
+      if ((await save({ ids: part, read })) !== false) continue
       patchArticles(ids.slice(at), { read: !read })
-      return
+      return false
     }
+    return true
   }
   /** A story that several outlets report on is read once, not once for each of them. */
   const readStories = (list: Pick<ArticleRow, 'id' | 'others'>[], isRead = true) =>
@@ -364,70 +457,92 @@ export function useMarks() {
     readStory: (story: Pick<ArticleRow, 'id' | 'others'>, isRead = true) =>
       readStories([story], isRead),
     async bookmark(id: string, bookmarked: boolean) {
+      const of = `bookmark ${id}`
+      // That it was removed a moment ago is over.
+      settle(of)
       patchArticles([id], { bookmarked })
       play(bookmarked ? 'save' : 'done')
-      if (!(await save({ ids: [id], bookmarked })))
-        return patchArticles([id], { bookmarked: !bookmarked })
+      const done = await save({ ids: [id], bookmarked })
+      if (done === false) return patchArticles([id], { bookmarked: !bookmarked })
       const undo = () => {
         patchArticles([id], { bookmarked: !bookmarked })
-        void save({ ids: [id], bookmarked: !bookmarked })
+        // The bookmarks stand in the order in which they were saved, and this one goes back to where it was.
+        void save({ ids: [id], bookmarked: !bookmarked, bookmarkedAt: done?.bookmarkedAt })
       }
       if (bookmarked) rememberUndo(undo)
-      else toast(t('Bookmark removed'), { undo })
+      else toast(t('Bookmark removed'), { undo, of })
     },
   }
 }
 
+/** What got a bookmark or a note, here or elsewhere, since the lists were loaded for the last change. */
+const saved = { bookmarked: new Set<string>(), note: new Set<string>() }
+
 /** Whether the answer of a query may be another one after a change. */
-function isTouched({ queryKey: [name], state }: Query, topics: Set<Topic>): boolean {
-  // New settings and rules change what belongs into a list. New articles only announce themselves.
-  const isOther = topics.has('settings') || topics.has('rules')
-  if (name === 'head') return isOther || topics.has('articles')
-  if (name !== 'articles.list')
-    return readsFrom[name as CommandName]?.some((topic) => topics.has(topic)) ?? false
-  // Nobody is reading in an empty list, so it fills on its own.
-  const [page] = (state.data as InfiniteData<ListPage> | undefined)?.pages ?? []
-  return isOther || (topics.has('articles') && page?.articles.length === 0)
+function isTouched({ queryKey: [name, input], state }: Query, topics: Set<Topic>): boolean {
+  if (readsFrom[name as CommandName]?.some((topic) => topics.has(topic))) return true
+  if (name !== 'articles.list') return false
+  const { view, query } = input as ListInput
+  const rows = (state.data as InfiniteData<ListPage> | undefined)?.pages.flatMap(
+    ({ articles }) => articles,
+  )
+  // What was saved on another device or in another window has no button that offers it. Data from a device always comes
+  // with this topic. What was only removed stays in the list, where it can be undone.
+  const kind = view === 'bookmarks' ? 'bookmarked' : query === 'has:note' && 'note'
+  if (kind) {
+    if (topics.has('summaries')) return true
+    const known = new Set(rows?.map(({ id }) => id))
+    if ([...saved[kind]].some((id) => !known.has(id))) return true
+  }
+  // Nobody is reading in an empty list or in one that did not load, so it fills on its own.
+  return topics.has('articles') && (rows ? rows.length === 0 : state.status === 'error')
 }
 
-/**
- * Loads again what an event from the engine touches. `stays` tells what has to be left alone, because someone is
- * reading it, and `check` what to do instead when another device may have changed it.
- */
-export function useLiveUpdates(
-  client: Client,
-  stays?: (query: Query) => boolean,
-  check?: (client: Client) => Promise<void>,
-): void {
-  useEffect(
-    () =>
-      client.subscribe((event) => {
-        if (event.type !== 'changed' || !event.marks) return
-        const { ids, ...patch } = event.marks
-        const own = new Set([...marking].flatMap(({ ids }) => ids))
-        patchArticles(
-          ids.filter((id) => !own.has(id)),
-          patch,
-        )
-      }),
-    [client],
-  )
-  useEffect(
-    () =>
-      followChanges(client, (topics) => {
-        let isHeldBack = false
-        void queries.invalidateQueries({
-          predicate: (query) => {
-            if (!isTouched(query, topics)) return false
-            const isStaying = stays?.(query) ?? false
-            isHeldBack ||= isStaying
-            return !isStaying
-          },
-        })
-        // Data from other devices always comes with the first two.
-        const isForeign = topics.has('settings') || topics.has('rules') || topics.has('summaries')
-        if (isHeldBack && isForeign) void check?.(client).catch(() => {})
-      }),
-    [client, stays, check],
-  )
+/** Whether these are the articles of Home or of a list. */
+export const holdsRows = ({ queryKey: [name] }: Query): boolean =>
+  name === 'articles.list' || name === 'articles.top' || name === 'articles.sections'
+
+/** Loads again what an event from the engine touches. `check` looks for what another device may have changed. */
+export function follow(client: Client, check: (client: Client) => Promise<void>): () => void {
+  // Home itself takes over another summary while someone looks at it, see checkHome.
+  const isOnHome = (query: Query) => query.queryKey[0] === 'summaries.teaser' && query.isActive()
+  const reload = (topics: Set<Topic>) => {
+    void queries.invalidateQueries({
+      predicate: (query) => isTouched(query, topics) && !isOnHome(query),
+    })
+    // Whoever comes back to Home or to a list finds it as it is now, because nothing is loaded then.
+    void queries.refetchQueries({
+      type: 'inactive',
+      predicate: (query) => holdsRows(query) && isTouched(query, topics),
+    })
+    saved.bookmarked.clear()
+    saved.note.clear()
+    // Data from other devices always comes with this topic.
+    if (topics.has('summaries')) void check(client).catch(() => {})
+  }
+  const tell = () =>
+    void queries.invalidateQueries({ queryKey: ['notices.list', { status: 'new' }] })
+  const stopMarks = client.subscribe((event) => {
+    if (event.type === 'changed' && event.hidden) changeRows((row) => row, new Set(event.hidden))
+    if (event.type !== 'changed' || !event.marks) return
+    const { ids, ...patch } = event.marks
+    for (const id of ids) {
+      if (patch.bookmarked) saved.bookmarked.add(id)
+      if (patch.note) saved.note.add(id)
+    }
+    const own = new Set([...marking].flatMap(({ ids }) => ids))
+    patchArticles(
+      ids.filter((id) => !own.has(id)),
+      patch,
+    )
+  })
+  const stop = followChanges(client, reload, tell)
+  return () => {
+    stopMarks()
+    stop()
+  }
+}
+
+export function useLiveUpdates(client: Client, check: (client: Client) => Promise<void>): void {
+  useEffect(() => follow(client, check), [client, check])
 }

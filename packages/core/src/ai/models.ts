@@ -1,5 +1,5 @@
 import { type Context, type Host, UserError } from '../context.ts'
-import { problemOf } from './answer.ts'
+import { problemOf, readAnswer, strange } from './answer.ts'
 import { connect } from './anthropic.ts'
 import type { AiRole, Connection, Service } from './connections.ts'
 import { detailOf, headersOf, urlBeside, urlOf } from './openai.ts'
@@ -21,7 +21,14 @@ export async function listModels(
     if (provider.id === 'ollama') return await listOllama(context, target)
     if (provider.kind === 'anthropic') return await listClaude(context, target)
     const own = provider.id === 'lm-studio' && (await listLmStudio(context, target))
-    return own || (await listOpenAi(context, target))
+    if (own) return own
+    const { model } = connection
+    const list = await listOpenAi(context, target).catch((error) => {
+      // Whoever typed a model knows that this service does not list them.
+      if (model) return []
+      throw error
+    })
+    return list.length > 0 || !model ? list : [model]
   } catch (error) {
     if (error instanceof UserError) throw error
     const { status, apiMessage } = error as { status?: number; apiMessage?: string | null }
@@ -71,23 +78,15 @@ async function listOpenAi(context: Context, target: Service): Promise<string[]> 
     if (check?.status === 401 || check?.status === 403) throw refusal(provider, check.status)
   }
   const response = await request(context, target, urlOf(target, '/models'))
-  const body = (await jsonOf(response, provider)) as
+  const body = (await readAnswer(response, provider.name)) as
     | { data?: { id: string; type?: string }[]; error?: unknown }
     | { id: string }[]
   // Together sends the list without anything around it.
   if (Array.isArray(body)) return namesIn(body)
   // LM Studio answers 200 with an error to an address it does not know.
-  if (body.error) throw strange(provider)
+  if (body.error) throw strange(provider.name)
   return namesIn(body.data ?? [])
 }
-
-const strange = ({ name }: Provider) =>
-  new UserError(`${name} answered, but not like an AI. Check the address.`)
-
-const jsonOf = (response: Response, provider: Provider): Promise<unknown> =>
-  response.json().catch((error) => {
-    throw error instanceof SyntaxError ? strange(provider) : error
-  })
 
 const namesIn = (list: { id: string; type?: string }[]): string[] =>
   list
@@ -101,17 +100,19 @@ const noWriter = /\/(clef|clairic|llama-guard)\b/
 async function listCloudflare(context: Context, target: Service): Promise<string[]> {
   const url = urlBeside(target, '/models/search?task=Text%20Generation&per_page=100')
   const response = await request(context, target, url)
-  const { result } = (await response.json()) as { result?: { name: string }[] }
+  const { result } = (await readAnswer(response, target.provider.name)) as {
+    result?: { name: string }[]
+  }
   return (result ?? []).map(({ name }) => name).filter((name) => !noWriter.test(name))
 }
 
 /** Only Ollama's own list says what a model can do, and whether it runs at ollama.com instead of here. */
 async function listOllama(context: Context, target: Service): Promise<string[]> {
   const response = await request(context, target, urlBeside(target, '/api/tags'))
-  const { models } = (await jsonOf(response, target.provider)) as {
+  const { models } = (await readAnswer(response, target.provider.name)) as {
     models?: { name: string; remote_host?: string; capabilities?: string[] }[] | null
   }
-  if (models === undefined) throw strange(target.provider)
+  if (models === undefined) throw strange(target.provider.name)
   return (models ?? [])
     .filter(
       ({ name, remote_host, capabilities }) =>
@@ -153,17 +154,21 @@ function unreachable({ id, name, privacy, baseUrl }: Provider, host: Host['kind'
   return `${name} could not be reached.${isServer ? '' : ' Check your connection.'}`
 }
 
+export const noList =
+  'The service does not say which models it has. Check the address, or enter the name of a model.'
+
 /** Why a service did not list its models. It did answer, so nobody has to check their connection. */
 function refusal({ id, name }: Provider, status: number, detail = ''): UserError {
   if (id === 'cloudflare' && [400, 401, 403, 404].includes(status))
     return new UserError(
       'Cloudflare did not accept this key for this account ID. Copy both again, and give the key the right to use Workers AI.',
     )
+  if (id === 'custom' && (status === 404 || status === 405)) return new UserError(noList)
   if (id === 'ollama' && status === 403)
     return new UserError(
       'Ollama does not answer under this name. Start it with OLLAMA_HOST=0.0.0.0, or let the proxy send localhost:11434 as the host.',
     )
   if ((status === 401 || status === 403) && !/\bmissing scopes\b/i.test(detail))
-    return new UserError(`${name} did not accept the key.`)
+    return new UserError(`${name} did not accept the key. Copy it again, or make a new one there.`)
   return problemOf(status, detail)
 }

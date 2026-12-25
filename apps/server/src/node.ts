@@ -155,6 +155,14 @@ const server = serve(
   },
 )
 
+server.on('error', (error: NodeJS.ErrnoException) =>
+  stop(
+    error.code === 'EADDRINUSE'
+      ? `Port ${config.port} is in use. Choose another one with PORT.`
+      : `The server cannot open port ${config.port}. ${error.message}`,
+  ),
+)
+
 const work = () => engine.tick().catch((error) => console.error('Flugpost:', error))
 const clean = () => engine.prune().catch((error) => console.error('Flugpost:', error))
 setTimeout(work, 3_000)

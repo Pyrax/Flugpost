@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Context } from './context.ts'
+import { type Context, UserError } from './context.ts'
 import type { Db } from './db.ts'
 import { isRecord } from './fields.ts'
 
@@ -163,16 +163,14 @@ const settingsSchema = z.object({
       at: hour.default('07:00'),
       topics: z
         .array(z.string().trim().min(1).max(80))
-        .max(12)
+        .max(12, 'At most 12 topics fit.')
         .default([])
         .describe('A daily summary for each of these topics'),
       notify: z.boolean().default(true),
       home: z
         .boolean()
         .default(true)
-        .describe(
-          'The front page shows the beginning of the newest one by an AI until it was seen',
-        ),
+        .describe('The front page shows the beginning of the newest one by an AI'),
     })
     .prefault({})
     .describe('Summaries written on a schedule'),
@@ -188,7 +186,10 @@ const settingsSchema = z.object({
         .max(200)
         .default('')
         .describe('Name of the Obsidian vault for "Open in Obsidian"'),
-      tags: z.array(z.string().trim().min(1).max(60)).max(20).default(['flugpost']),
+      tags: z
+        .array(z.string().trim().min(1).max(60))
+        .max(20, 'At most 20 tags fit.')
+        .default(['flugpost']),
       fullText: z.boolean().default(true).describe('Save the whole article, not only its summary'),
       summaries: z.boolean().default(true).describe('Save summaries too'),
     })
@@ -252,7 +253,8 @@ export const settingRows = (settings: Record<string, unknown>): [key: string, va
     )
     .filter(([, value]) => value !== undefined)
 
-const rowSchemas: Record<string, z.ZodType> = Object.fromEntries(
+/** A map, because a file from elsewhere may name "constructor", which every object has. */
+const rowSchemas = new Map<string, z.ZodType>(
   Object.entries(settingsSchema.shape).flatMap(([key, schema]): [string, z.ZodType][] =>
     schema instanceof z.ZodPrefault
       ? Object.entries(schema.unwrap().shape).map(([name, one]) => [`${key}.${name}`, one])
@@ -268,7 +270,7 @@ export async function readSettings(db: Db, userId: string): Promise<Settings> {
   )
   const stored: Record<string, unknown> = {}
   for (const row of rows) {
-    const parsed = rowSchemas[row.key]?.safeParse(JSON.parse(row.value))
+    const parsed = rowSchemas.get(row.key)?.safeParse(JSON.parse(row.value))
     if (!parsed?.success) continue
     const [key = '', name] = row.key.split('.')
     stored[key] = name ? { ...(stored[key] as object), [name]: parsed.data } : parsed.data
@@ -304,6 +306,11 @@ export interface Trouble {
   message: string
   until: number
 }
+
+export const troubleOf = (error: unknown, until: number): Trouble => ({
+  message: error instanceof UserError ? error.message : 'This failed for an unknown reason.',
+  until,
+})
 
 export const troubleKey = (step: string) => `device:trouble:${step}`
 

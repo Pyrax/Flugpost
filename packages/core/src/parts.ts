@@ -1,9 +1,11 @@
+import type { Db } from './db.ts'
 import { hashId } from './id.ts'
-import type { Snapshot } from './snapshot.ts'
+import { type Snapshot, sentDays, takeSnapshot } from './snapshot.ts'
 
 /**
  * Devices tell each other everything once a day. In between, only what changed goes back and forth, because a snapshot
- * has one or two megabytes, and a phone would send it again after every article.
+ * has one or two megabytes, and a phone would send it again after every article. The bookmarks are apart from that in
+ * the files of a storage, see months.ts, and with a server, see texts.ts.
  * For that, each entry has a name, made from all that is in it. A changed entry has another name. So whoever knows the
  * names that the other side has seen can leave out those entries. What is left has the form of a snapshot and merges
  * like one. Where a name is missing for any reason, its entry is only sent once more.
@@ -37,7 +39,7 @@ export const isLongAgo = ({ at }: Told, now: number): boolean => at > now || now
 export const lately = (now: number) => ({ since: now - 2 * day })
 
 // Should two entries ever share such a short name, one of them arrives a day later.
-const nameOf = (entry: unknown) => hashId(JSON.stringify(entry)).slice(0, 8)
+export const nameOf = (entry: unknown) => hashId(JSON.stringify(entry)).slice(0, 8)
 
 /** All entries with their names, list by list. */
 function named(snapshot: Snapshot): [list: (typeof lists)[number], entries: [string, unknown][]][] {
@@ -50,6 +52,9 @@ function named(snapshot: Snapshot): [list: (typeof lists)[number], entries: [str
   return lists.map((list) => {
     if (list === 'marks')
       return [list, snapshot.marks.map((mark) => [nameOf([mark, texts.get(mark[0])]), mark])]
+    // What an AI wrote about a bookmark has a name of its own among its texts, and is not always with the bookmark.
+    if (list === 'bookmarks')
+      return [list, snapshot.bookmarks.map((one) => [nameOf({ ...one, ai: undefined }), one])]
     if (list === 'versions')
       return [list, (snapshot.versions ?? []).map((one) => [versions.get(one.id) ?? '', one])]
     return [list, snapshot[list].map((entry) => [nameOf(entry), entry])]
@@ -81,6 +86,15 @@ export function without(snapshot: Snapshot, names: Iterable<string>): Snapshot {
     feeds: snapshot.feeds.filter(({ url }) => feeds.has(url)),
     readTexts: snapshot.readTexts?.filter(([id]) => marks.has(id)),
   }
+}
+
+/**
+ * Most of a whole snapshot is here already, and finding that out takes less than merging it. Bookmarks stay, because
+ * the app may have been closed before one was in the search index.
+ */
+export async function withoutKnown(db: Db, userId: string, sent: Snapshot, now: number) {
+  const span = { days: sentDays, bookmarks: 'none' } as const
+  return without(sent, namesOf(await takeSnapshot(db, userId, now, span, (id) => id)))
 }
 
 export const isEmpty = (snapshot: Snapshot): boolean =>

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { safest, webAddress } from '../address.ts'
+import { pasted, safest, webAddress } from '../address.ts'
 import { cloudKinds } from '../clouds/types.ts'
 import { connect, connectServer, finishCloud, startCloud, syncNow } from '../connecting.ts'
 import { command, UserError } from '../context.ts'
@@ -10,7 +10,10 @@ const place = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('server'),
     url: webAddress,
-    token: z.string().trim().min(10, 'Enter the device key from the server.'),
+    token: z
+      .string()
+      .transform(pasted)
+      .pipe(z.string().min(10, 'Enter the device key from the server.')),
   }),
   z.object({ kind: z.literal('folder'), folder: z.string().trim().min(1, 'Choose a folder.') }),
   z.object({
@@ -18,7 +21,7 @@ const place = z.discriminatedUnion('kind', [
     url: webAddress,
     // The keyboard of a phone adds a space that nobody sees.
     user: z.string().trim(),
-    password: z.string(),
+    password: z.string().transform(pasted),
   }),
 ])
 
@@ -42,8 +45,13 @@ export const syncCommands = {
   'sync.now': command({
     summary: 'Sync this device now',
     effect: 'write',
-    input: z.object({}),
-    run: (context) => syncNow(context),
+    input: z.object({
+      isAsked: z
+        .boolean()
+        .default(true)
+        .describe('Whether a person waits for it. Then it also tries again what has just failed.'),
+    }),
+    run: (context, { isAsked }) => syncNow(context, isAsked),
   }),
   'sync.connect': command({
     summary:
@@ -98,7 +106,17 @@ export const syncCommands = {
         .describe(
           'Names of entries that the other app has seen. Then only the latest others come back.',
         ),
+      kept: z
+        .array(z.tuple([z.string(), z.number()]))
+        .optional()
+        .describe(
+          'Saved articles whose text the other app has, with 2 for a whole one, 0 for a teaser and -1 for one that has to come again. Then only other texts come back, and `wanted` names those that are missing here.',
+        ),
+      texts: z
+        .array(z.string())
+        .optional()
+        .describe('What the last answer named under `more`. Then only these texts come back.'),
     }),
-    run: (context, { data, seen }) => receive(context, data, seen),
+    run: (context, { data, ...rest }) => receive(context, data, rest),
   }),
 }

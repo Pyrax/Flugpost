@@ -1,3 +1,4 @@
+import { t } from './language.ts'
 import { store } from './store.ts'
 
 interface Toast {
@@ -7,7 +8,7 @@ interface Toast {
   tone: 'plain' | 'error' | 'busy'
   undo?: () => void
   action?: { label: string; run: () => void }
-  /** The command that failed. */
+  /** The command that failed, or the feed that was left. */
   of?: string
   /** When it came, and for how many milliseconds it stays. One that is `busy` stays until the work is done. */
   at: number
@@ -78,23 +79,33 @@ export function keepToast(id: number): void {
   timers.delete(id)
 }
 
-/** Says what is going on, as soon as it takes longer than a moment. */
-export async function during<Result>(text: string, work: Promise<Result>): Promise<Result> {
+/** Says what is going on, as soon as it takes longer than a moment. What has a `stop` can be cancelled there. */
+export async function during<Result>(
+  text: string,
+  work: Promise<Result>,
+  stop?: AbortController,
+): Promise<Result> {
   const id = next++
+  const action = stop && { label: t('Cancel'), run: () => stop.abort() }
   const timer = setTimeout(() => {
-    toasts.set((list) => [...list, { id, text, tone: 'busy', at: Date.now(), stay: 0 }])
+    toasts.set((list) => [...list, { id, text, tone: 'busy', action, at: Date.now(), stay: 0 }])
   }, 400)
-  try {
-    return await work
-  } finally {
+  const end = () => {
     clearTimeout(timer)
     dismiss(id)
   }
+  if (stop?.signal.aborted) end()
+  stop?.signal.addEventListener('abort', end)
+  try {
+    return await work
+  } finally {
+    end()
+  }
 }
 
-/** The command has worked now, so nobody needs to read any longer why it did not before. */
-export function settle(command: string): void {
-  for (const { id, of } of toasts.get()) if (of === command) dismiss(id)
+/** The command has worked now, or the feed is back, so nobody needs to read any longer what was before. */
+export function settle(what: string): void {
+  for (const { id, of } of toasts.get()) if (of === what) dismiss(id)
 }
 
 /** It fades away for a moment, in which it can no longer be used. */

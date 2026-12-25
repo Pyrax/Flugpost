@@ -2,7 +2,7 @@
   "flugpost": 1,
   "id": "outlet",
   "name": "Who writes this",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Shows who owns the outlet of an article, where it is based and since when it exists.",
   "author": "Flugpost",
   "hosts": ["www.wikidata.org"],

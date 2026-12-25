@@ -57,6 +57,11 @@
     > .top {
       gap: 1rem;
     }
+    /* Behind the assistant, nobody could stop the voice. */
+    > .speech {
+      right: calc(var(--chat) + 1.25rem + var(--inset-right));
+      max-width: min(34rem, 100vw - var(--chat) - 2.5rem - var(--inset-left) - var(--inset-right));
+    }
     .tree-toggle {
       display: none;
     }
@@ -110,7 +115,7 @@
   .top {
     container: top / inline-size;
   }
-  @container top (max-width: 50rem) {
+  @container top (max-width: 51.5rem) {
     .nav {
       gap: 1rem;
     }
@@ -143,10 +148,19 @@
     .tools {
       gap: 0;
     }
+    /* The assistant is open already. */
+    .app:has(> .chat-panel) .to-chat {
+      display: none;
+    }
     @media (pointer: fine) {
       .tools .icon-button {
         min-width: 2.25rem;
       }
+    }
+  }
+  @container top (max-width: 32rem) {
+    .tools > :is(.check-all, .bell-off) {
+      display: none;
     }
   }
   @container top (max-width: 29.5rem) {
@@ -187,14 +201,18 @@
   }
 }
 
-/* The last entry of a list can be reached above the bar of the voice. */
-.app:has(> .speech) .list > .pane-scroll {
+/* The end of a list or page can be reached above the bar of the voice, and so can the field of the assistant. */
+.app:has(> .speech) :is(.list > .pane-scroll, .page-inner, .page-fill) {
   padding-bottom: 5rem;
+}
+/* Nobody can scroll that field up. The bar grows with the letters, and may have a second row, see toast.css. */
+.app:has(> .speech) > .main .page-fill {
+  padding-bottom: calc(2.3rem + 2.2rem * var(--zoom) + clamp(0rem, (21rem - 100vw) * 99, 2.5rem));
 }
 
 /* On the first start, the fields and buttons that one needs next are at the lower edge. */
 body:has([data-kind="welcome"]) .toasts {
-  inset-block: calc(var(--top) + var(--inset-top)) auto;
+  inset-block: calc(var(--top) + var(--inset-top) + 0.5rem) auto;
 }
 
 @media (max-width: 820px) {
@@ -205,7 +223,7 @@ body:has([data-kind="welcome"]) .toasts {
       width: 100%;
     }
     thead th {
-      font-size: min(0.8438rem, 4.1vw);
+      font-size: min(0.8438rem, 4.1vw / var(--zoom));
     }
     :is(th, td):not(:first-child) {
       width: auto;
@@ -229,7 +247,7 @@ body:has([data-kind="welcome"]) .toasts {
     padding-bottom: var(--inset-bottom);
     background: var(--panel);
     border-top: 1px solid var(--line);
-    font-size: min(0.75rem, 3.6vw);
+    font-size: min(0.75rem, 3.6vw / var(--zoom));
     font-weight: 500;
   }
   /* These reach the edges of the screen, which would cut off a frame around them. */
@@ -270,6 +288,13 @@ body:has([data-kind="welcome"]) .toasts {
   }
   .page {
     padding-bottom: 2rem;
+  }
+  /* A page with little on it reaches down to the tabs, like the lists. On Home, the place of the theme is below it. */
+  .app:not([data-kind="home"]) .page:has(> .page-inner) {
+    padding-bottom: 0;
+    > .page-inner {
+      min-height: 100%;
+    }
   }
   /* What one needs every day stays at the edge under the thumb, also where a folder has one button more. */
   .pane-head [data-mark-all] {
@@ -320,9 +345,10 @@ body:has([data-kind="welcome"]) .toasts {
     align-content: start;
     justify-content: start;
     height: 2.5rem;
+    border-block: 0;
     padding-block: 0;
     overflow: hidden;
-    line-height: 2.5rem;
+    line-height: calc(2.5rem / var(--zoom));
   }
   .back > svg {
     height: 2.5rem;
@@ -331,6 +357,8 @@ body:has([data-kind="welcome"]) .toasts {
   :root[data-buttons] .app[data-alone="text"] .reader {
     border-bottom: var(--inset-bottom) solid var(--bg);
   }
+  /* No tabs are below it there. */
+  :root[data-keyboard] .speech,
   .app[data-alone="text"] > .speech {
     inset-block-end: calc(0.75rem + var(--inset-bottom));
   }
@@ -345,8 +373,9 @@ body:has([data-kind="welcome"]) .toasts {
  * gets the whole screen there, as it does upright.
  */
 @media (min-width: 820.02px) and (max-height: 500px) and (pointer: coarse) {
+  /* The height that a theme gives it is for larger screens. */
   :root {
-    --top: 56px;
+    --top: 56px !important;
   }
   .reading,
   .split:not(.settings) {
@@ -355,8 +384,18 @@ body:has([data-kind="welcome"]) .toasts {
   .reading[data-open="false"] > .article,
   .split:not(.settings)[data-open="false"] > .article,
   :is(.reading, .split:not(.settings))[data-open="true"] > .list,
-  .app[data-alone="text"] > .top {
+  .app[data-alone="text"] > .top,
+  /* Above the keyboard there is just enough room for what someone types. */
+    :root[data-keyboard]
+    .app
+    > :is(.top, .speech) {
     display: none;
+  }
+  :root[data-keyboard] .app .page-fill {
+    padding-bottom: 0;
+  }
+  :root[data-keyboard] .main {
+    padding-top: var(--inset-top);
   }
   .app[data-alone="text"] {
     .back-phone {
