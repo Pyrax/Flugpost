@@ -104,7 +104,7 @@ export class Careful extends Component<{ place: string; children: ReactNode }, A
       ? new Error(
           t(
             navigator.onLine
-              ? 'A part of the app is missing on the server.'
+              ? 'The server did not send a part of the app.'
               : 'This page is not on this device yet, and there is no connection.',
           ),
         )
