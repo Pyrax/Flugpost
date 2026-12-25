@@ -1152,6 +1152,17 @@ test.describe('with a finger', () => {
     expect(await moved()).toBeLessThan(1)
   })
 
+  test('changes between the summary by an AI and the original', async ({ page }) => {
+    await page.goto('/#/search/hospital')
+    await page.getByRole('link', { name: /Hospital was back/ }).tap()
+    const text = page.locator('.reader')
+    await expect(text).toContainText('a drill twice a year')
+    await page.getByRole('button', { name: 'Use the original' }).tap()
+    await expect(text).not.toContainText('a drill twice a year')
+    await page.getByRole('button', { name: 'Use the AI summary' }).tap()
+    await expect(text).toContainText('a drill twice a year')
+  })
+
   test('keeps the line that someone reads when the phone is turned', async ({ page }) => {
     await page.setViewportSize({ width: 412, height: 480 })
     await page.goto('/#/unread')

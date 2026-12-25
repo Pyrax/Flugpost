@@ -353,6 +353,12 @@ pub fn db_back(db: State<'_, Db>) -> Answer<u64> {
     db.move_back().map_err(|error| error.to_string())
 }
 
+/// Whether a rescue is not over yet, also when the page remembers it in another way.
+#[tauri::command(async)]
+pub fn db_is_half(db: State<'_, Db>) -> bool {
+    db.rescued().exists()
+}
+
 /// Ends the rescue, so that the app opens the new database.
 #[tauri::command(async)]
 pub fn db_done(db: State<'_, Db>) -> Answer<()> {

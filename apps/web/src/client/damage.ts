@@ -13,6 +13,14 @@ export const damage = {
     location.reload()
   },
   forget: () => localStorage.removeItem(key),
+  /**
+   * Whether the next page is Rescue.tsx. A browser writes down only some seconds later that a rescue is over, but Rust
+   * knows it from the names of the files. A second one would say that everything is back, whatever the first one lost.
+   */
+  async check(isHalf: () => Promise<boolean>) {
+    if (damage.now() === 'half' && !(await isHalf())) damage.forget()
+    if (damage.now()) throw damage.error()
+  },
   /** The words of SQLite, which every screen knows. */
   error: () => new Error('database disk image is malformed'),
 }

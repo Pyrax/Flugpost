@@ -22,6 +22,7 @@ import { type Choice, readChoice } from '../mail/choice.ts'
 import { movingMarks, type Replacing, replacingKey } from '../moving.ts'
 import { applyMutes } from '../muting.ts'
 import { movingNotes } from '../notes.ts'
+import { holdAlerts, leaveOutSince } from '../notices.ts'
 import { isHeldUp, signInFirst, troubleDuring } from '../online.ts'
 import { readOpml, readOwnFeed, writeOpml } from '../opml.ts'
 import { markOldRead } from '../readers.ts'
@@ -82,7 +83,8 @@ const list = command({
   summary: 'List all feeds and folders with their unread counts, and how many alerts are new',
   effect: 'read',
   input: z.object({}),
-  async run({ db, userId }) {
+  async run(context) {
+    const { db, userId, now } = context
     const [rows, folders, [counted]] = await Promise.all([
       db.all<FeedAnswer>(
         `SELECT f.id, f.url, f.site_url AS siteUrl, f.icon_url AS iconUrl, coalesce(s.title, f.title) AS title,
@@ -101,8 +103,9 @@ const list = command({
         `SELECT count(DISTINCT n.article_id) AS alerts FROM notices n JOIN articles a ON a.id = n.article_id
           JOIN subscriptions s ON s.user_id = n.user_id AND s.feed_id = a.feed_id AND s.deleted = 0
           LEFT JOIN marks m ON m.user_id = n.user_id AND m.article_id = a.id
-          WHERE n.user_id = ? AND n.kind = 'alert' AND n.status = 'new' AND ifnull(m.muted, 0) = 0`,
-        [userId],
+          WHERE n.user_id = ? AND n.kind = 'alert' AND n.status = 'new' AND ifnull(m.muted, 0) = 0
+          AND n.created_at NOT BETWEEN ? AND ?`,
+        [userId, leaveOutSince(context), now()],
       ),
     ])
     const newest = Math.max(0, ...rows.map(({ fetchedAt }) => fetchedAt ?? 0))
@@ -421,7 +424,7 @@ const refresh = command({
     const { db, userId } = context
     const start = context.now()
     // What was read on another device belongs to the news too.
-    if (!id) void syncIfDue(context, 10_000).catch(() => {})
+    if (!id) void holdAlerts(context, syncIfDue(context, 10_000)).catch(() => {})
     const broken = () =>
       db.all<{ id: string; title: string; error: string }>(
         `SELECT f.id, coalesce(s.title, f.title) AS title, f.error FROM feeds f

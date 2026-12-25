@@ -49,7 +49,50 @@ function useTitles(id: string) {
   }
 }
 
-/** The line below a title that AI has changed, with everything needed to judge the change. */
+type AiChange = NonNullable<Article['change']>
+
+/** What the AI changed, why, and what it was told to do. */
+function Changes({ article, change }: { article: Article; change: AiChange }) {
+  const { title, excerpt, originalTitle, originalExcerpt } = change
+  const lang = article.lang ?? undefined
+  return (
+    <dl className="mt-3 grid grid-cols-1 gap-4.5 rounded-ui border border-line bg-raised p-4 text-[0.9375rem] leading-relaxed">
+      {title && (
+        <Fact name={`${t('Title')}: ${lengthChange(originalTitle, title)}`}>
+          <LineComparison before={originalTitle} after={title} lang={lang} />
+        </Fact>
+      )}
+      {excerpt && (
+        <Fact name={`${t('Summary')}: ${lengthChange(originalExcerpt, excerpt)}`}>
+          <LineComparison before={originalExcerpt} after={excerpt} lang={lang} />
+        </Fact>
+      )}
+      {change.reason && <Fact name={t('Reason')}>{change.reason}</Fact>}
+      <Fact name={t('Written by')}>
+        {change.model}, {longTime(change.createdAt)}
+      </Fact>
+      <Prompt text={change.prompt} />
+    </dl>
+  )
+}
+
+/** What someone reads now, and the button for the other version. */
+const namesOf = ({ title, excerpt }: AiChange) =>
+  title
+    ? {
+        ai: excerpt ? t('AI title and summary') : t('AI title'),
+        original: t('Original title'),
+        useAi: t('Use the AI title'),
+        useOriginal: t('Use the original title'),
+      }
+    : {
+        ai: t('AI summary'),
+        original: t('Original summary'),
+        useAi: t('Use the AI summary'),
+        useOriginal: t('Use the original'),
+      }
+
+/** The line below a title that AI has changed, its summary, and everything needed to judge the change. */
 export function TitleChange({
   article,
   hasSwitch,
@@ -61,14 +104,18 @@ export function TitleChange({
   const setTitles = useTitles(article.id)
   const [open, setOpen] = useState(false)
   const { change } = article
-  const { title, excerpt, originalTitle = '', originalExcerpt = '', hidden } = change ?? {}
-  if (!change || !(title || excerpt) || (hasSwitch && hidden)) return null
-  const what =
-    title && excerpt ? t('AI title and summary') : title ? t('AI title') : t('AI summary')
+  // An AI may write the summary while someone reads the text below. Then it waits until they want it.
+  const [mayShow, setMayShow] = useState(Boolean(change?.excerpt) && !hasSwitch)
+  if (!change || !(change.title || change.excerpt) || (hasSwitch && change.hidden)) return null
+  const { title, originalTitle, hidden } = change
+  const summary = !hasSwitch && !hidden && mayShow && change.excerpt
+  /** Nothing by an AI is on the screen. */
+  const isOriginal = hidden || !(hasSwitch || title || summary)
+  const names = namesOf(change)
   return (
     <div className="change">
       <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
-        <span className="font-semibold text-ai">{hidden ? t('Original title') : what}</span>
+        <span className="font-semibold text-ai">{isOriginal ? names.original : names.ai}</span>
         {!hidden && title && (
           <span className="outside min-w-0 text-muted">
             {t('Original:')}{' '}
@@ -87,46 +134,24 @@ export function TitleChange({
           {t(open ? 'Hide the changes' : 'Show the changes')}
         </button>
         {!hasSwitch && (
-          <button type="button" className="link" onClick={() => void setTitles(!hidden)}>
-            {t(
-              hidden
-                ? title
-                  ? 'Use the AI title'
-                  : 'Use the AI summary'
-                : title
-                  ? 'Use the original title'
-                  : 'Use the original',
-            )}
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setMayShow(true)
+              void setTitles(!isOriginal)
+            }}
+          >
+            {isOriginal ? names.useAi : names.useOriginal}
           </button>
         )}
       </div>
-      {open && (
-        <dl className="mt-3 grid grid-cols-1 gap-4.5 rounded-ui border border-line bg-raised p-4 text-[0.9375rem] leading-relaxed">
-          {title && (
-            <Fact name={`${t('Title')}: ${lengthChange(originalTitle, title)}`}>
-              <LineComparison
-                before={originalTitle}
-                after={title}
-                lang={article.lang ?? undefined}
-              />
-            </Fact>
-          )}
-          {excerpt && (
-            <Fact name={`${t('Summary')}: ${lengthChange(originalExcerpt, excerpt)}`}>
-              <LineComparison
-                before={originalExcerpt}
-                after={excerpt}
-                lang={article.lang ?? undefined}
-              />
-            </Fact>
-          )}
-          {change.reason && <Fact name={t('Reason')}>{change.reason}</Fact>}
-          <Fact name={t('Written by')}>
-            {change.model}, {longTime(change.createdAt)}
-          </Fact>
-          <Prompt text={change.prompt} />
-        </dl>
+      {summary && !open && (
+        <p className="summary" lang={guessLanguage(summary)} dir="auto">
+          {summary}
+        </p>
       )}
+      {open && <Changes article={article} change={change} />}
     </div>
   )
 }
