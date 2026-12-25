@@ -680,6 +680,8 @@ test('keeps numbers in tables that do not count the lines of code', () => {
   expect(cells('5\n1 2 3')).toContain('1 2 3')
   expect(cells('7\n8\n9')).not.toContain('8')
   expect(cells('7<br>8<br>')).not.toContain('8')
+  const boxes = (...lines: string[]) => lines.map((line) => `<div>${line}</div>`).join('')
+  expect(cells(boxes('7', '8', '9'), boxes('let a = 1', '', 'let b = 2'))).not.toContain('8')
   // What a program reads and writes.
   expect(cells('1 2', 'sum: 3')).toContain('1 2')
   expect(cells('1\n2\n3', '1\n4\n9')).toContain('2')
