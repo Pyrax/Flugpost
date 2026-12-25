@@ -57,17 +57,21 @@ export function withoutElements(markdown: string): string {
 const strong = /^\*\*(?![\s*])((?:\\.|`[^`]*`|\*(?!\*)|[^*`\\])+?)(?<![\s\p{Ps}\p{Pi}])\*\*(?!\*)/su
 
 const isLetter = (sign = '') => /[^\s\p{P}\p{S}]/u.test(sign)
+const signsBefore = (text: string) => /^[\p{P}\p{S}]*/u.exec(text)?.[0] ?? ''
+const signsBehind = (text: string) => /(?<![\p{P}\p{S}])[\p{P}\p{S}]*$/u.exec(text)?.[0] ?? ''
 
+/** Finds the same bold text as above. The end of one must not be taken for the beginning of the next. */
 const boldOrCode =
-  /(?<!`)(`+|~~~+)(?!`)[\s\S]*?\1|(?<!\\)\*\*(?![\s*])([^*`[\]\\\n]+)(?<![\s\p{Ps}\p{Pi}])\*\*(?!\*)/gu
+  /(?<!`)(`+|~~~+)(?!`)[\s\S]*?\1|(?<!\\)\*\*(?![\s*])((?:\\.|`[^`\n]*`|\*(?!\*)|[^*`\\\n])+?)(?<![\s\p{Ps}\p{Pi}])\*\*(?!\*)/gu
 
 function signsOutside(found: string, code: string, words: string, at: number, all: string): string {
   if (code) return found
-  const start = isLetter(all[at - 1]) ? (/^[\p{P}\p{S}]*/u.exec(words)?.[0] ?? '') : ''
+  const start = isLetter(all[at - 1]) ? signsBefore(words) : ''
   const rest = words.slice(start.length)
-  const end = isLetter(all[at + found.length]) ? (/[\p{P}\p{S}]*$/u.exec(rest)?.[0] ?? '') : ''
-  const bold = rest.slice(0, rest.length - end.length)
-  return bold ? `${start}**${bold}**${end}` : words
+  const end = isLetter(all[at + found.length]) ? signsBehind(rest) : ''
+  // A link, code or an element would lose its last sign, so only the stars go.
+  const isPart = /[\\`*_~=$<>[\]]/.test(start + end) || (end.includes(')') && rest.includes(']('))
+  return isPart ? words : `${start}${around('**', rest.slice(0, rest.length - end.length))}${end}`
 }
 
 /** Markdown from an AI or a plugin takes the same safe route as article HTML. */
@@ -155,6 +159,10 @@ const oneLine = (nodes: Node[]) => words(nodes).replace(/\s+/g, ' ')
 
 const marks: Partial<Record<string, string>> = { strong: '**', em: '*', s: '~~', mark: '==' }
 
+/** Directly behind a space, a mark would end nothing. */
+const around = (mark: string, text: string) =>
+  text.trim() ? text.replace(/^(\s*)([\s\S]*?)(\s*)$/, `$1${mark}$2${mark}$3`) : text
+
 const joined = (nodes: Node[]) =>
   readable(nodes)
     .map((node, index, { [index + 1]: next }) => {
@@ -192,7 +200,7 @@ function readable(nodes: Node[]): Node[] {
       const [first, ...rest] = children
       if (hasSigns(first)) return children
       if (typeof first === 'string') {
-        start = /^[\p{P}\p{S}]*/u.exec(first)?.[0] ?? ''
+        start = signsBefore(first)
         children = [first.slice(start.length), ...rest]
       }
     }
@@ -200,7 +208,7 @@ function readable(nodes: Node[]): Node[] {
       const last = children.at(-1)
       if (hasSigns(last)) return [start, ...children]
       if (typeof last === 'string') {
-        end = /[\p{P}\p{S}]*$/u.exec(last)?.[0] ?? ''
+        end = signsBehind(last)
         children = [...children.slice(0, -1), last.slice(0, last.length - end.length)]
       }
     }
@@ -220,16 +228,18 @@ function inline(node: Node): string {
   if (!text.trim()) return text
   if (tag === 'a') return node.href ? `[${text.trim()}](${address(node.href)})` : text
   const mark = marks[tag]
-  if (!mark) return text
-  const [, before = '', inner = '', after = ''] = /^(\s*)([\s\S]*?)(\s*)$/.exec(text) ?? []
-  return `${before}${mark}${inner}${mark}${after}`
+  return mark ? around(mark, text) : text
 }
 
-/** More signs around it than in it, as in ``a`b``. */
+/** More signs than stand side by side in the code, as in ``a`b``. */
+const ticks = (text: string, least: number) =>
+  '`'.repeat(
+    (text.match(/`+/g) ?? []).reduce((most, { length }) => Math.max(most, length + 1), least),
+  )
+
 function code(text: string): string {
-  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length))
-  const mark = '`'.repeat(longest + 1)
-  return longest ? `${mark} ${text} ${mark}` : `${mark}${text}${mark}`
+  const mark = ticks(text, 1)
+  return mark.length > 1 ? `${mark} ${text} ${mark}` : `${mark}${text}${mark}`
 }
 
 function list(node: Element, depth: number): string {
@@ -284,8 +294,7 @@ const plain = (nodes: Node[]): string =>
     .join('')
 
 function fence(text: string): string {
-  const longest = Math.max(2, ...(text.match(/`{3,}/g) ?? []).map((run) => run.length))
-  const mark = '`'.repeat(longest + 1)
+  const mark = ticks(text, 3)
   return `${mark}\n${text.replace(/\n+$/, '')}\n${mark}`
 }
 

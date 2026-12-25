@@ -111,6 +111,12 @@ test('reads the name of an HTML element in Markdown as a word, and never as that
   expect(
     withoutElements('新**「量子」**は `**「a」**は` **a** と**概要：**x, **「b」** f(**c) g(**d)'),
   ).toBe('新「**量子**」は `**「a」**は` **a** と**概要**：x, **「b」** f(**c) g(**d)')
+  // What ends with a source, a link or an element goes without stars, and does not take those of the next one.
+  expect(
+    withoutElements(
+      '**主張[1]**は、**B**です。**<b>c</b>**d **[「x」](https://a.example/)**は **Vrai ?**Oui',
+    ),
+  ).toBe('主張[1]は、**B**です。<b>c</b>d [「x」](https://a.example/)は **Vrai** ?Oui')
 
   // It is text then, and nothing that runs.
   const unsafe = `<script>steal()</script>\n\n<div onclick="steal()">a <style>b</style></div>\n
@@ -146,6 +152,9 @@ test('writes Markdown in which no sign gets lost and no star shows', () => {
   expect(written('<p>&gt; a<br>---<br>=<br>-<br>b - c > d</p>')).toBe(
     '\\> a  \n\\---  \n\\=  \n\\-  \nb - c > d',
   )
+  // Very long lines of signs must not keep the app busy.
+  const [dashes, ticks] = ['-'.repeat(200_000), '`a'.repeat(200_000)]
+  expect(written(`<p><b>${dashes}a</b>x <code>${ticks}</code></p>`)).toContain('-a**x `` `a`a')
 })
 
 test('reads bold text that ends with a sign directly before a letter, as in Japanese', () => {
