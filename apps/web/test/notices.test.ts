@@ -1,6 +1,6 @@
 import type { Notice } from '@flugpost/core'
 import { expect, test } from 'vitest'
-import { sortNotices } from '../src/app/notices.ts'
+import { addTold, sortNotices } from '../src/app/notices.ts'
 
 const alert = (id: string): Notice => ({
   id,
@@ -30,4 +30,12 @@ test('what is still in the list is not forgotten, however many alerts have come 
     told = sortNotices([alert(`${count}`), alert('a')], settings, told).told
   expect(told.size).toBe(300)
   expect(told).toContain('a')
+})
+
+test('a tab that has been open for long keeps what another one has just told, and what it tells itself', () => {
+  const old = Array.from({ length: 299 }, (_, count) => `${count}`)
+  const { told } = sortNotices([alert('a')], settings, new Set(old))
+  const kept = addTold(new Set([...old, 'b']), told)
+  expect([...kept].slice(-2)).toEqual(['b', 'a'])
+  expect(kept.size).toBe(300)
 })

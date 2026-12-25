@@ -58,6 +58,8 @@ export async function readForPerson(context: Context, turn: Turn): Promise<boole
   return answered
 }
 
+const day = 86_400_000
+
 /** Alerts with a question wait until an AI has said yes. Nobody is told about an article that is hidden by now. */
 async function answerAlerts(context: Context): Promise<boolean> {
   const { db, userId, now, changed } = context
@@ -121,10 +123,15 @@ async function answerAlerts(context: Context): Promise<boolean> {
     }
     await db.batch(
       ranked.map(({ id, isRead }) => ({
-        // An AI can take a minute, and someone may have deleted, paused or changed the alert in the meantime.
-        sql: `UPDATE notices SET status = ? WHERE id = ? AND status = 'asking' AND EXISTS (SELECT 1 FROM rules
+        // An AI can take a minute, and someone may have deleted, paused or changed the alert in the meantime. From now
+        // on it waits for the morning or for sync like an alert that has just come, see `followAlerts`.
+        sql: `UPDATE notices SET status = ?, created_at = iif(created_at > ?, ?, created_at) WHERE id = ? AND status = 'asking' AND EXISTS (SELECT 1 FROM rules
           WHERE user_id = ? AND id = ? AND kind = 'alert' AND enabled = 1 AND deleted = 0 AND ifnull(spec ->> '$.question', '') = ?)`,
-        params: [statusOf(isRead, answers.get(id)), id, userId, ruleId, question ?? ''],
+        params: [
+          statusOf(isRead, answers.get(id)),
+          ...[now() - day, now()],
+          ...[id, userId, ruleId, question ?? ''],
+        ],
       })),
     )
   }

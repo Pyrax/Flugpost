@@ -3,6 +3,7 @@ import { inOwnTurn } from './ai/lock.ts'
 import { assertWorks, commandsForAi, isChange } from './ai/permission.ts'
 import { monthOf } from './ai/usage.ts'
 import { readForPerson } from './ai/work.ts'
+import { noteEvening } from './alerting.ts'
 import { accountCommands } from './commands/accounts.ts'
 import { aiCommands } from './commands/ai.ts'
 import { articleCommands } from './commands/articles.ts'
@@ -217,8 +218,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   }
 
   async function forEveryone(run: (userId: string) => Promise<unknown>): Promise<void> {
-    const people = await everyone(system)
-    await Promise.all(people.map((userId) => run(userId)))
+    await Promise.all((await everyone(system)).map((userId) => run(userId)))
   }
 
   async function work(): Promise<number> {
@@ -232,7 +232,8 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     if (host.wakesRarely && !(await isDoneIn(fetching, 3 * 60_000))) await forEveryone(sendTo)
     const added = await fetching
     // A phone that nobody looks at tells after this what is there, and not what is still held.
-    await Promise.all([forEveryone(workFor), syncing, catchingUp])
+    const synced = Promise.all([syncing, catchingUp]).then(() => noteEvenings(system))
+    await Promise.all([forEveryone(workFor), synced])
     return added
   }
 
@@ -250,7 +251,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     })
     await isDoneIn(visits, 12_000)
     const patience = Math.max(3000, begin + 15_000 - system.now())
-    await forEveryone((userId) => sendTo(userId, patience))
+    await forEveryone((userId) => sendTo(userId, patience)).then(() => noteEvenings(system))
     return added
   }
 
@@ -306,6 +307,12 @@ async function everyone({ db, now }: System): Promise<string[]> {
     [monthOf(now())],
   )
   return users.map(({ user_id }) => user_id)
+}
+
+/** A server works at any time, and does not fly. */
+async function noteEvenings(system: System): Promise<void> {
+  if (system.host.kind === 'server') return
+  for (const userId of await everyone(system)) await noteEvening(forUser(system, userId))
 }
 
 /** Only once a sync is done, because a filter for one of these titles may come with its last file. */

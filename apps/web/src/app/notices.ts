@@ -1,6 +1,9 @@
 import { pathOf } from '@flugpost/app/route'
 import { isHeld, type Notice, type Settings } from '@flugpost/core'
 
+/** As many as the engine lists at once. */
+export const most = 30
+
 /** What of these still has to be told, and all that count as told from now on. */
 export function sortNotices(
   notices: Notice[],
@@ -21,6 +24,13 @@ export function sortNotices(
     told: new Set([...[...told].filter((id) => !ids.has(id)), ...ids].slice(-300)),
   }
 }
+
+/**
+ * Another tab may know a newer one already, so what it wrote stays. Of all that this one remembers, only the list counts,
+ * which comes last.
+ */
+export const addTold = (before: ReadonlySet<string>, told: ReadonlySet<string>) =>
+  new Set([...before, ...[...told].slice(-most)].slice(-300))
 
 /** What a notification opens. */
 export const placeOf = ({ articleId, summaryId }: Notice): string =>

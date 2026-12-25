@@ -2,11 +2,10 @@ import type { Context } from './context.ts'
 import { runAll } from './db.ts'
 import { findSince } from './muting.ts'
 import { heldSince, isNews, type NoticeStatus } from './notices.ts'
-import { readStatus } from './places.ts'
 import { quietSince } from './quiet.ts'
 import { readSpec } from './rules.ts'
 import { alerts, alertsLeft, askable, type Hit } from './rulings.ts'
-import type { Settings } from './settings.ts'
+import { readSettings, readValue, type Settings, saveValue } from './settings.ts'
 import { storeInTurn } from './turns.ts'
 
 export interface Form {
@@ -15,27 +14,33 @@ export interface Form {
   spec: string
   /** Whether it is an alert that is neither paused nor deleted. */
   isOn: number
+  /** The same for a filter. */
+  hides: number
 }
 
 /** The rules as they are now. Without their time, which also changes when two folders become one. */
 export const readForms = ({ db, userId }: Context): Promise<Form[]> =>
   db.all<Form>(
-    `SELECT id, name, spec, kind = 'alert' AND enabled = 1 AND deleted = 0 AS isOn FROM rules WHERE user_id = ?`,
+    `SELECT id, name, spec, kind = 'alert' AND enabled = 1 AND deleted = 0 AS isOn,
+      kind = 'mute' AND enabled = 1 AND deleted = 0 AS hides FROM rules WHERE user_id = ?`,
     [userId],
   )
 
 /** The rules that have changed, each with what it was looking for before. */
 type Changes = Map<string, string | undefined>
 
-/** When a feed `isMoved` or gone, every alert may be about something else. */
+/** When a feed `isMoved`, gone or back, or a filter hides less, every alert may be about something else. */
 export async function changesSince(
   context: Context,
   before: Form[],
   isMoved: boolean,
 ): Promise<Changes> {
   const known = new Map(before.map((form) => [form.id, form]))
-  const others = (await readForms(context)).filter(
-    (form) => isMoved || JSON.stringify(known.get(form.id)) !== JSON.stringify(form),
+  const forms = await readForms(context)
+  const filters = new Set(forms.filter(({ hides }) => hides).map(({ id, spec }) => id + spec))
+  const isAny = isMoved || before.some(({ id, spec, hides }) => hides && !filters.has(id + spec))
+  const others = forms.filter(
+    (form) => isAny || JSON.stringify(known.get(form.id)) !== JSON.stringify(form),
   )
   return new Map(others.map(({ id }) => [id, known.get(id)?.spec]))
 }
@@ -68,19 +73,30 @@ export const followAlerts = (
       else if (others.has(form.id)) await judgeAgain(context, form, form.spec, untold)
   })
 
+const eveningKey = 'device:evening'
+
 /** Since when alerts have been waiting for the morning, also when this is the first round after such a night. */
 async function eveningBefore(
-  context: Context,
+  { db, userId, now }: Context,
   { notifications, timeZone }: Settings,
 ): Promise<number> {
-  const { at, signedOut, refusals } = (await readStatus(context)) ?? {}
-  const time = context.now()
-  // The round after the last one would have come five minutes later. But a place that refuses is hardly ever asked.
-  const next = at && !signedOut && !refusals ? at + 5 * 60_000 : time
-  const [evening = Number.MAX_SAFE_INTEGER] = [time, next].flatMap(
-    (one) => quietSince(notifications, timeZone, one) ?? [],
-  )
-  return evening
+  const evenings = [
+    await readValue<number | null>(db, userId, eveningKey),
+    quietSince(notifications, timeZone, now()),
+  ]
+  return Math.min(...evenings.map((evening) => evening ?? Number.MAX_SAFE_INTEGER))
+}
+
+/**
+ * Notes at the end of a round whether alerts are waiting. By the next one, it may be day again, or another night, or a
+ * phone may have flown to another time zone.
+ */
+export async function noteEvening(context: Context): Promise<void> {
+  const { db, userId, now } = context
+  const { notifications, timeZone } = await readSettings(db, userId)
+  const evening = quietSince(notifications, timeZone, now()) ?? null
+  const noted = (await readValue<number | null>(db, userId, eveningKey)) ?? null
+  if ((evening === null) !== (noted === null)) await saveValue(context, eveningKey, evening)
 }
 
 interface Raised {
@@ -111,9 +127,9 @@ async function judgeAgain(
       LEFT JOIN subscriptions s ON s.user_id = n.user_id AND s.feed_id = a.feed_id
       LEFT JOIN marks m ON m.user_id = n.user_id AND m.article_id = a.id
       WHERE n.user_id = ? AND n.rule_id = ? AND n.kind = 'alert' AND n.created_at <= ? AND ifnull(m.muted, 0) = 0
-      AND (n.status = 'asking' OR (n.status IN ('new', 'withdrawn') AND n.created_at >= ?)
-        OR (n.status = 'held' AND n.created_at >= ?)) ORDER BY n.created_at, n.id`,
-    [userId, rule.id, time, evening, since],
+      AND (n.status = 'asking' OR (n.status IN ('new', 'held', 'withdrawn') AND n.created_at >= ?))
+      ORDER BY n.created_at, n.id`,
+    [userId, rule.id, time, evening],
   )
   const spec = rule.isOn ? readSpec(rule.spec) : undefined
   const answered = before && readSpec(before)?.question
