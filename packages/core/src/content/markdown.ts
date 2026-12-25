@@ -78,10 +78,9 @@ function signsOutside(found: string, code: string, words: string, at: number, al
 
 /**
  * A line that begins more lists and quotes in each other than anyone writes. To read them takes far longer with each
- * step down. A row of one sign up to the end of the line is a rule, however long it is.
+ * step down, so it is a sentence.
  */
-const tooDeep =
-  /^((?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t]))){20}[ \t]*\d*)(?=[-*+>.)])(?!([-*])(?:[ \t]*\2)*[ \t]*$)/gm
+const tooDeep = /^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t]))){21}/
 
 /** Markdown from an AI or a plugin takes the same safe route as article HTML. */
 export function fromMarkdown(markdown: string): Node[] {
@@ -92,6 +91,8 @@ export function fromMarkdown(markdown: string): Node[] {
     tokenizer: {
       html: (rest) => (isWord(rest, /^<\w+>[ :,.]/.test(rest)) ? undefined : false),
       tag: (rest) => (isWord(rest, true) ? undefined : false),
+      list: (rest) => (tooDeep.test(rest) ? undefined : false),
+      blockquote: (rest) => (tooDeep.test(rest) ? undefined : false),
       emStrong(rest) {
         const [raw, text] = strong.exec(rest) ?? []
         return raw && text
@@ -111,7 +112,7 @@ export function fromMarkdown(markdown: string): Node[] {
     },
   })
   try {
-    return parseContent(reader.parse(markdown.replace(tooDeep, '$1\\'), { async: false }))
+    return parseContent(reader.parse(markdown, { async: false }))
   } catch {
     // A model that got stuck writes a quote in a quote in a quote, thousands of times, and the parser gives up.
     return parseContent(escapeHtml(markdown))

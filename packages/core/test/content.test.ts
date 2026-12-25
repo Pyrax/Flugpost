@@ -291,6 +291,10 @@ test('reads what was made to keep the app busy at once', () => {
   for (const signs of ['- ', '* - ', '> - ', '12. '])
     expect(toText(fromMarkdown(`${signs.repeat(5000)}so\nThe end.`))).toMatch(/ so The end\.$/)
   expect(toHtml(fromMarkdown('- '.repeat(5000)))).toBe('<hr>')
+  // In code, such a line stays as it is.
+  const banner = `${'>'.repeat(30)} BUILD ${'+ '.repeat(30)}|`
+  for (const code of [`~~~\n${banner}\n~~~`, `- ~~~\n  ${banner}\n  ~~~`, `So:\n\n    ${banner}`])
+    expect(toText(fromMarkdown(code))).toContain(banner)
   for (const signs of ['- ', '1. ', '**a **a x', '：-'])
     expect(toText(fromMarkdown(withoutEndless(`- ${signs.repeat(100_000)}\n\nThe end.`)))).toMatch(
       /The end\.$/,
