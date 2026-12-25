@@ -54,6 +54,17 @@ describe('the door of the server', () => {
     expect((await post('/api/call/accounts.me', {})).status).toBe(401)
   })
 
+  it('takes nothing from a window that is still open for someone who was signed in before', async () => {
+    const { app, post, cookieOf } = await open()
+    const cookie = cookieOf(await post('/api/setup', { name: 'Zoë', password }))
+    const door = await app.request('/api/door', { headers: cookie })
+    expect(await door.json()).toMatchObject({ signedIn: true, name: 'Zoë' })
+    const ask = (name: string) =>
+      post('/api/call/feeds.list', {}, { ...cookie, 'X-Flugpost-Person': encodeURIComponent(name) })
+    expect((await ask('Zoë')).status).toBe(200)
+    expect((await ask('Ben')).status).toBe(401)
+  })
+
   it('keeps a browser signed in for as long as it is used', async () => {
     let time = Date.parse('2026-12-01T08:00:00Z')
     const { post, cookieOf } = await open(undefined, () => time)

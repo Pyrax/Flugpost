@@ -1,5 +1,5 @@
 import { useChatEvents } from '@flugpost/app/chat'
-import { queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
+import { prepareData, queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
 import { editedFolder } from '@flugpost/app/folders'
 import { checkHome, isOnHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
@@ -245,9 +245,13 @@ function Main({ theme }: { theme: ThemeModule }) {
     void drawn()
       .then(prepare)
       .catch(() => {})
-    const timer = setTimeout(loadParts, 3000)
+    const timer = setTimeout(() => {
+      void loadParts()
+      // The settings begin with it, also when they are opened without a connection.
+      void prepareData(client, 'accounts.me')
+    }, 3000)
     return () => clearTimeout(timer)
-  }, [])
+  }, [client])
   usePageTitle(titleOf(route))
   const isHome = route.view === 'home' && !route.article
   // Behind an article or another page, Home stays as it is. So whoever comes back finds the same place at once.

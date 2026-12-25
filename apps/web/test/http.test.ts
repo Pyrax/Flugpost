@@ -1,10 +1,15 @@
+import type { Client } from '@flugpost/core'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { httpClient } from '../src/client/http.ts'
+import { httpClient, meet } from '../src/client/http.ts'
 
 // Some files look for the abilities of the browser as soon as they are loaded.
 vi.hoisted(() => vi.stubGlobal('window', {}))
 
-let sources: { onopen?: () => void; onmessage?: (message: { data: string }) => void }[]
+let sources: {
+  close(): void
+  onopen?: () => void
+  onmessage?: (message: { data: string }) => void
+}[]
 let store: Map<string, string>
 
 /** Answers each request. `undefined` stands for no connection. */
@@ -24,6 +29,7 @@ beforeEach(() => {
       constructor() {
         sources.push(this)
       }
+      close() {}
     },
   )
   vi.stubGlobal('fetch', async (_: string, { body }: { body: string }) => {
@@ -102,4 +108,38 @@ test('shows what was marked since a list was kept, also after the page was loade
     { id: 'c', read: true, bookmarked: false },
   ])
   now.mockRestore()
+})
+
+test('gives nothing of one person to the next one who signs in on this browser', async () => {
+  /** Whose cookie the browser has, and what the server took from whom. */
+  let signedIn = 'Anna'
+  const taken: string[] = []
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('fetch', async (_: string, { headers, body }: RequestInit) => {
+    if (signedIn === '') throw new TypeError('Failed to fetch')
+    const { 'X-Flugpost-Person': person } = headers as Record<string, string>
+    if (person !== signedIn) return Response.json({ error: 'Please sign in.' }, { status: 401 })
+    taken.push(`${signedIn}: ${JSON.parse(String(body)).text}`)
+    return Response.json(null)
+  })
+  const note = (client: Client, text: string) => client.call('articles.note', { id: 'a', text })
+  await meet('Anna')
+  const signedOut = vi.fn()
+  const old = httpClient('./api', signedOut)
+  await note(old, 'one')
+  signedIn = ''
+  await note(old, 'private')
+
+  // Her session has ended, and Ben signs in while her window is still open beside his.
+  signedIn = 'Ben'
+  old.subscribe(() => {})
+  sources[0]?.onopen?.()
+  await vi.waitFor(() => expect(signedOut).toHaveBeenCalled())
+  expect(waiting()).toEqual(['a'])
+  expect(await meet('Ben', true)).toBe(true)
+  const next = httpClient('./api', () => {})
+  await note(next, 'two')
+  await expect(note(old, 'more')).rejects.toThrow('Please sign in again.')
+  expect(taken).toEqual(['Anna: one', 'Ben: two'])
+  expect(waiting()).toEqual([])
 })
