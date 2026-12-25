@@ -6,7 +6,10 @@ use crate::{
 use serde::Serialize;
 use std::{
     env, fs,
-    sync::atomic::{AtomicBool, Ordering::Relaxed},
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
     thread,
     time::Duration,
 };
@@ -29,6 +32,38 @@ static LEAVING: AtomicBool = AtomicBool::new(false);
 
 /// Whether the window has been there since the start.
 static STARTED: AtomicBool = AtomicBool::new(false);
+
+/// Where someone wants to go who clicked a notification or a link: a place in the app, "add:" and the address of a
+/// feed, or "flugpost://connect" with a server. It waits here until the page takes it, which may still be loading.
+static ARRIVAL: Mutex<Option<String>> = Mutex::new(None);
+
+fn arrival() -> MutexGuard<'static, Option<String>> {
+    ARRIVAL.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[tauri::command]
+fn take_path() -> Option<String> {
+    arrival().take()
+}
+
+fn lead_to(app: &AppHandle, path: Option<String>) {
+    if path.is_some() {
+        *arrival() = path;
+        let _ = app.emit("open", ());
+    }
+}
+
+/// The link that a browser started Flugpost with. Any website can hold one, so only the two kinds that the page knows
+/// pass, see arrivals.ts.
+fn link_in(args: impl IntoIterator<Item = String>) -> Option<String> {
+    args.into_iter()
+        .skip(1)
+        .find_map(|arg| match Url::parse(&arg).ok()?.scheme() {
+            "feed" => Some(format!("add:{arg}")),
+            "flugpost" => Some(arg),
+            _ => None,
+        })
+}
 
 fn show(app: &AppHandle) {
     // Whoever starts it again in that moment keeps this one.
@@ -222,7 +257,7 @@ fn notify(app: AppHandle, title: &str, body: &str, path: Option<String>) -> Resu
             handle.wait_for_action(|action| {
                 if action == "default" {
                     show(&app);
-                    let _ = app.emit("open", path);
+                    lead_to(&app, path);
                 }
             });
         });
@@ -283,7 +318,10 @@ fn revive(window: &WebviewWindow) -> tauri::Result<()> {
 
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            show(app);
+            lead_to(app, link_in(args));
+        }))
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 // Whether it is maximised is kept in hide().
@@ -325,8 +363,10 @@ pub fn run() {
             voice::speak,
             voice::stop_speaking,
             notify,
+            take_path,
         ])
         .setup(|app| {
+            *arrival() = link_in(env::args());
             let data = match env::var_os("FLUGPOST_DATA") {
                 Some(folder) => folder.into(),
                 None => app.path().app_data_dir()?,
@@ -348,7 +388,7 @@ pub fn run() {
                 .on_new_window(move |url, _| {
                     if is_own(&url) {
                         let place = url.fragment().map(|path| format!("#{path}"));
-                        let _ = handle.emit("open", place);
+                        lead_to(&handle, place);
                     } else {
                         open_outside(&handle, &url);
                     }
@@ -412,5 +452,17 @@ mod tests {
         assert_eq!(next_size(2.5, "larger"), 2.5);
         assert_eq!(next_size(0.67, "smaller"), 0.67);
         assert_eq!(next_size(1.75, "normal"), 1.0);
+    }
+
+    #[test]
+    fn takes_only_its_own_links() {
+        let link = |arg: &str| link_in(["flugpost".into(), "--hidden".into(), arg.into()]);
+        let feed = "feed:https://alpha.example/feed.xml";
+        assert_eq!(link(feed), Some(format!("add:{feed}")));
+        let server = "flugpost://connect?url=https%3A%2F%2Fnews.example&key=once";
+        assert_eq!(link(server), Some(server.into()));
+        for other in ["https://alpha.example", "file:///etc/passwd", "#/settings"] {
+            assert_eq!(link(other), None);
+        }
     }
 }
