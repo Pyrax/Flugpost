@@ -120,6 +120,9 @@ test('takes out invisible signs only where they do not mean anything', () => {
   // Persian, Khmer, Hindi, a family, and a name in its own writing.
   for (const text of ['می\u200cخواهم', 'ភាសា\u200bខ្មែរ', '\u0958ीमत', '👩\u200d👧', '\ufa19'])
     expect(htmlToText(`<p>${text}</p>`)).toBe(text)
+  // To sort so many accents on one letter would take minutes.
+  const stack = `a${'\u0345'.repeat(200_000)}${'\u0316'.repeat(200_000)}`
+  expect(htmlToText(`<p>${stack}</p>`)).toHaveLength(stack.length)
 })
 
 test('finds patterns in the time it takes to read the text once', () => {

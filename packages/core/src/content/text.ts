@@ -41,9 +41,10 @@ const breaks = new RegExp(`\\u00ad|\\u200b(?<=${letter}\\u200b)(?=${letter})`, '
  * Nothing else is touched: other invisible signs have a meaning in Persian, Hindi or emoji.
  */
 export const readable = (text: string): string =>
-  // Hardly any text has one of these, and then this takes no time.
+  // Hardly any text has one of these, and then this takes no time. No letter needs more than a few accents, and to sort
+  // the thousands of a bad joke would take minutes.
   /\u00ad|\u200b|[\u0300-\u036f]/.test(text)
-    ? text.replace(/\P{M}[\u0300-\u036f]+/gu, (sign) => sign.normalize()).replace(breaks, '')
+    ? text.replace(/\P{M}[\u0300-\u036f]{1,9}/gu, (sign) => sign.normalize()).replace(breaks, '')
     : text
 
 export function toText(nodes: Node[]): string {
