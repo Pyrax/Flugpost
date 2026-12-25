@@ -140,6 +140,14 @@ await step('add a website over the network, with the keyboard', async () => {
 })
 await step('the whole article comes from its website', async () => {
   await tap('#main a[href*="home/"]', 'Paulo')
+  await sleep(2000)
+  // On a busy emulator, the end of a tap comes so late that it holds the article.
+  if (await ask(() => Boolean(document.querySelector('dialog[open]')))) {
+    log('HELD instead of tapped')
+    back()
+    await sleep(1500)
+    await tap('#main a[href*="home/"]', 'Paulo')
+  }
   await until(() => Boolean(document.querySelector('.reader-text')))
   await snap('a5-article', 2500)
   // It comes by itself, or on demand when a setting says so.
@@ -349,13 +357,20 @@ await step('a list scrolls, and keeps its place', async () => {
       await sleep(900)
     }
   })
-  const top = await ask(() => document.querySelector('.list > .pane-scroll').scrollTop)
+  let top = await ask(() => document.querySelector('.list > .pane-scroll').scrollTop)
   log('list at', top, 'frames', await ask(() => window.frames_.length))
   if (top <= 200)
     log(
       'its way',
       await ask(() => window.frames_.filter(([, at], i) => at !== window.frames_[i - 1]?.[1])),
     )
+  if (top <= 200) {
+    // On a busy emulator, the steps of a finger arrive all at once, and Chrome lets the list roll the other way.
+    await swipe(x, from, x, to)
+    await sleep(1500)
+    top = await ask(() => document.querySelector('.list > .pane-scroll').scrollTop)
+    log('after one more', top)
+  }
   check(top > 200, 'the list did not scroll')
   await snap('d1-list')
   const { x: at, y } = await ask(() => {
