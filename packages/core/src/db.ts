@@ -25,6 +25,8 @@ const troubles = {
   closed: /^(attempt to write a readonly database|unable to open database)/,
   damaged: /^(database disk image is malformed|malformed database schema|file is not a database)/,
   busy: /^(database is locked|disk I\/O error)/,
+  /** The free plan of Cloudflare has a limit for each day, on rows, requests and time. */
+  limit: /^Exceeded allowed .+ in Durable Objects free tier/,
 }
 
 /**

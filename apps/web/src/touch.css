@@ -24,7 +24,8 @@
   justify-items: center;
   gap: 0.35rem;
   background: color-mix(in oklab, var(--accent) 16%, transparent);
-  color: var(--accent);
+  /* The accent alone would be too weak to read on a ground of its own color. */
+  color: color-mix(in oklab, var(--accent) 90%, var(--ink));
   font-weight: 600;
   font-size: 0.8125rem;
   clip-path: inset(0 calc(100% - var(--by, 0px)) 0 0);

@@ -313,6 +313,35 @@ export const migrations: string[][] = [
     'ALTER TABLE ai_texts ADD COLUMN unheard INTEGER NOT NULL DEFAULT 0',
     'CREATE INDEX ai_texts_unheard ON ai_texts (user_id, created_at) WHERE unheard = 1',
   ],
+  // Whether someone wants the original title of an article and when they chose that, see originals.ts. Until now, only
+  // the text by the AI knew it, on this device alone.
+  [
+    'ALTER TABLE marks ADD COLUMN original INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE marks ADD COLUMN original_changed_at INTEGER NOT NULL DEFAULT 0',
+    `INSERT INTO marks (user_id, article_id, updated_at, original, original_changed_at)
+      SELECT user_id, article_id, 0, 1, created_at + 1 FROM ai_texts WHERE hidden = 1
+      ON CONFLICT (user_id, article_id) DO UPDATE SET original = 1, original_changed_at = excluded.original_changed_at`,
+    'CREATE INDEX marks_original ON marks (user_id, original_changed_at) WHERE original_changed_at > 0',
+    forwardTrigger('marks', 'original'),
+    ...Object.entries({ added: 'INSERT', chosen: 'UPDATE OF original' }).map(
+      ([
+        name,
+        event,
+      ]) => `CREATE TRIGGER marks_original_${name} AFTER ${event} ON marks WHEN NEW.original_changed_at > 0
+      BEGIN UPDATE ai_texts SET hidden = NEW.original
+        WHERE user_id = NEW.user_id AND article_id = NEW.article_id AND hidden <> NEW.original; END`,
+    ),
+    `CREATE TRIGGER ai_texts_original AFTER INSERT ON ai_texts WHEN NEW.hidden = 0
+      BEGIN UPDATE ai_texts SET hidden = 1 WHERE rowid = NEW.rowid AND EXISTS (SELECT 1 FROM marks m
+        WHERE m.user_id = NEW.user_id AND m.article_id = NEW.article_id AND m.original = 1); END`,
+  ],
+  // The pictures that came inside of an email, by their numbers in its text, see mail/pictures.ts. They go with it.
+  [
+    `CREATE TABLE mail_pictures (article_id TEXT NOT NULL, number INTEGER NOT NULL, src TEXT NOT NULL,
+      PRIMARY KEY (article_id, number))`,
+    `CREATE TRIGGER mail_pictures_gone AFTER DELETE ON articles WHEN old.id LIKE 'mail-%' BEGIN
+      DELETE FROM mail_pictures WHERE article_id = old.id; END`,
+  ],
 ]
 
 async function versionOf(db: Db): Promise<number> {
@@ -322,7 +351,11 @@ async function versionOf(db: Db): Promise<number> {
   return row?.version ?? 0
 }
 
-export async function migrate(db: Db): Promise<void> {
+/**
+ * Says whether the database was empty. `most` leaves the steps after it out, for one that takes in a database of an
+ * earlier version, see rescue.ts.
+ */
+export async function migrate(db: Db, most = migrations.length): Promise<boolean> {
   // Where nothing more can be stored, even a table that is there may not be created, and people can still read.
   const current = await versionOf(db).catch(async () => {
     await db.run('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)')
@@ -330,7 +363,7 @@ export async function migrate(db: Db): Promise<void> {
   })
   for (const [index, statements] of migrations.entries()) {
     const version = index + 1
-    if (version <= current) continue
+    if (version <= current || version > most) continue
     try {
       await db.batch([
         ...statements.map((sql) => ({ sql })),
@@ -341,4 +374,5 @@ export async function migrate(db: Db): Promise<void> {
       if ((await versionOf(db)) < version) throw error
     }
   }
+  return current === 0
 }

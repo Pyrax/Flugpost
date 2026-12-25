@@ -8,6 +8,7 @@ import { announceRulings } from '../judging.ts'
 import { hostIn, isOnline } from '../online.ts'
 import { judgeRewritten, type NewText } from '../rulings.ts'
 import { indexAgainStatement } from '../search.ts'
+import { untilWifiEnds } from '../wifi.ts'
 
 export interface Preview {
   imageUrl?: string
@@ -112,7 +113,8 @@ export async function fillGaps(system: System, limit = 48): Promise<boolean> {
       ORDER BY a.published_at DESC LIMIT ?`,
     [now() - 48 * hour, limit],
   )
-  if (rows.length === 0) return false
+  const waits = untilWifiEnds(system)
+  if (rows.length === 0 || (await waits())) return false
   const statements: Statement[] = []
   /** The same for articles whose page gave no answer, and the websites of those. */
   const unanswered: Statement[] = []
@@ -145,13 +147,14 @@ export async function fillGaps(system: System, limit = 48): Promise<boolean> {
   const isHopeless = () => unanswered.length >= 8 && statements.length === 0
   await sideBySide(
     visits.map((visit) => async () => {
-      if (!isHopeless()) await visit()
+      if (!isHopeless() && !(await waits())) await visit()
     }),
     8,
   )
   // Without a network, they are asked again the next time.
   const isOver =
-    silent.size > 0 && ((await host.wasAway?.(begin)) || (await isOnline(system, silent)) === false)
+    silent.size > 0 &&
+    ((await host.wasAway?.(begin)) || (await waits()) || (await isOnline(system, silent)) === false)
   if (!isOver) statements.push(...unanswered)
   if (statements.length === 0) return false
   // The same picture on several articles is the logo of the site. A server pays for each row that

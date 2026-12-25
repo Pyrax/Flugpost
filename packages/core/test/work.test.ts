@@ -126,9 +126,11 @@ test('changes an alert that TheHive has already', async () => {
 })
 
 test('leaves nothing out for tools that have no page to open', async () => {
-  const todoist = connect('todoist')
-  const { json } = await todoist.send({ ...summary, text: 'First', markdown: 'First.\n\nSecond.' })
-  expect(json.description).toBe('First.\n\nSecond.')
+  const done = { sync_status: { '01234567-89ab-4def-a123-456789abcdef': 'ok' } }
+  const todoist = connect('todoist', { '/sync': done })
+  const { body } = await todoist.send({ ...summary, text: 'First', markdown: 'First.\n\nSecond.' })
+  const [command] = JSON.parse(new URLSearchParams(body).get('commands') ?? '')
+  expect(command.args.description).toBe('First.\n\nSecond.')
   const misp = connect('misp')
   await misp.prepare({ url, key: 'k' })
   const { json: event } = await misp.send({ text: '', note: 'Mine' })

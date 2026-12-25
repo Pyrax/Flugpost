@@ -1,6 +1,6 @@
 import type { FileLog } from '../src/careful.ts'
 import { connectors } from '../src/connectors/index.ts'
-import type { Item, Values } from '../src/connectors/types.ts'
+import type { OutgoingItem, Values } from '../src/connectors/types.ts'
 import type { Context } from '../src/context.ts'
 import type { HttpOptions, HttpResponse } from '../src/http.ts'
 
@@ -42,6 +42,19 @@ export function connect(id: string, answers: Answers = {}, given: Record<string,
     db: { all: async () => [] },
   }
   let ready: Values = {}
+  const itemOf = (item: Partial<OutgoingItem>): OutgoingItem => ({
+    id: 'a1',
+    delivery: '0123456789abcdef0123456789abcdef',
+    kind: 'article',
+    title: 'One',
+    url: 'https://site.example/a',
+    text: 'A text.',
+    markdown: 'A text.',
+    tags: [],
+    outlet: 'Alpha',
+    publishedAt: 0,
+    ...item,
+  })
   return {
     sent,
     names,
@@ -50,26 +63,12 @@ export function connect(id: string, answers: Answers = {}, given: Record<string,
       return ready
     },
     check: () => connector.check?.(context as unknown as Context, ready),
-    async send(item: Partial<Item> = {}) {
-      await connector.send(
-        context as unknown as Context,
-        ready,
-        {
-          id: 'a1',
-          kind: 'article',
-          title: 'One',
-          url: 'https://site.example/a',
-          text: 'A text.',
-          markdown: 'A text.',
-          tags: [],
-          outlet: 'Alpha',
-          publishedAt: 0,
-          ...item,
-        },
-        log,
-      )
+    async send(item: Partial<OutgoingItem> = {}) {
+      await connector.send(context as unknown as Context, ready, itemOf(item), log)
       return sent.at(-1) as Sent
     },
+    find: (item: Partial<OutgoingItem> = {}, values = ready) =>
+      connector.find?.(context as unknown as Context, values, itemOf(item)),
   }
 }
 

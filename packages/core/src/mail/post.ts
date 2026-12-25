@@ -123,7 +123,12 @@ export function openPost(host: Host, now: () => number): Post {
         const { opening } = line
         const mailbox = await opening
         try {
-          return await inTime(work(mailbox), longest)
+          const done = await inTime(work(mailbox), longest)
+          if (mailbox.isLost) {
+            leave(opening)
+            line.opening = undefined
+          }
+          return done
         } catch (error) {
           leave(opening)
           // Nobody knows what this connection still has to say, so the next feed gets a new one. But a server that keeps

@@ -1,6 +1,6 @@
 import { store } from '@flugpost/app/store'
 import { forgetFolder } from '../../app/folder.ts'
-import { valuesIn } from '../../app/kept.ts'
+import { forgetUnsent, valuesIn } from '../../app/kept.ts'
 
 /** What this browser keeps of the demo between two visits. */
 export interface Kept {
@@ -110,7 +110,11 @@ export function keeper(
 /** Forgets everything that was changed in the demo. The address is shared with other pages, whose data stays. */
 export async function startOver(): Promise<void> {
   isOver = true
-  await Promise.allSettled([values('readwrite', (values) => values.clear()), forgetFolder()])
+  await Promise.allSettled([
+    values('readwrite', (values) => values.clear()),
+    forgetFolder(),
+    forgetUnsent(),
+  ])
   for (const name of Object.keys(localStorage))
     if (name.startsWith('flugpost:')) localStorage.removeItem(name)
   tell('over')

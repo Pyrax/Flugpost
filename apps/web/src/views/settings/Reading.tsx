@@ -105,6 +105,14 @@ export function Reading() {
           options={choices.refresh(settings.refreshMinutes)}
           onChange={(refreshMinutes) => void set({ refreshMinutes })}
         />
+        {me?.host === 'phone' && (settings.wifiOnly || !cannotTell()) && (
+          <Switch
+            label={t('Load news only on Wi-Fi')}
+            hint={t('On mobile data, pulling the page down still loads them. Syncing goes on.')}
+            checked={settings.wifiOnly}
+            onChange={(wifiOnly) => void set({ wifiOnly })}
+          />
+        )}
         <Choice
           label={t('Keep read articles')}
           hint={t('Bookmarks and notes always stay.')}

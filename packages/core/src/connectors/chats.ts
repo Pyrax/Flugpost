@@ -1,8 +1,8 @@
 import { complete } from '../address.ts'
 import { type Context, UserError } from '../context.ts'
 import { isAtHome } from '../http.ts'
-import { newId } from '../id.ts'
 import { asGoogleChat, asHtml, asSlack, asTelegram, withoutHeadings } from './formats.ts'
+import { uuidOf } from './repeats.ts'
 import { answerOf, ask, at, basic, bearer, parsed, pick, refusal, request } from './request.ts'
 import {
   bodyOf,
@@ -18,7 +18,7 @@ import {
   withoutCalls,
   withoutSigns,
 } from './texts.ts'
-import { inGroup, key, webhook } from './types.ts'
+import { inGroup, key, type Values, webhook } from './types.ts'
 
 /** Element copies a room as https://matrix.to/#/!id:server?via=server, and shows it as https://app.element.io/#/room/#name:server. */
 const roomOf = (text: string) => {
@@ -50,6 +50,23 @@ const digitsOf = (number = '') =>
 /** Discord refuses the whole message when a link leads to a name without a dot, such as http://nas. */
 const linkable = (url?: string | null) =>
   url && new URL(url).hostname.includes('.') ? url : undefined
+
+/**
+ * Zulip repeats a refusal for a day when the same id comes again, also after someone has put things right. What was
+ * refused is not there, so it may go once more without the id.
+ */
+const withId = (delivery: string, send: (id?: string) => Promise<unknown>) =>
+  send(uuidOf(delivery)).catch((error: Error) => {
+    if (!error.message.includes('error 400')) throw error
+    return send()
+  })
+
+/** What Nextcloud wants with every request. */
+const talk = ({ user, password }: Values) => ({
+  ...basic(user, password),
+  'OCS-APIRequest': 'true',
+  Accept: 'application/json',
+})
 
 /** Cards of Teams read stars as Markdown, and phones may show a backslash before them. This sign looks the same. */
 const withoutStars = (text: string) => text.replaceAll('*', '∗')
@@ -228,8 +245,12 @@ export const chats = inGroup({ group: 'chat', suggests: { alerts: true, summarie
     help: 'Only works with Google Workspace for a business, not with a private Gmail account. Open a space in a browser, then Apps & integrations, Add webhooks. Create one and copy its link under More.',
     fields: [{ ...webhook, placeholder: 'https://chat.googleapis.com/v1/spaces/…' }],
     async send(context, { url = '' }, item) {
-      await request(context, url, {
-        json: { text: asGoogleChat(messageOf(item, 3500)) },
+      await withId(item.delivery, (id) => {
+        const address = new URL(at(url, ''))
+        if (id) address.searchParams.set('requestId', id)
+        return request(context, address.href, {
+          json: { text: asGoogleChat(messageOf(item, 3500)) },
+        })
       })
     },
   },
@@ -252,16 +273,23 @@ export const chats = inGroup({ group: 'chat', suggests: { alerts: true, summarie
       if (!room) throw new UserError('This is not the link of a conversation in Nextcloud Talk.')
       return { ...values, url: `${server}/ocs/v2.php/apps/spreed/api/v1/chat/${room}` }
     },
-    async send(context, { url = '', user, password }, item) {
+    async send(context, { url = '', ...values }, item) {
       await request(context, url, {
-        headers: {
-          ...basic(user, password),
-          'OCS-APIRequest': 'true',
-          Accept: 'application/json',
+        headers: talk(values),
+        json: {
+          // Talk takes < for the start of HTML, so an address between < and > is no link there.
+          message: `**${linked(item)}**\n\n${markdownOf(item, 8000)}`,
+          referenceId: item.delivery,
         },
-        // Talk takes < for the start of HTML, so an address between < and > is no link there.
-        json: { message: `**${linked(item)}**\n\n${markdownOf(item, 8000)}` },
       })
+    },
+    // Talk keeps the id, but takes the same one twice.
+    async find(context, { url, ...values }, item) {
+      const last = `${url}?lookIntoFuture=0&limit=100&setReadMarker=0&markNotificationsAsRead=0&noStatusUpdate=1`
+      const { ocs } = await answerOf<{ ocs: { data: { referenceId?: string }[] } }>(context, last, {
+        headers: talk(values),
+      })
+      return ocs.data.find(({ referenceId }) => referenceId === item.delivery)
     },
   },
   {
@@ -334,7 +362,7 @@ export const chats = inGroup({ group: 'chat', suggests: { alerts: true, summarie
       return { ...values, url, key, password: '', room: id }
     },
     async send(context, { url = '', key, room = '' }, item) {
-      const path = `/_matrix/client/v3/rooms/${encodeURIComponent(room)}/send/m.room.message/${newId(context.now())}`
+      const path = `/_matrix/client/v3/rooms/${encodeURIComponent(room)}/send/m.room.message/${item.delivery}`
       await request(context, at(url, path), {
         method: 'PUT',
         headers: bearer(key),
@@ -364,10 +392,13 @@ export const chats = inGroup({ group: 'chat', suggests: { alerts: true, summarie
         /\\([\\`*_[\]~])/g,
         '\u200b$1',
       )
-      await request(context, at(url, '/api/v1/messages'), {
-        headers: basic(user, key),
-        form: { type: 'stream', to: channel.replace(/^#/, ''), topic, content },
-      })
+      await withId(item.delivery, (id) =>
+        request(context, at(url, '/api/v1/messages'), {
+          // Servers before Zulip 14 ignore the id.
+          headers: { ...basic(user, key), ...(id ? { 'Idempotency-Key': id } : {}) },
+          form: { type: 'stream', to: channel.replace(/^#/, ''), topic, content },
+        }),
+      )
     },
   },
   {

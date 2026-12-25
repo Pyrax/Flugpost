@@ -2,7 +2,6 @@ import {
   chatPanel,
   closeChat,
   type Panel,
-  type Step,
   starters,
   stepText,
   type Turn,
@@ -12,10 +11,10 @@ import {
 import { guessLanguage, langOf } from '@flugpost/app/content'
 import { useData, useRun } from '@flugpost/app/data'
 import { language, shortTime, t } from '@flugpost/app/language'
-import { store } from '@flugpost/app/store'
+import { keepUnsent, unsent, unsentIn } from '@flugpost/app/unsent'
 import { useWriting } from '@flugpost/app/writing'
 import { type Article, fromMarkdown, toText } from '@flugpost/core'
-import { ArrowUp, Check, History, Maximize2, Plus, Square, Trash2, X } from 'lucide-react'
+import { ArrowUp, History, Maximize2, Plus, Square, Trash2, X } from 'lucide-react'
 import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Careful, Confirm } from '../app/parts.tsx'
 import { isTouch, smooth, useNarrow, useSingle } from '../app/platform.ts'
@@ -26,9 +25,8 @@ import { isPrivate, PrivateEmail } from '../reading/Email.tsx'
 import { Button, cx, IconButton, Spinner, useConfirm } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { Remark } from '../ui/Remark.tsx'
-
-/** What someone has typed. It stays when they close the assistant, or go to the settings after an error. */
-const draft = store('')
+import { Steps } from './Steps.tsx'
+import './unsent.ts'
 
 /** A mistake in one chat leaves the others and the rest of the app alone. */
 const Chat = ({ page }: { page?: boolean }) => (
@@ -38,7 +36,7 @@ const Chat = ({ page }: { page?: boolean }) => (
 )
 
 function Talk({ page }: { page?: boolean }) {
-  const { send: waiting, open } = chatPanel.use()
+  const { send: waiting, open, articleId } = chatPanel.use()
   const { chatId, about, turns, isLoading, isBusy, unanswered } = useChat()
   const { data: ai } = useData('ai.state')
   const { data: article } = useData(
@@ -48,7 +46,8 @@ function Talk({ page }: { page?: boolean }) {
   )
   const send = useSend()
   const run = useRun()
-  const text = draft.use()
+  const place = { chatId, articleId }
+  const text = unsentIn(place, unsent.use())
   const talk = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const ready = Boolean(ai?.ready.chat)
@@ -61,12 +60,10 @@ function Talk({ page }: { page?: boolean }) {
   const submit = async (value: string) => {
     const question = value.trim()
     if (!question || isBusy) return
-    if (value === text) draft.set('')
+    if (value === text) keepUnsent(place, '')
     // The keyboard of a phone would cover the answer.
     if (isTouch()) field.current?.blur()
-    // What was typed in the meantime stays below it.
-    if (!(await send(question)))
-      draft.set((now) => (now.trim() ? `${question}\n\n${now}` : question))
+    await send(question)
   }
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: what the app asks for someone is sent once
@@ -125,8 +122,13 @@ function Talk({ page }: { page?: boolean }) {
           </div>
         )}
         {turns.map((turn, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: turns are only ever added
-          <TurnView key={index} turn={turn} isNew={hasNews && index === turns.length - 1}>
+          <TurnView
+            // biome-ignore lint/suspicious/noArrayIndexKey: turns are only ever added
+            key={index}
+            turn={turn}
+            level={page ? 2 : 3}
+            isNew={hasNews && index === turns.length - 1}
+          >
             {unanswered && index === turns.length - 1 && (
               <Remark role="status" label={t('Ask again')} run={() => void submit(unanswered)}>
                 {t('This question has no answer.')}
@@ -158,7 +160,7 @@ function Talk({ page }: { page?: boolean }) {
             className="input !min-h-10 resize-none placeholder:truncate"
             rows={1}
             value={text}
-            onChange={(event) => draft.set(event.target.value)}
+            onChange={(event) => keepUnsent(place, event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()
@@ -264,26 +266,32 @@ const WithoutAi = () => (
 
 const TurnView = ({
   turn: { question, answers },
+  level,
   isNew,
   children,
 }: {
   turn: Turn
+  /** Each question is a heading below the name of the assistant, so that a screen reader finds the next one. */
+  level: 2 | 3
   isNew: boolean
   children?: ReactNode
-}) => (
-  <section className="turn">
-    <p
-      className="max-w-[85%] justify-self-end wrap-anywhere whitespace-pre-wrap rounded-ui bg-raised px-4 py-2.5 leading-relaxed"
-      dir="auto"
-    >
-      {question}
-    </p>
-    {answers.map((answer) => (
-      <Answer key={answer.id} {...answer} isNew={isNew} />
-    ))}
-    {children}
-  </section>
-)
+}) => {
+  const Heading = `h${level}` as const
+  return (
+    <section className="turn">
+      <Heading
+        className="wrap-anywhere max-w-[85%] justify-self-end whitespace-pre-wrap text-pretty rounded-ui bg-raised px-4 py-2.5 leading-relaxed"
+        dir="auto"
+      >
+        {question}
+      </Heading>
+      {answers.map((answer) => (
+        <Answer key={answer.id} {...answer} level={level} isNew={isNew} />
+      ))}
+      {children}
+    </section>
+  )
+}
 
 /**
  * Reads an answer aloud once, when all of it is there. A region that is live would do that with every word: browsers only
@@ -307,7 +315,11 @@ function useSaying({ id, text, steps, isCut, ...now }: Turn['answers'][number], 
   }, [isMine, isWriting, isCut, steps.length])
 }
 
-function Answer({ isNew, ...answer }: Turn['answers'][number] & { isNew: boolean }) {
+function Answer({
+  isNew,
+  level,
+  ...answer
+}: Turn['answers'][number] & { isNew: boolean; level: number }) {
   const { text, steps, pending, isCut, isWriting = false } = answer
   const { chatId } = chatPanel.use()
   const shown = useWriting(text, isWriting)
@@ -316,7 +328,7 @@ function Answer({ isNew, ...answer }: Turn['answers'][number] & { isNew: boolean
   return (
     <div className="grid grid-cols-1 gap-3">
       {shown ? (
-        <AiText text={shown} small />
+        <AiText text={shown} small level={level} />
       ) : (
         isWriting && (
           <span className="flex items-center gap-2 text-muted">
@@ -327,32 +339,13 @@ function Answer({ isNew, ...answer }: Turn['answers'][number] & { isNew: boolean
       {isWhole && isCut && (
         <p className="text-muted text-sm">{t('This answer is not complete.')}</p>
       )}
-      {isWhole && <Steps steps={steps} />}
+      {isWhole && <Steps chatId={chatId} steps={steps} />}
       {isWhole && pending && chatId && (
         <Suspense>
           <Confirm chatId={chatId} pending={pending} />
         </Suspense>
       )}
     </div>
-  )
-}
-
-function Steps({ steps }: { steps: Step[] }) {
-  if (steps.length === 0) return null
-  return (
-    <ul className="grid gap-1 text-muted text-sm">
-      {steps.map((step, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: steps are only ever added
-        <li key={index} className="flex items-start gap-2">
-          {step.failed ? (
-            <X aria-hidden className="mt-0.5 size-4 flex-none text-alert" />
-          ) : (
-            <Check aria-hidden className="mt-0.5 size-4 flex-none text-ai" />
-          )}
-          {stepText(step)}
-        </li>
-      ))}
-    </ul>
   )
 }
 
@@ -377,6 +370,7 @@ function ChatTools({ page }: { page?: boolean }) {
               action: t('Delete'),
             }
             if (!(await confirm(question))) return
+            keepUnsent({ chatId }, '')
             await run('chat.remove', { id: chatId })
             show({})
           }}

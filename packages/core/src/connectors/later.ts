@@ -1,8 +1,9 @@
 import { type Context, UserError } from '../context.ts'
 import { asHtml } from './formats.ts'
+import { isSame } from './repeats.ts'
 import { answerOf, at, basic, bearer, formOf, parsed, request } from './request.ts'
 import { cut, withNote } from './texts.ts'
-import { inGroup, key, type Request } from './types.ts'
+import { inGroup, key, type OutgoingItem, type Request } from './types.ts'
 
 const address = (placeholder: string) => ({ id: 'url', label: 'Address', placeholder })
 
@@ -20,6 +21,16 @@ const fitting = (text: string, most: number) => {
 
 /** A comma starts the next tag there, and the names of rules have some. */
 const inOneWord = (tag: string) => tag.replace(/[\s,]+/g, '-')
+
+interface Saved {
+  id: string | number
+  url: string
+  description?: string
+}
+
+/** Whether the note of an item is there or has room. The person may have saved the same page with another one, which stays. */
+const takesNote = (item: OutgoingItem, note = '') =>
+  !note || isSame(item, { title: item.title, text: `${item.url} ${note}` })
 
 /** Changes an entry that was saved before, and tells whether it is still there. */
 const changeEntry = async (context: Context, address: string, change: Request) =>
@@ -108,6 +119,22 @@ export const later = inGroup({ group: 'later', suggests: { bookmarks: true } }, 
         },
       })
       if (saved?._id) await log.keep(item.id, String(saved._id), '')
+    },
+    async find(context, { key }, item) {
+      const headers = bearer(key)
+      const api = 'https://api.raindrop.io/rest/v1'
+      const { ids = [] } = await answerOf<{ ids?: number[] }>(context, `${api}/import/url/exists`, {
+        headers,
+        json: { urls: [item.url] },
+      })
+      const newest = ids.sort((a, b) => b - a)[0]
+      if (!newest || !item.note) return newest
+      const { item: saved } = await answerOf<{ item: { note?: string } }>(
+        context,
+        `${api}/raindrop/${newest}`,
+        { headers },
+      )
+      return takesNote(item, saved.note) ? newest : undefined
     },
   },
   {
@@ -219,6 +246,17 @@ export const later = inGroup({ group: 'later', suggests: { bookmarks: true } }, 
       // A new bookmark takes no note, only a change does.
       if (item.note) await changeEntry(context, `${bookmarks}/${id}`, change)
     },
+    async find(context, { url = '', key }, item) {
+      const headers = bearer(key)
+      const bookmarks = at(url, '/api/bookmarks')
+      const newest = await answerOf<Saved[]>(context, `${bookmarks}?sort=-created&limit=50`, {
+        headers,
+      })
+      const id = newest.find(({ url }) => url === item.url)?.id
+      if (!id || !item.note) return id
+      const { note } = await answerOf<{ note?: string }>(context, `${bookmarks}/${id}`, { headers })
+      return takesNote(item, note) ? id : undefined
+    },
   },
   {
     id: 'linkwarden',
@@ -258,6 +296,19 @@ export const later = inGroup({ group: 'later', suggests: { bookmarks: true } }, 
         },
       })
       if (response?.id) await log.keep(item.id, String(response.id), url)
+    },
+    async find(context, { url = '', key }, item) {
+      // Without words to look for, it lists the newest 50.
+      const { data } = await answerOf<{ data: { links: Saved[] } }>(
+        context,
+        at(url, '/api/v1/search?sort=0'),
+        { headers: bearer(key) },
+      )
+      const text = withNote({ ...item, note: undefined })
+      return data.links.find(
+        ({ url, description }) =>
+          url === item.url && takesNote(item, description?.replace(text, '').trim()),
+      )?.id
     },
   },
   {

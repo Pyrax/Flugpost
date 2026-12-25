@@ -1,14 +1,15 @@
 import { breathe } from '../breathe.ts'
 import { parseContent } from '../content/nodes.ts'
 import { countWords, escapeHtml, excerpt, toText } from '../content/text.ts'
-import { type System, UserError } from '../context.ts'
+import { type Host, type System, UserError } from '../context.ts'
 import { chunk, first } from '../db.ts'
 import type { ParsedArticle, ParsedFeed } from '../feed/parse.ts'
 import { type Choice, fits, readChoice } from './choice.ts'
 import type { Head, Mailbox } from './imap.ts'
 import { beginningOf, readDesign, readPlain, unfold } from './letter.ts'
+import { type Addresses, describeMissing, loadPictures, type Pictures } from './pictures.ts'
 import { type Post, readAccounts } from './post.ts'
-import { type Contents, contentsOf, type Part } from './structure.ts'
+import { type Contents, contentsOf, namedIn, type Part } from './structure.ts'
 import { charsetIn, decode, unpack } from './words.ts'
 
 /** So many of the newest emails are looked at when a feed begins. */
@@ -36,7 +37,7 @@ interface Feed {
 
 /** Looks for new emails that fit the choice of a feed. */
 export async function visitMail(
-  { db, now }: System,
+  { db, now, host }: System,
   post: Post,
   feed: Feed,
 ): Promise<{ parsed: ParsedFeed; position: string }> {
@@ -52,7 +53,7 @@ export async function visitMail(
     throw new UserError('The mailbox of this feed is no longer connected.')
   return post.use(reader.userId, account, async (mailbox) => {
     const { found, position, waiting, isWell } = await lookFor(mailbox, choice, feed.etag ?? '')
-    const articles = await readAll(mailbox, found)
+    const articles = await readAll(mailbox, found, host)
     const later = stillWaiting(mailbox, waiting, now(), isWell ? patience : Infinity)
     const here = articles.filter((_, index) => !later.has((found[index] as Head).uid))
     if (articles.length > 0 && here.length === 0) assertWell(mailbox, waiting)
@@ -132,11 +133,11 @@ export async function lookBack(mailbox: Mailbox, choice: Choice, newest: Head[])
   })
 }
 
-async function readAll(mailbox: Mailbox, heads: Head[]): Promise<ParsedArticle[]> {
+async function readAll(mailbox: Mailbox, heads: Head[], host: Host): Promise<ParsedArticle[]> {
   const structures = await mailbox.structures(heads.map(({ uid }) => uid))
   const letters = heads.map((head) => {
     const structure = structures.get(head.uid)
-    return { head, contents: structure && contentsOf(structure) }
+    return { head, structure, contents: structure && contentsOf(structure) }
   })
   // Most emails keep their text at the same place, so one question brings it for several.
   const texts = new Map<string, Uint8Array>()
@@ -150,28 +151,38 @@ async function readAll(mailbox: Mailbox, heads: Head[]): Promise<ParsedArticle[]
     ))
       for (const [uid, bytes] of await mailbox.parts(uids, path, longest))
         texts.set(`${uid} ${path}`, bytes)
-  const articles: ParsedArticle[] = []
+  const readings: (Reading | undefined)[] = []
   for (const { head, contents } of letters) {
     const bytesAt = (path: string) => texts.get(`${head.uid} ${path}`)
     // Some emails have no text. This one has, but the server keeps it back.
     const isRefused =
       mailbox.refused.has(head.uid) && !contents?.texts.some(({ path }) => bytesAt(path))
-    articles.push(toArticle(head, isRefused ? undefined : contents && read(contents, bytesAt)))
+    readings.push(isRefused ? undefined : contents && read(contents, bytesAt))
     await breathe()
   }
-  return articles
+  const pictures = await loadPictures(
+    mailbox,
+    letters.map(({ head, structure }, index) => ({
+      uid: head.uid,
+      addresses: readings[index]?.addresses ?? new Map(),
+      named: structure ? namedIn(structure) : [],
+    })),
+    host,
+  )
+  return heads.map((head, index) => toArticle(head, readings[index], pictures[index]))
 }
 
 const locked = 'This email is encrypted. Only the mail program that has its key can show it.'
 const signed =
   'This email is signed in a way that Flugpost cannot open. Your mail program may show it.'
-const inside = 'Only your mail program shows the pictures that came with this email.'
+const missing = 'Not all pictures that came with this email are here. Your mail program shows them.'
 const strange =
   'This email is built in a way that Flugpost cannot read. Your mail program may show it.'
 
 interface Reading {
   content: string
   preview?: string
+  addresses?: Addresses
 }
 
 /** Nothing when the email is broken. It must not keep the others away. */
@@ -180,18 +191,19 @@ function read(
   bytesAt: (path: string) => Uint8Array | undefined,
 ): Reading | undefined {
   try {
-    const parts = texts.map((part) => readPart(part, bytesAt(part.path)))
+    const addresses: Addresses = new Map()
+    const parts = texts.map((part) => readPart(part, addresses, bytesAt(part.path)))
     return {
       content: [
         ...parts.map(({ html }) => html),
         isLocked && `<p>${locked}</p>`,
         isSigned && `<p>${signed}</p>`,
-        parts.some(({ hasPictures }) => hasPictures) && `<p>${inside}</p>`,
         files.length > 0 && `<p>📎 ${escapeHtml(files.join(', '))}</p>`,
       ]
         .filter(Boolean)
         .join(''),
       preview: parts.find((part) => part.preview.length > 20)?.preview,
+      addresses,
     }
   } catch {
     return undefined
@@ -200,19 +212,23 @@ function read(
 
 function toArticle(
   { sign, subject, from, sentAt }: Head,
-  { content, preview }: Reading = { content: `<p>${strange}</p>` },
+  { content: html, preview, addresses }: Reading = { content: `<p>${strange}</p>` },
+  pictures?: Pictures,
 ): ParsedArticle {
+  const isWhole = (addresses?.size ?? 0) === (pictures?.size ?? 0)
+  const content = describeMissing(html, pictures)
   const text = toText(parseContent(content))
   return {
     guid: sign,
     title: subject || excerpt(text, 90) || from.name || from.address,
     excerpt: excerpt(preview ?? beginningOf(content)),
-    content,
+    content: isWhole ? content : `${content}<p>${missing}</p>`,
     text,
     author: from.name || from.address || undefined,
     tags: [],
     words: countWords(text),
     publishedAt: sentAt,
+    pictures,
   }
 }
 
@@ -225,10 +241,10 @@ export const stillFits = (
   return fits(choice, { from: { name: author ?? '', address }, subject })
 }
 
-function readPart(part: Part, bytes?: Uint8Array) {
+function readPart(part: Part, addresses: Addresses, bytes?: Uint8Array) {
   const { type, encoding, charset, isFlowed, isGlued, subject } = part
   const title = subject ? `<h2>${escapeHtml(subject)}</h2>` : ''
-  const nothing = { html: title, preview: '', hasPictures: false }
+  const nothing = { html: title, preview: '' }
   if (!bytes) return nothing
   const letters = unpack(bytes, encoding)
   // Servers say us-ascii when the email says nothing.
@@ -236,6 +252,6 @@ function readPart(part: Part, bytes?: Uint8Array) {
   const text = decode(letters, type === 'text/html' && !isSaid ? charsetIn(letters) : charset)
   if (type !== 'text/html')
     return { ...nothing, html: title + readPlain(isFlowed ? unfold(text, isGlued) : text) }
-  const { html, ...more } = readDesign(text)
-  return { html: title + html, ...more }
+  const { html, preview } = readDesign(text, addresses)
+  return { html: title + html, preview }
 }

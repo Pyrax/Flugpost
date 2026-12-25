@@ -14,7 +14,7 @@ import {
 } from 'react'
 import { find, lose, useLost } from '../app/lost.ts'
 import { photoFrom } from '../app/photos.ts'
-import { platform } from '../app/platform.ts'
+import { platform, rescueFrom } from '../app/platform.ts'
 import { navigate, pathOf, type Route, readRoute, useLayer } from '../app/router.ts'
 import { textOf } from '../client/text.ts'
 
@@ -141,13 +141,14 @@ export function Empty({
 }
 
 export function Problem({ error, retry }: { error: Error; retry?: () => void }) {
+  const help = rescueFrom(error) ?? retry
   return (
     <Empty
       title={t('This did not load')}
       action={
-        retry && (
-          <Button look="solid" onClick={retry}>
-            {t('Try again')}
+        help && (
+          <Button look="solid" onClick={help}>
+            {t(help === retry ? 'Try again' : 'See what helps')}
           </Button>
         )
       }

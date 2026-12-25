@@ -180,11 +180,14 @@ const voids = new Set<string>(['br', 'hr', 'img', 'embed'])
 /** Longer than any article. */
 const longest = 2_000_000
 
+/** Stands for a picture that came along with an email, see mail/pictures.ts. No browser can load it. */
+export const isInside = (url: string) => /^cid:\d+$/.test(url)
+
 /** `mayShow` decides about the address of each picture and sound. */
 export function parseContent(
   source: string,
   baseUrl?: string | null,
-  mayShow: (url: string) => boolean = () => true,
+  mayShow: (url: string) => boolean = (url) => !isInside(url),
 ): Node[] {
   const text = source.slice(0, longest)
   // What is nested to keep this app busy is shown as plain text.
@@ -307,7 +310,10 @@ function buildPicture(
   const { width = '', height = '', alt, title } = attributes
   if (isUnseen(attributes)) return undefined
   const address = lateSource(attributes) ?? attributes.src
-  const src = safeUrl(address, baseUrl) ?? safeUrl(largest(attributes.srcset), baseUrl)
+  const src =
+    safeUrl(address, baseUrl) ??
+    safeUrl(largest(attributes.srcset), baseUrl) ??
+    (address && isInside(address) ? address : undefined)
   if (!src) return undefined
   return {
     tag: 'img',

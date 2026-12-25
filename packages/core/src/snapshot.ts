@@ -7,6 +7,7 @@ import type { Db } from './db.ts'
 import { realId } from './id.ts'
 import { isNoMail } from './mail/privacy.ts'
 import { rulesToSend } from './mail/rules.ts'
+import { readOriginals } from './originals.ts'
 import { pluginsKey } from './plugins.ts'
 import { changedVersions, sentVersions } from './versions.ts'
 
@@ -44,6 +45,8 @@ const snapshotSchema = z.object({
   savedAt: stamp,
   /** Only what is new, see parts.ts. */
   isPart: z.boolean().optional(),
+  /** The device that says this, or that a server knows of, when its AI works by itself. See thinkers.ts. */
+  thinker: z.string().max(60).optional(),
   folders: z.array(
     z.object({
       id: z.string(),
@@ -164,6 +167,13 @@ const snapshotSchema = z.object({
     .optional(),
   /** For articles with versions: since when the text is known that was read last. */
   readTexts: z.array(z.tuple([z.string(), stamp])).optional(),
+  /**
+   * article id, whether its original title is wanted in place of the one by an AI, chosen at. A longer mark would be
+   * refused by the versions of Flugpost that do not know of it.
+   */
+  originals: z
+    .array(z.tuple([z.string(), z.union([z.literal(0), z.literal(1)]), stamp]))
+    .optional(),
   /** What an AI wrote lately, so that a phone shows the work of a computer or server. */
   aiTexts: z.array(aiText.extend({ id: z.string() })),
   summaries: z.array(
@@ -206,7 +216,10 @@ export function checkSnapshot(data: unknown, problem: string): Snapshot {
   throw new UserError(problem)
 }
 
-/** Kept on the device: secrets, times that only make sense here, and plugins, which are code a person allowed there. */
+/**
+ * Kept on the device: secrets, times that only make sense here, and plugins, which are code a person allowed there. The
+ * others only learn their names, see extras.ts.
+ */
 export const isPrivate = (key: string) =>
   key.startsWith('secret:') ||
   key.startsWith('device:') ||
@@ -214,6 +227,8 @@ export const isPrivate = (key: string) =>
   key === 'news-sent' ||
   // Of two devices in different places, each would write its own again and again.
   key === 'timeZone' ||
+  // Each phone has a contract of its own.
+  key === 'wifiOnly' ||
   // A folder of this device.
   key === 'markdown.folder' ||
   key === pluginsKey
@@ -416,6 +431,8 @@ function readAll(db: Db, userId: string, now: number, span: Span, idOf: (id: str
       keptSince,
     ]),
     isRecent ? changedVersions(db, userId, span.since) : sentVersions(db, userId, today),
+    // There are few of them, and the article may be a bookmark from years ago.
+    readOriginals(db, userId, keptSince),
   ])
 }
 
@@ -427,8 +444,18 @@ export async function takeSnapshot(
   span: Span = { days: sentDays },
   idOf = realId,
 ): Promise<Snapshot> {
-  const [folders, feeds, settings, rules, states, bookmarks, texts, summaries, versions] =
-    await readAll(db, userId, now, span, idOf)
+  const [
+    folders,
+    feeds,
+    settings,
+    rules,
+    states,
+    bookmarks,
+    texts,
+    summaries,
+    versions,
+    originals,
+  ] = await readAll(db, userId, now, span, idOf)
   return {
     format: 'flugpost',
     version: 1,
@@ -482,6 +509,7 @@ export async function takeSnapshot(
     readTexts: states
       .flatMap(({ texts }) => JSON.parse(texts) as [string, number][])
       .map(([id, at]) => [idOf(id), at]),
+    originals: originals.map(([id, ...choice]) => [idOf(id), ...choice]),
     aiTexts: texts.map((row) => ({
       id: idOf(row.article_id),
       title: row.title,

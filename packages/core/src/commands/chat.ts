@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { type Chat, confirm, readChat, send, stopAnswer } from '../ai/chat.ts'
+import { type Chat, confirm, readChat, send, stopAnswer, undo } from '../ai/chat.ts'
 import { type Command, command, UserError } from '../context.ts'
 import { first } from '../db.ts'
 
@@ -57,6 +57,16 @@ export const chatCommandsOf = (registry: () => Record<string, Command>) => ({
     access: 'person',
     input: z.object({ chatId: z.string(), callIds: z.array(z.string()) }),
     run: (context, { chatId, callIds }) => confirm(context, registry(), chatId, callIds),
+  }),
+  'chat.undo': command({
+    summary: 'Take back what the assistant did in some steps of a chat',
+    effect: 'write',
+    access: 'person',
+    input: z.object({
+      chatId: z.string(),
+      steps: z.array(z.string()).describe('What "undo" says in these steps'),
+    }),
+    run: (context, { chatId, steps }) => undo(context, registry(), chatId, steps),
   }),
   'chat.remove': command({
     summary: 'Delete a chat',

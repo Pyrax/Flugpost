@@ -27,3 +27,16 @@ export function inTurn<Result>(
   result.then(leave, leave)
   return result
 }
+
+/** A failure counts as done, and whoever waits for the work itself hears of it. */
+export async function isDoneIn(work: Promise<unknown>, time: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const isLate = new Promise<false>((done) => {
+    timer = setTimeout(done, time, false)
+  })
+  const isDone = work.then(
+    () => true,
+    () => true,
+  )
+  return Promise.race([isDone, isLate]).finally(() => clearTimeout(timer))
+}

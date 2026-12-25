@@ -3,7 +3,7 @@ import { clouds, registrationOf, SignedOutError } from './clouds/index.ts'
 import type { CloudKind, Invitation } from './clouds/types.ts'
 import { type Context, UserError } from './context.ts'
 import type { Db } from './db.ts'
-import { exchange, keepProgress, noServer } from './exchange.ts'
+import { exchange, keepProgress } from './exchange.ts'
 import { isUntrusted, noTrust } from './http.ts'
 import { isHeldUp, isWebPage, onlineSince, signInFirst } from './online.ts'
 import {
@@ -18,6 +18,7 @@ import {
   whoAnswers,
   writePlace,
 } from './places.ts'
+import { noServer, refusal } from './server.ts'
 import { readValue, saveValue } from './settings.ts'
 import { inTurn } from './turns.ts'
 
@@ -36,13 +37,21 @@ export async function connect(context: Context, chosen: Place): Promise<SyncStat
   return syncState(context)
 }
 
+/** Only one at a time uses a place. Whoever did so before may have brought new tokens. */
+export const inRound = <Result>(
+  context: Context,
+  id: string | undefined,
+  run: (place: Place) => Promise<Result>,
+): Promise<Result | undefined> =>
+  inTurn(context, `round ${id}`, async () => {
+    const place = await readPlace(context)
+    // Otherwise the person chose another one.
+    return place && place.id === id ? run(place) : undefined
+  })
+
 /** `isAsked` when a person wants it, and `met` when someone else answers there now. See `Round` for both. */
 export async function syncNow(context: Context, isAsked = true, met?: string): Promise<SyncState> {
-  const id = (await readPlace(context))?.id
-  await inTurn(context, `round ${id}`, async () => {
-    // The round before may have brought new tokens, or the person chose another place.
-    const place = await readPlace(context)
-    if (!place || place.id !== id) return
+  await inRound(context, (await readPlace(context))?.id, async (place) => {
     const before = (await readProgress(context)) ?? { at: 0 }
     // On Android, the background may have done a round of its own while the window slept in the middle of this one.
     const isWanted = async () =>
@@ -103,7 +112,7 @@ async function keyFor(
   if (response.ok && isWebPage(response.text))
     throw new UserError((await isHeldUp(context, url)) ? signInFirst : noServer(url))
   const { key } = (response.ok ? JSON.parse(response.text) : {}) as { key?: string }
-  if (!key) throw new UserError(`The server answered with error ${response.status}.`)
+  if (!key) throw refusal(response, context.now())
   return key
 }
 
@@ -139,12 +148,14 @@ export async function syncIfDue(context: Context, pause = 5 * minute): Promise<v
   await inTurn(context, 'due', async () => {
     const place = await readPlace(context)
     if (!place) return
-    const { at = 0, error, signedOut, refusals } = (await readStatus(context)) ?? {}
+    const status = await readStatus(context)
+    const { at = 0, error, signedOut, refusals, limitedUntil = 0 } = status ?? {}
     const isRefused = signedOut || refusals
+    const isLimited = context.now() < limitedUntil
     // An error from before the network was back says nothing now.
     const isOver = error && at < (onlineSince.get(context.db) ?? 0)
     // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
-    const every = isRefused ? day : isOver ? 0 : pause
+    const every = isRefused ? day : isLimited ? 60 * minute : isOver ? 0 : pause
     // A time that lies ahead is from a clock that was wrong for a moment.
     if (Math.abs(context.now() - at) >= every) return syncNow(context, false)
     const met = isRefused && (await meet(context, place, pause, refusals))

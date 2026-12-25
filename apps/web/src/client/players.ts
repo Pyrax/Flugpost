@@ -69,6 +69,12 @@ function follow(player: HTMLMediaElement, title: string, report: (error: unknown
     timer = undefined
     waiting.delete(player)
   }
+  const rest = () => {
+    isWanted = false
+    stopWaiting()
+    settle(sound)
+    player.pause()
+  }
   const goBack = () => {
     if (place !== undefined && player.currentTime !== place) player.currentTime = place
   }
@@ -90,7 +96,10 @@ function follow(player: HTMLMediaElement, title: string, report: (error: unknown
     isNews = false
     tries = isWanted ? tries + 1 : 0
     if (isWanted) {
-      waiting.add(player)
+      waiting.set(player, () => {
+        rest()
+        tell()
+      })
       timer = setTimeout(goOn, pause)
     }
   }
@@ -142,12 +151,7 @@ function follow(player: HTMLMediaElement, title: string, report: (error: unknown
       isWanted = true
       goOn()
     },
-    rest() {
-      isWanted = false
-      stopWaiting()
-      settle(sound)
-      player.pause()
-    },
+    rest,
     go,
     skip: (by) => go((place ?? player.currentTime) + by),
   }

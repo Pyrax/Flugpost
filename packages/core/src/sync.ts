@@ -14,6 +14,7 @@ import { realId } from './id.ts'
 import { rulesToTake } from './mail/rules.ts'
 import { hasMutes, muteAgain } from './muting.ts'
 import { takeNotes } from './notes.ts'
+import { originalStatement } from './originals.ts'
 import { withoutKnown } from './parts.ts'
 import { forgetVisits } from './prune.ts'
 import { isAlone } from './readers.ts'
@@ -72,6 +73,7 @@ export async function mergeSnapshot(
     ...versions,
     // A backup brings no news.
     ...aiTextStatements(userId, texts, new Set(restores ? [] : titled)),
+    originalStatement(userId, originalsIn(snapshot, news, texts)),
     ...summaryStatements(userId, news.summaries, restores),
   ])
   // The versions of an article may have come in a round before its mark.
@@ -87,6 +89,15 @@ export async function mergeSnapshot(
   if (titled.length > 0 && (await hasMutes(context))) await muteAgain(context, titled)
   return (await newest(db, userId, news)) !== before
 }
+
+const originalsIn = (snapshot: Snapshot, news: Snapshot, texts: SentText[]) =>
+  snapshot.originals
+    ? (news.originals ?? [])
+    : // Older versions tell no choice, and show what someone had an AI write.
+      texts.flatMap(
+        ({ id, content, createdAt }): NonNullable<Snapshot['originals']> =>
+          content ? [[id, 0, createdAt]] : [],
+      )
 
 /** SQL for whether an entry of the snapshot beats the one that is here. */
 const isNewer = (table: string, restores: boolean, time = 'updated_at') =>
@@ -528,8 +539,8 @@ function aiTextStatements(userId: string, news: SentText[], unheard: Set<string>
       content_model = CASE WHEN ${isWanted} THEN excluded.content_model ELSE coalesce(content_model, excluded.content_model) END,
       content_prompt = CASE WHEN ${isWanted} THEN excluded.content_prompt ELSE coalesce(content_prompt, excluded.content_prompt) END,
       excerpt = coalesce(iif(${isWanted}, excluded.excerpt, NULL), excerpt),
-      -- Whoever asked for it wants to see it, and it follows the wishes of one person.
-      hidden = iif(${isWanted}, 0, hidden), shared = iif(${isWanted}, 0, shared)`,
+      -- It follows the wishes of one person.
+      shared = iif(${isWanted}, 0, shared)`,
       params: [
         userId,
         text.id,
@@ -672,7 +683,7 @@ async function newest(db: Db, userId: string, snapshot: Snapshot): Promise<strin
     summaries: 'created_at',
   }
   const long = {
-    marks: 'updated_at + bookmark_changed_at + note_changed_at',
+    marks: 'updated_at + bookmark_changed_at + note_changed_at + original_changed_at',
     ai_texts: 'created_at',
     versions: 'at + ifnull(back_at, 0)',
   }

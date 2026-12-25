@@ -1,10 +1,11 @@
-import { clouds, FullError, SignedOutError } from './clouds/index.ts'
+import { clouds, FullError, LimitError, SignedOutError } from './clouds/index.ts'
 import type { CloudKind, Tokens } from './clouds/types.ts'
 import { type Context, type System, UserError } from './context.ts'
 import { isUntrusted, noTrust } from './http.ts'
 import { newId } from './id.ts'
 import type { Told } from './parts.ts'
-import { readValue, writeValue } from './settings.ts'
+import { readValue, saveValue, writeValue } from './settings.ts'
+import { inTurn } from './turns.ts'
 
 /** Where devices meet. Each place holds snapshots and needs no other service from Flugpost. */
 export type Place = {
@@ -35,9 +36,11 @@ export interface SyncState {
   signedOut?: boolean
   /** Nothing from this device arrives any more, until the person makes room. */
   isFull?: boolean
+  /** A server on Cloudflare has done what it may in a day, and goes on at this time. */
+  limitedUntil?: number
 }
 
-export type Problem = Pick<SyncState, 'error' | 'signedOut' | 'isFull'> & {
+export type Problem = Pick<SyncState, 'error' | 'signedOut' | 'isFull' | 'limitedUntil'> & {
   /** Who did not let the device in, see `whoAnswers`, and when. */
   refusals?: Record<string, number>
 }
@@ -91,6 +94,16 @@ export async function readStatus({ db, userId }: Context) {
   )
   return row && (JSON.parse(row.value) as Status | null)
 }
+
+/** What this device is called among those of the person. `anew` is for one whose database is a copy of another one. */
+export const deviceId = (context: Context, anew = false): Promise<string> =>
+  inTurn(context, 'device:id', async () => {
+    const { db, userId, now } = context
+    const known = anew ? undefined : await readValue<string>(db, userId, 'device:id')
+    const id = known ?? newId(now())
+    if (!known) await saveValue(context, 'device:id', id)
+    return id
+  })
 
 const readArrivals = ({ db, userId }: Context) =>
   readValue<Record<string, number>>(db, userId, 'device:arrivals')
@@ -157,7 +170,7 @@ const accountOf = (place: Place) =>
 export async function syncState(context: Context): Promise<SyncState> {
   const [place, progress] = await Promise.all([readPlace(context), readStatus(context)])
   if (!place) return {}
-  const { at, error, signedOut, isFull } = progress ?? {}
+  const { at, error, signedOut, isFull, limitedUntil } = progress ?? {}
   return {
     kind: place.kind,
     name: nameOf(place),
@@ -167,6 +180,7 @@ export async function syncState(context: Context): Promise<SyncState> {
     error,
     signedOut,
     isFull,
+    limitedUntil,
   }
 }
 
@@ -208,4 +222,5 @@ export const problemOf = (place: Place, error: unknown): Problem => ({
           : `${place.kind === 'webdav' ? 'The storage' : nameOf(place)} could not be reached.`,
   signedOut: error instanceof SignedOutError || undefined,
   isFull: error instanceof FullError || undefined,
+  limitedUntil: error instanceof LimitError ? error.until : undefined,
 })

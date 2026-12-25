@@ -112,12 +112,22 @@ const getSettings = command({
   run: ({ db, userId }) => readSettings(db, userId),
 })
 
+/** Anywhere else it would do nothing, and nobody could see why. */
+function assertTellsNetwork({ host }: Context, { wifiOnly }: { wifiOnly?: boolean }) {
+  if (wifiOnly && !host.isOnWifi)
+    throw new UserError('Only the app on a phone can load news only on Wi-Fi.')
+}
+
 const updateSettings = command({
   summary: 'Change one or more settings. Leave out what should stay the same.',
   effect: 'write',
   input: settingsPatch,
-  check: async (context, { theme }) => theme && assertTheme(context, theme),
+  async check(context, input) {
+    assertTellsNetwork(context, input)
+    if (input.theme) await assertTheme(context, input.theme)
+  },
   async run(context, input) {
+    assertTellsNetwork(context, input)
     const { db, userId, now, changed } = context
     const time = now()
     const statements: Statement[] = settingRows(input).map(([key, value]) =>

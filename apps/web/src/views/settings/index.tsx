@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronRight } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { platform } from '../../app/platform.ts'
 import { goBack, pathOf } from '../../app/router.ts'
+import { usePageTitle } from '../../app/title.ts'
 import { Button, cx } from '../../ui/index.tsx'
 import { Waiting } from '../../ui/Waiting.tsx'
 import { Ai } from './Ai.tsx'
@@ -68,11 +69,14 @@ export function SettingsView({ id }: { id?: string }) {
   ]
   const open = sections.find(([name]) => name === id)
   const [current, title, Body] = open ?? (sections[0] as Page)
+  usePageTitle(open ? `${t(title)} · ${t('Settings')}` : t('Settings'))
   return (
     <div className="split settings" data-open={Boolean(open)}>
       <section className="pane list" aria-label={t('Settings')}>
         <header className="pane-head">
-          <h1 className="head text-lg">{t('Settings')}</h1>
+          <h1 tabIndex={open ? undefined : -1} className="head text-lg outline-none">
+            {t('Settings')}
+          </h1>
         </header>
         <nav className="pane-scroll p-2.5" aria-label={t('Settings')}>
           {sections.map(([name, label]) => (
@@ -112,7 +116,9 @@ export function SettingsView({ id }: { id?: string }) {
         </div>
         <div className="pane-scroll" key={current}>
           <div className="settings-body">
-            <h1 className="head text-3xl">{t(title)}</h1>
+            <h1 tabIndex={open ? -1 : undefined} className="head text-3xl outline-none">
+              {t(title)}
+            </h1>
             {Note && <Note page={current} />}
             <Body />
           </div>

@@ -14,6 +14,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createEngine, type Host, httpOver, UserError } from '@flugpost/core'
 import { hasUsers } from '@flugpost/core/accounts'
+import { storageTrouble } from '@flugpost/core/db'
 import { fieldsOf } from '@flugpost/core/fields'
 import { migrate } from '@flugpost/core/schema'
 import { openNodeDb } from '@flugpost/core/sqlite-node'
@@ -54,7 +55,7 @@ if (task && !existsSync(file))
   stop(`There is no database at ${file}. Set FLUGPOST_DATA to the folder that the server uses.`)
 
 await mkdir(config.data, { recursive: true })
-const db = openNodeDb(file)
+const db = open()
 // It holds the keys of connected services, so other accounts of this computer cannot read it.
 await chmod(file, 0o600).catch(() => {})
 if (config.folder)
@@ -64,7 +65,7 @@ if (config.folder)
     ),
   )
 // The keys for push are in the database, so its tables must exist first.
-await migrate(db)
+await migrate(db).catch(explain)
 
 for (const name of config.programs)
   if (!isInstalled(name)) console.warn(`Flugpost cannot find ${name} (FLUGPOST_PROGRAMS).`)
@@ -188,6 +189,22 @@ function read() {
   } catch (error) {
     return stop((error as Error).message)
   }
+}
+
+function open() {
+  try {
+    return openNodeDb(file)
+  } catch (error) {
+    return explain(error)
+  }
+}
+
+function explain(error: unknown): never {
+  if (storageTrouble(error) === 'damaged')
+    stop(
+      `The database at ${file} is damaged. To bring a backup back, run the server once with: restore FILE. The damaged file is kept.`,
+    )
+  throw error
 }
 
 function stop(problem: string): never {

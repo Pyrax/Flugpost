@@ -108,15 +108,40 @@ describe('reading emails', () => {
     expect(performance.now() - start).toBeLessThan(3000)
   })
 
-  test('describes the pictures that came along, because only the text is loaded', () => {
-    const { html, hasPictures } = readDesign(
-      '<p>Look:</p><img src="cid:one" alt="The winner"><img src="data:image/png;base64,AA=="><p>Bye</p>',
+  test('reads thousands of pictures from inside as fast as those from the web', () => {
+    const timeOf = (start: string) => {
+      const pictures = Array.from({ length: 25_000 }, (_, id) => `<img src=${start}${id}>`).join('')
+      const begin = performance.now()
+      readDesign(pictures)
+      return performance.now() - begin
+    }
+    expect(timeOf('cid:')).toBeLessThan(3 * timeOf('http://a.b/'))
+  })
+
+  test('knows the pictures that came along only by their numbers', () => {
+    const pictures = new Map<string, number>()
+    const read = (source: string) => readDesign(source, pictures).html.replace(/\s+/g, ' ')
+    const written = 'data:image/png;base64,AA=='
+    expect(
+      read(`<p>Look:</p><img src="cid:one" alt="The winner" srcset="https://t.example/x 2x">
+        <img src="${written}"><img src=" cid:one " width="300" height="200"><p>Bye</p>`),
+    ).toBe(
+      '<p>Look:</p><img src="cid:1" alt="The winner"><img src="cid:2"><img src="cid:1" width="300" height="200"><p>Bye</p>',
     )
-    expect(html.replace(/\s+/g, ' ')).toBe('<p>Look:</p><p> The winner </p><p>Bye</p>')
-    expect(hasPictures).toBe(true)
-    const logo =
-      '<img src="cid:logo" width="32" height="32" alt="Logo"><img src="https://a.example/">'
-    expect(readDesign(logo).hasPictures).toBe(false)
+    expect([...pictures.keys()]).toEqual(['cid:one', written])
+    // What only looks like one from inside, or stands for something in another email, is none.
+    for (const src of [
+      '//t.example/x',
+      'blob:https://t.example/x',
+      'file:///x',
+      'x.png',
+      'ci\nd:1',
+    ])
+      expect(read(`Hi <img src="${src}" alt="there">`)).toBe('<p>Hi there </p>')
+    read('<img src="cid:logo" width="32" height="32" alt="Logo">')
+    expect(pictures.size).toBe(2)
+    // A feed from the web has none either.
+    expect(parseContent('<p>Hi</p><img src="cid:1">')).toHaveLength(1)
   })
 
   test('prefers the design to the plain text and names the files', () => {

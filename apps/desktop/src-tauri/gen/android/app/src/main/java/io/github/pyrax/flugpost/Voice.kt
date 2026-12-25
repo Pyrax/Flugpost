@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
@@ -56,6 +57,10 @@ object Voice : Playing {
     private var voice: TextToSpeech? = null
     private var focus: AudioFocusRequest? = null
 
+    /** When the timer lets it fall silent, on the clock since the start of the phone. Zero is never. */
+    private var sleepAt = 0L
+    private val isTimeOver get() = sleepAt != 0L && SystemClock.elapsedRealtime() >= sleepAt
+
     fun read(context: Context, next: Reading) = main.post {
         app = context
         // While something else has the sound, the new text has to ask for it anew.
@@ -86,6 +91,9 @@ object Voice : Playing {
     /** A new speed counts from the next portion on. */
     fun pace(rate: Float) = main.post { reading?.rate = rate }
 
+    /** The podcasts of the page look at the timer there, because a page that is heard stays awake. */
+    fun sleep(after: Long) = main.post { sleepAt = if (after == 0L) 0L else SystemClock.elapsedRealtime() + after }
+
     fun stop() = main.post { end() }
 
     /** The page keeps the place, in case it was a mistake. */
@@ -105,6 +113,8 @@ object Voice : Playing {
         if (isBesideSound) Sound.rest()
         if (!listenToOthers(if (isBesideSound) AudioManager.AUDIOFOCUS_GAIN else AudioManager.AUDIOFOCUS_GAIN_TRANSIENT))
             return pause()
+        // It ran out in a break, and now someone wants to hear more.
+        if (isTimeOver) sleepAt = 0L
         now.isPaused = false
         now.isInterrupted = false
         playSilence()
@@ -147,6 +157,11 @@ object Voice : Playing {
         if (text == null) {
             tell(now, "over")
             return end()
+        }
+        // Not in the middle of a sentence.
+        if (isTimeOver) {
+            sleepAt = 0L
+            return pause()
         }
         val mine = ++turn
         val from = now.spoken

@@ -2,6 +2,7 @@ import { useData } from '@flugpost/app/data'
 import { editedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { onlyUnread, searchExamples, useEmptyReason, useSearchHint } from '@flugpost/app/lists'
+import { useWaitsForWifi } from '@flugpost/app/pictures'
 import { ruleAbout } from '@flugpost/app/rule-about'
 import { useRules } from '@flugpost/app/rules'
 import { swipes } from '@flugpost/app/swipes'
@@ -27,6 +28,7 @@ function howToBookmark() {
 export function NothingHere({ route }: { route: Route }) {
   const { isWaiting, isEmptyFolder, isLeft, isGone, broken } = useEmptyReason(route)
   const isFiltered = onlyUnread.use()
+  const waitsForWifi = useWaitsForWifi()
   const { data } = useData('feeds.list')
   if (data?.feeds.length === 0 && ['unread', 'all', 'folder'].includes(route.view))
     return (
@@ -81,7 +83,11 @@ export function NothingHere({ route }: { route: Route }) {
             <Button onClick={() => navigate({ view: 'all' })}>{t('Show all articles')}</Button>
           }
         >
-          {t('New articles appear here as they arrive.')}
+          {t(
+            waitsForWifi
+              ? 'New articles wait for Wi-Fi. Pull the page down to load them now.'
+              : 'New articles appear here as they arrive.',
+          )}
         </Empty>
       )
     case 'bookmarks':

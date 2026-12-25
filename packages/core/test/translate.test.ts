@@ -254,6 +254,21 @@ test('goes on when a model reaches its longest answer, and never saves half an a
   })
 })
 
+test('goes on with a version that broke off, and keeps what is finished of it', async () => {
+  const replies: Reply[] = [
+    { content: '{"text": "Der Pool ist zu.\\n\\nEr hat Risse.\\n\\nEs fehlt an', end: 'break' },
+    '{"text": "Es fehlt an Geld."}',
+  ]
+  const { fetch, asked } = slowAi(() => replies.shift() ?? '')
+  const { client, idOf } = await withArticles({ fetch })
+  await client.call('ai.connect', connect)
+  const wish = { id: idOf('Pool closes'), style: 'shorten' } as const
+  await expect(client.call('articles.rewrite', wish)).rejects.toMatchObject({ status: 503 })
+  const { change } = await client.call('articles.rewrite', wish)
+  expect(change?.content).toBe('Der Pool ist zu.\n\nEr hat Risse.\n\nEs fehlt an Geld.')
+  expect(asked.at(-1)?.before).toBe(JSON.stringify({ text: 'Der Pool ist zu.\n\nEr hat Risse.' }))
+})
+
 test('a new start of the app still knows the finished parts of a long text', async () => {
   const { engine } = await setup({})
   const context = { ...engine.system, userId: 'me' } as Context

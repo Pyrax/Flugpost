@@ -1,4 +1,5 @@
 import { t } from '@flugpost/app/language'
+import { stopIn } from '@flugpost/core/stop'
 import { type FormEvent, useEffect, useState } from 'react'
 import { isTouch } from '../app/platform.ts'
 import { navigate, useRoute } from '../app/router.ts'
@@ -33,7 +34,10 @@ async function send(path: string, body: object): Promise<string | undefined> {
   try {
     const response = await post(path, body)
     if (response.ok) return undefined
-    return ((await response.json()) as { error?: string }).error ?? t('The server had a problem.')
+    const text = await response.text()
+    const stop = stopIn(text, Date.now())
+    if (stop?.kind === 'limit') return (await import('@flugpost/app/stopped')).limitText(stop)
+    return (JSON.parse(text) as { error?: string }).error ?? t('The server had a problem.')
   } catch {
     return t('There is no connection to your server.')
   }

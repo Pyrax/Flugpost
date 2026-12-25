@@ -18,11 +18,12 @@ import {
   withBefore,
   withTitles,
 } from './judging.ts'
+import { keepPictures } from './mail/pictures.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
 import { movingNotes } from './notes.ts'
 import { pastOf } from './past.ts'
 import { longestKeep } from './prune.ts'
-import { isAlone, oldRead } from './readers.ts'
+import { isAlone, oldRead, unlessMarked } from './readers.ts'
 import { ruleStatements, rulesFor } from './rulings.ts'
 import { indexAgainStatement, indexStatement } from './search.ts'
 import { readTerms, Stories, type StoryItem, termsOf, writeTerms } from './stories.ts'
@@ -144,7 +145,7 @@ export async function storeArticles(
     // only new articles get one, and the app may be closed in between.
     ...[...past.old].map(([userId, ids]) => ({
       sql: `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT ?, value, 1, 0 FROM json_each(?) WHERE true
-        ON CONFLICT DO NOTHING`,
+        ${unlessMarked}`,
       params: [userId, JSON.stringify([...ids])],
     })),
     // The same goes for what the rules say.
@@ -165,6 +166,7 @@ export async function storeArticles(
     ...rest,
   ]
   const store = async () => {
+    await keepPictures(db, fresh)
     await runAll(db, statements)
     if (judged.length > 0) await followNewMutes(system, feed.id, rules, judged)
     await followNewTitles(system, rules, titled)
@@ -592,7 +594,9 @@ async function adoptCopies(db: Db, feed: Target, now: number): Promise<string[]>
           saved_at = coalesce(marks.saved_at, c.saved_at), opened_at = coalesce(marks.opened_at, c.opened_at),
           read = iif(c.updated_at > marks.updated_at, c.read, marks.read), seconds = max(marks.seconds, c.seconds), updated_at = max(marks.updated_at, c.updated_at),
           bookmark_changed_at = max(marks.bookmark_changed_at, c.bookmark_changed_at), muted = 0,
-          whole_at = nullif(max(ifnull(marks.whole_at, 0), ifnull(c.whole_at, 0)), 0)
+          whole_at = nullif(max(ifnull(marks.whole_at, 0), ifnull(c.whole_at, 0)), 0),
+          original = iif(c.original_changed_at > marks.original_changed_at, c.original, marks.original),
+          original_changed_at = max(marks.original_changed_at, c.original_changed_at)
           FROM marks c WHERE c.user_id = marks.user_id AND c.article_id = ? AND marks.article_id = ?`,
         params: [id, article],
       },

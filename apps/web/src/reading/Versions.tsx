@@ -1,3 +1,4 @@
+import { useParts } from '@flugpost/app/article'
 import { langOf } from '@flugpost/app/content'
 import { patchArticles, useClient, useData } from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
@@ -99,6 +100,7 @@ function useNewest({ id }: Article, data?: Output<'articles.versions'>) {
 function Whole({ article, version }: { article: Article; version: Version }) {
   const { url, imageUrl } = article
   const nodes = useMemo(() => textOf(version, { url, imageUrl }), [version, url, imageUrl])
+  const { pairs } = useParts(article)
   return (
     <div className="grid grid-cols-1 gap-5">
       {version.title !== article.title && (
@@ -106,7 +108,7 @@ function Whole({ article, version }: { article: Article; version: Version }) {
           {version.title}
         </p>
       )}
-      <Content nodes={nodes} lang={langOf(article)} />
+      <Content nodes={nodes} lang={langOf(article)} pairs={pairs} />
     </div>
   )
 }

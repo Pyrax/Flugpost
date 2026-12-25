@@ -340,6 +340,8 @@ test('shows the assistant every service that can be connected, and says when the
   const { client, replies, bodies, ask } = await withAssistant(['Alpha'])
   const heard = () => bodies.at(-1).messages.at(-1).content as string
   const { connectors } = await client.call('connections.catalog', {})
+  // It goes to another thread, where no function can go.
+  expect(structuredClone(connectors)).toHaveLength(connectors.length)
   replies.push([['connections.catalog', {}]], 'All of these.')
   await ask()
   const known = (JSON.parse(heard()) as { name: string }[]).map(({ name }) => name)
@@ -378,7 +380,7 @@ test('tells the assistant when it gets only the beginning of an article', async 
   const { client, replies, bodies, ask, pages, pass } = await withAssistant(['Alpha'])
   const text = (count: number) => `<p>${'The train came late. '.repeat(count)}</p><p>The end.</p>`
   pages[address('Alpha')] = rss('Alpha', [
-    { title: 'Long', text: text(1000) },
+    { title: 'Long', text: text(4000) },
     { title: 'Short', text: text(100) },
   ])
   pass(60)
@@ -392,9 +394,11 @@ test('tells the assistant when it gets only the beginning of an article', async 
     // The same goes for the article beside the chat.
     await client.call('chat.send', { text: 'What does it say?', articleId: id })
     expect(bodies.at(-1).messages[0].content).toContain(JSON.stringify(seen))
-    return seen.slice(-60)
+    return seen.slice(-300)
   }
-  expect(await read('Long')).toContain(' (cut, this is only the first 66 % of the article)')
+  expect(await read('Long')).toMatch(
+    /late\.\n\n\(It goes on: up to here, this is 71 % of its 84009 characters\. Read on with articles\.get, the same id and from: 59\d\d\d\. /,
+  )
   expect(await read('Short')).toMatch(/late\.\n\nThe end\.$/)
 })
 
