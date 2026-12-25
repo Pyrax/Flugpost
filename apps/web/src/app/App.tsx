@@ -1,4 +1,4 @@
-import { useChatEvents } from '@flugpost/app/chat'
+import { closeChat, useChatEvents } from '@flugpost/app/chat'
 import { queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
 import { editedFolder } from '@flugpost/app/folders'
 import { checkHome, isOnHome } from '@flugpost/app/home'
@@ -292,7 +292,7 @@ function Main({ theme }: { theme: ThemeModule }) {
       </main>
       <Tabs route={route} />
       <SpeechBar />
-      <Assistant />
+      <Assistant isPage={route.view === 'chat' && !route.article} />
       <ArticleMenu />
       <AtWindow />
       {isRule && (
@@ -361,14 +361,21 @@ function Screen({ route, theme }: { route: Route; theme: ThemeModule }): ReactNo
 }
 
 /** On its own, so that the page does not have to be made again when it comes. */
-const Assistant = () =>
-  isAsking.use() && (
+function Assistant({ isPage }: { isPage: boolean }) {
+  const isOpen = isAsking.use()
+  // Its own page has the same chat already. The next page would be surprised by a second one, too.
+  useEffect(() => {
+    if (isPage && isOpen) closeChat()
+  }, [isPage, isOpen])
+  if (!isOpen || isPage) return null
+  return (
     <Careful place="assistant">
       <Suspense>
         <ChatPanel />
       </Suspense>
     </Careful>
   )
+}
 
 function useFolderSaving() {
   const client = useClient()
