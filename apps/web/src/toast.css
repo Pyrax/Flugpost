@@ -18,9 +18,9 @@
   background: none;
   pointer-events: none;
 }
-/* Above what is being read aloud. Below 21rem of width, that bar has a second row. */
+/* Above what is being read aloud. */
 body:has(.speech) .toasts {
-  translate: 0 calc(-4rem - clamp(0rem, (21rem - 100vw) * 99, 2.5rem));
+  translate: 0 calc(-1 * var(--speech) - 0.7rem);
 }
 .toast {
   position: relative;

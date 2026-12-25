@@ -33,6 +33,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { siteOffer } from '../app/arrivals.ts'
 import { cameBack, leavePage, navigate, pathOf } from '../app/router.ts'
+import { useSameLine } from '../reading/open.tsx'
 import { FeedIcon } from '../reading/Tree.tsx'
 import {
   Button,
@@ -69,6 +70,7 @@ export function Feeds({ tab = 'yours' }: { tab?: string }) {
   useLayoutEffect(() => {
     page.current?.scrollTo(0, 0)
   }, [now])
+  useSameLine(() => page.current)
   return (
     <div ref={page} className="page">
       <div className="page-inner panel page-panel">

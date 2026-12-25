@@ -1,3 +1,5 @@
+import { hasBegun } from '../../app/glide.ts'
+import { find, lose } from '../../app/lost.ts'
 import { keptPhotos, photoFrom } from '../../app/photos.ts'
 
 /** The size of the photo on the board, and how high one line of it is. */
@@ -126,7 +128,7 @@ export function showOnBoard(
   place: string,
 ): () => void {
   const context = board.getContext('2d')
-  const start = performance.now()
+  let start = performance.now()
   const isFading = 'glide' in document.documentElement.dataset
   const [lookAtOther] = shown.values()
   const last = lookAtOther?.() ?? (left && start - left.at < 300 ? left : kept.get(board))
@@ -139,22 +141,29 @@ export function showOnBoard(
   const change: Change = { before: last?.picture, goes, black, comes: never, ends: never }
   /** What is on the board when nothing moves. */
   let whole: HTMLCanvasElement | undefined
+  let painted: HTMLCanvasElement | undefined
   let frame = 0
 
   const show = () => {
+    // On the way to another page, the photo changes only once the ship flies.
+    if (!hasBegun) start = performance.now()
     const time = performance.now() - start
     const isComplete = isStill || time > change.comes + into.spread + into.each
     const isEmpty = !change.after && time > change.ends + out.spread + out.each
     if (change.after && isComplete) whole = change.after
     if (!context) return
+    if (!whole && !isEmpty) frame = requestAnimationFrame(show)
+    // Nothing moves before the old photo goes and once the new one is there.
+    const picture = whole ?? (time < goes ? change.before : undefined)
+    const isChanging = !picture && !isEmpty
     // A copy that flies follows it only as long as it has to, see flight.ts.
-    board.toggleAttribute('data-changing', !whole && !isEmpty)
-    if (whole || isEmpty) {
+    board.toggleAttribute('data-changing', isChanging)
+    if (picture && picture === painted) return
+    painted = picture
+    if (isChanging) paint(context, change, time)
+    else {
       context.clearRect(0, 0, width, height)
-      if (whole) context.drawImage(whole, 0, 0)
-    } else {
-      paint(context, change, time)
-      frame = requestAnimationFrame(show)
+      if (picture) context.drawImage(picture, 0, 0)
     }
     const around = glow.getContext('2d')
     around?.clearRect(0, 0, glow.width, glow.height)
@@ -171,17 +180,24 @@ export function showOnBoard(
     whole = last.picture
   } else if (photo)
     load(photo)
-      .then((loaded) => {
-        if (isOver) return
-        const time = performance.now() - start
-        change.after = loaded
-        // The app starts with this photo, so it hangs there already.
-        if (!last && (keptPhotos.has(photo) || (isFading && time < soon))) whole = loaded
-        change.comes =
-          change.before && change.ends === never ? Math.max(time, goes + out.each + beat) : time
-        cancelAnimationFrame(frame)
-        show()
-      }, giveUp)
+      .then(
+        (loaded) => {
+          find(photo)
+          if (isOver) return
+          const time = hasBegun ? performance.now() - start : 0
+          change.after = loaded
+          // The app starts with this photo, so it hangs there already.
+          if (!last && (keptPhotos.has(photo) || (isFading && time < soon))) whole = loaded
+          change.comes =
+            change.before && change.ends === never ? Math.max(time, goes + out.each + beat) : time
+          cancelAnimationFrame(frame)
+          show()
+        },
+        () => {
+          giveUp()
+          lose(photo)
+        },
+      )
       .finally(() => clearTimeout(late))
   if (last) show()
 

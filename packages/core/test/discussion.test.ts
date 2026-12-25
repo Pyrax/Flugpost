@@ -69,6 +69,16 @@ test('finds where people discuss an article', () => {
   expect(waysOf(post(story))).toEqual([story, onReddit])
   for (const own of [onReddit, 'https://i.redd.it/cat.jpg'])
     expect(waysOf(post(own))).toEqual([onReddit, undefined])
+  // The author wrote the same words further up.
+  const inside = `<p>From this ${a('https://wiki.example/page', '[link]')}.</p>`
+  for (const [link, ways] of [
+    [onReddit, [onReddit, undefined]],
+    [story, [story, onReddit]],
+  ] as const)
+    expect(waysOf({ link: onReddit, text: inside + post(link).text })).toEqual(ways)
+  // A list of several articles.
+  const list = [onHackerNews, onLobsters].map((page) => `<p>${a(page, 'Comments')}</p>`).join('')
+  expect(waysOf({ text: list })).toEqual([story, undefined])
 
   expect([onHackerNews, onReddit, onLobsters, 'https://www.a.example/1'].map(placeOf)).toEqual([
     'Hacker News',
@@ -76,6 +86,18 @@ test('finds where people discuss an article', () => {
     'Lobsters',
     'a.example',
   ])
+})
+
+test('links in a post lead to Reddit, also when the post is about another website', () => {
+  const text = `<p>See the <a href="/r/linux/wiki/faq">FAQ</a> and <a href="//b.example/">B</a>.</p>
+    <p>${a(story, '[link]')} ${a(onReddit, '[comments]')}</p>`
+  const [article] = parseFeed(feedOf([{ link: onReddit, text }]), onReddit).articles
+  expect(article?.content).toContain('href="https://www.reddit.com/r/linux/wiki/faq"')
+  expect(article?.content).toContain('href="//b.example/"')
+  // A blog that names a discussion there leads to its own pages.
+  const own = '<p><a href="/about">About</a></p>'
+  const [post] = parseFeed(feedOf([{ comments: onReddit, text: own }]), story).articles
+  expect(post?.content).toBe(own)
 })
 
 test('leaves the link to the comments out of a teaser', () => {

@@ -200,18 +200,25 @@
   .app:not([data-kind="welcome"]) {
     padding-bottom: var(--inset-bottom);
   }
-  .app:has(> .speech) .reader-body {
-    padding-bottom: 6rem;
+  /* The column of Altitude scrolls by itself beside the news, and reaches down to the edge of the screen. */
+  .app:has(> .speech) > .main > .home > .sky {
+    padding-bottom: calc(var(--speech) + 2rem + var(--inset-bottom));
   }
 }
 
-/* The end of a list or page can be reached above the bar of the voice, and so can the field of the assistant. */
-.app:has(> .speech) :is(.list > .pane-scroll, .page-inner) {
-  padding-bottom: 5rem;
+/* The end of a page, a list or an article can be reached above the bar of the voice. */
+.app:has(> .speech)
+  > .main
+  :is(.home > :last-child, .list > .pane-scroll, .page-inner, .settings-body) {
+  padding-bottom: calc(var(--speech) + 2rem);
 }
-/* Nobody can scroll that field up. The bar grows with the letters, and may have a second row, see toast.css. */
+/* Also in the copy that fades away when an article closes, see glide.ts. That one has no bar. */
+body:has(.speech) .reader-body {
+  padding-bottom: calc(var(--speech) + 3rem);
+}
+/* So can the field of the assistant, which nobody can scroll up. */
 .app:has(> .speech) > .main .page-fill {
-  padding-bottom: calc(2.3rem + 2.2rem * var(--zoom) + clamp(0rem, (21rem - 100vw) * 99, 2.5rem));
+  padding-bottom: calc(var(--speech) + 1.25rem);
 }
 
 /* On the first start, the fields and buttons that one needs next are at the lower edge. */
@@ -355,10 +362,6 @@ body:has([data-kind="welcome"]) .toasts {
   }
   .back > svg {
     height: 2.5rem;
-  }
-  /* What stands at the end of an article can be reached above the bar of the voice. */
-  .app:has(> .speech) .reader-body {
-    padding-bottom: 6.5rem;
   }
 }
 

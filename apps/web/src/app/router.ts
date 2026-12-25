@@ -2,7 +2,7 @@ import { parseRoute, pathOf, type Route } from '@flugpost/app/route'
 import { visitGap } from '@flugpost/core'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { smooth } from './platform.ts'
-import { boxOf, bringBack, type FirstRow, firstRow, type Part, partAt, rowOf } from './scroll.ts'
+import { boxOf, bringBack, type FirstRow, type Part, partAt, rowOf, whereNow } from './scroll.ts'
 
 export { parseRoute, pathOf, type Route } from '@flugpost/app/route'
 
@@ -293,7 +293,11 @@ export function goOnWith(text: string): void {
     if (!page) continue
     const { route, places, row } = page
     // The list behind an old article is another one by now.
-    const old = { route, places: places.filter(([part]) => part !== 'list') }
+    const old = {
+      route,
+      places: places.filter(([part]) => part !== 'list'),
+      row: row && { top: 0, lines: row.lines },
+    }
     left.set(path, { ...(isHomeOld ? old : { route, places, row }), at: Date.now() })
   }
   takeUp(last.route)
@@ -340,9 +344,7 @@ const places = new Map<number, Places>()
 const rows = new Map<number, FirstRow>()
 
 function keepRow(): void {
-  const box = boxOf('list') ?? boxOf('page')
-  if (!box) return
-  const row = firstRow(box)
+  const row = whereNow(rows.get(seen.place))
   if (row) rows.set(seen.place, row)
   else rows.delete(seen.place)
 }

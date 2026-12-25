@@ -12,7 +12,7 @@ import {
 } from '../content/text.ts'
 import { playersOnlyIn } from '../content/whole.ts'
 import { hashId } from '../id.ts'
-import { communityOf, waysOf } from './discussion.ts'
+import { communityOf, waysOf, withHost } from './discussion.ts'
 import type { HubLinks } from './hub.ts'
 import { inParagraphs, inSentences, teaserFrom } from './teaser.ts'
 
@@ -270,14 +270,16 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
   const inside = firstImage(nodes)
   // The text of many podcasts has the player already.
   const hasPlayer = playersOnlyIn(parseContent(item.player ?? '', url ?? base), nodes).length === 0
+  const ways = waysOf(url, item.comments, nodes)
+  const whole = withHost(body, url, ways)
   return {
     guid,
-    ...waysOf(url, item.comments, nodes),
+    ...ways,
     // Scripts that write JSON sometimes cut an emoji in half.
     title: title.toWellFormed(),
     // Some feeds send only a link that says "Comments".
     excerpt: isOnlyLink(nodes) ? '' : (teaserFrom(summary) || teaserFrom(nodes)).toWellFormed(),
-    content: (hasPlayer ? body : `${item.player}${body}`).toWellFormed(),
+    content: (hasPlayer ? whole : `${item.player}${whole}`).toWellFormed(),
     text: text.toWellFormed(),
     author: toLine(item.author ?? '') || undefined,
     imageUrl: photo ?? inside?.src,
