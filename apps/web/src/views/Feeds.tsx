@@ -33,6 +33,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { siteOffer } from '../app/arrivals.ts'
 import { cameBack, leavePage, navigate, pathOf } from '../app/router.ts'
+import { useSameLine } from '../reading/open.tsx'
 import { FeedIcon } from '../reading/Tree.tsx'
 import {
   Button,
@@ -69,6 +70,7 @@ export function Feeds({ tab = 'yours' }: { tab?: string }) {
   useLayoutEffect(() => {
     page.current?.scrollTo(0, 0)
   }, [now])
+  useSameLine(() => page.current)
   return (
     <div ref={page} className="page">
       <div className="page-inner panel page-panel">
@@ -179,16 +181,17 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
   const words = filter.trim().toLowerCase()
   const isMatch = (text: string) => text.toLowerCase().includes(words)
   const matching = (feeds: Feed[]) => feeds.filter(({ title, url }) => isMatch(`${title} ${url}`))
-  const inside = (id: string | null) => data.feeds.filter(({ folderId }) => folderId === id)
+  // Asked once and not again for each folder, because there can be thousands.
+  const byFolder = Map.groupBy(data.feeds, ({ folderId }) => folderId)
   const folders = data.folders
-    .map((folder) => {
-      const feeds = inside(folder.id)
+    .map((folder, at) => {
+      const inside = byFolder.get(folder.id) ?? []
       // The name of a folder finds everything in it.
       const isFound = isMatch(folder.name)
-      return { folder, isFound, feeds: isFound ? feeds : matching(feeds) }
+      return { folder, at, inside, isFound, feeds: isFound ? inside : matching(inside) }
     })
     .filter(({ feeds, isFound }) => isFound || feeds.length > 0)
-  const rest = matching(inside(null))
+  const rest = matching(byFolder.get(null) ?? [])
   // What the app kept from the time before there was such a list does not have it.
   const aside = matching(data.aside ?? [])
   const row = (feed: Feed) => (
@@ -266,10 +269,12 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
         </Empty>
       )}
       {!words && <FoldAll folders={data.folders} />}
-      {folders.map(({ folder, feeds }) => (
+      {folders.map(({ folder, at, inside, feeds }) => (
         <FolderSection
           key={folder.id}
           folder={folder}
+          at={at}
+          inside={inside}
           all={data}
           // Whoever looks for a feed sees it in a closed folder too.
           staysOpen={Boolean(words)}
@@ -560,7 +565,7 @@ function FeedAddress({
         if (!moved) return
         toast(t('The address is changed'))
         onClose()
-        leavePage(feed.id, moved.id)
+        leavePage(feed.id, { view: 'feed', id: moved.id })
       }}
     >
       <Field

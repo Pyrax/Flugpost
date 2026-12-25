@@ -1,6 +1,7 @@
 import { guessLanguage, linkCitations, readLink } from '@flugpost/app/content'
 import { t } from '@flugpost/app/language'
 import { type Element, fromMarkdown, type Node, type Source, toText } from '@flugpost/core'
+import { withoutEndless } from '@flugpost/core/content/endless'
 import { ExternalLink, Play } from 'lucide-react'
 import { createElement, Fragment, memo, type ReactNode, useMemo } from 'react'
 import { pathOf, readRoute } from '../app/router.ts'
@@ -175,7 +176,11 @@ export const AiText = memo(function AiText({
   sources?: Source[]
   small?: boolean
 }) {
-  const nodes = useMemo(() => fromMarkdown(linkCitations(text, sources)), [text, sources])
+  // An answer from before, or from another device, may hold an endless row of the same signs.
+  const nodes = useMemo(
+    () => fromMarkdown(linkCitations(withoutEndless(text), sources)),
+    [text, sources],
+  )
   const link: LinkFor = (href) => {
     const target = readLink(href, sources)
     if (target && 'page' in target) return { href: pathOf(target.page) }

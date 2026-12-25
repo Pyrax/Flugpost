@@ -45,3 +45,8 @@ test.each([
 ])('%j shows %j', (text, shown) => {
   expect(settled(text)).toBe(shown)
 })
+
+test('finds the last word at once behind an endless one, because it looks after every few signs', () => {
+  const start = `Look: ${'：-'.repeat(20_000)} and`
+  expect(settled(`${start} so`)).toBe(start)
+})

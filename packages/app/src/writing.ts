@@ -4,9 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 const pause = 40
 const share = 0.14
 
-/** The word that is still growing. Chinese and Japanese have no spaces, but break between almost any two signs. */
+/**
+ * The word that is still growing, read from the end, because a very long one would take too long from every sign of it.
+ * Chinese and Japanese have no spaces, but break between almost any two signs.
+ */
 const unfinished =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]?[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]*$/u
+  /$(?<=([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]?[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]*))/u
 /** The lines of a table. How wide its columns are is only known after the last one. */
 const table = /(^|\n)( *\|[^\n]*(\n|$))+$/
 /** The sign of a list, heading or quote whose first word is still missing. */
@@ -20,7 +23,7 @@ const pairs =
  * or table before its end. So a word that is shown never moves to another line.
  */
 export function settled(text: string): string {
-  const words = text.slice(0, text.search(unfinished))
+  const words = text.slice(0, text.length - (unfinished.exec(text)?.[1]?.length ?? 0))
   // Between fences every sign stands for itself.
   if ((words.match(/^ *```/gm)?.length ?? 0) % 2 === 1) return words.trimEnd()
   const line = words.lastIndexOf('\n', words.length - 2) + 1
