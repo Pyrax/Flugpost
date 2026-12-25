@@ -1,5 +1,5 @@
-import { marked } from 'marked'
-import { type Element, isBlock, type Node, parseContent } from './nodes.ts'
+import { Marked } from 'marked'
+import { type Element, isBlock, isDropped, type Node, parseContent } from './nodes.ts'
 import { excerpt, inLine } from './text.ts'
 
 /** Turns the safe node tree of an article into Markdown. */
@@ -8,9 +8,56 @@ export const toMarkdown = (nodes: Node[]): string =>
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 
+/** A picture, a film or a sound that names no file. */
+const isWithoutFile =
+  /^<(?:(?:img|source|embed)\s*\/?>|(?:video|audio)(?![\w-])(?![^<>]*\ssrc\s*=\s*["']?https?:|[^<>]*>\s*<source\b[^<>]*https?:))/i
+
+/** What HTML never closes. */
+const neverClosed = new Set('br hr img wbr embed source'.split(' '))
+/** What it may leave open. In a sentence, nobody does. */
+const mayStayOpen = new Set('p li dt dd tr td th thead tbody tfoot caption option'.split(' '))
+
+/**
+ * Tells of HTML in this Markdown whether it only begins with a word. Who writes <title> or List<String> in a sentence
+ * means no element. As one, the word would be missing, and often the rest of the text, because nothing ever closes it.
+ */
+function wordsIn(markdown: string): (html: string, isInSentence?: boolean) => boolean {
+  // An example in code closes nothing outside of it.
+  const ends = markdown.matchAll(/(?<!`)(`+|~~~+)(?!`)[\s\S]*?\1|<\/([a-z][\w-]*)/gi)
+  const closed = new Set(Array.from(ends, ([, , name = '']) => name.toLowerCase()))
+  const hasComments = markdown.includes('-->')
+  return (html, isInSentence = false) => {
+    const name = /^<\/?([a-z][\w-]*)/i.exec(html)?.[1]?.toLowerCase()
+    // <!DOCTYPE html> and <?php are words too. Only a comment is not meant to be read.
+    if (!name) return /^<[!?]/.test(html) && !(hasComments && html.startsWith('<!--'))
+    if (isDropped(name) || isWithoutFile.test(html)) return true
+    return !(closed.has(name) || neverClosed.has(name) || (!isInSentence && mayStayOpen.has(name)))
+  }
+}
+
 /** Markdown from an AI or a plugin takes the same safe route as article HTML. */
-export const fromMarkdown = (markdown: string): Node[] =>
-  parseContent(marked.parse(markdown, { async: false, gfm: true }))
+export function fromMarkdown(markdown: string): Node[] {
+  const isWord = wordsIn(markdown)
+  const reader = new Marked({
+    gfm: true,
+    // What is no HTML is a sentence like any other. At the beginning of a line, one goes on with a space or a colon.
+    tokenizer: {
+      html: (rest) => (isWord(rest, /^<\w+>[ :,.]/.test(rest)) ? undefined : false),
+      tag: (rest) => (isWord(rest, true) ? undefined : false),
+    },
+    // The same words inside of other HTML.
+    renderer: {
+      html: ({ text, block }) =>
+        block
+          ? text.replace(/</g, (sign, at: number) => (isWord(text.slice(at)) ? '&lt;' : sign))
+          : text,
+      // Between <code> and </code>, the text would pass as it is.
+      text: (token) =>
+        'escaped' in token && token.escaped ? token.text.replaceAll('<', '&lt;') : false,
+    },
+  })
+  return parseContent(reader.parse(markdown, { async: false }))
+}
 
 const paragraphs = (nodes: Node[]): string => nodes.map(block).filter(Boolean).join('\n\n')
 

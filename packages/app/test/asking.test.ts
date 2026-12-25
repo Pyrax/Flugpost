@@ -123,6 +123,9 @@ test('shows a name wherever a change has an id', () => {
   expect(said('articles.markAllRead', { folderId: '', query: '' })).toEqual([
     'Mark all articles as read',
   ])
+  expect(said('articles.markAllRead', { undo: 1_798_000_000_000 })).toEqual([
+    'Undo “Mark all as read”',
+  ])
   expect(said('connections.send', { articleId: 'a', id: 'r' })).toEqual([
     'Send to Flaws: Kernel Weekly',
   ])

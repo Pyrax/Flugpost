@@ -199,7 +199,7 @@ function fromText(text: string): Found[] | undefined {
   if (tables.length > 0) return tables
   // Every line of requirements.txt is a name, or a name with a version. Other texts have more words.
   const rows = lines.map((line) => line.replace(/(?:^|\s)#.*$/, '').trim())
-  const isAddress = (line: string) => /^\w+\+?\w*:\/\//.test(line)
+  const isAddress = (line: string) => /^\w+(?:\+\w*)?:\/\//.test(line)
   const wanted = rows.filter((line) => line && !/^[-./]/.test(line) && !isAddress(line))
   const names = wanted.map(
     (line) => /^([A-Za-z][\w.-]*)\s*(?:\[[^\]]*\]\s*)?(?:$|[<>=!~;@])/.exec(line)?.[1],

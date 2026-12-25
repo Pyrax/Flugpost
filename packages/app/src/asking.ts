@@ -47,10 +47,13 @@ const sentences: Record<
   'articles.markAllRead': [
     (fields) =>
       t(
-        Object.values(fields).every(isEmpty)
-          ? 'Mark all articles as read'
-          : 'Mark all of these as read',
+        fields.undo
+          ? 'Undo “Mark all as read”'
+          : Object.values(fields).every(isEmpty)
+            ? 'Mark all articles as read'
+            : 'Mark all of these as read',
       ),
+    'undo',
   ],
   'articles.note': [
     ({ text }, what, { before }) =>
