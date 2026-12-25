@@ -7,14 +7,8 @@ import type { ArticleRow } from '@flugpost/core'
 import { Fragment, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { StoppedFeed } from '../app/parts.tsx'
 import { platform } from '../app/platform.ts'
-import {
-  cameBack,
-  forgetListPlace,
-  isIncoming,
-  isToReturn,
-  type Route,
-  rowsInSight,
-} from '../app/router.ts'
+import { cameBack, forgetListPlace, isIncoming, isToReturn, type Route } from '../app/router.ts'
+import { rowsInSight } from '../app/scroll.ts'
 import { say } from '../app/wait.ts'
 import { Pointed } from '../mouse/late.tsx'
 import { Loading, Problem, Spinner } from '../ui/index.tsx'

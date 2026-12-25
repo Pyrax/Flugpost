@@ -17,6 +17,7 @@ import {
   useData,
   useRun,
 } from '@flugpost/app/data'
+import { discussionOf } from '@flugpost/app/discussion'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rule-about'
 import { rememberPlace, shown } from '@flugpost/app/shown'
@@ -36,6 +37,7 @@ import {
   Link,
   Mail,
   MessageCircle,
+  MessagesSquare,
   NotebookPen,
   Puzzle,
   RefreshCw,
@@ -54,9 +56,10 @@ import { usePlugins } from '../plugins/enabled.ts'
 import { ArticlePanels, runArticleAction } from '../plugins/host.tsx'
 import { Button, cx, Empty, IconButton, Loading, Problem } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
-import { canShare, useArticleActions } from './actions.ts'
+import { canShare, openPage, useArticleActions } from './actions.ts'
 import { compare, Edited, TitleChange, useIsComparing } from './Change.tsx'
 import { AiText } from './Content.tsx'
+import { Discussion } from './Discussion.tsx'
 import { isPrivate } from './Email.tsx'
 import { useJumps } from './jumps.ts'
 import { LargePicture } from './LargePicture.tsx'
@@ -188,6 +191,7 @@ function Known({ article, children }: { article: ArticleRow; children: ReactNode
           {longTime(article.publishedAt)}
         </time>
       </div>
+      <Discussion article={article} />
       <div className="prose mt-7" lang={langOf(article, 'excerpt')} dir="auto">
         <p>{article.excerpt}</p>
       </div>
@@ -205,6 +209,7 @@ function Body({ article, list }: { article: Article; list: Route }) {
   const [minutes] = useState(article.minutes)
 
   const { head, hasSwitch, isGrowing, text } = useText(article, whole, !minutes && !isLate)
+  const discussion = discussionOf(article)
 
   return (
     <>
@@ -231,6 +236,7 @@ function Body({ article, list }: { article: Article; list: Route }) {
             )}
             <Edited article={article} />
           </div>
+          <Discussion article={article} />
           <TitleChange article={head} hasSwitch={hasSwitch} />
           <Others article={article} list={list} />
         </header>
@@ -241,9 +247,14 @@ function Body({ article, list }: { article: Article; list: Route }) {
         <Note article={article} />
         {!isGrowing && (
           <footer className="reader-end flex flex-wrap items-center gap-x-6 border-line border-t pt-2 text-[0.9375rem] text-muted">
-            {article.url && (
+            {article.url && !discussion?.isItself && (
               <a href={article.url} target="_blank" rel="noopener noreferrer" className={way}>
                 {t('Read on the website')} <ExternalLink />
+              </a>
+            )}
+            {discussion && (
+              <a href={discussion.url} target="_blank" rel="noopener noreferrer" className={way}>
+                {discussion.label} <ExternalLink />
               </a>
             )}
             {settings?.markdown.vault && (
@@ -266,7 +277,7 @@ function Body({ article, list }: { article: Article; list: Route }) {
 
 /** Where to go after reading. It is there for whoever looks for it, and does not call for attention. */
 const way =
-  'inline-flex min-h-12 items-center gap-1.5 underline-offset-4 hover:text-ink hover:underline [&_svg]:size-3.5'
+  'wrap-anywhere inline-flex min-h-12 items-center gap-1.5 underline-offset-4 hover:text-ink hover:underline [&_svg]:size-3.5 [&_svg]:flex-none'
 
 function Next() {
   shown.use()
@@ -478,6 +489,7 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
   const textSize = useTextSize()
   const plugins = usePlugins()
   const client = useClient()
+  const discussion = article && discussionOf(article)
 
   return (
     <div className="reader-tools">
@@ -525,11 +537,17 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
             items={[
               textSize,
               'line',
-              !article.mail && {
-                label: t('Open the website'),
-                icon: <ExternalLink />,
-                disabled: !article.url,
-                run: () => actions.openOriginal(article),
+              !article.mail &&
+                !discussion?.isItself && {
+                  label: t('Open the website'),
+                  icon: <ExternalLink />,
+                  disabled: !article.url,
+                  run: () => actions.openOriginal(article),
+                },
+              discussion && {
+                label: discussion.label,
+                icon: <MessagesSquare />,
+                run: () => openPage(discussion.url),
               },
               wholeText(client, article),
               canListen() && {

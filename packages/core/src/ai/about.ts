@@ -45,7 +45,7 @@ const mainPages: Page[] = [
   [
     'feeds',
     'Feeds',
-    '**Your feeds**: add a website or feed by its address or name, **New folder**, and behind the three dots **Follow emails**, **Import feeds** and **Export feeds** (without any feed yet, the button **Import from another reader**). The three dots of a feed or folder have **Edit** (name, folder, own choices for AI and notifications) and **Mark all as read**, those of a folder also **Show on Home**, and those of a feed also **Unsubscribe** and **Set aside**, which pauses it until **Bring back**. One that stopped working also has **Look for a new address**.',
+    '**Your feeds**: add a website or feed by its address or name, **New folder**, and behind the three dots **Follow emails**, **Import feeds** and **Export feeds** (**Import from another reader** while there is no feed). A tap on a folder hides or shows its feeds, and the button beside it opens its articles. The three dots of a feed or folder have **Edit** (name, folder, own choices for AI and notifications) and **Mark all as read**, a folder also **Show on Home**, a feed also **Unsubscribe** and **Set aside**, which pauses it until **Bring back**. One that stopped working also has **Look for a new address**.',
   ],
   [
     'feeds/discover',
@@ -53,12 +53,12 @@ const mainPages: Page[] = [
     `well-known feeds by topic and language. Under **Follow by name**, a button for each of these services: ${sources
       .filter(({ gone }) => !gone)
       .map(({ name }) => name)
-      .join(', ')}. YouTube takes the @name or a link.`,
+      .join(', ')}.`,
   ],
   [
     'feeds/statistics',
     'Statistics',
-    'how much each feed sends and how much of it the person opens. After two weeks it names feeds that fill the lists and are opened less than once a week, with **Keep** and **Unsubscribe**, and small ones that are mostly opened, with **Alert me**.',
+    'how much each feed sends and how much of it the person opens. After two weeks it names feeds that send much and are hardly opened, with **Keep** and **Unsubscribe**, and small ones that are mostly opened, with **Alert me**.',
   ],
   ['search', 'Search', `titles, texts and outlets. ${searchHelp}`],
 ]
@@ -180,28 +180,28 @@ ${pagesOf(surroundings)
 
 On a wide screen, the bar at the top has Home, Unread, Bookmarks, Summaries and Feeds. On a phone, the bar at the bottom has them without Unread, and a line at the top of Home switches between **Front page**, Unread, each folder, All articles and Alerts, and ends with **New folder**. The icons at the top right are the search, you (speech bubble) and the settings (gear). The clock above this chat opens **Earlier chats**.
 Above a list are **Mark all as read** (when much is old, it asks whether to keep the newest days unread) and **Layout of the list** (what each entry shows, the order and, in a feed or folder, **Only unread**). **Check for new articles** is at the top right, and on a phone it is pulling the page down. A dot in lists and a line in **Latest** mark what is new since the last visit. Read ones are paler, with a check.
-An open article comes without the menus, comments and ads of its website, so nobody needs an ad blocker. It has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article** (or **Look for a newer version**, once it is there), **Save as Markdown file**, **Text size** and more. Below a title that AI changed are the original, **Show the changes** and, unless the text was changed too, **Use the original title**. Above a text that AI rewrote or translated are **AI version** and **Original**, which also change the title, and **Compare**, which shows the original small at each paragraph. So does **Compare with the original** at the top of the article. A tap or click on a picture shows it alone and larger. When a website has changed the words of an article later, **Edited** or **Edited since you read it** stands below the title and leads to **Current**, **Older** and **Changes**. In lists, **Edited** marks those that changed after the person had read them.
+An open article comes without the menus, comments and ads of its website, so nobody needs an ad blocker. If its feed names a discussion, as on Hacker News, links below title and text lead there. It has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article** (or **Look for a newer version**, once it is there), **Save as Markdown file**, **Text size** and more. Below a title that AI changed are the original, **Show the changes** and, unless the text was changed too, **Use the original title**. Above a text that AI rewrote or translated are **AI version** and **Original**, which also change the title, and **Compare**, which shows the original small at each paragraph. So does **Compare with the original** at the top. A tap or click on a picture enlarges it. When a website has changed an article, **Edited** or **Edited since you read it** stands below the title and leads to **Current**, **Older** and **Changes**. In lists, **Edited** marks those that changed after they were read.
 With a finger, swiping an article to the right marks it as read, to the left bookmarks it, unless changed under Settings, Reading, and holding it opens a menu. With a mouse, buttons for that show. It also drags a feed into another folder, a website onto the window, or the edge of a list.${surroundings.host.kind === 'desktop' ? ' The right button opens the same menu, and the middle one the website.' : ''} On a keyboard, ? shows all keys.
 
 Emails
 - ${mails[surroundings.host.kind]}
 - **Follow emails** (Feeds, three dots) or **Emails** under Discover connects a mailbox and makes a feed of chosen emails: any mix of a folder, senders and words in the subject. It begins with the newest 50. One mailbox can have many feeds. Behind the three dots of the feed, **Edit** has **Choose other emails**.
-- Flugpost only reads. It changes and marks nothing in the mailbox.
+- Flugpost changes and marks nothing in the mailbox.
 - Google, Apple, Yahoo and others want an app password, and the window links to where it is made. ${surroundings.host.kind === 'desktop' ? 'Proton needs Proton Mail Bridge on this computer, with SSL for IMAP, and 127.0.0.1 with its port as the mail server. Microsoft (Outlook.com, Hotmail)' : 'Microsoft (Outlook.com, Hotmail), Proton'} and Tuta do not work yet.
 - Emails are private: you, summaries, plugins and connected services get none until the person switches on **Allow AI and connected services** for that feed under **Edit**. Pictures from the web wait for **Show pictures**, because loading them tells the sender. Attachments and pictures inside an email are only named here.
 - Mailboxes, their feeds, emails, and alerts and filters only for them are never synced or exported. Each device connects its own.
 
 Files and formats
-- Feeds can be RSS, Atom, RDF or JSON Feed. Many websites without a feed work too: Flugpost then reads the list of articles on the page.
+- Feeds can be RSS, Atom, RDF or JSON Feed. Many websites without a feed work too: Flugpost then reads their list of articles.
 - OPML holds feeds and folders, for moving from or to another reader.
 - **Export everything** writes one JSON file with feeds, folders, alerts, filters, settings, bookmarked articles, notes, summaries, what was read and the versions of edited articles that the person opened. Other articles, keys, connections and plugins are not in it. **Import** adds such a file to what is here and brings back what was removed since. The newer entry wins.
-- Markdown files are in the folders Articles and Summaries. Those of articles have title, source, author, publisher, published, saved and tags as properties at the top, then the note and the article. Those of summaries have title, date, kind, topic and tags, then the text and its sources. Flugpost never touches a file that somebody changed, moved or deleted.
+- Markdown files are in the folders Articles and Summaries. Those of articles have title, source, discussion, author, publisher, published, saved and tags as properties at the top, then the note and the article. Those of summaries have title, date, kind, topic and tags, then the text and its sources. Flugpost never touches a file that somebody changed, moved or deleted.
 - Only a Flugpost server has an HTTP API and MCP for other programs.
 
 Where things are saved
 - ${isIphone(surroundings) ? placeOnIphone : places[surroundings.host.kind]}
 - There is no Flugpost company, account or tracking.
-- Read and unread articles are deleted after the times set under Reading, usually 3 months and a year. Bookmarks and notes stay, also when their feed is gone. Of an edited article, the first version and the newest ones stay as long as the article. Changed dates, counters and links are no edit, and what a website changed before Flugpost first fetched the article is not known.
+- Read and unread articles are deleted after the times set under Reading, usually 3 months and a year. Bookmarks and notes stay, also when their feed is gone. Of an edited article, the first version and the newest ones stay as long as the article. Changed dates, counters and links are no edit, and what changed before Flugpost first fetched the article is not known.
 - Keys and passwords are in the same database, never synced or exported, and you never see them.
 - Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries, and the reading of the last four months. Whether it shows messages is up to each device. Each keeps files in the chosen place and reads those of the others about every five minutes. They are not encrypted, so the provider of a storage could read them. With a Flugpost server, there are none. The latest change wins.
 - Sync is for one person and would mix up what several read. Each person needs an app of their own, which works without an account, or an account on a Flugpost server.

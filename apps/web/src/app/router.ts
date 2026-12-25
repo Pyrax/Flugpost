@@ -2,6 +2,7 @@ import { parseRoute, pathOf, type Route } from '@flugpost/app/route'
 import { visitGap } from '@flugpost/core'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { smooth } from './platform.ts'
+import { boxOf, bringBack, type FirstRow, firstRow, type Part, partAt, rowOf } from './scroll.ts'
 
 export { parseRoute, pathOf, type Route } from '@flugpost/app/route'
 
@@ -10,6 +11,8 @@ interface Entry {
   step: number
   /** Such an entry only exists so that the back button closes something on top of a page. This is the step of that page. */
   page?: number
+  /** The address of the page before it. */
+  from?: string
 }
 
 /** Lists of what came in. On a phone they are a part of Home, see Filters.tsx. */
@@ -60,16 +63,17 @@ export const setMover = (next: Mover | undefined) => {
   mover = next
 }
 
-const update = (hasMoved = false) => {
+const update = (hasMoved = false, goesOn?: GoesOn) => {
   if (address === location.hash) return
   keepRow()
+  keepPage()
   address = location.hash
   const before = current
   current = parseRoute(address)
-  if (isFrontPage(current)) {
-    if (isHomeOld) isReturn = false
-    isHomeOld = false
-  }
+  const isNewVisit = isHomeOld && isFrontPage(current)
+  if (isFrontPage(current)) isHomeOld = false
+  if (isNewVisit) isReturn = false
+  else isReturn ||= goOn(goesOn)
   if (!isReturn) startPlaces(before, current)
   if (mover && !hasMoved) mover(seen.route, current, show)
   else show()
@@ -88,10 +92,10 @@ const arrive = (event: PopStateEvent | HashChangeEvent) => {
     // Somebody followed a link, so this entry is new. It may come from a message above the assistant, which would cover
     // the page.
     closeLayers(isInTheWay)
-    entry = { step: from.step + 1 }
+    entry = { step: from.step + 1, from: pathOf(current) }
     history.replaceState(entry, '')
     isReturn = false
-    return update(hasMoved)
+    return update(hasMoved, 'far')
   }
   if (to.step === from.step) return
   entry = to
@@ -156,11 +160,17 @@ export const cameBack = () => isReturn
 
 /** After a feed or folder is gone, its page is not the right place any more. A feed that moved is another one, `next`. */
 export const leavePage = (id: string, next?: string) => {
+  for (const [part, { route }] of lastIn) if (route.id === id) lastIn.delete(part)
   if (current.id === id)
     navigate(next ? { view: 'feed', id: next } : { view: 'home' }, { replace: true })
 }
 
-export function navigate(route: Route, { replace = false } = {}): void {
+interface Way {
+  replace?: boolean
+  goesOn?: GoesOn
+}
+
+export function navigate(route: Route, { replace, goesOn }: Way = {}): void {
   const path = pathOf(route)
   // Home has two addresses: at the start of the app it has none.
   if (path === pathOf(current)) return
@@ -168,15 +178,21 @@ export function navigate(route: Route, { replace = false } = {}): void {
   // button would lead to a summary that was deleted.
   const { page } = entry
   if (replace && page !== undefined && layers.every(({ step }) => step <= page)) {
-    afterwards = () => navigate(route, { replace })
+    afterwards = () => navigate(route, { replace, goesOn })
     history.go(page - entry.step)
     return
   }
-  entry = { step: entry.step + (replace ? 0 : 1) }
   isReturn = false
-  if (replace) history.replaceState(entry, '', path)
-  else history.pushState(entry, '', path)
-  update()
+  if (replace) {
+    entry = { step: entry.step, from: entry.from }
+    history.replaceState(entry, '', path)
+  } else push(path)
+  update(false, goesOn)
+}
+
+function push(path: string): void {
+  entry = { step: entry.step + 1, from: pathOf(parseRoute(location.hash)) }
+  history.pushState(entry, '', path)
 }
 
 /** Goes back when there is something to go back to, and otherwise to the given place. */
@@ -209,10 +225,76 @@ export function closeLayers(
 /** A link leads to a page, so nothing may lie on top of that. An assistant beside the page stays. */
 const isInTheWay = ({ staysWithLinks }: Layer) => !staysWithLinks
 
-/** For a key, and for a button in a message, which shows above everything else. */
-export function leadTo(route: Route, options?: { replace?: boolean }): void {
+/** Closes what covers the page, and says whether there was something. */
+export function uncover(): boolean {
+  const isCovered = layers.some(isInTheWay)
   closeLayers(isInTheWay)
-  navigate(route, options)
+  return isCovered
+}
+
+/** For a key, and for a button in a message, which shows above everything else. */
+export function leadTo(route: Route, way?: Way): void {
+  closeLayers(isInTheWay)
+  navigate(route, way)
+}
+
+/**
+ * For the names of the pages at the top and at the bottom: leads to what someone left there, which may be an article.
+ * From inside of a page it leads out to its list.
+ */
+export function switchTo(to: Route): void {
+  closeLayers(isInTheWay)
+  const path = pathOf(to)
+  if (areaOf(to) === areaOf(current)) {
+    const isOut = pagesBelow(current).some((page) => pathOf(page) === path)
+    if (isOut && entry.from === path) history.back()
+    else navigate(to, { goesOn: isOut ? 'always' : 'far' })
+    return
+  }
+  takeUp(recent(lastIn.get(areaOf(to)))?.route ?? to)
+}
+
+/** Opens what someone has left, with the pages below it, so that the way back leads out of it first as before. */
+function takeUp(route: Route): void {
+  const pages = pagesBelow(route)
+  for (const page of pages.map(pathOf)) {
+    // At the start of the app, Home is there already.
+    if (page !== pathOf(current)) push(page)
+    putBack(recent(left.get(page)))
+  }
+  navigate(route, { goesOn: pages.length > 0 ? 'always' : 'far' })
+}
+
+/** What is open, for another start of the app that goes on there. */
+export function packOpen(): string {
+  keepRow()
+  keepPage()
+  const pages = [...pagesBelow(seen.route), pageOf(seen.route)].map(pathOf)
+  return JSON.stringify(pages.map((path) => [path, left.get(path)]))
+}
+
+/**
+ * Goes on where the last start of the app has ended. Hardly anyone wants a list of yesterday, but an article that is not
+ * read to its end waits for a day.
+ */
+export function goOnWith(text: string): void {
+  const pages = JSON.parse(text) as [path: string, page: Left | undefined][]
+  const last = pages.at(-1)?.[1]
+  if (!last) return
+  const age = Date.now() - last.at
+  const isText = pagesBelow(last.route).length > 0
+  if (age > (isText ? 24 * 3_600_000 : visitGap)) return
+  isHomeOld = age > visitGap
+  for (const [path, page] of pages) {
+    if (!page) continue
+    const { route, places, row } = page
+    // The list behind an old article is another one by now.
+    const old = { route, places: places.filter(([part]) => part !== 'list') }
+    left.set(path, { ...(isHomeOld ? old : { route, places, row }), at: Date.now() })
+  }
+  takeUp(last.route)
+  // It is still the first page of this start, and new articles may stand above the old place in its list.
+  isReturn = false
 }
 
 /** The back button of Android. Says whether there was anything to go back to. */
@@ -231,7 +313,7 @@ export function useLayer(isOpen: boolean, close: () => void, staysWithLinks = fa
     if (!isOpen) return
     // What was closed before may have left its entry, and then that one serves again.
     if (entry.page === undefined || layers.some(({ step }) => step === entry.step)) {
-      entry = { step: entry.step + 1, page: entry.page ?? entry.step }
+      entry = { step: entry.step + 1, page: entry.page ?? entry.step, from: entry.from }
       history.pushState(entry, '')
     }
     const layer = {
@@ -248,65 +330,16 @@ export function useLayer(isOpen: boolean, close: () => void, staysWithLinks = fa
   }, [isOpen, staysWithLinks])
 }
 
+type Places = Map<Part, number>
 /** How far each part of the page was scrolled, for every entry of the history. */
-const places = new Map<number, Map<string, number>>()
-const parts = {
-  // The last ones are the pages of the settings. The first start is no place to come back to, and Home follows it.
-  page: '#main .page, .home, .article > .pane-scroll:not(.reader)',
-  list: '.list > .pane-scroll',
-  reader: '.reader',
-}
-
-/** Home stays where it is behind other pages, and an article that fades away is over, see glide.ts. */
-const isOpen = (box: HTMLElement) => box.checkVisibility() && !box.closest('.leaving')
-const boxOf = (part: string) =>
-  [...document.querySelectorAll<HTMLElement>(parts[part as keyof typeof parts])].find(isOpen)
-/** Whether someone is at the top of a list or of Home, where new articles may come in by themselves. */
-export const isAtTop = () => (boxOf('list') ?? boxOf('page'))?.scrollTop === 0
-/** What the keys scroll. What someone has opened stands last, after the feeds and the list. */
-export const pageBox = () =>
-  [...document.querySelectorAll<HTMLElement>('#main :is(.home, .page, .pane-scroll)')].findLast(
-    isOpen,
-  )
-
-/**
- * The rows of a list in the portions that are in sight. The others are not drawn yet, and the browser would have to lay
- * out all of them only to say where they are. Summaries has rows without portions, which count one by one.
- */
-export function rowsInSight(box = boxOf('list')): HTMLElement[] {
-  if (!box) return []
-  const sight = box.getBoundingClientRect()
-  return [...box.querySelectorAll<HTMLElement>('.rows, :not(.rows) > .row')]
-    .filter((part) => {
-      const { top, bottom } = part.getBoundingClientRect()
-      return bottom > sight.top && top < sight.bottom
-    })
-    .flatMap((part) =>
-      part.matches('.row') ? part : [...part.querySelectorAll<HTMLElement>('.row')],
-    )
-}
-
-/**
- * The first article in sight of a list, and how far below its top. Articles that were never drawn only guess their
- * height, so after a hundred of them the number alone leads somewhere else.
- */
-const rows = new Map<number, { id?: string; top: number }>()
-const topOf = (element: Element) => element.getBoundingClientRect().top
-
-const rowOf = (id = '') =>
-  boxOf('list')?.querySelector<HTMLElement>(`.row[data-id="${CSS.escape(id)}"]`)
+const places = new Map<number, Places>()
+const rows = new Map<number, FirstRow>()
 
 function keepRow(): void {
-  const box = boxOf('list')
+  const box = boxOf('list') ?? boxOf('page')
   if (!box) return
-  const start = topOf(box)
-  const below = rowsInSight().filter((row) => topOf(row) >= start)
-  // After the page is loaded again, those that were read may be gone.
-  const row =
-    below.find((row) => row.dataset.read === 'false' && topOf(row) < start + box.clientHeight) ??
-    below[0]
-  if (row) rows.set(seen.place, { id: row.dataset.id, top: topOf(row) - start })
-  // One that is taller than the list may fill it alone.
+  const row = firstRow(box)
+  if (row) rows.set(seen.place, row)
   else rows.delete(seen.place)
 }
 
@@ -338,22 +371,78 @@ if (oldEntry) findPlaces()
 /** For a list that has to begin at its top when the page is loaded again. */
 export const forgetListPlace = () => places.get(seen.place)?.delete('list')
 
-/** Scrolls a part to its old place, and says whether it was there already. */
-function bringBack(part: string, top: number): boolean {
-  const box = boxOf(part)
-  if (!box) return false
-  const kept = part === 'list' ? rows.get(seen.place) : undefined
-  const row = kept && box.querySelector(`.row[data-id="${kept.id}"]`)
-  const goal = row ? Math.max(0, box.scrollTop + topOf(row) - topOf(box) - kept.top) : top
-  if (Math.abs(box.scrollTop - goal) < 2) return true
-  box.scrollTop = goal
-  return false
+/** How someone left a page: what was open in it, and how far each part of it was scrolled. */
+interface Left {
+  route: Route
+  at: number
+  places: [Part, number][]
+  row?: FirstRow
+}
+/** By the address of the page, without the article that was open. */
+const left = new Map<string, Left>()
+/** The last one of each area that the names at the top and at the bottom lead to. */
+const lastIn = new Map<Route['view'], Left>()
+const areaOf = ({ view }: Route) => (isIncoming(view) ? 'unread' : view)
+/** After a while the news are others, and a page begins at its top again. */
+const recent = (page: Left | undefined) =>
+  page && Date.now() - page.at < visitGap ? page : undefined
+
+/** An address that opens a field to type in is still the same page. */
+const pageOf = ({ view, id }: Route): Route =>
+  view === 'feeds' && id === 'add' ? { view } : { view, id }
+
+/** Where the way out of an article or of a summary leads, the outermost page first. */
+function pagesBelow({ view, id, article }: Route): Route[] {
+  const list: Route[] = view === 'summaries' && id ? [{ view }] : []
+  return article ? [...list, { view, id }] : list
+}
+
+function keepPage(): void {
+  const { route, place } = seen
+  const page = {
+    route: route.article ? route : pageOf(route),
+    at: Date.now(),
+    places: [...(places.get(place) ?? [])],
+    row: rows.get(place),
+  }
+  left.set(pathOf(pageOf(route)), page)
+  // A feed is a page of Feeds that only looks like the lists of Home. Home leads back to one of its own.
+  if (route.view !== 'feed') lastIn.set(areaOf(route), page)
+}
+
+function putBack(page: Left | undefined): void {
+  places.set(entry.step, new Map(page?.places))
+  if (page?.row) rows.set(entry.step, page.row)
+  else rows.delete(entry.step)
+}
+
+/** Settings and texts that a link names begin at their top. */
+const hasPlace = ({ view, id, article }: Route) =>
+  !article &&
+  view !== 'search' &&
+  (isHome(view) || isList(view) || view === 'feeds' || (!id && /^(summaries|settings)$/.test(view)))
+
+/**
+ * Whether a page that opens goes on where someone left it. A link only leads back to one that was scrolled down. Whoever
+ * was at its top would rather see what is new there.
+ */
+type GoesOn = 'always' | 'far'
+function goOn(when: GoesOn | undefined): boolean {
+  const page = when && recent(left.get(pathOf(pageOf(current))))
+  if (!page) return false
+  const isFar = page.places.some(([part, top]) => part !== 'reader' && top > 0)
+  if (when === 'far' && !(isFar && hasPlace(current))) return false
+  putBack(page)
+  return true
 }
 
 /** A list stays where it is while its articles open one after the other. */
 function startPlaces(before: Route, after: Route): void {
   const isSame = before.view === after.view && before.id === after.id
-  places.set(entry.step, new Map(isSame ? places.get(seen.place) : []))
+  const known = new Map(isSame ? places.get(seen.place) : [])
+  // Another article begins at its top, which nobody has to scroll to.
+  if (before.article !== after.article) known.delete('reader')
+  places.set(entry.step, known)
   const row = rows.get(seen.place)
   if (isSame && row) rows.set(entry.step, row)
   else rows.delete(entry.step)
@@ -363,9 +452,9 @@ document.addEventListener(
   'scroll',
   ({ target }) => {
     if (!(target instanceof HTMLElement)) return
-    const part = Object.entries(parts).find(([, selector]) => target.matches(selector))?.[0]
-    if (!part || !isOpen(target)) return
-    const known = places.get(seen.place) ?? new Map<string, number>()
+    const part = partAt(target)
+    if (!part) return
+    const known: Places = places.get(seen.place) ?? new Map()
     places.set(seen.place, known.set(part, target.scrollTop))
   },
   { capture: true, passive: true },
@@ -375,14 +464,10 @@ document.addEventListener(
  * Puts a part back to its old place, or shows something else there that would be out of sight. After a turn of the phone
  * it is in its place already.
  */
-export function returnTo(
-  part: keyof typeof parts,
-  goal: Element | null | undefined,
-  isTurned = false,
-): void {
+export function returnTo(part: Part, goal: Element | null | undefined, isTurned = false): void {
   const box = boxOf(part)
   if (!box) return
-  const known = places.get(seen.place) ?? new Map<string, number>()
+  const known: Places = places.get(seen.place) ?? new Map()
   if (!isTurned) box.scrollTop = known.get(part) ?? box.scrollTop
   if (goal) {
     const page = box.getBoundingClientRect()
@@ -397,7 +482,7 @@ export function returnTo(
 }
 
 /** Whether a part was made anew behind an article, and gets its old place from useReturnToPlace. */
-export const isToReturn = (part: keyof typeof parts): boolean =>
+export const isToReturn = (part: Part): boolean =>
   isReturn && boxOf(part)?.scrollTop === 0 && Boolean(places.get(seen.place)?.get(part))
 
 /** Whoever goes back or loads the page again finds it the way they left it, as soon as it is long enough again. */
@@ -419,7 +504,7 @@ export function useReturnToPlace(route: Route): void {
     const restore = () => {
       for (const [part, top] of wanted) {
         // What comes late can still move the page, so it has to be there for a moment.
-        const times = bringBack(part, top) ? (still.get(part) ?? 0) + 1 : 0
+        const times = bringBack(part, top, rows.get(seen.place)) ? (still.get(part) ?? 0) + 1 : 0
         if (times < 4) still.set(part, times)
         else {
           wanted.delete(part)

@@ -13,7 +13,7 @@ import {
   ScrollText,
   Search,
 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { type MouseEvent, useEffect, useLayoutEffect, useRef } from 'react'
 import { usePlugins } from '../plugins/enabled.ts'
 import { CheckNow } from '../reading/trouble.tsx'
 import { Count, cx, IconButton, IconLink } from '../ui/index.tsx'
@@ -21,7 +21,7 @@ import { Menu } from '../ui/menu.tsx'
 import { useAlertCount } from './alerts.ts'
 import { askAssistant, isAsking } from './asking.ts'
 import { platform } from './platform.ts'
-import { isIncoming, navigate, pathOf, type Route } from './router.ts'
+import { isIncoming, navigate, pathOf, type Route, readRoute, switchTo, uncover } from './router.ts'
 
 function useNav({ view }: Route) {
   const { data } = useData('home.get')
@@ -39,6 +39,13 @@ function useNav({ view }: Route) {
     entry('summaries', 'Summaries', ScrollText),
     entry('feeds', 'Feeds', Rss),
   ]
+}
+
+/** With Ctrl it opens another tab of the browser, and the page that is open already goes to its top, see router.ts. */
+const switchOn = (event: MouseEvent, to: Route) => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || pathOf(to) === pathOf(readRoute())) return
+  event.preventDefault()
+  switchTo(to)
 }
 
 /** The bar at the top. A phone has the pages in the bar at its bottom instead. */
@@ -71,7 +78,12 @@ export function Top({ route }: { route: Route }) {
         }}
       >
         {useNav(route).map(({ label, to, on, count }) => (
-          <a key={pathOf(to)} href={pathOf(to)} aria-current={on ? 'page' : undefined}>
+          <a
+            key={pathOf(to)}
+            href={pathOf(to)}
+            aria-current={on ? 'page' : undefined}
+            onClick={(event) => switchOn(event, to)}
+          >
             <span className="nav-name" data-name={label}>
               {label}
             </span>
@@ -129,7 +141,7 @@ export function Top({ route }: { route: Route }) {
   )
 }
 
-/** Whether Home was the front page or the list when it was left. */
+/** Whether Home was the front page or a list when it was left. A feed was only a look from Feeds. */
 const lastHome = store<Route>({ view: 'home' })
 
 /** The bar at the bottom of a phone. Above Home stands what else it can show, see Filters.tsx. */
@@ -139,7 +151,8 @@ export function Tabs({ route }: { route: Route }) {
   const [home, , ...others] = useNav(route)
   const isList = isIncoming(view)
   useEffect(() => {
-    if (view === 'home' || view === 'unread') lastHome.set({ view })
+    if (view === 'home') lastHome.set({ view })
+    else if (isIncoming(view) && view !== 'feed') lastHome.set({ view: 'unread' })
   }, [view])
   if (!home) return null
   const place = isList ? { view, id } : home.on ? home.to : last
@@ -152,10 +165,12 @@ export function Tabs({ route }: { route: Route }) {
           href={pathOf(to)}
           aria-current={on ? 'page' : undefined}
           onClick={(event) => {
-            // The first tap leads to the top of the list, and one more to the front page.
-            if (!on || !isList || document.querySelector('.list > .pane-scroll')?.scrollTop) return
-            event.preventDefault()
-            navigate({ view: 'home' })
+            // On the open page, the assistant goes first. Then an article gives way to its list, the list goes to its
+            // top, and one more tap leads from there to the front page.
+            if (on && uncover()) return event.preventDefault()
+            const isDown = document.querySelector('.list > .pane-scroll')?.scrollTop
+            const isAtTop = on && isList && !route.article && !isDown
+            switchOn(event, isAtTop ? { view: 'home' } : to)
           }}
         >
           <Icon aria-hidden />
