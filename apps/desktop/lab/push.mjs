@@ -115,33 +115,53 @@ const leave = async (isClosed) => {
   log('closed', shell(`pidof ${app}`) || 'yes')
 }
 const comeBack = async (hash) => {
+  const before = shell(`pidof ${app}`)
   shell(`am start -W -n ${main}`)
   await connect()
-  if (hash) await go(hash)
+  log('was there', before === shell(`pidof ${app}`), await ask(() => location.hash))
+  await until(() => Boolean(document.querySelector('.app')))
+  await sleep(4000)
+  if (hash && (await ask(() => location.hash)) !== hash) await go(hash)
+  await sleep(1500)
 }
+const toastsHere = () =>
+  ask(() =>
+    [...document.querySelectorAll('[role="status"], [role="alert"]')].map(
+      ({ textContent }) => textContent,
+    ),
+  )
+const where = () =>
+  ask(() => [
+    location.hash,
+    document.hidden,
+    ...[...document.querySelectorAll('.pane-scroll')].map(({ scrollTop }) => scrollTop),
+  ])
 const flip = async (on) => {
   await until(theSwitch)
   await tap('label', 'At once from')
   for (let i = 0; i < 45; i++) {
     const state = await ask(theSwitch)
     if (state?.isOn === on && !state.isBusy) return state
+    if (i % 5 === 0) log('switch', state.isOn, state.isBusy, await where(), await toastsHere())
     await sleep(1000)
+    if (i !== 14 || state.isBusy) continue
+    log('TAPS AGAIN')
+    await tap('label', 'At once from')
   }
-  log(
-    await ask(() =>
-      [...document.querySelectorAll('[role="status"], [role="alert"]')].map(
-        ({ textContent }) => textContent,
-      ),
-    ),
-  )
   throw new Error(`the switch did not turn ${on ? 'on' : 'off'}`)
 }
 const refresh = async () => {
   log(shell(`cmd jobscheduler run -f ${app} 1`))
-  for (let i = 0; i < 80; i++) {
-    await sleep(700)
-    if (!shell(`cmd jobscheduler get-job-state ${app} 1`).includes('active')) break
+  let last = ''
+  for (let i = 0; i < 160; i++) {
+    const state = shell(`cmd jobscheduler get-job-state ${app} 1`)
+    if (state !== last) log('job', state)
+    if (last.includes('active') && !state.includes('active')) break
+    if (i > 30 && !state.includes('active')) break
+    last = state
+    await sleep(400)
   }
+  await sleep(1000)
 }
 const theSwitch = () => {
   const found = [...document.querySelectorAll('label, .setting')].find(({ textContent }) =>
@@ -247,7 +267,9 @@ await step('an alert arrives while the app is out of sight', async () => {
     'A rocket leaves the harbour',
     'It flies to the moon &amp; back. Größe: 12 m, 東京.',
   )
-  log('seconds', await arrives('leaves the harbour', since, 180), shown(), told())
+  log('seconds', await arrives('leaves the harbour', since, 180), shown())
+  await sleep(1000)
+  log(told())
   check(/name="server"/.test(told()), 'it did not come from the server')
   shell('cmd statusbar expand-notifications')
   await snap('p3-alert', 1500)
