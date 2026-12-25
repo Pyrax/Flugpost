@@ -55,7 +55,9 @@ export function ListHead({
         {view !== 'bookmarks' && <MarkAll input={input} disabled={isEmpty} />}
         <LayoutMenu canFilter={view === 'feed' || view === 'folder'} onRefresh={check} />
         {id && (view === 'feed' || view === 'folder') && (
-          <Suspense>{view === 'feed' ? <FeedTools id={id} /> : <FolderTools id={id} />}</Suspense>
+          <Suspense>
+            {view === 'feed' ? <FeedTools id={id} onCheck={check} /> : <FolderTools id={id} />}
+          </Suspense>
         )}
       </header>
       {view === 'bookmarks' && (

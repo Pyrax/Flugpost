@@ -10,6 +10,7 @@ import { shortTime, t } from '@flugpost/app/language'
 import { choices, useSettings } from '@flugpost/app/settings'
 import { toast } from '@flugpost/app/toast'
 import type { Settings } from '@flugpost/core'
+import { ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { signUpForPush } from '../../app/alerts.ts'
 import { askToNotify, mayNotify, useNoticeState } from '../../app/notify.ts'
@@ -18,7 +19,7 @@ import { pathOf } from '../../app/router.ts'
 import { isIphone } from '../../app/shell.ts'
 import { Button, Choice, cx, Switch } from '../../ui/index.tsx'
 import { Services, useConnectWindow } from './Connections.tsx'
-import { Section } from './parts.tsx'
+import { Section, TimeField } from './parts.tsx'
 import { Rules } from './Rules.tsx'
 
 type Channel = Settings['notifications']['channels'][number]
@@ -105,13 +106,11 @@ export function Notifications() {
             <span className="font-semibold text-[0.9375rem]">{t('From and to')}</span>
             <span className="flex flex-wrap items-center gap-2">
               {(['quietFrom', 'quietTo'] as const).map((name) => (
-                <input
+                <TimeField
                   key={name}
-                  type="time"
                   aria-label={t(name === 'quietFrom' ? 'From' : 'To')}
-                  className="input !w-auto"
                   value={notifications[name]}
-                  onChange={(event) => event.target.value && change({ [name]: event.target.value })}
+                  onSave={(time) => set({ notifications: { [name]: time } })}
                 />
               ))}
             </span>
@@ -210,6 +209,7 @@ function Messengers() {
                     {isBroken ? text : gets.join(', ') || t('Gets nothing on its own')}
                   </span>
                 </span>
+                <ChevronRight className="size-4 flex-none opacity-50" />
               </button>
             )
           })}

@@ -106,7 +106,7 @@ export function useModelChoice(role: AiRole, state: AiState, shared: boolean) {
     if (!isUnknown)
       return plural(models.length, '{n} model to choose from', '{n} models to choose from')
     return wanted && fits.length > 0
-      ? plural(fits.length, '{n} model fits. Tap it below.', '{n} models fit. Tap one below.')
+      ? plural(fits.length, '{n} model fits. Choose it below.', '{n} models fit. Choose one below.')
       : t('{name} does not list this model.', { name })
   }
   const assign = async (next?: string) =>

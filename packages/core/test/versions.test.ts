@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { createUser } from '../src/accounts.ts'
+import { hashId } from '../src/id.ts'
 import { createWebdav } from './services.ts'
 import { type Item, rss, setup, start } from './setup.ts'
 
@@ -231,6 +232,29 @@ test('a bookmark that was edited while nobody followed its feed says so afterwar
   pass(hour)
   await client.call('feeds.add', { url: alpha })
   expect((await client.call('articles.versions', { id })).versions).toHaveLength(2)
+})
+
+test('looks at once what an update of the app reads differently, and misses no edit later', async () => {
+  let page = rss('Alpha', [story(first)])
+  const one = await setup({}, {}, (url, options) => {
+    if (url !== alpha) return undefined
+    const [etag, isSame] = [hashId(page), options?.headers?.['If-None-Match'] === hashId(page)]
+    const headers = new Headers({ etag })
+    const answer = { ok: !isSame, status: isSame ? 304 : 200, url, text: isSame ? '' : page }
+    return Promise.resolve({ ...answer, headers })
+  })
+  const { client, engine, pass } = one
+  await client.call('feeds.add', { url: alpha })
+  // As the first versions of the app have stored it.
+  await engine.system.db.run('UPDATE feeds SET print = substr(print, 3)')
+  await engine.system.db.run("UPDATE articles SET excerpt = 'By Ada'")
+  pass(day)
+  await engine.tick()
+  expect((await client.call('articles.list', {})).articles[0]?.excerpt).toMatch(first.slice(0, 20))
+  page = rss('Alpha', [story(second)])
+  pass(day)
+  await engine.tick()
+  expect(await versionsOf(one, await idOf(one))).toEqual([first, second])
 })
 
 test('a feed that gives all titles another form has edited nothing', async () => {

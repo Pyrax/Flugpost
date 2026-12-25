@@ -100,10 +100,10 @@ object Voice : Playing {
 
     private fun begin(now: Reading) {
         main.removeCallbacks(forgotten)
-        // The web view would go on with its podcast as soon as the voice gives the sound back, so it loses it for good.
-        val isBesidePodcast = !Sound.isPaused
-        if (isBesidePodcast) Sound.rest()
-        if (!listenToOthers(if (isBesidePodcast) AudioManager.AUDIOFOCUS_GAIN else AudioManager.AUDIOFOCUS_GAIN_TRANSIENT))
+        // The web view would go on with its podcast or film once the voice gives the sound back, so it loses it for good.
+        val isBesideSound = !Sound.isPaused || Sound.isHeard
+        if (isBesideSound) Sound.rest()
+        if (!listenToOthers(if (isBesideSound) AudioManager.AUDIOFOCUS_GAIN else AudioManager.AUDIOFOCUS_GAIN_TRANSIENT))
             return pause()
         now.isPaused = false
         now.isInterrupted = false

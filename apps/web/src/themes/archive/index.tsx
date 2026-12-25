@@ -6,7 +6,7 @@ import '@fontsource/encode-sans-expanded/latin-ext-500.css'
 import '@fontsource/encode-sans-expanded/latin-ext-600.css'
 import '@fontsource-variable/hanken-grotesk'
 import './style.css'
-import { langOf } from '@flugpost/app/content'
+import { langOf, wordsBelow } from '@flugpost/app/content'
 import { prepareArticles, useArticles, useClient } from '@flugpost/app/data'
 import { type HomeModel, homeInput, places } from '@flugpost/app/home'
 import { shortTime, t } from '@flugpost/app/language'
@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { Meta } from '../../reading/Row.tsx'
 import { Photo } from '../../ui/index.tsx'
+import { useReadingOrder } from '../../views/Home.tsx'
 import { Hold, Story, storyPath, useBeginning } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
@@ -266,6 +267,7 @@ function useTravel(home: HomeModel) {
 function Home({ home }: { home: HomeModel }) {
   const { latest, lead: top } = home
   const travel = useTravel(home)
+  useReadingOrder(home.ids)
   const { front: place, isNew, settle, tall } = travel
   const isNow = travel.at === 0 && !travel.isPast
   const { take, rest, sections } = places(home)
@@ -286,7 +288,13 @@ function Home({ home }: { home: HomeModel }) {
     <div className="home">
       <HomeTools />
       <div className="deck">
-        <div ref={place} className="front" style={{ '--tall': `${tall}px` } as React.CSSProperties}>
+        <div
+          ref={place}
+          className="front"
+          style={{ '--tall': `${tall}px` } as React.CSSProperties}
+          // The story stands in the middle beside the list, and is the first one to read all the same.
+          data-id={front?.id}
+        >
           {front && (
             <a
               key={front.id}
@@ -307,9 +315,9 @@ function Home({ home }: { home: HomeModel }) {
                 {front.title}
               </span>
               {front.read && <span className="sr-only">{t('Already read')}</span>}
-              {front.excerpt && (
+              {wordsBelow(front) && (
                 <span className="story-excerpt" lang={langOf(front, 'excerpt')} dir="auto">
-                  {front.excerpt}
+                  {wordsBelow(front)}
                 </span>
               )}
               <Meta article={front} outlet={home.outletOf(front)} alert={home.isAlert(front)} />

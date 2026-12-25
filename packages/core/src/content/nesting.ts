@@ -1,3 +1,5 @@
+import { Parser } from 'htmlparser2'
+
 /** Closed on their own by the next one of the same family, so pages often leave out their end. */
 const families = [
   ['li'],
@@ -25,7 +27,25 @@ const voids = new Set(
  * Whether HTML is nested like something a person made. Parsers and everything that walks the result take far longer for
  * each step down, so a page or feed made for it could keep a server busy. This looks at every tag only once.
  */
-export function isSensible(html: string, deepest = 120, most = 60_000): boolean {
+export const isSensible = (html: string, deepest = 120, most = 60_000): boolean =>
+  looksSensible(html, deepest, most) || isParsedSensibly(html, deepest, most)
+
+/** Counts what the parser finds. It takes longer, but knows that the "i<e.length" of a script is no tag. */
+function isParsedSensibly(html: string, deepest: number, most: number): boolean {
+  let depth = 0
+  let count = 0
+  const isTooMuch = () => depth > deepest || count > most
+  const step = (down: 1 | -1) => () => {
+    depth += down
+    count++
+    if (isTooMuch()) parser.pause()
+  }
+  const parser = new Parser({ onopentagname: step(1), onclosetag: step(-1) })
+  parser.write(html)
+  return !isTooMuch()
+}
+
+function looksSensible(html: string, deepest: number, most: number): boolean {
   const open: string[] = []
   const counts = new Map<string, number>()
   const close = () => {

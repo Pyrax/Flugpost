@@ -14,6 +14,7 @@ import { Button, cx, Segments } from '../ui/index.tsx'
 import { AddFeed, useOpmlFiles } from './Feeds.tsx'
 import { Amount } from './Sources.tsx'
 import { ThemePicker } from './settings/Appearance.tsx'
+import { takeFocus } from './settings/parts.tsx'
 
 /** Two questions, both can be left as they are: what to read, and how it should look. */
 export function Welcome({
@@ -103,7 +104,9 @@ function Step({
   return (
     <div className="grid gap-6">
       <div>
-        <h1 className="head text-4xl">{title}</h1>
+        <h1 ref={takeFocus} tabIndex={-1} className="head text-4xl outline-none">
+          {title}
+        </h1>
         <p className="mt-2 text-muted leading-relaxed">{about}</p>
       </div>
       {children}

@@ -301,6 +301,13 @@ textarea.input {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E")
     center / 1.15rem no-repeat;
 }
+/* In WebKit the field would grow with it. */
+@supports (-webkit-hyphenate-limit-before: 4) {
+  .input::-webkit-search-cancel-button {
+    height: 1lh;
+    margin-block: 0;
+  }
+}
 /* An empty field keeps no room for it, so that its hint is not cut off. */
 .input:placeholder-shown::-webkit-search-cancel-button {
   display: none;

@@ -128,9 +128,12 @@ export const problemOf = (place: Place, error: unknown): Problem => ({
   error:
     error instanceof UserError
       ? error.message
-      : 'url' in place && isUntrusted(error)
-        ? noTrust(new URL(place.url).host)
-        : `${place.kind === 'webdav' ? 'The storage' : nameOf(place)} could not be reached.`,
+      : place.kind === 'folder' && typeof error === 'string'
+        ? // The app has put it into words, such as that the disk is full.
+          error
+        : 'url' in place && isUntrusted(error)
+          ? noTrust(new URL(place.url).host)
+          : `${place.kind === 'webdav' ? 'The storage' : nameOf(place)} could not be reached.`,
   signedOut: error instanceof SignedOutError || undefined,
   isFull: error instanceof FullError || undefined,
 })

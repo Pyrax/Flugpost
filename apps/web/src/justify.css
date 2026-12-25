@@ -36,4 +36,15 @@
   :is(.story-excerpt, .row-excerpt) {
     hyphens: manual;
   }
+  /*
+   * WebKit cuts a line before it stretches it, so that the dots lie on its last word or are missing. Lines that are not
+   * stretched need no divided words, except for very long ones as in parts.css.
+   */
+  @supports (-webkit-hyphenate-limit-before: 4) {
+    :is(.story-title, .row-title, .story-excerpt, .row-excerpt) {
+      text-align: start;
+      -webkit-hyphenate-limit-before: 7;
+      -webkit-hyphenate-limit-after: 6;
+    }
+  }
 }

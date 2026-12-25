@@ -129,9 +129,9 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
       }
       return { bookmarks: answer.bookmarks, wanted }
     }
-    const sendPart = (data: Snapshot) => {
+    const sendPart = (data: Snapshot, texts?: string[]) => {
       for (const name of namesOf(data)) names.add(name)
-      return send({ data, seen: [...names] })
+      return send({ data, seen: [...names], texts })
     }
     if (told) await sendPart(without(recent, told.names))
     else {
@@ -142,7 +142,8 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
       // Each part that arrived is there, also when the next one gets lost.
       for (const ids of chunk(wanted ?? missingIn(there, kept), 100)) {
         const part = await partWith(context, data, ids)
-        if (part.bookmarks.length > 0 && (await isWanted())) await sendPart(part)
+        // It has nothing to say about them, and looking for that takes a server long.
+        if (part.bookmarks.length > 0 && (await isWanted())) await sendPart(part, [])
       }
     }
     return { at: told?.at ?? now, names: [...names] }

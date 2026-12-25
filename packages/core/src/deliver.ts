@@ -36,6 +36,8 @@ interface Target {
   /** How often a failed item is tried before it is given up. */
   maxTries: number
   send(entry: Due): Promise<void>
+  /** Whether it asked a website for a whole article. */
+  hasAsked?(): boolean
 }
 
 type NoticeKind = 'alert' | 'news' | 'summary'
@@ -165,8 +167,14 @@ function folderTarget(context: Context, settings: Settings): Target {
   const { host } = context
   const id = `folder:${markdown.folder}`
   const log = logOf(context, id)
+  let hasAsked = false
+  const http: Context['http'] = (...request) => {
+    hasAsked = true
+    return context.http(...request)
+  }
   return {
     id,
+    hasAsked: () => hasAsked,
     parts: [
       { what: 'bookmarks', since: 0 },
       ...(markdown.summaries ? [{ what: 'summaries' as const, since: 0 }] : []),
@@ -178,7 +186,7 @@ function folderTarget(context: Context, settings: Settings): Target {
       const { files } = host
       if (!files) return
       const { file } = await (kind === 'article' ? articleItem : summaryItem)(
-        context,
+        { ...context, http },
         item,
         settings,
       )
@@ -198,6 +206,8 @@ function folderTarget(context: Context, settings: Settings): Target {
 /** Nobody saw it here, and nobody read the article on another device, before the message could go to a phone. */
 const isUnread = `status = 'new' AND NOT EXISTS
   (SELECT 1 FROM marks m WHERE m.user_id = n.user_id AND m.article_id = n.article_id AND m.read = 1)`
+
+const atOnce = 20
 
 /** What a target has not received yet, oldest first. A failed item comes back when its pause is over. */
 function dueFor({ db, userId, now }: Context, { id, parts, updates }: Target): Promise<Due[]> {
@@ -222,7 +232,7 @@ function dueFor({ db, userId, now }: Context, { id, parts, updates }: Target): P
     `SELECT x.kind, x.id, x.time, ifnull(d.tries, 0) AS tries, d.version IS NOT NULL AS isAgain, ifnull(d.error LIKE '%answered with error 424%', 0) AS wasPartial
       FROM (${selects.join(' UNION ALL ')}) x LEFT JOIN deliveries d ON d.user_id = ? AND d.target = ? AND d.item_id = x.id
       WHERE (d.item_id IS NULL AND x.is_new) OR d.retry_at <= ? OR (x.kind IN (${updates.map((kind) => `'${kind}'`)}) AND d.error IS NULL AND d.version < x.time)
-      ORDER BY x.time LIMIT 20`,
+      ORDER BY x.time LIMIT ${atOnce}`,
     [...params, userId, id, now()],
   )
 }
@@ -313,6 +323,19 @@ async function deliverTo(context: Context, target: Target): Promise<void> {
     }
   }
   if (due.length > 0) context.changed('connections')
+  if (due.length === atOnce) await goOn(context, target)
+}
+
+/**
+ * A folder takes all bookmarks of a year in one go, unless someone chooses another one in the meantime. A service would
+ * refuse so many, so its next ones wait for the next round. So do those that ask websites for whole articles: without a
+ * connection, or once a website has had enough, all others would stay teasers for good, and the next alert would wait.
+ */
+async function goOn(context: Context, target: Target): Promise<void> {
+  if (target.hasAsked?.()) return
+  const settings = await readSettings(context.db, context.userId)
+  if (target.id === `folder:${settings.markdown.folder}`)
+    await deliverTo(context, folderTarget(context, settings))
 }
 
 const messageOf = (error: unknown) =>

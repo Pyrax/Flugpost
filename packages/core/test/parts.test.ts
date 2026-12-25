@@ -452,6 +452,28 @@ test('a bookmark that was removed and saved again comes back on a device that ha
   expect(await bookmarks(laptop)).toEqual(['Two'])
 })
 
+test('the text of a note that was deleted leaves the storage within a day', async () => {
+  const { storage, laptop, phone, pass } = await inStorage()
+  const id = await idOf(phone, 'Two')
+  await phone.client.call('articles.mark', { ids: [id], bookmarked: true })
+  await phone.client.call('articles.note', { id, text: 'Secret thought' })
+  const isThere = () => [...storage.files.values()].some(({ text }) => text.includes('Secret'))
+  for (let days = 0; days < 3; days++) {
+    for (const one of [phone, laptop]) await sync(one)
+    pass(day)
+  }
+  expect(isThere()).toBe(true)
+  await phone.client.call('articles.note', { id, text: '' })
+  pass(day)
+  for (const one of [phone, laptop]) await sync(one)
+  // The small file stays as it was until there is something new.
+  pass(5)
+  await read(phone, 'One')
+  await sync(phone)
+  expect(isThere()).toBe(false)
+  expect(await bookmarks(laptop)).toEqual(['Two'])
+})
+
 test('a feed that someone left does not come back with its bookmarks', async () => {
   const { laptop, device, place, pass, written } = await inStorage()
   await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Two')], bookmarked: true })

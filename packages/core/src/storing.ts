@@ -1,4 +1,4 @@
-import { forgetStatement } from './ai/forgotten.ts'
+import { forgetStatements } from './ai/forgotten.ts'
 import { breathe } from './breathe.ts'
 import { isOtherStart, isOtherText, isOtherTitle } from './content/edits.ts'
 import { type Node, parseContent } from './content/nodes.ts'
@@ -173,8 +173,9 @@ export async function storeArticles(
     return fresh.length
   }
   const stored = store()
-  // Alerts are counted in the database. The stories are in the round already, and writing takes a phone long.
-  if (rules.some(({ kind }) => kind === 'alert')) await stored
+  // Alerts are counted and emails looked up in the database. The other stories are in the round already, and writing
+  // takes a phone long.
+  if (isMail(feed.id) || rules.some(({ kind }) => kind === 'alert')) await stored
   return { stored }
 }
 
@@ -262,6 +263,13 @@ async function recognize(db: Db, feed: Target, incoming: Incoming[], strange: In
   })
 }
 
+/** An update of the app may find a better teaser in the same text. */
+function newTeaser({ id, excerpt }: Incoming, known: Map<string, Known>): Statement[] {
+  const old = known.get(id)
+  if (!old || !excerpt || excerpt === old.excerpt) return []
+  return [{ sql: 'UPDATE articles SET excerpt = ? WHERE id = ?', params: [excerpt, id] }]
+}
+
 /** Tells apart what is new, what was edited and what needs no work. */
 async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, round: Round) {
   const lists = await Promise.all(
@@ -299,7 +307,10 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
       .filter(({ id, changedAt = 0 }) => changedAt > (known.get(id)?.wholeAt ?? Infinity))
       .map(({ id }) => id)
       .filter((id) => !edited.includes(id)),
-    versions: await keepVersions(db, edited),
+    versions: [
+      ...(await keepVersions(db, edited)),
+      ...(feed.isParserNew ? incoming.flatMap((article) => newTeaser(article, known)) : []),
+    ],
   }
 }
 
@@ -439,14 +450,26 @@ async function toItems(
     await breathe()
   }
   // A private email is no report on what happened, even when it has the same words.
-  const recent = isMail(feed.id)
-    ? []
-    : items.filter(({ publishedAt }) => publishedAt > now - 3 * day)
+  if (isMail(feed.id)) return joinEmails(db, feed, items)
+  const recent = items.filter(({ publishedAt }) => publishedAt > now - 3 * day)
   if (recent.length > 0) {
     round.stories ??= await Stories.of(await recentItems(db, now, compared))
     await round.stories.assign(recent)
   }
   return items
+}
+
+/** But the very same email in another feed of this person is one story with it. Their ids end in the same way. */
+async function joinEmails(db: Db, feed: Target, items: StoryItem[]): Promise<StoryItem[]> {
+  const twins = await db.all<{ id: string; storyId: string }>(
+    `SELECT j.value AS id, a.story_id AS storyId FROM subscriptions s
+      JOIN subscriptions o ON o.user_id = s.user_id AND o.feed_id <> s.feed_id AND NOT ${isNoMail('o.feed_id')}
+      CROSS JOIN json_each(?) j JOIN articles a ON a.id = o.feed_id || substr(j.value, ?)
+      WHERE s.feed_id = ? AND o.deleted = 0`,
+    [JSON.stringify(items.map(({ id }) => id)), feed.id.length + 1, feed.id],
+  )
+  const stories = new Map(twins.map(({ id, storyId }) => [id, storyId]))
+  return items.map((item) => ({ ...item, storyId: stories.get(item.id) ?? item.storyId }))
 }
 
 async function recentItems(db: Db, now: number, limit: number): Promise<StoryItem[]> {
@@ -542,7 +565,7 @@ function correction(
         article.id,
       ],
     },
-    ...(retold ? [forgetStatement(feedId, article.id, retold === 'title')] : []),
+    ...(retold ? forgetStatements(feedId, article.id, retold === 'title', now) : []),
     indexStatement(article.id, article.title, article.excerpt, article.text),
   ]
 }

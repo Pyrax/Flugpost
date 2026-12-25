@@ -67,8 +67,9 @@ const countsKey = ['home.get', {}] as const
 const teaserKey = ['summaries.teaser', {}] as const
 const hour = 3_600_000
 
-export const outletCount = (article: ArticleRow) =>
-  new Set([article.feedId, ...article.others.map(({ feedId }) => feedId)]).size
+/** An email can be in several feeds of a person, but only its sender wrote it. */
+export const outletCount = ({ feedId, others }: ArticleRow) =>
+  feedId.startsWith('mail-') ? 1 : new Set([feedId, ...others.map((other) => other.feedId)]).size
 
 /** Fresh stories that many outlets report on come first. Read ones step back. */
 function score(article: ArticleRow, now: number): number {

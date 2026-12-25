@@ -15,6 +15,8 @@ export interface Provider {
   help?: string
   /** It lets no program in with a password. */
   isClosed?: boolean
+  /** A program for computers that stands in for its server. */
+  bridge?: string
   /** The server knows people by the part before the @. */
   isShort?: boolean
 }
@@ -95,7 +97,7 @@ const providers: [Provider, ...string[]][] = [
     ...['outlook.*', 'hotmail.*', 'live.*', 'msn.com'],
   ],
   [
-    { name: 'Proton', isClosed: true },
+    { name: 'Proton', isClosed: true, bridge: 'Proton Mail Bridge' },
     ...['proton.me', 'protonmail.com', 'protonmail.ch', 'pm.me'],
   ],
   [

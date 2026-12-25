@@ -2,7 +2,7 @@ import { useClient, useData, useRun } from '@flugpost/app/data'
 import { useAttempt, useKept } from '@flugpost/app/drafts'
 import { number, plural, shortTime, t } from '@flugpost/app/language'
 import type { Output } from '@flugpost/core'
-import { Ellipsis, Plus } from 'lucide-react'
+import { ChevronRight, Ellipsis, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Button, Checkbox, Dialog, Field, Switch, useConfirm } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
@@ -117,6 +117,7 @@ export function People() {
                 {plural(entry.feeds.length, '{n} feed', '{n} feeds')}
               </span>
             </span>
+            <ChevronRight className="size-4 flex-none opacity-50" />
           </button>
         ))}
         <Button className="mt-3" onClick={() => setGroup('new')}>
@@ -342,6 +343,8 @@ function Checks({
             placeholder={t('Search')}
             value={text}
             onChange={(event) => setText(event.target.value)}
+            // It would save the form around it.
+            onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
           />
           <Button
             onClick={() => {

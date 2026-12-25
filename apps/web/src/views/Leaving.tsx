@@ -1,7 +1,7 @@
 import { useData, useRun } from '@flugpost/app/data'
 import { useBringBack, useNewAddress, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
 import { plural, shortTime, t } from '@flugpost/app/language'
-import { useRefresh, useVisit } from '@flugpost/app/lists'
+import { offlineLine, useRefresh, useVisit } from '@flugpost/app/lists'
 import type { Feed } from '@flugpost/core'
 import { CircleAlert, Ellipsis, ExternalLink, Trash2, Undo2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
@@ -48,11 +48,9 @@ export function BrokenFeeds({ feeds }: { feeds: Feed[] }) {
         }
       >
         {gone > 0 && plural(gone, '{n} feed no longer exists.', '{n} feeds no longer exist.')}{' '}
-        {/* Without a network the feeds are not to blame. */}
         {others > 0 &&
-          (navigator.onLine
-            ? plural(others, '{n} feed could not be loaded.', '{n} feeds could not be loaded.')
-            : t('This device is offline. Your feeds load again as soon as it is back online.'))}
+          (offlineLine() ??
+            plural(others, '{n} feed could not be loaded.', '{n} feeds could not be loaded.'))}
       </Notice>
       {isOpen && <CleanUp feeds={feeds} onClose={() => setOpen(false)} />}
     </>
@@ -87,7 +85,10 @@ export function FindFeed({ id, small }: { id: string; small?: boolean }) {
   )
 }
 
-/** For the page of a feed that is no longer followed. A bookmark leads there with the name of its outlet. */
+/**
+ * For the page of a feed that is not followed. A bookmark leads there with the name of its outlet, and the link of
+ * someone else on the server to a feed that this person never had.
+ */
 export function LeftFeed({ id }: { id: string }) {
   const run = useRun()
   const visit = useVisit()
@@ -98,9 +99,7 @@ export function LeftFeed({ id }: { id: string }) {
   return (
     <Empty
       title={
-        aside
-          ? t('{name} is set aside', { name: aside.title })
-          : t('You do not follow this feed any more')
+        aside ? t('{name} is set aside', { name: aside.title }) : t('You do not follow this feed')
       }
       action={
         <Button look="solid" onClick={() => void follow()}>
@@ -108,7 +107,11 @@ export function LeftFeed({ id }: { id: string }) {
         </Button>
       }
     >
-      {t('Your bookmarks and notes from it are kept.')}
+      {t(
+        aside
+          ? 'Your bookmarks and notes from it are kept.'
+          : 'If you followed it before, your bookmarks and notes from it are kept.',
+      )}
     </Empty>
   )
 }

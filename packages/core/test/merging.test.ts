@@ -175,11 +175,14 @@ test('what was read on another device raises no alert, whichever comes first', a
     await laptop.client.call('articles.mark', { ids: [await laptop.idOf(title)], read: true })
     await rounds()
   }
+  const bell = async () => (await phone.client.call('feeds.list', {})).alerts
   await readOnLaptop('A night train')
   expect(await alerts('new')).toEqual([])
+  expect(await bell()).toBe(0)
   await readOnLaptop('A fast train')
   await phone.client.call('feeds.refresh', {})
   expect(await alerts('new')).toEqual([])
+  expect(await bell()).toBe(0)
   expect((await alerts('any')).sort()).toEqual(['A fast train', 'A night train'])
 })
 
@@ -714,6 +717,28 @@ test('a choice on one device keeps the others of the same group', async () => {
   await laptop.client.call('settings.update', { digests: { topics: [] } })
   await rounds()
   expect((await phone.client.call('settings.get', {})).digests.topics).toEqual([])
+})
+
+test('messages on one device are its own choice, and browser push is one for all', async () => {
+  const { laptop, phone, rounds, passAll } = await pair()
+  const choose = async ({ client }: Device, channels: ('app' | 'push')[]) => {
+    passAll(5)
+    await client.call('settings.update', { notifications: { channels } })
+    await rounds()
+  }
+  const chosen = () =>
+    Promise.all(
+      [laptop, phone].map(async ({ client }) =>
+        (await client.call('settings.get', {})).notifications.channels.toSorted(),
+      ),
+    )
+  await choose(laptop, [])
+  expect(await chosen()).toEqual([[], ['app']])
+  await choose(phone, ['app', 'push'])
+  expect(await chosen()).toEqual([['push'], ['app', 'push']])
+  await choose(phone, ['push'])
+  await choose(laptop, ['app'])
+  expect(await chosen()).toEqual([['app'], []])
 })
 
 test('the folder for Markdown and the time zone stay on their device', async () => {

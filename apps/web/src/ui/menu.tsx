@@ -1,7 +1,7 @@
 import { t } from '@flugpost/app/language'
 import { Check, Minus, Plus } from 'lucide-react'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { isNarrow } from '../app/platform.ts'
+import { isNarrow, isTouch, platform } from '../app/platform.ts'
 import { useLayer } from '../app/router.ts'
 import { cx } from './index.tsx'
 import { usePull } from './pull.ts'
@@ -34,8 +34,10 @@ type Place = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
 
 const buttons = 'button:not(:disabled)'
 
-/** Whether it comes from the bottom edge, see touch.css. A phone with a pen or a mouse still has a thumb. */
-const isAtThumb = () => isNarrow() && matchMedia('(any-pointer: coarse)').matches
+/** Whether a menu that opens now comes from the bottom edge. A laptop may have a touch screen and be used with its mouse. */
+const hasThumb = () => isTouch() || document.documentElement.hasAttribute('data-touch')
+/** The same for one that is open, see touch.css. */
+const isAtThumb = (menu: HTMLElement) => isNarrow() && menu.matches('[data-thumb]')
 
 function put(menu: HTMLElement, from: Place, align: 'start' | 'end'): void {
   const { offsetWidth: width, offsetHeight: height } = menu
@@ -90,6 +92,9 @@ export function ActionList({
   if (open) entries.current = items
   const latest = useRef(place)
   latest.current = place
+  // It stays in its place, also when someone goes on in it with something else.
+  const thumb = useRef(false)
+  if (open && !menu.current?.open) thumb.current = hasThumb()
 
   useLayoutEffect(() => {
     const element = menu.current
@@ -98,7 +103,7 @@ export function ActionList({
     element.removeAttribute('style')
     element.showModal()
     const from = latest.current()
-    if (!from || isAtThumb()) return
+    if (!from || isAtThumb(element)) return
     element.querySelector<HTMLElement>(buttons)?.focus()
     // It grows with the size of the text, which can be changed in a menu.
     const watch = new ResizeObserver(() => {
@@ -115,7 +120,7 @@ export function ActionList({
     const putAgain = () => {
       menu.current?.removeAttribute('style')
       const from = latest.current()
-      if (menu.current && from && !isAtThumb()) put(menu.current, from, align)
+      if (menu.current && from && !isAtThumb(menu.current)) put(menu.current, from, align)
     }
     addEventListener('resize', putAgain)
     return () => removeEventListener('resize', putAgain)
@@ -129,7 +134,7 @@ export function ActionList({
     sign: menu,
     box: () => menu.current,
     edge: 'top',
-    run: open && isAtThumb() ? onClose : undefined,
+    run: open && thumb.current && isNarrow() ? onClose : undefined,
     weight: 1,
   })
 
@@ -147,6 +152,7 @@ export function ActionList({
       ref={menu}
       aria-label={label}
       className="menu"
+      data-thumb={thumb.current || undefined}
       onClose={onClose}
       onContextMenu={(event) => {
         event.preventDefault()
@@ -254,6 +260,22 @@ export function Menu({
 }) {
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
+  /** Where the mouse is, when its right button has opened the menu. */
+  const [mouse, setMouse] = useState<Place>()
+  // In the desktop app, that works anywhere on the line of a feed or a folder.
+  useEffect(() => {
+    const line = button.current?.closest<HTMLElement>('.whole-line')
+    if (platform().kind !== 'desktop' || !line) return
+    const onMenu = (event: MouseEvent) => {
+      const { target, clientX: x, clientY: y } = event
+      if (target instanceof Element && target.closest('dialog')) return
+      event.preventDefault()
+      setMouse({ left: x, right: x, top: y, bottom: y })
+      setOpen(true)
+    }
+    line.addEventListener('contextmenu', onMenu)
+    return () => line.removeEventListener('contextmenu', onMenu)
+  }, [])
   return (
     <>
       <button
@@ -264,7 +286,10 @@ export function Menu({
         aria-label={label}
         title={label}
         className={className}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setMouse(undefined)
+          setOpen(true)
+        }}
       >
         {trigger}
       </button>
@@ -272,7 +297,8 @@ export function Menu({
         label={label}
         items={items}
         open={open}
-        place={() => button.current?.getBoundingClientRect()}
+        place={() => mouse ?? button.current?.getBoundingClientRect()}
+        align={mouse && 'start'}
         onClose={() => setOpen(false)}
       />
     </>

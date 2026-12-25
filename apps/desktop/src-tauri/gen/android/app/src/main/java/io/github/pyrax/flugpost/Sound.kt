@@ -54,9 +54,14 @@ object Sound : Playing {
     override var place: Place? = null
         private set
 
+    /** Also true for a film, which has no buttons here because it stops when nobody sees it. */
+    var isHeard = false
+        private set
+
     fun show(context: Context, news: JSONObject) = main.post {
         title = news.getString("title")
         isPaused = news.getBoolean("isPaused")
+        isHeard = news.getBoolean("isHeard")
         place = Place(news.getLong("at"), news.getLong("length"), news.getDouble("rate").toFloat())
         main.removeCallbacks(forgotten)
         if (news.getBoolean("isOver")) return@post end()

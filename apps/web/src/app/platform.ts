@@ -57,6 +57,8 @@ export const web: Platform = {
       if (path) location.hash = path
       note.close()
     }
+    // Whoever comes back sees what is new, and not every system takes it away by itself.
+    addEventListener('focus', () => note.close(), { once: true })
   },
   noticeState() {
     if (!canNotify()) return 'never'

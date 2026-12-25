@@ -87,10 +87,17 @@ async function startEngine(): Promise<Client> {
   const onTick = () => void (isAsleep() || work())
   // While a podcast goes on out of sight, Android keeps the clock but not the page. Then all missed minutes come at once.
   let lastTick = 0
+  let cleanedAt = Number.POSITIVE_INFINITY
+  const clean = () => {
+    cleanedAt = Date.now()
+    void prune().catch(() => {})
+  }
   await listen('tick', () => {
     if (Math.abs(Date.now() - lastTick) < 30_000) return
     lastTick = Date.now()
     onTick()
+    // A computer or a phone may keep the app open for weeks.
+    if (lastTick - cleanedAt > 86_400_000) clean()
   })
   // A new connection may need a moment, and nobody should wait a minute for the news after a tunnel.
   addEventListener('online', () => setTimeout(onTick, 1000))
@@ -111,7 +118,7 @@ async function startEngine(): Promise<Client> {
   })
   if (!isPhone) await handOver(client)
   setTimeout(() => void (isAsleep() || work()), 2_000)
-  setTimeout(() => void prune().catch(() => {}), 60_000)
+  setTimeout(clean, 60_000)
   return client
 }
 
@@ -177,6 +184,15 @@ function startWindow(): void {
     const useful = 'input, textarea, .reader img, .large img'
     const isUseful = event.target instanceof Element && event.target.closest(useful)
     if (!isUseful && !getSelection()?.toString()) event.preventDefault()
+  })
+  // An email can name another website than the one it leads to. A click opens this address, see onLink.
+  addEventListener('mouseover', ({ target }) => {
+    const link = target instanceof Element && target.closest('.prose a[target="_blank"]')
+    if (!(link instanceof HTMLAnchorElement)) return
+    link.title = link.dataset.goal ? '' : link.href
+    // The words of a picture would hide it, and could themselves look like an address.
+    if (target instanceof HTMLImageElement && target.title && !target.title.startsWith(link.title))
+      target.title = `${link.title}\n${target.title}`
   })
   if (navigator.userAgent.includes('Linux'))
     addEventListener('keydown', (event) => {

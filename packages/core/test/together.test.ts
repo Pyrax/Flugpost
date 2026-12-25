@@ -97,6 +97,15 @@ test('a server writes into no folder that a person names', async () => {
   ).rejects.toThrow()
 })
 
+test('a folder that cannot be written says why', async () => {
+  const full = 'The disk is full. Free some space and try again.'
+  const files = { ...sharedFiles().files, write: () => Promise.reject(full) } as Host['files']
+  const { client } = await setup(pages(), { files, kind: 'desktop' })
+  await expect(client.call('sync.connect', { kind: 'folder', folder: 'sync' })).rejects.toThrow(
+    full,
+  )
+})
+
 test('a feed that was removed stays away, also when an old device comes back later', async () => {
   const { files } = sharedFiles()
   const laptop = await setup(pages(), { files, kind: 'desktop' })
@@ -333,6 +342,21 @@ test('gives each summary of a day a file of its own, once for all devices', asyn
   for (const name of names.slice(1)) disk.delete(name)
   for (const [name, text] of disk) disk.set(name, text.replace(/^flugpost: .+\n/m, ''))
   expect(await addSecond()).toEqual(names.slice(0, 1))
+})
+
+test('writes the bookmarks of a long time into a new folder at once', async () => {
+  const { disk, files } = sharedFiles()
+  const items = Array.from({ length: 45 }, (_, index) => ({ title: `Day ${index}` }))
+  const { client, engine } = await setup({ [feed]: rss('Alpha', items) }, { files })
+  await client.call('feeds.add', { url: feed })
+  const { articles } = await client.call('articles.list', { limit: 100 })
+  await client.call('articles.mark', { ids: articles.map(({ id }) => id), bookmarked: true })
+  await client.call('settings.update', {
+    markdown: { folder: 'vault', fullText: false },
+    digests: { daily: false },
+  })
+  await engine.tick()
+  expect(disk.size).toBe(45)
 })
 
 test('sends bookmarks and alerts to a connection and tries again after a failure', async () => {

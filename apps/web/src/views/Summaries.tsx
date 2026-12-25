@@ -255,7 +255,7 @@ function SummaryView({ id }: { id: string }) {
                 icon: <FileDown />,
                 run: () => void files.saveMarkdown(id),
               },
-              Boolean(settings?.markdown.vault) && {
+              Boolean(settings?.markdown.vault || settings?.markdown.folder) && {
                 label: t('Open in Obsidian'),
                 icon: <NotebookPen />,
                 run: () => void files.openInObsidian(id, settings?.markdown.vault ?? ''),

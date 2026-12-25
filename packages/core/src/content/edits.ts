@@ -52,9 +52,13 @@ const counter = new RegExp(
     /curtidas|compartilha|respostas|reações|gedeeld|antwoorden|weergaven|volgers|polubie|udostępnie|odpowiedzi|wyświetle/,
     /いいね|閲覧|返信|点赞|阅读|转发|浏览|回复/,
     /reading time|lesezeit|lesedauer|temps de lecture|tiempo de lectura|tempo di lettura|leestijd|tempo de leitura|czas czytania|読了/,
+    /просмотр|комментари|yorum|댓글|조회|تعليق/,
+    // Below many blogs, such as "[Total: 23 Average: 4.5]" or "Average rating 4.6 / 5. Vote count: 23".
+    /average rating|vote count|votes?, average|total:\P{L}*average:|\bvisited \d+ times/u,
+    /bewertungen\b|gesamt:\P{L}*durchschnitt:|note moyenne|nombre de votes|puntuación media|recuento de votos/u,
     // On Hacker News, or in "4.5/5 - (23 votes)" below a blog, that is all there is in the line. In a table of a league
     // or of an election it is not.
-    /^\P{L}*(?:points?|votes?|stimmen?)\P{L}*$/u,
+    /^\P{L}*(?:points?|votes?|stimmen?|hits?|plays?|claps?|visits?|visitors?|zugriffe|besucher(?: heute| gesamt)?)\P{L}*$/u,
   ]
     .map(({ source }) => source)
     .join('|'),

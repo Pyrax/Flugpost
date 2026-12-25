@@ -87,6 +87,7 @@
         text-shadow: 0 0 10px var(--scrim);
         color: var(--on-scene);
         --focus: var(--on-scene);
+        --alert: #ffb4a6;
         scrollbar-color: rgb(255 255 255 / 0.4) transparent;
       }
       .list,

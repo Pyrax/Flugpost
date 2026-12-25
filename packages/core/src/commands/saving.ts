@@ -4,21 +4,47 @@ import { folderError } from '../deliver.ts'
 import { filesSince, namedItem } from '../saving.ts'
 import { assertKnown } from './articles.ts'
 
+/** A note that has changed elsewhere since someone began to write on `before`. What either of them added stays. */
+function joinNotes(now: string, before: string, text: string): string {
+  const lines = `\n${now}\n`
+  const has = (part: string) => lines.includes(`\n${part}\n`)
+  // Whoever goes on writing before the answer is there sends what they have saved once more.
+  if (now === before || text.startsWith(now)) return text
+  // The same text can come twice, such as from two tabs that send what waited for a connection.
+  if (text.includes(before) && has(text)) return now
+  if (before && now.startsWith(before)) return (text + now.slice(before.length)).trim()
+  if (before && has(before)) return lines.replace(`\n${before}\n`, () => `\n${text}\n`).trim()
+  const added = text.startsWith(before) ? text.slice(before.length).trim() : text
+  return has(added) ? now : `${now}\n\n${added}`.trim()
+}
+
 const note = command({
   summary:
-    'Write a note on an article, as Markdown. Notes are saved with the article. An empty text removes the note.',
+    'Write a note on an article, as Markdown. Notes are saved with the article. An empty text removes the note. Returns the note as it is now.',
   effect: 'write',
-  input: z.object({ id: z.string(), text: z.string().max(20_000) }),
-  async run({ db, userId, now, changed }, { id, text }) {
-    await assertKnown({ db, userId }, id)
+  input: z.object({
+    id: z.string(),
+    text: z.string().max(20_000),
+    before: z
+      .string()
+      .optional()
+      .describe('The note that the text was written on. When it is another one by now, both stay.'),
+  }),
+  async run({ db, userId, now, emit }, { id, before, ...input }) {
+    const known = await assertKnown({ db, userId }, id)
     const time = now()
+    const written = input.text.trim()
+    const text =
+      before === undefined ? written : joinNotes(known.note ?? '', before.trim(), written)
     await db.run(
       `INSERT INTO marks (user_id, article_id, note, saved_at, note_changed_at, updated_at) VALUES (?, ?, ?, ?, ?, 0)
         ON CONFLICT (user_id, article_id) DO UPDATE SET note = excluded.note, saved_at = excluded.saved_at,
         muted = CASE WHEN excluded.note IS NULL THEN muted ELSE 0 END, note_changed_at = excluded.note_changed_at`,
-      [userId, id, text.trim() || null, time, time],
+      [userId, id, text || null, time, time],
     )
-    changed('articles')
+    const marks = { ids: [id], note: text !== '', noteText: text }
+    emit({ type: 'changed', topics: ['articles'], userId, marks })
+    return { text }
   },
 })
 
