@@ -279,6 +279,56 @@ test('a feed that is followed again on another device has the same unread articl
   for (const { titles } of [laptop, phone]) expect(await titles('unread')).toEqual(latest)
 })
 
+test.each([
+  ['is followed again, and only what comes later is news', 'feeds.add', []],
+  ['is back because someone took that back', 'feeds.restore', ['A night train']],
+] as const)('a feed that was removed on all devices %s', async (_, command, between) => {
+  const { laptop, phone, rounds, passAll } = await pair()
+  const devices = [laptop, phone]
+  const spec = { terms: ['train'], maxPerDay: 5 }
+  await laptop.client.call('rules.save', { kind: 'alert', name: 'Trains', spec })
+  for (const { client, engine } of devices) {
+    await client.call('settings.update', { notifications: { enabled: true, quiet: false } })
+    await engine.tick()
+  }
+  await rounds()
+  const id = (await phone.client.call('feeds.list', {})).feeds[0]?.id as string
+  const items = [{ title: 'One' }, { title: 'Two' }]
+  const publish = (title: string) => {
+    items.unshift({ title })
+    laptop.pages[alpha] = rss('Alpha', items)
+  }
+  /** What each device has rung for after its next visit. */
+  const told = async () => {
+    for (const { client, engine } of devices) {
+      passAll(3 * hour)
+      await client.call('feeds.refresh', {})
+      await engine.tick()
+    }
+    return Promise.all(
+      devices.map(async ({ client }) => {
+        const notices = await client.call('notices.list', {})
+        return {
+          alerts: notices.filter(({ kind }) => kind === 'alert').map(({ title }) => title),
+          news: notices.filter(({ kind }) => kind === 'news').length,
+        }
+      }),
+    )
+  }
+  await laptop.client.call('feeds.remove', { id })
+  await rounds()
+  passAll(5 * hour)
+  publish('A night train')
+  await laptop.client.call(command, command === 'feeds.add' ? { url: alpha } : { id })
+  await rounds()
+  const first = { alerts: between, news: between.length }
+  expect(await told()).toEqual([first, first])
+  for (const { titles } of devices) expect(await titles('unread')).toContain('A night train')
+  publish('A fast train')
+  const second = { alerts: ['A fast train', ...between], news: between.length + 1 }
+  expect(await told()).toEqual([second, second])
+})
+
 test('a folder that was chosen on the second device is better than none on the first', async () => {
   const { device } = shared()
   const [phone, laptop] = [await device(), await device('desktop')]
@@ -522,6 +572,32 @@ test('a server where others follow the feed already does not call the past unrea
     .client(grace, 'member')
     .call('sync.exchange', { data: await phone.client.call('data.export', {}) })
   expect(await unread(server.engine.client(grace, 'member'))).toBe(await unread(phone.client))
+})
+
+test('a feed that one person follows again stays the same for the others on a server', async () => {
+  const pages = { [alpha]: rss('Alpha', [{ title: 'One' }]) }
+  const [server, phone] = [await setup(pages), await setup(pages, { kind: 'phone' })]
+  const person = async (name: string) => {
+    const id = await createUser(server.engine.system, { name, role: 'member' })
+    return server.engine.client(id, 'member')
+  }
+  const [ada, grace] = [await person('ada'), await person('grace')]
+  const sync = async () =>
+    ada.call('sync.exchange', { data: await phone.client.call('data.export', {}) })
+  const { id } = await phone.client.call('feeds.add', { url: alpha })
+  await sync()
+  await grace.call('feeds.add', { url: alpha })
+  const spec = { terms: ['train'], maxPerDay: 5 }
+  await grace.call('rules.save', { kind: 'alert', name: 'Trains', spec })
+  await server.engine.tick()
+  await phone.client.call('feeds.remove', { id })
+  await sync()
+  for (const { pass } of [server, phone]) pass(5 * hour)
+  pages[alpha] = rss('Alpha', [{ title: 'A night train' }, { title: 'One' }])
+  await phone.client.call('feeds.add', { url: alpha })
+  await sync()
+  await server.engine.tick()
+  expect(await grace.call('notices.list', {})).toMatchObject([{ title: 'A night train' }])
 })
 
 test('the file of a broken device still counts, also when the first try fails', async () => {
