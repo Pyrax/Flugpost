@@ -54,7 +54,7 @@ export function Meta({
             className="size-3 flex-none self-center fill-current"
           />
         )}
-        {article.note && (
+        {article.note && !article.noteLine && (
           <NotebookPen
             role="img"
             aria-label={t('Has a note')}
@@ -96,6 +96,7 @@ export const Row = memo(function Row({
 }) {
   const title = article.title || article.excerpt || t('Untitled')
   const words = show.title ? wordsBelow(article) : article.excerpt
+  const note = article.noteLine
   // Rows far below are not drawn, and a screen reader would find links without a name there.
   const name = [
     fresh && !article.read && t('New'),
@@ -107,7 +108,7 @@ export const Row = memo(function Row({
     article.ai.title ? t('AI title') : article.ai.excerpt && t('AI summary'),
     outletsOf(article),
     article.bookmarked && t('Bookmarked'),
-    article.note && t('Has a note'),
+    note ? t('Your note: {text}', { text: note }) : article.note && t('Has a note'),
     article.read && t('Already read'),
   ]
   return (
@@ -127,12 +128,24 @@ export const Row = memo(function Row({
         </span>
       )}
       <span className="min-w-0">
-        {(show.title || !show.summary) && (
+        {(show.title || !show.summary || note) && (
           <span className="row-title" dir="auto">
             {title}
           </span>
         )}
-        {show.summary && words && (
+        {note && (
+          // Nobody knows its language. It is why this row is here, so it also stands in rows without a teaser.
+          <span
+            lang=""
+            dir="auto"
+            className="row-excerpt row-note"
+            style={{ '--lines': show.summary ? show.lines : 1 } as React.CSSProperties}
+          >
+            <NotebookPen className="me-1.5 inline size-3.5 align-[-0.125em]" />
+            {note}
+          </span>
+        )}
+        {!note && show.summary && words && (
           <span
             lang={langOf(article, 'excerpt')}
             dir="auto"

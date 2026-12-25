@@ -18,7 +18,8 @@ import {
   type Version,
   versionsOf,
 } from '../versions.ts'
-import { type Article, articleCommands, assertKnown } from './articles.ts'
+import { type Article, articleCommands } from './articles.ts'
+import { assertKnown } from './marking.ts'
 
 const read = articleCommands['articles.get'].run
 

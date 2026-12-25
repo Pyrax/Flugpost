@@ -103,7 +103,11 @@ test('shows what was marked since a list was kept, also after the page was loade
   vi.stubGlobal('caches', { open: async () => cache })
   const now = vi.spyOn(Date, 'now').mockReturnValue(1000)
   const row = { read: false, bookmarked: false }
-  const articles = ['a', 'b', 'c'].map((id) => ({ id, ...row }))
+  const articles = ['a', 'b', 'c'].map((id) => ({
+    id,
+    ...row,
+    ...(id === 'a' && { noteLine: 'Tea' }),
+  }))
   reply = () => Response.json({ articles })
   const client = httpClient('./api', () => {})
   client.subscribe(() => {})
@@ -116,12 +120,15 @@ test('shows what was marked since a list was kept, also after the page was loade
   reply = () => undefined
   await client.call('articles.mark', { ids: ['b', 'c'], bookmarked: true })
   await client.call('articles.mark', { ids: ['c'], bookmarked: false })
+  for (const id of ['a', 'b']) await client.call('articles.note', { id, text: '**Milk**' })
   const again = await httpClient('./api', () => {}).call('articles.list', {})
   expect(again.articles).toMatchObject([
-    { id: 'a', read: true, bookmarked: false },
-    { id: 'b', read: false, bookmarked: true },
+    { id: 'a', read: true, bookmarked: false, note: true, noteLine: 'Milk' },
+    { id: 'b', read: false, bookmarked: true, note: true },
     { id: 'c', read: true, bookmarked: false },
   ])
+  // This list shows no notes.
+  expect(again.articles[1]?.noteLine).toBeUndefined()
   now.mockRestore()
 })
 
