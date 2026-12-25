@@ -4,7 +4,7 @@ import { isOtherStart, isOtherText, isOtherTitle } from './content/edits.ts'
 import { type Node, parseContent } from './content/nodes.ts'
 import { beginning, htmlToText } from './content/text.ts'
 import { lacksWords, teaserWords, textOf as textThatCounts } from './content/whole.ts'
-import type { System } from './context.ts'
+import { forUser, type System } from './context.ts'
 import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
 import { isPage } from './feed/page.ts'
 import { articleId, type ParsedArticle, type ParsedFeed } from './feed/parse.ts'
@@ -12,6 +12,7 @@ import { mayShow } from './http.ts'
 import { hashId, realId } from './id.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
 import { bothNotes } from './moving.ts'
+import { muteAgain } from './muting.ts'
 import { longestKeep } from './prune.ts'
 import { type Rule, ruleStatements, rulesFor } from './rulings.ts'
 import { indexAgainStatement, indexStatement } from './search.ts'
@@ -63,7 +64,6 @@ export interface Found {
   versions: Statement[]
   /** The ids of all articles without a date. */
   undated: string[]
-  rules: Rule[]
   lang?: string
 }
 
@@ -93,11 +93,8 @@ export async function compareArticles(
   await keepOldIds(db, feed, incoming)
   const undated = incoming.filter((_, index) => !parsed.articles[index]?.publishedAt)
   const ids = undated.map(({ id }) => id)
-  const [changes, rules] = await Promise.all([
-    compare(db, feed, incoming, now, round),
-    rulesFor(db, feed.id),
-  ])
-  return { ...changes, undated: ids, rules, lang: parsed.lang }
+  const changes = await compare(db, feed, incoming, now, round)
+  return { ...changes, undated: ids, lang: parsed.lang }
 }
 
 /**
@@ -109,7 +106,7 @@ export async function compareArticles(
 export async function storeArticles(
   system: System,
   feed: Target,
-  { fresh, changed, redated, versions, rules, lang }: Found,
+  { fresh, changed, redated, versions, lang }: Found,
   round: Round,
   rest: Statement[],
 ): Promise<{ stored: Promise<number> }> {
@@ -120,6 +117,8 @@ export async function storeArticles(
   const items = await toItems(db, feed, fresh, now, round, compared)
   const news = fresh.map((article, index) => ({ ...article, ...(items[index] as StoryItem) }))
   const past = await pastOf(db, feed, fresh, now)
+  // Not while the feed waits for its turn, because someone may change them in the meantime.
+  const rules = fresh.length > 0 ? await rulesFor(db, feed.id) : []
   const rulings = Map.groupBy(
     await ruleStatements(db, feed, rules, news, now, past),
     ({ articleId }) => articleId,
@@ -147,6 +146,7 @@ export async function storeArticles(
   ]
   const store = async () => {
     await runAll(db, statements)
+    if (fresh.length > 0) await followNewMutes(system, feed, rules, fresh)
     // On a device, nobody else can have brought one.
     const adopted = fresh.length > 0 && host.kind === 'server' ? await adoptCopies(db, feed) : []
     // The versions of a new article or bookmark may have come from another device before.
@@ -162,6 +162,23 @@ export async function storeArticles(
   // Alerts are counted in the database. The stories are in the round already, and writing takes a phone long.
   if (rules.some(({ kind }) => kind === 'alert')) await stored
   return { stored }
+}
+
+/** Whoever changed a filter since the rules were read did so for all articles, also for these. */
+async function followNewMutes(system: System, feed: Target, before: Rule[], articles: Incoming[]) {
+  const mutesIn = (rules: Rule[]) =>
+    new Map(
+      rules
+        .filter(({ kind }) => kind === 'mute')
+        .map(({ user_id, spec, folder_id }) => [`${user_id} ${folder_id} ${spec}`, user_id]),
+    )
+  const [old, now] = [mutesIn(before), mutesIn(await rulesFor(system.db, feed.id))]
+  const others = [...old, ...now].filter(([rule]) => !old.has(rule) || !now.has(rule))
+  for (const userId of new Set(others.map(([, userId]) => userId)))
+    await muteAgain(
+      forUser(system, userId),
+      articles.map(({ id }) => id),
+    )
 }
 
 /**

@@ -112,3 +112,26 @@ test('a mute rule counts after the next start when the app was closed too early'
   await next.engine.tick()
   expect(await next.titles()).toEqual(['Green apple', 'Blue plum'])
 })
+
+test('news that are being stored while someone mutes something, or takes it back, follow the filters of now', async () => {
+  const { client, db, engine, titles, mute, pages, pass } = await start()
+  await client.call('feeds.add', { url: alpha })
+  const { batch } = db
+  const meanwhile = async (title: string, change: () => Promise<unknown>) => {
+    pages[alpha] = rss('Alpha', [{ title, age: 0 }])
+    db.batch = async (statements) => {
+      if (statements.some(({ sql }) => sql.includes('INTO articles '))) {
+        db.batch = batch
+        await change()
+      }
+      return batch.call(db, statements)
+    }
+    pass(61)
+    await engine.tick()
+  }
+  await meanwhile('Red cherry', () => mute('cherry'))
+  expect(await titles()).not.toContain('Red cherry')
+  const [rule] = await client.call('rules.list', {})
+  await meanwhile('Black cherry', () => client.call('rules.remove', { id: rule?.id as string }))
+  expect(await titles()).toEqual(expect.arrayContaining(['Red cherry', 'Black cherry']))
+})
