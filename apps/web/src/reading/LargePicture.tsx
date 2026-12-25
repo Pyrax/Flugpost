@@ -1,6 +1,7 @@
 import { t } from '@flugpost/app/language'
 import { X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { photoFrom } from '../app/photos.ts'
 import { useLayer } from '../app/router.ts'
 import { showBars } from '../app/shell.ts'
 import { IconButton } from '../ui/index.tsx'
@@ -10,7 +11,7 @@ import { makeZoomable } from './zoom.ts'
 interface Large {
   /** The one in the article, which is here already. */
   src: string
-  /** The file that the article links to, which is often larger. */
+  /** The file that the article links to, or the photo on its website. Both are often larger. */
   full?: string
   words: string
   width?: number
@@ -28,14 +29,15 @@ function largeOf(target: EventTarget | null, photo: string | null): Large | unde
   if (photo && target.matches('canvas')) return { src: photo, words: '' }
   if (!(target instanceof HTMLImageElement) || !target.naturalWidth) return undefined
   // Each theme shows the photo above the article in a place of its own.
-  if (target.getAttribute('src') !== photo && !target.matches('.prose img')) return undefined
+  const isPhoto = photo && target.getAttribute('src') === photoFrom(photo)
+  if (!isPhoto && !target.matches('.prose img')) return undefined
   const link = target.closest('a')?.href
   const isFile = link && /^https?:[^?#]+\.(avif|gif|jpe?g|png|webp)([?#]|$)/i.test(link)
   if (link ? !isFile : target.naturalWidth < 120) return undefined
   const words = target.closest('figure')?.querySelector('figcaption')?.textContent ?? target.alt
   return {
     src: target.currentSrc,
-    full: isFile ? link : undefined,
+    full: isFile ? link : isPhoto ? photo : undefined,
     words: words.trim(),
     width: target.naturalWidth,
     height: target.naturalHeight,
@@ -65,7 +67,7 @@ export function LargePicture({ photo }: { photo: string | null }) {
       image.ariaLabel = [t('Show the picture large'), found.words].filter(Boolean).join(': ')
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Enter' || !(event.target instanceof HTMLImageElement)) return
+      if (!/^( |Enter)$/.test(event.key) || !(event.target instanceof HTMLImageElement)) return
       // Otherwise the same key would press the button that closes the picture.
       event.preventDefault()
       event.target.click()

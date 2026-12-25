@@ -100,6 +100,8 @@
   display: none;
 }
 .hero {
+  /* Otherwise WebKit leaves an empty place there when the photo has flown in and the text has a table or code. */
+  position: relative;
   width: 100%;
   max-width: 80rem;
   max-height: min(56vh, 34rem);
