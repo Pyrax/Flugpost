@@ -336,7 +336,13 @@ async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: S
     if (!(await isWanted())) return undefined
     if (!found) continue
     await bring(found)
-    await keepProgress(round, { ...before, ...state, seen: { ...before.seen, ...state.seen } })
+    const { told } = state
+    await keepProgress(round, {
+      ...before,
+      ...state,
+      told: told && { ...told, names: [...told.names, ...names] },
+      seen: { ...before.seen, ...state.seen },
+    })
   }
   return { own, names, state, problem }
 }

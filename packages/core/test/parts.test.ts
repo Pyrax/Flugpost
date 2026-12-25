@@ -328,10 +328,15 @@ test('what has arrived stays when the app ends in the middle of a round', async 
     await Promise.race([client.call('sync.now', {}), isClosed]).catch(() => {})
   }
   network.left = Number.POSITIVE_INFINITY
-  expect((await bookmarks(await phone())).toSorted()).toEqual(titles.toSorted())
+  const last = await phone()
+  expect((await bookmarks(last)).toSorted()).toEqual(titles.toSorted())
   const months = storage.log.slice(before).filter((line) => /^GET .*b\d{6}\.json$/.test(line))
   // Only the one at which the app ended is asked for again.
   expect(months.length).toBeLessThanOrEqual(titles.length + 2)
+  // They are in the storage, so the phone does not tell of them as well.
+  last.pass(20)
+  await sync(last)
+  expect([...storage.files.keys()].filter((name) => name.endsWith('new.json'))).toEqual([])
 })
 
 test('a bookmark that was removed and saved again comes back on a device that has deleted its article', async () => {
