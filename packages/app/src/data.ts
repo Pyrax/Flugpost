@@ -1,4 +1,5 @@
 import type {
+  Article,
   ArticleRow,
   Client,
   CommandName,
@@ -310,11 +311,15 @@ const loadedRows = (): ArticleRow[] => [
 /** Puts other rows in the place of the loaded ones, wherever they are. */
 function changeRows(change: <Row extends ArticleRow>(row: Row) => Row): void {
   const update = <Data>(queryKey: QueryKey, changed: (data: Data) => Data) => {
-    // It is as old as before. Otherwise a list that is opened now would not be loaded again.
-    for (const { queryKey: key, state } of queries.getQueryCache().findAll({ queryKey }))
+    // It is as old as before. Otherwise a list that is opened now would not be loaded again, and an article that has
+    // changed on another device would stay as it was here.
+    for (const { queryKey: key, state } of queries.getQueryCache().findAll({ queryKey })) {
       queries.setQueryData<Data>(key, (data) => data && changed(data), {
         updatedAt: state.dataUpdatedAt,
       })
+      if (state.isInvalidated)
+        void queries.invalidateQueries({ queryKey: key, exact: true, refetchType: 'none' })
+    }
   }
   const inside = <Part extends { articles: ArticleRow[] }>(part: Part): Part => ({
     ...part,
@@ -330,7 +335,7 @@ function changeRows(change: <Row extends ArticleRow>(row: Row) => Row): void {
 }
 
 /** Changes rows in every loaded list at once, before the engine has answered. */
-export function patchArticles(ids: string[], patch: Partial<ArticleRow>): void {
+export function patchArticles(ids: string[], patch: Partial<Article>): void {
   const changed = new Set(ids)
   changeRows((row) => (changed.has(row.id) ? { ...row, ...patch } : row))
 }
@@ -453,15 +458,27 @@ export function useMarks() {
   }
 }
 
+/** What got a bookmark or a note, here or elsewhere, since the lists were loaded for the last change. */
+const saved = { bookmarked: new Set<string>(), note: new Set<string>() }
+
 /** Whether the answer of a query may be another one after a change. */
 function isTouched({ queryKey: [name, input], state }: Query, topics: Set<Topic>): boolean {
   if (readsFrom[name as CommandName]?.some((topic) => topics.has(topic))) return true
   if (name !== 'articles.list') return false
-  // What was saved on another device has no button that offers it. Its data always comes with this topic.
-  if ((input as ListInput).view === 'bookmarks' && topics.has('summaries')) return true
+  const { view, query } = input as ListInput
+  const rows = (state.data as InfiniteData<ListPage> | undefined)?.pages.flatMap(
+    ({ articles }) => articles,
+  )
+  // What was saved on another device or in another window has no button that offers it. Data from a device always comes
+  // with this topic. What was only removed stays in the list, where it can be undone.
+  const kind = view === 'bookmarks' ? 'bookmarked' : query === 'has:note' && 'note'
+  if (kind) {
+    if (topics.has('summaries')) return true
+    const known = new Set(rows?.map(({ id }) => id))
+    if ([...saved[kind]].some((id) => !known.has(id))) return true
+  }
   // Nobody is reading in an empty list, so it fills on its own.
-  const [page] = (state.data as InfiniteData<ListPage> | undefined)?.pages ?? []
-  return topics.has('articles') && page?.articles.length === 0
+  return topics.has('articles') && rows?.length === 0
 }
 
 /** Whether these are the articles of Home or of a list. */
@@ -481,27 +498,33 @@ export function follow(client: Client, check: (client: Client) => Promise<void>)
       type: 'inactive',
       predicate: (query) => holdsRows(query) && isTouched(query, topics),
     })
+    saved.bookmarked.clear()
+    saved.note.clear()
     // Data from other devices always comes with this topic.
     if (topics.has('summaries')) void check(client).catch(() => {})
   }
   const tell = () =>
     void queries.invalidateQueries({ queryKey: ['notices.list', { status: 'new' }] })
-  return followChanges(client, reload, tell)
+  const stopMarks = client.subscribe((event) => {
+    if (event.type !== 'changed' || !event.marks) return
+    const { ids, ...patch } = event.marks
+    for (const id of ids) {
+      if (patch.bookmarked) saved.bookmarked.add(id)
+      if (patch.note) saved.note.add(id)
+    }
+    const own = new Set([...marking].flatMap(({ ids }) => ids))
+    patchArticles(
+      ids.filter((id) => !own.has(id)),
+      patch,
+    )
+  })
+  const stop = followChanges(client, reload, tell)
+  return () => {
+    stopMarks()
+    stop()
+  }
 }
 
 export function useLiveUpdates(client: Client, check: (client: Client) => Promise<void>): void {
-  useEffect(
-    () =>
-      client.subscribe((event) => {
-        if (event.type !== 'changed' || !event.marks) return
-        const { ids, ...patch } = event.marks
-        const own = new Set([...marking].flatMap(({ ids }) => ids))
-        patchArticles(
-          ids.filter((id) => !own.has(id)),
-          patch,
-        )
-      }),
-    [client],
-  )
   useEffect(() => follow(client, check), [client, check])
 }

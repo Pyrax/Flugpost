@@ -61,6 +61,13 @@ function focusPage({ key, target }: KeyboardEvent): void {
   page.focus({ preventScroll: true })
 }
 
+/** After a click on a button above a text, the keys still scroll the text. Whoever goes there with Tab stays there. */
+function stayInText(event: MouseEvent): void {
+  // The menu of a button is inside of the bar as well, and does what every menu does.
+  const place = event.target instanceof Element && event.target.closest('dialog, .reader-tools')
+  if (place && !place.matches('dialog')) event.preventDefault()
+}
+
 /** Goes through the rows of a list without opening one. */
 function focusRow(event: KeyboardEvent, step: 1 | -1): void {
   const rows = [...document.querySelectorAll<HTMLElement>('.list .row')]
@@ -119,12 +126,14 @@ function useKeys(bindings: Record<string, (event: KeyboardEvent) => void>): void
     }
     addEventListener('keydown', onKeys, { capture: true })
     addEventListener('pointerdown', onPointer, { capture: true })
+    addEventListener('mousedown', stayInText)
     addEventListener('keydown', focusPage, { capture: true })
     addEventListener('keydown', playerKey, { capture: true })
     addEventListener('keydown', onKey)
     return () => {
       removeEventListener('keydown', onKeys, { capture: true })
       removeEventListener('pointerdown', onPointer, { capture: true })
+      removeEventListener('mousedown', stayInText)
       removeEventListener('keydown', focusPage, { capture: true })
       removeEventListener('keydown', playerKey, { capture: true })
       removeEventListener('keydown', onKey)
@@ -297,6 +306,8 @@ export function useShortcuts(help: () => void) {
     a: (event) => {
       event.preventDefault()
       askAssistant(here())
+      // It may be open already beside what someone reads.
+      document.querySelector<HTMLElement>('.chat-panel textarea')?.focus()
     },
     c: () => {
       if (!press('[data-compare]') && route.article) toast(t('There is no other version of this'))

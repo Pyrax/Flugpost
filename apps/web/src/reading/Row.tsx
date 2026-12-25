@@ -1,4 +1,5 @@
 import { langOf } from '@flugpost/app/content'
+import { outletCount } from '@flugpost/app/home'
 import { clock, plural, shortTime, t } from '@flugpost/app/language'
 import type { ArticleRow, Settings } from '@flugpost/core'
 import { Bookmark, NotebookPen } from 'lucide-react'
@@ -7,9 +8,9 @@ import { pathOf, type Route } from '../app/router.ts'
 import { cx, Photo } from '../ui/index.tsx'
 
 /** How many outlets report on it, when it is more than one. */
-function outletsOf({ feedId, others }: ArticleRow): string | undefined {
-  const { size } = new Set([feedId, ...others.map((other) => other.feedId)])
-  return size > 1 ? plural(size, '{n} outlet', '{n} outlets') : undefined
+function outletsOf(article: ArticleRow): string | undefined {
+  const count = outletCount(article)
+  return count > 1 ? plural(count, '{n} outlet', '{n} outlets') : undefined
 }
 
 /**

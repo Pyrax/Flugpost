@@ -17,15 +17,17 @@ export function passwordHint(address: string):
       /** Where the password is made. */
       link?: string
       isClosed?: boolean
+      bridge?: string
       isForApps?: boolean
     }
   | undefined {
   const provider = providerOf(address)
   if (!provider) return undefined
-  const { name, needs, help, isClosed } = provider
+  const { name, needs, help, isClosed, bridge } = provider
   if (isClosed)
     return {
       isClosed,
+      bridge,
       text: t(
         '{name} does not let other programs read a mailbox with a password, so Flugpost cannot connect it yet.',
         { name },

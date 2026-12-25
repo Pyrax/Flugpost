@@ -295,6 +295,8 @@ function PickModel({
                   spellCheck={false}
                   autoCapitalize="none"
                   hint={hint}
+                  // Another name takes the place of this one, and is not added to it.
+                  onFocus={(event) => event.target.select()}
                   onChange={(event) => choice.type(event.target.value)}
                   onKeyDown={(event) => {
                     const [first] = choice.rows.filter(Boolean)

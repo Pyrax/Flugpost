@@ -214,7 +214,7 @@
 
   /* Home */
   .home {
-    padding: 0 var(--gutter) 3rem;
+    padding: 0 var(--gutter);
   }
   .market {
     display: grid;
@@ -352,6 +352,7 @@
     align-items: start;
     gap: clamp(14px, 1.7vw, 26px);
     margin-top: clamp(14px, 1.7vw, 26px);
+    padding-bottom: 3rem;
   }
   @container (min-width: 2000px) {
     .market-rest {
@@ -359,12 +360,10 @@
     }
   }
   /* Without a briefing there is nothing beside the list. */
-  .market-rest:has(.market-told[hidden]) {
+  .market-rest:has(.hold-side[hidden]) {
     grid-template-columns: minmax(0, 1fr);
   }
-  .market-told {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+  .hold-side {
     gap: inherit;
   }
   .teaser {
@@ -393,6 +392,9 @@
     .market-rest {
       grid-template-columns: minmax(0, 1fr);
       min-height: 0;
+    }
+    .hold-side {
+      position: static;
     }
     .story-lead {
       min-height: min(68cqw, 30rem);

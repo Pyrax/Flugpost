@@ -143,6 +143,10 @@
     .tools {
       gap: 0;
     }
+    /* The assistant is open already. */
+    .app:has(> .chat-panel) .to-chat {
+      display: none;
+    }
     @media (pointer: fine) {
       .tools .icon-button {
         min-width: 2.25rem;

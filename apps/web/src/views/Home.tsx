@@ -42,8 +42,11 @@ function useRenewal() {
 const storyOf = (id: string) =>
   homePage()?.querySelector<HTMLElement>(`:is(.story, .row)[data-id="${CSS.escape(id)}"]`)
 
-/** Whoever reads one story after the other goes through the page the way it looks, wherever a theme puts something. */
-function useReadingOrder(all: string[]) {
+/**
+ * Whoever reads one story after the other goes through the page the way it looks, wherever a theme puts something. A theme
+ * that changes its stories by itself uses this too.
+ */
+export function useReadingOrder(all: string[]) {
   // The alerts and other things come a little later and move stories, so this looks again whenever the page has changed.
   useEffect(() => {
     const places = [...(homePage()?.querySelectorAll<HTMLElement>('[data-id]') ?? [])].map(

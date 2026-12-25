@@ -1,3 +1,5 @@
+import { androidShell } from '../app/shell.ts'
+
 interface Kept {
   at: number
   rate: number
@@ -37,6 +39,9 @@ export function keepPlace(player: HTMLMediaElement | null) {
     // React exchanges both in one go. After that, the article was closed.
     queueMicrotask(() => {
       next.goesOn = false
+      // Browsers would keep it for the media keys, and whoever wants to go on with their music would start a podcast that
+      // nothing on the screen can stop. Without an address, they forget it. In the Android app, players.ts does this.
+      if (!androidShell && !player.isConnected) player.src = ''
     })
   }
 }

@@ -113,7 +113,13 @@ export type EngineEvent =
       topics: Topic[]
       userId?: string
       /** Which articles were marked how. Open lists take it over and stay as they are otherwise. */
-      marks?: { ids: string[]; read?: boolean; bookmarked?: boolean }
+      marks?: {
+        ids: string[]
+        read?: boolean
+        bookmarked?: boolean
+        note?: boolean
+        noteText?: string
+      }
     }
   /**
    * The next words of an answer. One without words says that the answer begins, and one without a message that the

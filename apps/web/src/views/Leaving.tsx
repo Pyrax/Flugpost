@@ -87,7 +87,10 @@ export function FindFeed({ id, small }: { id: string; small?: boolean }) {
   )
 }
 
-/** For the page of a feed that is no longer followed. A bookmark leads there with the name of its outlet. */
+/**
+ * For the page of a feed that is not followed. A bookmark leads there with the name of its outlet, and the link of
+ * someone else on the server to a feed that this person never had.
+ */
 export function LeftFeed({ id }: { id: string }) {
   const run = useRun()
   const visit = useVisit()
@@ -98,9 +101,7 @@ export function LeftFeed({ id }: { id: string }) {
   return (
     <Empty
       title={
-        aside
-          ? t('{name} is set aside', { name: aside.title })
-          : t('You do not follow this feed any more')
+        aside ? t('{name} is set aside', { name: aside.title }) : t('You do not follow this feed')
       }
       action={
         <Button look="solid" onClick={() => void follow()}>
@@ -108,7 +109,11 @@ export function LeftFeed({ id }: { id: string }) {
         </Button>
       }
     >
-      {t('Your bookmarks and notes from it are kept.')}
+      {t(
+        aside
+          ? 'Your bookmarks and notes from it are kept.'
+          : 'If you followed it before, your bookmarks and notes from it are kept.',
+      )}
     </Empty>
   )
 }

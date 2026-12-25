@@ -159,6 +159,8 @@ export function App() {
           onDone={() => {
             localStorage.setItem(startedKey, 'yes')
             setWelcoming(false)
+            // The button had the focus and is gone.
+            void drawn().then(() => document.querySelector<HTMLElement>('#main')?.focus())
           }}
           onSync={() => {
             navigate({ view: 'settings', id: 'sync' })

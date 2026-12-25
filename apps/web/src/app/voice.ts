@@ -1,4 +1,7 @@
 import { sayInParts, setVoice } from '@flugpost/app/speech'
+import { showPlaying } from './media-keys.ts'
+import { isTouch } from './platform.ts'
+import { shell } from './shell.ts'
 
 /** Browsers load their voices late, and some systems have none at all. */
 const voices = () =>
@@ -43,3 +46,4 @@ const wake = () => speechSynthesis.speak(new SpeechSynthesisUtterance(''))
 
 if ('speechSynthesis' in window)
   setVoice({ ...sayInParts(say, () => speechSynthesis.cancel()), wake })
+if (!shell && !isTouch() && 'mediaSession' in navigator) showPlaying()

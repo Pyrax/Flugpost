@@ -80,6 +80,19 @@ test('keeps every mark made without a connection until the server has it', async
   await vi.waitFor(() => expect(waiting()).toEqual([]))
 })
 
+test('keeps a note for whoever has to sign in again, and however much is read without a connection', async () => {
+  store.set('flugpost:person', 'Anna')
+  reply = () => Response.json({ error: 'Please sign in.' }, { status: 401 })
+  const client = httpClient('./api', () => {})
+  const note = { id: 'a', text: 'Milk', before: '' }
+  await expect(client.call('articles.note', note)).rejects.toThrow('Please sign in again.')
+  reply = () => undefined
+  for (let i = 0; i < 600; i++)
+    await client.call('articles.mark', { ids: [`${i}`], id: `${i}`, read: true } as never)
+  expect(waiting().slice(0, 2)).toEqual(['a', '100'])
+  expect(waiting()).toHaveLength(501)
+})
+
 test('shows what was marked since a list was kept, also after the page was loaded again', async () => {
   const kept = new Map<string, Response>()
   const cache = {

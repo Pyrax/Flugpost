@@ -22,6 +22,9 @@ export function usePageTitle(title: string | undefined) {
 /** Counts what comes while another tab is in front. Whoever comes back sees it on the page. */
 export function useUnseen() {
   const client = useClient()
+  const count = unseen.use()
+  // The icon of an installed page. It keeps its number also after the end, so every start takes it away.
+  useEffect(() => void navigator.setAppBadge?.(count).catch(() => {}), [count])
   useEffect(() => {
     if (platform().kind !== 'web') return
     let left = Date.now()
