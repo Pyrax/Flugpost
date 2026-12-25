@@ -585,6 +585,10 @@ test.describe('with a finger', () => {
     await page.getByRole('menuitem', { name: 'Bookmark' }).tap()
     await expect(story.getByRole('img', { name: 'Bookmarked' })).toBeVisible()
     await expect(page).toHaveURL(/home$/)
+    // TalkBack and a keyboard ask for the menu without a finger on the screen.
+    await story.focus()
+    await page.keyboard.press('Shift+F10')
+    await expect(page.getByRole('menuitem', { name: 'Remove the bookmark' })).toBeVisible()
   })
 
   test('goes back in time in Archive, and only scrolls when the finger moves up', async ({
