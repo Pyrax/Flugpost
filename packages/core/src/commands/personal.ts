@@ -7,6 +7,7 @@ import { bringIn } from '../exchange.ts'
 import { newId } from '../id.ts'
 import { mayAnnounce, saysOutside } from '../mail/privacy.ts'
 import { applyMutes, tryRule } from '../muting.ts'
+import { isNews } from '../notices.ts'
 import { isUsable, type RuleSpec, readSpec, ruleSpec } from '../rules.ts'
 import {
   readSettings,
@@ -32,7 +33,7 @@ const home = command({
     const visit = `(SELECT iif(? - (value ->> 'last') > ${visitGap}, value ->> 'last', value ->> 'since') FROM settings
       WHERE user_id = ? AND key = '${visitKey}')`
     // A feed that was just added brings its past along, which is not news, and neither is anything two days older.
-    const isNew = `(a.fetched_at > s.added_at + 60000 OR a.published_at > v.since) AND a.published_at > v.since - ${2 * day}`
+    const isNew = `(${isNews} OR a.published_at > v.since) AND a.published_at > v.since - ${2 * day}`
     const [unread, counts] = await Promise.all([
       first<{ count: number }>(
         db,
@@ -45,7 +46,7 @@ const home = command({
         `WITH v AS MATERIALIZED (SELECT before, ifnull(before, ?) AS since FROM (SELECT ${visit} AS before))
           SELECT v.before, n.* FROM v, (SELECT ifnull(sum(ifnull(m.read, 0) = 0), 0) AS fresh, count(*) AS arrived
           FROM v CROSS JOIN articles a CROSS JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
-          LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
+          CROSS JOIN feeds f ON f.id = a.feed_id LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
           WHERE a.fetched_at > v.since AND ${isNew} AND ifnull(m.muted, 0) = 0) n`,
         [at - day, at, userId, userId],
       ),

@@ -14,7 +14,7 @@ test('an hour without a network does not keep the news away afterwards', async (
     [site('alpha')]: rss('Alpha', [{ title: 'One' }]),
     [site('beta')]: rss('Beta', [{ title: 'Two' }]),
   }
-  const { client, engine, pass } = await setup(pages, {}, () => {
+  const { client, engine, pass, requests } = await setup(pages, {}, () => {
     if (isOffline) throw new Error('ENOTFOUND')
     return undefined
   })
@@ -37,6 +37,17 @@ test('an hour without a network does not keep the news away afterwards', async (
   await engine.tick()
   const { articles } = await client.call('articles.list', {})
   expect(articles.map(({ title }) => title)).toContain('After the flight')
+
+  // Whoever looks for news before the next round gets them, and then the feeds wait as usual.
+  isOffline = true
+  pass(day)
+  await engine.tick()
+  isOffline = false
+  await client.call('feeds.refresh', {})
+  pass(3)
+  requests.length = 0
+  await engine.tick()
+  expect(requests.length).toBeLessThan(2)
 })
 
 /** Feeds of so many websites. `net` says which of them give no answer. */

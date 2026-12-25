@@ -262,6 +262,8 @@ function visitOf(system: System, desk: Desk, feed: FeedRow): () => Promise<numbe
     running ??= visitNow(system, desk, feed).finally(() => {
       desk.visits.delete(feed.id)
       desk.done.add(feed.id)
+      // It has been asked since, and has to wait like any other.
+      cutOff.get(system.db)?.delete(feed.id)
     })
     return running
   }

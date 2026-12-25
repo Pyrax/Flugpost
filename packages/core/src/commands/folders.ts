@@ -132,7 +132,7 @@ const removeFolder = command({
       },
     ])
     await applyMutes(context)
-    changed('feeds')
+    changed('feeds', 'lists')
     return { feeds: inside.map(({ id }) => id) }
   },
 })
@@ -163,7 +163,7 @@ const restoreFolder = command({
       },
     ])
     await applyMutes(context)
-    changed('feeds')
+    changed('feeds', 'lists')
   },
 })
 

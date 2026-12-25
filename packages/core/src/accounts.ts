@@ -1,4 +1,4 @@
-import { type Context, type Role, type System, UserError } from './context.ts'
+import { type Context, forUser, type Role, type System, UserError } from './context.ts'
 import { chunk, first, marks } from './db.ts'
 import { newId } from './id.ts'
 import { isMail } from './mail/privacy.ts'
@@ -236,10 +236,10 @@ export async function setPassword(
 export async function applyGroups(context: Context): Promise<void> {
   const { db, now } = context
   // First, because another group may assign the same feed and bring it back.
-  await db.run(
+  const lost = await db.all<{ userId: string }>(
     `UPDATE subscriptions SET deleted = 1, group_id = NULL, updated_at = ? WHERE group_id IS NOT NULL AND NOT EXISTS
       (SELECT 1 FROM group_members gm JOIN group_feeds gf ON gf.group_id = gm.group_id
-        WHERE gm.group_id = subscriptions.group_id AND gm.user_id = subscriptions.user_id AND gf.feed_id = subscriptions.feed_id)`,
+        WHERE gm.group_id = subscriptions.group_id AND gm.user_id = subscriptions.user_id AND gf.feed_id = subscriptions.feed_id) RETURNING user_id AS userId`,
     [now()],
   )
   const missing = await db.all<{
@@ -294,7 +294,7 @@ export async function applyGroups(context: Context): Promise<void> {
     for (const { userId, feedId } of part) await markOldRead(context, feedId, userId)
   }
   for (const userId of new Set(missing.map(({ userId }) => userId)))
-    await applyMutes({ ...context, userId })
+    await applyMutes(forUser(context, userId))
   // A folder that a group brought goes when nothing is left in it.
   await db.run(
     `UPDATE folders SET deleted = 1, updated_at = ? WHERE group_id IS NOT NULL AND deleted = 0 AND NOT EXISTS
@@ -302,6 +302,9 @@ export async function applyGroups(context: Context): Promise<void> {
     [now()],
   )
   context.emit({ type: 'changed', topics: ['feeds', 'articles', 'accounts'] })
+  // Only for them, because the open lists of everyone else stay as they are.
+  for (const userId of new Set(lost.map(({ userId }) => userId)))
+    context.emit({ type: 'changed', topics: ['lists'], userId })
 }
 
 export async function removeUser(context: Context, id: string): Promise<void> {
