@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { createUser } from '../src/accounts.ts'
 import { explain, isGone } from '../src/feed/health.ts'
 import { fakeAi, redirected, rss, setup, start } from './setup.ts'
 
@@ -240,6 +241,39 @@ test('knows a feed that moved by both addresses, and goes back when the new one 
   pass(3 * 24 * 60)
   expect(await check()).toBe(null)
   expect((await client.call('feeds.export', {})).opml).toContain(alpha)
+})
+
+test('another device finds a feed where it has moved, and stays with what works there', async () => {
+  const moved = 'https://moved.example/feed'
+  const pages: Record<string, string> = { [moved]: rss('Alpha', [{ title: 'One' }]) }
+  const { client } = await setup(pages, {}, (url) =>
+    url === alpha ? redirected(moved, pages[moved], true) : undefined,
+  )
+  await client.call('feeds.import', { opml: opml(alpha) })
+  await client.call('feeds.refresh', {})
+  const sent = await client.call('data.export', {})
+  const read = async (own: string, movedTo: string | undefined, people = 0) => {
+    const device = await setup({ ...pages, [alpha]: own })
+    for (let i = 0; i < people; i++)
+      await createUser(device.engine.system, { name: `Person ${i}`, role: 'member' })
+    const bring = async (movedTo: string | undefined) => {
+      const data = { ...sent, feeds: sent.feeds.map((feed) => ({ ...feed, movedTo })) }
+      await device.client.call('sync.exchange', { data })
+      await device.client.call('feeds.refresh', {})
+    }
+    if (own) await bring(undefined)
+    await bring(movedTo)
+    const { articles } = await device.client.call('articles.list', {})
+    return articles.map(({ title }) => title)
+  }
+  const [feed] = sent.feeds
+  expect(await read('', feed?.movedTo)).toEqual(['One'])
+  // The address of an old device may lead somewhere else by now.
+  expect(await read(rss('Alpha', [{ title: 'Two' }]), feed?.movedTo)).toEqual(['Two'])
+  // Nobody leads others on the same server to another website, and no website of the web leads home.
+  expect(await read('', feed?.movedTo, 2)).toEqual([])
+  pages['http://192.168.0.1/feed'] = rss('Alpha', [{ title: 'One' }])
+  expect(await read('', 'http://192.168.0.1/feed')).toEqual([])
 })
 
 test('a feed that never brought an article also waits for years', async () => {

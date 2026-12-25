@@ -4,6 +4,7 @@ import { teaserWords } from './content/whole.ts'
 import type { Context } from './context.ts'
 import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
 import { feedId } from './feed/parse.ts'
+import { mayOpen } from './http.ts'
 import { copyId, realId } from './id.ts'
 import { isMail } from './mail/privacy.ts'
 import { rulesToTake } from './mail/rules.ts'
@@ -27,12 +28,16 @@ export async function mergeSnapshot(
 ): Promise<boolean> {
   const now = clock()
   const isShared = host.kind === 'server'
+  const people = await first<{ count: number }>(db, 'SELECT count(*) AS count FROM users')
+  /** Nobody else reads what one person says about a feed or an article. */
+  const isAlone = !isShared || (people?.count ?? 0) < 2
   const sent = isShared ? await withCopies(db, userId, snapshot) : snapshot
   const news = snapshot.isPart ? sent : await withoutKnown(db, userId, sent, now)
   const before = await newest(db, userId, news)
   await runAll(db, [
     // First, because this looks which folders are gone.
     ...feedStatements(userId, news.feeds, restores),
+    ...(isAlone ? moveStatements(news.feeds, now) : []),
     ...folderStatements(userId, news.folders, restores),
     ...settingStatements(userId, news.settings),
   ])
@@ -47,7 +52,7 @@ export async function mergeSnapshot(
     ...seenStatements(userId, news),
     // Late, because a rule that is here already is not applied again when the app was closed in between.
     ...ruleStatements(userId, await rulesToTake(db, userId, news.rules, restores), restores),
-    ...(await bookmarkStatements(db, userId, news, isShared)),
+    ...(await bookmarkStatements(db, userId, news, isShared, isAlone)),
     ...versions,
     ...(await aiTextStatements(db, userId, news.aiTexts)),
     ...summaryStatements(userId, news.summaries, restores),
@@ -176,6 +181,22 @@ function feedStatements(userId: string, feeds: Snapshot['feeds'], restores: bool
     })),
   ]
 }
+
+/**
+ * Another device may read a feed at the address where its website has sent it for good, and the first address may be gone
+ * by now. That only counts where this device has never read it, or could not for days, as in `isGone` of refresh.ts. No
+ * other device leads a feed away from where it works.
+ */
+const moveStatements = (feeds: Snapshot['feeds'], now: number): Statement[] =>
+  feeds.flatMap(({ url, movedTo }) =>
+    movedTo && URL.canParse(movedTo) && mayOpen(movedTo, url)
+      ? {
+          sql: `UPDATE feeds SET fetch_url = ?, next_fetch_at = 0, failures = 0 WHERE id = ? AND fetch_url = url
+            AND (fetched_at IS NULL OR (failures >= 5 AND fetched_at < ?))`,
+          params: [movedTo, feedId(url), now - 3 * 86_400_000],
+        }
+      : [],
+  )
 
 function settingStatements(userId: string, settings: Snapshot['settings']) {
   const sql = `INSERT INTO settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE
@@ -308,9 +329,8 @@ async function bookmarkStatements(
   userId: string,
   { bookmarks, savedAt }: Snapshot,
   isShared: boolean,
+  isAlone: boolean,
 ): Promise<Statement[]> {
-  const people = await first<{ count: number }>(db, 'SELECT count(*) AS count FROM users')
-  const isAlone = !isShared || (people?.count ?? 0) < 2
   const statements: Statement[] = []
   const add = (sql: string, params: Statement['params']) => statements.push({ sql, params })
   const here = await articlesHere(

@@ -45,6 +45,8 @@ const snapshotSchema = z.object({
   feeds: z.array(
     z.object({
       url: z.url({ protocol: /^https?$/ }),
+      /** Where the website has sent it for good, as long as that works. */
+      movedTo: z.string().optional(),
       siteUrl: z.string().nullish(),
       feedTitle: z.string(),
       folderId: z.string().nullable(),
@@ -227,9 +229,10 @@ function readAll(db: Db, userId: string, now: number, span: Span) {
   return Promise.all([
     db.all<Row>('SELECT * FROM folders WHERE user_id = ?', [userId]),
     db.all<Row>(
-      `SELECT s.*, f.url, f.site_url, f.title AS feed_title FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
-        WHERE s.user_id = ? AND ${isNoMail('s.feed_id')}`,
-      [userId],
+      `SELECT s.*, f.url, f.site_url, f.title AS feed_title,
+        CASE WHEN f.fetch_url <> f.url AND f.error IS NULL AND f.fetched_at > ? THEN f.fetch_url END AS moved_to
+        FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ? AND ${isNoMail('s.feed_id')}`,
+      [today - 7 * 86_400_000, userId],
     ),
     db.all<Row>('SELECT * FROM settings WHERE user_id = ?', [userId]),
     rulesToSend(db, userId),
@@ -301,6 +304,7 @@ export async function takeSnapshot(
     })),
     feeds: feeds.map((row) => ({
       url: row.url,
+      ...(row.moved_to && { movedTo: row.moved_to }),
       siteUrl: row.site_url,
       feedTitle: row.feed_title,
       folderId: row.folder_id,
