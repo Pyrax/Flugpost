@@ -243,11 +243,14 @@ export async function readBookmarks(
     isBrief,
     since = -1,
     between = [Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER],
+    only,
   }: {
     isOwn?: boolean
     isBrief?: boolean
     since?: number
     between?: readonly [number, number]
+    /** The ids of the articles, as they are in the database. */
+    only?: string[]
   } = {},
   idOf = realId,
 ): Promise<Snapshot['bookmarks']> {
@@ -258,8 +261,9 @@ export async function readBookmarks(
     `SELECT a.id, f.url AS feed_url, a.guid, a.url, a.title, a.excerpt, a.author, a.image_url, a.words, a.published_at,
       ${content} AS content FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
       WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND ${keptAfter('m', { isOwn })}
-      AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) AND a.published_at BETWEEN ? AND ? ORDER BY a.published_at, a.id`,
-    [userId, since, ...(isOwn ? [since] : []), ...between],
+      AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) AND a.published_at BETWEEN ? AND ?
+      ${only ? 'AND a.id IN (SELECT value FROM json_each(?))' : ''} ORDER BY a.published_at, a.id`,
+    [userId, since, ...(isOwn ? [since] : []), ...between, ...(only ? [JSON.stringify(only)] : [])],
   )
   return rows.map((row) => ({
     id: idOf(row.id),

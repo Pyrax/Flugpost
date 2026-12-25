@@ -13,6 +13,7 @@ import { hashId, realId } from './id.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
 import { bothNotes } from './moving.ts'
 import { longestKeep } from './prune.ts'
+import { isAlone } from './readers.ts'
 import { type Rule, ruleStatements, rulesFor } from './rulings.ts'
 import { indexAgainStatement, indexStatement } from './search.ts'
 import { readTerms, Stories, type StoryItem, termsOf, writeTerms } from './stories.ts'
@@ -542,11 +543,10 @@ async function adoptCopies(db: Db, feed: Target): Promise<string[]> {
     [`${feed.url}#only-`, `${feed.url}#only.`, feed.id],
   )
   if (copies.length === 0) return []
-  const [people] = await db.all<{ count: number }>('SELECT count(*) AS count FROM users')
-  const isAlone = (people?.count ?? 0) < 2
+  const isOnly = await isAlone(db)
   for (const { id, content, isLonger } of copies) {
     // The website may no longer have the whole text. But what one person brought is not for the others to read.
-    if (isLonger && !isAlone) continue
+    if (isLonger && !isOnly) continue
     const article = realId(id)
     await db.batch([
       ...(isLonger
