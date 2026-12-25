@@ -1,11 +1,12 @@
 import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { shown } from '@flugpost/app/shown'
-import { Suspense, useLayoutEffect } from 'react'
+import { toast } from '@flugpost/app/toast'
+import { Suspense, useLayoutEffect, useRef } from 'react'
 import { isAsking } from '../app/asking.ts'
 import { Reader } from '../app/late.tsx'
 import { isTouch } from '../app/platform.ts'
-import { cameBack, navigate, type Route } from '../app/router.ts'
+import { cameBack, navigate, type Route, readRoute } from '../app/router.ts'
 import { usePageTitle } from '../app/title.ts'
 import { PointedFeed } from '../mouse/late.tsx'
 import { Loading } from '../ui/index.tsx'
@@ -16,7 +17,7 @@ import { Tree, treeOpen } from './Tree.tsx'
 
 /** The feeds, a list and the open article, side by side where there is room for them. */
 export function Reading({ route, hero }: { route: Route; hero: Hero }) {
-  const { data } = useData('feeds.list')
+  const { data, isStale } = useData('feeds.list')
   // The assistant needs the room of the feeds.
   const isAsked = isAsking.use()
   const tree = treeOpen.use() && !isAsked
@@ -32,12 +33,21 @@ export function Reading({ route, hero }: { route: Route; hero: Hero }) {
     folder: folder?.name ?? t('Folder'),
   }
   usePageTitle(route.article ? undefined : titles[route.view])
-  // The back button can lead to a feed or folder that was removed in the meantime.
+  // The back button can lead to a feed or folder that was removed in the meantime. Another device can also remove the
+  // folder that is open here, whose list would stay without a tab.
   const isUnknown = (route.view === 'feed' && !feed) || (route.view === 'folder' && !folder)
-  const isGone = data !== undefined && isUnknown && !route.article && cameBack()
+  const isOver = cameBack() || (route.view === 'folder' && !isStale)
+  const isGone = data !== undefined && isUnknown && !route.article && isOver
+  const last = useRef(folder)
+  if (folder) last.current = folder
   useLayoutEffect(() => {
-    if (isGone) navigate({ view: 'home' }, { replace: true })
-  }, [isGone])
+    // Whoever has just deleted it here is on the way to Home already.
+    if (!isGone || readRoute().id !== route.id) return
+    const before = last.current
+    if (before && before.id === route.id)
+      toast(t('The folder {name} is gone', { name: before.name }))
+    navigate({ view: 'home' }, { replace: true })
+  }, [isGone, route.id])
   return (
     <div className="reading" data-tree={tree} data-open={Boolean(route.article)}>
       {tree && (
