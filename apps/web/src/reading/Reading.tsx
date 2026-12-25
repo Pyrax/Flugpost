@@ -6,7 +6,7 @@ import { Suspense, useLayoutEffect, useRef } from 'react'
 import { isAsking } from '../app/asking.ts'
 import { Reader } from '../app/late.tsx'
 import { isTouch } from '../app/platform.ts'
-import { cameBack, navigate, type Route, readRoute } from '../app/router.ts'
+import { cameBack, leavePage, type Route, readRoute } from '../app/router.ts'
 import { usePageTitle } from '../app/title.ts'
 import { PointedFeed } from '../mouse/late.tsx'
 import { Loading } from '../ui/index.tsx'
@@ -42,14 +42,14 @@ export function Reading({ route, hero }: { route: Route; hero: Hero }) {
   if (folder) last.current = folder
   useLayoutEffect(() => {
     // Whoever has just deleted it here is on the way to Home already.
-    if (!isGone || readRoute().id !== route.id) return
+    if (!isGone || !route.id || readRoute().id !== route.id) return
     const before = last.current?.id === route.id ? last.current?.name : undefined
     // Behind an old address, the page says that it is gone.
     if (!before && !cameBack()) return
     // A device that has just joined may bring a folder of the same name, and only one of the two is left.
     const twin = data?.folders.find(({ name }) => name.toLowerCase() === before?.toLowerCase())
     if (before && !twin) toast(t('The folder {name} is gone', { name: before }))
-    navigate(twin ? { view: 'folder', id: twin.id } : { view: 'home' }, { replace: true })
+    leavePage(route.id, twin && { view: 'folder', id: twin.id })
   }, [isGone, route.id, data])
   return (
     <div className="reading" data-tree={tree} data-open={Boolean(route.article)}>

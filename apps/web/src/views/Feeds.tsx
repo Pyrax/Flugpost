@@ -563,7 +563,7 @@ function FeedAddress({
         if (!moved) return
         toast(t('The address is changed'))
         onClose()
-        leavePage(feed.id, moved.id)
+        leavePage(feed.id, { view: 'feed', id: moved.id })
       }}
     >
       <Field

@@ -85,11 +85,9 @@ export function AiOptions({
 export function FolderMenu({
   folder: { id, name, options, unread },
   more = [],
-  onGone,
 }: {
   folder: Folder
   more?: MenuEntry[]
-  onGone?: () => void
 }) {
   const run = useRun()
   const { data } = useData('feeds.list')
@@ -121,7 +119,7 @@ export function FolderMenu({
     toast(t('Folder {name} deleted. Its feeds stay.', { name }), {
       undo: () => void run('folders.restore', { id, ...left }),
     })
-    onGone?.()
+    leavePage(id)
   }
   return (
     <Menu
@@ -160,7 +158,7 @@ export function FolderTools({ id }: { id: string }) {
   const { data } = useData('feeds.list')
   const folder = data?.folders.find((folder) => folder.id === id)
   if (!folder) return null
-  return <FolderMenu folder={folder} onGone={() => leavePage(id)} />
+  return <FolderMenu folder={folder} />
 }
 
 /** Makes a folder or changes one, wherever someone asked for it. */
