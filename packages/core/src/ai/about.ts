@@ -140,7 +140,7 @@ export const pagesOf = (surroundings: Surroundings): Page[] => [
 
 const places: Record<Host['kind'], string> = {
   desktop:
-    'This is the desktop app. Everything is in an SQLite database on this computer, flugpost.db in the data folder of the app (usually ~/.local/share/io.github.pyrax.flugpost), and stays there when the app is removed. To remove everything, quit Flugpost and delete that folder. Flugpost looks for news while it runs, also with a closed window if that is switched on under Notifications.',
+    'This is the desktop app. Everything is in an SQLite database on this computer, flugpost.db in the data folder of the app (usually ~/.local/share/io.github.pyrax.flugpost), and stays there when the app is removed. To remove everything, quit Flugpost and delete that folder. Flugpost looks for news while it runs, also with a closed window if that is switched on under Notifications. The media keys of a keyboard and of headphones work for **Read aloud** and podcasts.',
   phone:
     'This is the Android app. Everything is in a database on this phone. While it is closed, Android lets Flugpost look for news about every 30 minutes. **Read aloud** and podcasts go on while the screen is locked or shows another app, with buttons in a notification. A long press on the icon of the app offers to search, to open the bookmarks or to add a feed.',
   server:
