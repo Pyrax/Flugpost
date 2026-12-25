@@ -398,6 +398,103 @@ test.each([
   }
 })
 
+test('a storage that shows an older text for some seconds does not stop the AI', async () => {
+  const { device, meet, publish, live, paid, storage } = await world('a WebDAV storage')
+  if (!storage) throw new Error('There is no storage.')
+  const devices = [await device('laptop'), await device('phone')]
+  await meet(devices)
+  const { http, files } = storage
+  let old: string | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  storage.http = async (url, options) => {
+    const before = files.get('flugpost.lock')?.text
+    const answer = (await http(url, options)) as HttpResponse
+    if (!url.endsWith('.lock')) return answer
+    if (options?.method !== 'PUT') return { ...answer, text: old ?? answer.text }
+    old = before
+    clearTimeout(timer)
+    timer = setTimeout(() => (old = undefined), 10_000)
+    return answer
+  }
+  const more = [...news, 'Six', 'Seven']
+  for (const titles of [news, more]) {
+    publish(devices, titles)
+    await live(devices, 15)
+  }
+  expect([...new Set(articlesOf(paid))]).toEqual(more.slice(2).toSorted())
+})
+
+test('a lock is over although the storage names another version of it each time', async () => {
+  const { device, meet, publish, live, paid, storage } = await world('a WebDAV storage')
+  if (!storage) throw new Error('There is no storage.')
+  const [laptop, phone] = [await device('laptop'), await device('phone')]
+  await meet([laptop, phone])
+  const { http, files } = storage
+  storage.http = (url, options) => {
+    if (options?.method === 'PROPFIND') for (const file of files.values()) file.version++
+    return http(url, options)
+  }
+  publish([laptop, phone])
+  laptop.state.minutes = 10_000
+  void laptop.tick()
+  await until(() => paid.length === 3)
+  laptop.state.isGone = true
+  await live([phone], 9)
+  expect(paid.slice(3).toSorted()).toEqual(eachOnce.map((title) => `phone: ${title}`))
+})
+
+test('a device that comes out of a long round of sync leaves the lock to the next one', async () => {
+  const { device, meet, publish, paid, storage, log } = await world('a WebDAV storage')
+  if (!storage) throw new Error('There is no storage.')
+  const [laptop, phone] = [await device('laptop'), await device('phone')]
+  await meet([laptop, phone])
+  const { http } = storage
+  let isSlow = false
+  storage.http = async (url, options) => {
+    // What the laptop asks for once it has the lock.
+    if (!isSlow && url.endsWith('/') && log.at(-2) === 'laptop GET flugpost.lock') {
+      isSlow = true
+      await new Promise((done) => setTimeout(done, 12 * 60_000))
+      log.push('It is through.')
+    }
+    return http(url, options) as Promise<HttpResponse>
+  }
+  publish(
+    [laptop, phone],
+    Array.from({ length: 24 }, (_, index) => `Many ${index}`),
+  )
+  for (const { state } of [laptop, phone]) state.minutes = 4
+  void laptop.tick()
+  await until(() => paid.length === 8)
+  for (let minute = 0; !log.includes('It is through.'); minute++) {
+    expect(minute).toBeLessThan(15)
+    for (const { pass } of [laptop, phone]) pass(1)
+    void phone.tick()
+    await vi.advanceTimersByTimeAsync(60_000)
+  }
+  const takes = log.filter((line) => line.endsWith('PUT flugpost.lock'))
+  expect(takes[0]).toBe('laptop PUT flugpost.lock')
+  expect(new Set(takes.slice(1))).toEqual(new Set(['phone PUT flugpost.lock']))
+})
+
+test('news that trickle in take one turn in two minutes', async () => {
+  const { device, meet, publish, live, paid, log } = await world('a WebDAV storage')
+  const [laptop, phone] = [await device('laptop'), await device('phone')]
+  await meet([laptop, phone])
+  publish([laptop, phone])
+  await live([laptop], 1)
+  expect(paid).toHaveLength(3)
+  const count = () => log.filter((line) => line.endsWith('PUT flugpost.lock')).length
+  const before = count()
+  const other = 'https://alpha.example/other'
+  laptop.pages[other] = page(['Six'])
+  await laptop.client.call('feeds.add', { url: other })
+  await live([laptop], 1)
+  expect([paid.length, count()]).toEqual([3, before])
+  await live([laptop], 1)
+  expect(paid.at(-1)).toBe('laptop: Six')
+})
+
 test('works as before where a storage does not take the file, and does not ask each minute', async () => {
   const { device, meet, publish, live, paid, log, storage } = await world('a WebDAV storage')
   const [laptop, phone] = [await device('laptop'), await device('phone')]

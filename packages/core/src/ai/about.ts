@@ -207,7 +207,7 @@ Where things are saved
 - Sync is for one person and would mix up what several read. Each needs their own app, which works without an account, or an account on a Flugpost server.
 
 AI
-- Flugpost works without AI. It can use free models (OpenRouter, Google Gemini, Mistral, Cloudflare), paid keys (Anthropic, OpenAI and others) and ${ownModels[surroundings.host.kind]}. Articles go to the chosen provider. With Ollama and LM Studio they stay on that computer.
+- Flugpost works without AI. It can use free models (OpenRouter, Google Gemini, Mistral, Cloudflare), paid keys (Anthropic, OpenAI and others) and ${ownModels[surroundings.host.kind]}. Articles go to the chosen provider. With Ollama and LM Studio they stay on the computer these run on.
 - What AI wrote is marked, and the original is always kept.
 - Of synced devices with an AI, one at a time writes titles and scheduled summaries for all. Alerts and what a person asks for never wait.
 - You only know this chat, not earlier ones.

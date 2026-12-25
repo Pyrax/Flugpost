@@ -31,18 +31,18 @@ With a server, devices exchange everything once a day, and in between only what 
 
 Deleted the files by accident? Every device writes its files again the next time.
 
+The files of a device that you no longer use stay there, with bookmarks and notes that you have deleted since. They bring nothing back, but a new device reads all of them once. To tidy up, delete all files of Flugpost in the storage, and every device writes its own again. The hidden folder of Google Drive is emptied in its settings, under “Manage apps”.
+
 ## Several devices with an AI
 
-What an AI writes by itself, it writes for all your devices: titles, short summaries and the summaries at a time of day. So that you do not pay for it on each of them, only one device does it at a time. Before it begins, it asks for its turn at the place where you sync and takes over what the others have written. When it is done, it sends them the rest. The others look again a few minutes later and have little or nothing left to do. So a new title can come a few minutes later there.
+What an AI writes by itself, it writes for all your devices: titles, short summaries and the summaries at a time of day. So that you do not pay for it on each of them, only one device does it at a time. Before it begins, it asks for its turn at the place where you sync and takes over what the others have written. When it is done, it sends them the rest. The others look again a few minutes later and have little or nothing left to do. So a new title can come a few minutes later.
 
 - **Nothing waits for good.** The turn of a device that is switched off or loses its network ends after five minutes. When the place cannot be reached, every device works for itself. The clocks of the devices do not matter.
 - **What you ask for never waits**, such as a chat, an article to rewrite or a summary.
 - **Alerts do not wait either.** Each device tells you of its own ones, so when an alert has a question for the AI, each device with an AI asks it.
-- With an AI on only one device, there is nothing to wait for and nothing is asked. A device counts for two days after the others last heard of it.
+- With an AI on only one device, there is nothing to wait for and nothing is asked. Otherwise a device asks at most every two minutes. A device counts for two days after the others last heard of it.
 - All devices and the server need a version of Flugpost that knows this. The others work for themselves, as before.
 - In a folder, two devices can still do the same work when the other program takes longer than a quarter of a minute to carry a file.
-
-The files of a device that you no longer use stay there, with bookmarks and notes that you have deleted since. They bring nothing back, but a new device reads all of them once. To tidy up, delete all files of Flugpost in the storage, and every device writes its own again. The hidden folder of Google Drive is emptied in its settings, under “Manage apps”.
 
 ## Registration
 

@@ -3,7 +3,7 @@ import { UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { sha256 } from '../sha256.ts'
 import { post, refused, renew, tokensOf } from './oauth.ts'
-import { type Cloud, type SharedFile, wholeFile } from './types.ts'
+import { type Call, type Cloud, type SharedFile, wholeFile } from './types.ts'
 
 const tokens = 'https://api.dropboxapi.com/oauth2/token'
 const api = 'https://api.dropboxapi.com/2/files'
@@ -22,6 +22,21 @@ const challengeOf = (secret: string) =>
     .replaceAll('+', '-')
     .replaceAll('/', '_')
     .replaceAll('=', '')
+
+const upload = (call: Call, name: string, text: string, mode: unknown, expected?: number[]) =>
+  call(
+    `${content}/upload`,
+    {
+      method: 'POST',
+      headers: {
+        'Dropbox-API-Arg': JSON.stringify({ path: `/${name}`, mode, mute: true }),
+        'Content-Type': 'application/octet-stream',
+      },
+      body: text,
+      timeout: wholeFile.timeout,
+    },
+    expected,
+  )
 
 /** Uses a folder of its own below "Apps". Dropbox lets Flugpost see nothing else. */
 export const dropbox: Cloud = {
@@ -58,66 +73,50 @@ export const dropbox: Cloud = {
   },
   renew: (context, { id }, refresh) =>
     renew(context, 'Dropbox', tokens, { client_id: id, refresh_token: refresh }),
-  folder: (call) => {
-    const upload = (name: string, text: string, mode: unknown, expected?: number[]) =>
-      call(
-        `${content}/upload`,
+  folder: (call) => ({
+    async list() {
+      const all: SharedFile[] = []
+      let cursor: string | undefined
+      do {
+        const answer = await call(
+          `${api}/list_folder${cursor ? '/continue' : ''}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(cursor ? { cursor } : { path: '' }),
+          },
+          cursor ? [] : [409],
+        )
+        // Somebody deleted the folder. It comes back with the first file.
+        if (!answer.ok) break
+        const page = parsed<{ entries: Entry[]; cursor: string; has_more: boolean }>(answer)
+        for (const { '.tag': tag, id, name, rev } of page.entries)
+          if (tag === 'file') all.push({ id, name, version: rev })
+        cursor = page.has_more ? page.cursor : undefined
+      } while (cursor)
+      return all
+    },
+    async read({ id }) {
+      const answer = await call(
+        `${content}/download`,
         {
           method: 'POST',
           headers: {
-            'Dropbox-API-Arg': JSON.stringify({ path: `/${name}`, mode, mute: true }),
+            'Dropbox-API-Arg': JSON.stringify({ path: id }),
             'Content-Type': 'application/octet-stream',
           },
-          body: text,
-          timeout: wholeFile.timeout,
+          ...wholeFile,
         },
-        expected,
+        [409],
       )
-    return {
-      async list() {
-        const all: SharedFile[] = []
-        let cursor: string | undefined
-        do {
-          const answer = await call(
-            `${api}/list_folder${cursor ? '/continue' : ''}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(cursor ? { cursor } : { path: '' }),
-            },
-            cursor ? [] : [409],
-          )
-          // Somebody deleted the folder. It comes back with the first file.
-          if (!answer.ok) break
-          const page = parsed<{ entries: Entry[]; cursor: string; has_more: boolean }>(answer)
-          for (const { '.tag': tag, id, name, rev } of page.entries)
-            if (tag === 'file') all.push({ id, name, version: rev })
-          cursor = page.has_more ? page.cursor : undefined
-        } while (cursor)
-        return all
-      },
-      async read({ id }) {
-        const answer = await call(
-          `${content}/download`,
-          {
-            method: 'POST',
-            headers: {
-              'Dropbox-API-Arg': JSON.stringify({ path: id }),
-              'Content-Type': 'application/octet-stream',
-            },
-            ...wholeFile,
-          },
-          [409],
-        )
-        return answer.ok ? answer.text : undefined
-      },
-      async write(name, text) {
-        await upload(name, text, 'overwrite')
-      },
-      async claim(name, text, old) {
-        const mode = old ? { '.tag': 'update', update: old.version } : 'add'
-        return (await upload(name, text, mode, [409])).ok ? 'sure' : 'refused'
-      },
-    }
-  },
+      return answer.ok ? answer.text : undefined
+    },
+    async write(name, text) {
+      await upload(call, name, text, 'overwrite')
+    },
+    async claim(name, text, old) {
+      const mode = old ? { '.tag': 'update', update: old.version } : 'add'
+      return (await upload(call, name, text, mode, [409])).ok ? 'sure' : 'refused'
+    },
+  }),
 }

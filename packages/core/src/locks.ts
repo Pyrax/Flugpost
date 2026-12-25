@@ -19,7 +19,7 @@ export interface Lock {
 const minute = 60_000
 /** A device that says nothing for so long has lost its network or was switched off, and the next one takes its place. */
 export const lease = 5 * minute
-/** Between two looks at a lock that another device holds. */
+/** Between two times that a device asks a place for its lock. */
 const pause = 2 * minute
 /** For a place that has no lock, or whose lock could not be reached. */
 const rest = 10 * minute
@@ -54,7 +54,7 @@ interface Look {
   /** It does not look again before. */
   until: number
   isOff?: boolean
-  /** The lock of a storage as another device has written it, and since when it is the same, by the clock of this device. */
+  /** The lock of a storage as another device has written it, and since when it says the same, by the clock of this one. */
   mark?: string
   since?: number
 }
@@ -78,9 +78,10 @@ export async function takeLock(context: Context, place: Place): Promise<Lock | '
     const found = await (place.kind === 'server'
       ? lockAtServer(context, place)
       : lockInFolder(context, place, known))
-    if ('free' in found) return found
-    await keep({ ...found, until: now() + pause })
-    return 'busy'
+    const isMine = 'free' in found
+    // Its own next turn also comes later. Otherwise news that trickle in would cost some requests every minute.
+    await keep({ ...(!isMine && found), until: now() + pause })
+    return isMine ? found : 'busy'
   } catch {
     await keep({ until: now() + rest, isOff: true })
     return undefined
@@ -116,74 +117,85 @@ async function lockInFolder(
   const inFolder = <Result>(run: (folder: Folder) => Promise<Result>) =>
     inRound(context, id, async (place) => run(await openFolder(context, place as FilePlace)))
 
-  const mine = say(false)
   let file: SharedFile | undefined
   const answer = await inFolder(async (folder): Promise<Seen | 'sure' | 'maybe'> => {
-    file = await findFile(folder)
-    return (file && (await heldBy(device, folder, file, known, now()))) ?? claim(folder, mine, file)
+    const found = await readLock(folder)
+    file = found.file
+    return heldBy(device, found.text, known, now()) ?? claim(folder, say(false), found)
   })
   if (typeof answer !== 'string') return answer ?? {}
   if (answer === 'maybe') {
     // Another device may have found it free at the same moment. Then the last one to write has it. In a folder, another
     // program first has to carry the file to the other computer.
     await new Promise((done) => setTimeout(done, kind === 'folder' ? 15_000 : 3000))
-    const text = await inFolder(async (folder) => {
-      file ??= await findFile(folder)
-      return file && folder.read(file)
-    })
-    if (text !== mine) return {}
+    const last = await inFolder((folder) => readLock(folder, file))
+    file = last?.file
+    // Some storages still show an older text for a while. This one is good as long as it is from no other device.
+    if (parsed(last?.text).by !== device) return {}
   }
   const write = async (isFree: boolean) => {
-    await inFolder((folder) => folder.write(fileName, say(isFree), file))
-    return true
+    const asked = now()
+    const isWritten = await inFolder(async (folder) => {
+      // It waits for a round of sync, and after a long one, another device may have the lock.
+      if (now() - asked >= pause) return false
+      await folder.write(fileName, say(isFree), file)
+      return true
+    })
+    return Boolean(isWritten)
   }
   return { renew: () => write(false), free: () => write(true) }
 }
 
-/** Google Drive lets two files have the same name. Then all devices take the same one. */
-const findFile = async (folder: Folder): Promise<SharedFile | undefined> =>
-  (await folder.list())
-    .filter(({ name }) => name === fileName)
-    .sort((a, b) => (a.id < b.id ? -1 : 1))[0]
-
-/** What to remember of a lock that another device holds. Undefined when it is free, or over. */
-async function heldBy(
-  device: string,
-  folder: Folder,
-  file: SharedFile,
-  known: Seen,
-  now: number,
-): Promise<Seen | undefined> {
-  // It was held then, and still is the same.
-  const isKnown = file.version !== undefined && file.version === known.mark
-  const text = isKnown ? '' : await folder.read(file)
-  if (text === undefined || isOpenTo(device, text)) return undefined
-  const mark = file.version ?? hashId(text)
-  const since = (mark === known.mark && known.since) || now
-  return Math.abs(now - since) >= lease ? undefined : { mark, since }
+interface Found {
+  file?: SharedFile
+  text?: string
 }
 
-/** The device itself may have been closed while it had the lock. */
-function isOpenTo(device: string, text: string): boolean {
+/** Google Drive lets two files have the same name. Then all devices take the same one. */
+async function readLock(folder: Folder, known?: SharedFile): Promise<Found> {
+  const [first] = (known ? [known] : await folder.list())
+    .filter(({ name }) => name === fileName)
+    .sort((a, b) => (a.id < b.id ? -1 : 1))
+  return { file: first, text: first && (await folder.read(first)) }
+}
+
+function parsed(text = ''): { by?: string; isFree?: boolean } {
   try {
-    const { by, isFree } = JSON.parse(text) as { by?: string; isFree?: boolean }
-    return by === device || isFree === true
+    return JSON.parse(text) ?? {}
   } catch {
-    return false
+    return {}
   }
+}
+
+/**
+ * What to remember of a lock that another device holds. Undefined when it is free, or over. The device itself may have
+ * been closed while it had the lock.
+ */
+function heldBy(
+  device: string,
+  text: string | undefined,
+  known: Seen,
+  now: number,
+): Seen | undefined {
+  const { by, isFree } = parsed(text)
+  if (text === undefined || by === device || isFree === true) return undefined
+  // Not the version of the file, because some storages name another one each time.
+  const mark = hashId(text)
+  const since = (mark === known.mark && known.since) || now
+  return Math.abs(now - since) >= lease ? undefined : { mark, since }
 }
 
 /** Not every storage can say that no other device wrote at the same moment. Nothing is known when one was faster. */
 async function claim(
   folder: Folder,
-  text: string,
-  old?: SharedFile,
+  mine: string,
+  { file, text }: Found,
 ): Promise<'sure' | 'maybe' | Seen> {
-  const answer = await folder.claim?.(fileName, text, old)
+  const answer = await folder.claim?.(fileName, mine, file)
   if (answer === 'sure' || answer === 'maybe') return answer
-  // When it is still the same, nobody was faster. This storage has another reason to refuse, and must not keep the AI
+  // When it still says the same, nobody was faster. This storage has another reason to refuse, and must not keep the AI
   // of all devices from working for good.
-  if (answer === 'refused' && (await findFile(folder))?.version !== old?.version) return {}
-  await folder.write(fileName, text, old)
+  if (answer === 'refused' && (await readLock(folder)).text !== text) return {}
+  await folder.write(fileName, mine, file)
   return 'maybe'
 }
