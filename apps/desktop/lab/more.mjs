@@ -1,5 +1,5 @@
 // Goes through what Android does for the app: other apps, notifications, files, voices, and the update of the old app.
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import {
   adb,
   app,
@@ -14,6 +14,7 @@ import {
   open,
   out,
   seed,
+  setPatience,
   shell,
   sleep,
   snap,
@@ -247,6 +248,23 @@ await step('goes on reading out of sight, with buttons in the notification', asy
   log('paused', paused, 'after', after)
   check(after.at > before.at && after.button === 'Pause', 'the page does not know how far it is')
   await snap('m9-back')
+  shell('cmd media_session dispatch next')
+  await sleep(2500)
+  const further = await progress()
+  log('the button for the next track', further, media())
+  check(further.at > after.at && media() === 'PLAYING', 'that button did not go on')
+  // Two quick presses of the only button of a cable.
+  shell('input keyevent 79 79')
+  await sleep(2500)
+  log('two presses', await progress(), media())
+  check(media() === 'PLAYING', 'two presses stopped it')
+  await ask(() => {
+    window.__TAURI_INTERNALS__.invoke('plugin:phone|sleep', { after: 1000 })
+  })
+  let waited = 0
+  for (; media() !== 'PAUSED' && waited < 40; waited++) await sleep(1000)
+  log('the timer ended it after', waited, media(), await progress())
+  check(media() === 'PAUSED', 'the timer did nothing')
   await tap('.speech button[aria-label="Stop"]')
   await sleep(2000)
   check(media() === 'nothing', 'the notification stayed')
@@ -400,6 +418,30 @@ await step('saves the feeds as a file and reads it back', async () => {
   await press(/^flugpost-feeds/)
   await sleep(4000)
   await snap('m13-imported')
+})
+await step('another app opens a list of feeds with this one', async () => {
+  const [file] = shell('find /sdcard/ -name "*.opml" -size +0').split('\n')
+  // The dot in the middle of the name is one that the patterns of Android stumble over.
+  shell(`cp "${file.trim()}" /sdcard/Download/my.feeds.opml`)
+  await go('#/bookmarks')
+  shell(
+    'am start -a android.intent.action.VIEW -t vnd.android.document/root -d content://com.android.externalstorage.documents/root/primary',
+  )
+  await sleep(3000)
+  await snap('m14-files')
+  await press(/^Download\|/)
+  await sleep(1500)
+  await press(/^my\.feeds/)
+  await sleep(3000)
+  const front = shell('dumpsys activity activities | grep -E "ResumedActivity" | head -1')
+  log('in front', front)
+  await snap('m15-opened')
+  check(front.includes(app), 'the file did not lead to the app')
+  log(await ask(() => [location.hash, document.querySelector('dialog[open]')?.textContent]))
+  await until(() => document.querySelector('dialog[open]')?.textContent.length > 20)
+  back()
+  await sleep(1500)
+  check(!(await ask(() => Boolean(document.querySelector('dialog[open]')))), 'the dialog stayed')
 })
 await step('a plugin asks for a file', async () => {
   shell(
@@ -678,6 +720,52 @@ await step('what the person sees is not told as well', async () => {
   await sleep(5000)
   log('notifications', shownNotes())
   check(!shownNotes().some((title) => title && title !== 'Flugpost'), 'it told about something')
+})
+const says = (words) =>
+  until((words) => document.querySelector('main')?.textContent.includes(words), words)
+await step('saves what can be read of a damaged database', async () => {
+  const bytes = readFileSync(seed)
+  const size = bytes.readUInt16BE(16)
+  const page = (part) => Math.floor((bytes.length / size) * part) * size
+  bytes.fill(0xaa, page(0.4), page(0.5))
+  writeFileSync('/tmp/damaged.db', bytes)
+  fill('force-stop', '/tmp/damaged.db')
+  shell(`am start -W -n ${main}`, 60_000)
+  await connect()
+  await says('Your data is damaged')
+  await snap('r1-damaged', 1500)
+  await tap('main button', 'Save what can be read')
+  setPatience(120)
+  await says('Flugpost works again')
+  setPatience(40)
+  await snap('r2-saved', 1000)
+  log(await ask(() => document.querySelector('main').textContent))
+  log(shell(`ls -la /data/data/${app}/databases`))
+  await tap('main button', 'Open Flugpost')
+  await sleep(4000)
+  await connect()
+  await until(() => Boolean(document.querySelector('.home a, .list a[href]')))
+  await snap('r3-home', 2500)
+  await go('#/bookmarks')
+  await until(() => Boolean(document.querySelector('.list a[href]')))
+  log('bookmarks', await ask(() => document.querySelectorAll('.list a[href]').length))
+  // The next start is one like any other.
+  await sleep(5000)
+  await open()
+  await until(() => Boolean(document.querySelector('.home a, .list a[href]')))
+})
+await step('says when the database is gone', async () => {
+  await sleep(5000)
+  shell(`am force-stop ${app}; rm -f /data/data/${app}/databases/flugpost.db*`)
+  shell(`am start -W -n ${main}`, 60_000)
+  await connect()
+  await says('Your feeds are gone')
+  await snap('r4-gone', 1500)
+  await tap('main button', 'Begin anew')
+  await sleep(4000)
+  await connect()
+  await until(() => document.querySelector('.page-inner')?.textContent.includes('What do you want'))
+  await snap('r5-anew', 1500)
 })
 await step('lives beside another app that has its name', async () => {
   use('io.github.pyrax.flugpost.tauri')
