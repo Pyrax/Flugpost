@@ -274,6 +274,7 @@ test('a clock that was ahead for a while stops no news and no alerts', async () 
     notifications: { enabled: true, quietFrom: '00:00', quietTo: '00:00' },
   })
   await client.call('feeds.add', { url: site('alpha') })
+  await engine.tick()
   await client.call('rules.save', {
     kind: 'alert',
     name: 'Trains',
