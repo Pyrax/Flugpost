@@ -16,6 +16,8 @@ import { settingRows } from './settings.ts'
 import { addedTime, isLeftAlone, isPrivate, type Snapshot, takeSnapshot } from './snapshot.ts'
 import { rememberKnown, sameTextAt, settleEdits, versionStatements } from './versions.ts'
 
+const day = 86_400_000
+
 /**
  * Returns false when the snapshot held nothing new, so that open windows are not reloaded for nothing.
  * On a server, bookmarks of articles that the server never saw stay with the person who sent them.
@@ -37,7 +39,7 @@ export async function mergeSnapshot(
   await runAll(db, [
     // First, because this looks which folders are gone.
     ...feedStatements(userId, news.feeds, restores),
-    ...(isAlone ? moveStatements(news.feeds, now) : []),
+    ...(isAlone ? moveStatements(news, now) : []),
     ...folderStatements(userId, news.folders, restores),
     ...settingStatements(userId, news.settings),
   ])
@@ -185,15 +187,15 @@ function feedStatements(userId: string, feeds: Snapshot['feeds'], restores: bool
 /**
  * Another device may read a feed at the address where its website has sent it for good, and the first address may be gone
  * by now. That only counts where this device has never read it, or could not for days, as in `isGone` of refresh.ts. No
- * other device leads a feed away from where it works.
+ * other device leads a feed away from where it works. After a month, the address in an old file may belong to someone else.
  */
-const moveStatements = (feeds: Snapshot['feeds'], now: number): Statement[] =>
+const moveStatements = ({ feeds, savedAt }: Snapshot, now: number): Statement[] =>
   feeds.flatMap(({ url, movedTo }) =>
-    movedTo && URL.canParse(movedTo) && mayOpen(movedTo, url)
+    movedTo && /^https?:/.test(movedTo) && mayOpen(movedTo, url) && now - savedAt < 30 * day
       ? {
           sql: `UPDATE feeds SET fetch_url = ?, next_fetch_at = 0, failures = 0 WHERE id = ? AND fetch_url = url
             AND (fetched_at IS NULL OR (failures >= 5 AND fetched_at < ?))`,
-          params: [movedTo, feedId(url), now - 3 * 86_400_000],
+          params: [movedTo, feedId(url), now - 3 * day],
         }
       : [],
   )

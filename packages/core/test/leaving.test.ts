@@ -252,8 +252,9 @@ test('another device finds a feed where it has moved, and stays with what works 
   await client.call('feeds.import', { opml: opml(alpha) })
   await client.call('feeds.refresh', {})
   const sent = await client.call('data.export', {})
-  const read = async (own: string, movedTo: string | undefined, people = 0) => {
+  const read = async (own: string, movedTo: string | undefined, people = 0, days = 0) => {
     const device = await setup({ ...pages, [alpha]: own })
+    device.pass(days * 24 * 60)
     for (let i = 0; i < people; i++)
       await createUser(device.engine.system, { name: `Person ${i}`, role: 'member' })
     const bring = async (movedTo: string | undefined) => {
@@ -270,6 +271,7 @@ test('another device finds a feed where it has moved, and stays with what works 
   expect(await read('', feed?.movedTo)).toEqual(['One'])
   // The address of an old device may lead somewhere else by now.
   expect(await read(rss('Alpha', [{ title: 'Two' }]), feed?.movedTo)).toEqual(['Two'])
+  expect(await read('', feed?.movedTo, 0, 40)).toEqual([])
   // Nobody leads others on the same server to another website, and no website of the web leads home.
   expect(await read('', feed?.movedTo, 2)).toEqual([])
   pages['http://192.168.0.1/feed'] = rss('Alpha', [{ title: 'One' }])
