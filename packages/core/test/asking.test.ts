@@ -175,6 +175,18 @@ test('says what a change replaces, with names instead of ids', async () => {
   expect(questions[2]?.names).toEqual({ [id]: 'Flaws', [tech]: 'Tech' })
 })
 
+test('says which one of two feeds with the same name is meant', async () => {
+  const { ids, replies, client, ask } = await withAssistant(['Alpha', 'Beta', 'Gamma'])
+  const names = async (id = '') => {
+    replies.push([['feeds.remove', { id }]])
+    return (await ask()).questions.flatMap(({ names }) => Object.values(names ?? {}))
+  }
+  await client.call('feeds.update', { id: ids.Beta ?? '', title: 'alpha' })
+  expect(await names(ids.Alpha)).toEqual(['Alpha (alpha.example)'])
+  expect(await names(ids.Beta)).toEqual(['alpha (beta.example)'])
+  expect(await names(ids.Gamma)).toEqual(['Gamma'])
+})
+
 test('keeps what the assistant leaves out when it changes a rule', async () => {
   const { client, replies, bodies, ask, allow } = await withAssistant(['Alpha'])
   const { id: tech } = await client.call('folders.add', { name: 'Tech' })
