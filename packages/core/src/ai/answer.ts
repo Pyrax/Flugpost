@@ -66,6 +66,7 @@ const noCredit = 'There is no credit left at the AI service.'
 const needsPlan = 'This model needs a paid plan at the AI service. Choose another one.'
 const spent = 'A spending limit at the AI service is reached. You can raise it there.'
 const tooMany = 'The AI service is busy or its free limit is reached. Try again later.'
+const tooLarge = 'This request is too large for the limits of your plan at the AI service.'
 
 /** The same number has several meanings, so the words of the service decide. The first line that fits counts. */
 const meanings: [status: number[], words: RegExp, text: string][] = [
@@ -103,6 +104,8 @@ const meanings: [status: number[], words: RegExp, text: string][] = [
   ],
   [[402], /^/, noCredit],
   [[404], /^/, 'The AI service does not know this model or address.'],
+  // OpenAI says so when a single question has more tokens than an account may use in a minute. Waiting does not help.
+  [[429], /^request too large\b/i, tooLarge],
   [[429], /^/, tooMany],
 ]
 

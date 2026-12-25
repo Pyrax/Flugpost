@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { roomOf } from '../src/ai/reading.ts'
 import { shorten } from '../src/ai/results.ts'
 import { parseFeed, placeOf } from '../src/feed/parse.ts'
 import { migrations } from '../src/schema.ts'
@@ -113,7 +114,9 @@ test('names the discussion once, and hands it on with the article', async () => 
   )
   const article = await client.call('articles.get', { id: own })
   expect(article).toMatchObject({ url: story, discussion: onHackerNews, content: '' })
-  expect(shorten('articles.get', article, String)).toContain(`"discussion":"${onHackerNews}"`)
+  expect(shorten('articles.get', article, String, { room: roomOf(1) })).toContain(
+    `"discussion":"${onHackerNews}"`,
+  )
   // Of a question, only its text is left. Its page has the answers.
   expect(await client.call('articles.get', { id: find('News', 'Ask') })).toMatchObject({
     url: `${onHackerNews}2`,
