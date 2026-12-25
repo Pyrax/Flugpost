@@ -66,11 +66,13 @@ export async function request(
   })
   const { host } = new URL(url)
   // A page that answers instead of the service, such as a sign-in, looks like a success. Scripts of Google really do this.
-  if (response.turnedToGet && !/\.googleusercontent\.com$/.test(new URL(response.url).hostname))
-    throw new UserError(`${host} leads to another address: ${response.url}. Enter that one.`)
+  const isElsewhere =
+    response.turnedToGet && !/\.googleusercontent\.com$/.test(new URL(response.url).hostname)
   // In a hotel, its page would count as sent. Some scripts at home answer with a page too, so another website is asked.
   if (response.ok && isWebPage(response.text) && (await isHeldUp(context, url)))
     throw new UserError(signInFirst)
+  if (isElsewhere)
+    throw new UserError(`${host} leads to another address: ${response.url}. Enter that one.`)
   if (response.ok || [expects].flat().includes(response.status)) return response
   throw refusal(url, response)
 }

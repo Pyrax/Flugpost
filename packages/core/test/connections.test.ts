@@ -113,7 +113,8 @@ test('a bookmark that only reached the page of a hotel is sent again', async () 
     const page = '<!DOCTYPE html><title>Hotel | Login</title>'
     // No network can put its page in the place of an encrypted website.
     if (url !== home) return Promise.reject(new Error('refused'))
-    return Promise.resolve({ ok: true, status: 200, url, text: page, headers: new Headers() })
+    const answer = { ok: true, status: 200, text: page, headers: new Headers() }
+    return Promise.resolve({ ...answer, url: 'http://192.168.1.1/login', turnedToGet: true })
   })
   await app.client.call('feeds.add', { url: feed })
   app.pass(1)
