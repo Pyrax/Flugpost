@@ -8,6 +8,7 @@ import { catalog } from '../feed/catalog.ts'
 import { completeUrl } from '../feed/discover.ts'
 import { fieldsOf, isRecord } from '../fields.ts'
 import { assertAllOpen } from '../mail/privacy.ts'
+import { isReachable } from '../readers.ts'
 
 export type Registry = Record<string, Command>
 type Feeds = { feeds: Feed[]; aside: Feed[]; folders: Folder[] }
@@ -322,8 +323,9 @@ async function lookUp(
         UNION ALL SELECT 'rules', id, name, deleted FROM rules WHERE user_id = ? AND id ${wanted}
         UNION ALL SELECT 'summaries', id, title, deleted FROM summaries WHERE user_id = ? AND id ${wanted}
         UNION ALL SELECT 'articles', a.id, coalesce(t.title, a.title), 0 FROM articles a
-          LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0 WHERE a.id ${wanted}`,
-      Array(5).fill([userId, list]).flat(),
+          LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0
+          WHERE a.id ${wanted} AND ${isReachable}`,
+      [...Array(5).fill([userId, list]).flat(), userId, userId],
     ),
     readConnections(context),
   ])
