@@ -29,7 +29,8 @@ function placeFor(lost: Element): HTMLElement | undefined {
 
 // A button may go with what it does, such as "Add" beside a feed, or the whole line of one that someone leaves. Browsers
 // then forget where that was, and the next key begins at the top of the page. The same goes for a window that was opened
-// from another page. An article does this by itself, see Text.tsx.
+// from another page. An article does this by itself, see Text.tsx. In a chat, all that is near is older than the answer to
+// come.
 new MutationObserver(() => {
   if (!last || last.isConnected) return
   const lost = last
@@ -49,12 +50,12 @@ addEventListener(
     const isOne =
       target instanceof HTMLElement &&
       target.matches('button, dialog *') &&
-      !target.closest('.reader')
+      !target.closest('.reader, .talk')
     last = isOne ? target : undefined
     around = []
     page = location.hash
     for (let box: Element | null = last ?? null; box; box = box.parentElement) {
-      if (box.matches('#main, dialog, .chat-panel, .talk')) break
+      if (box.matches('#main, dialog, .chat-panel')) break
       around.push([box.nextElementSibling, box.previousElementSibling])
     }
   },
