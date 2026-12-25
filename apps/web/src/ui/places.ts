@@ -1,8 +1,8 @@
 /** Whoever uses keys or a screen reader. Both press without a place on the screen. */
 let isByKey = false
 
-/** The button with the focus, and what stood after and before it, from the inside to the outside. */
-let last: HTMLButtonElement | undefined
+/** The button with the focus, or anything in a window, and what stood after and before it, from the inside to the outside. */
+let last: HTMLElement | undefined
 let around: [after: Element | null, before: Element | null][] = []
 let page = ''
 
@@ -26,22 +26,28 @@ function placeFor(lost: Element): HTMLElement | undefined {
 }
 
 // A button may go with what it does, such as "Add" beside a feed, or the whole line of one that someone leaves. Browsers
-// then forget where that was, and the next key begins at the top of the page. An article does this by itself, see Text.tsx.
+// then forget where that was, and the next key begins at the top of the page. The same goes for a window that was opened
+// from another page. An article does this by itself, see Text.tsx.
 new MutationObserver(() => {
   if (!last || last.isConnected) return
   const lost = last
   last = undefined
-  // Another page or a window that closes says by itself what gets the focus.
+  // Another page says by itself what gets the focus, and most windows give it back.
   setTimeout(() => {
-    if (isByKey && location.hash === page && document.activeElement === document.body)
-      placeFor(lost)?.focus()
+    if (!isByKey || location.hash !== page || document.activeElement !== document.body) return
+    const main = lost.closest('dialog') && document.querySelector<HTMLElement>('#main')
+    const place = placeFor(lost) ?? main
+    place?.focus()
   })
 }).observe(document, { childList: true, subtree: true })
 
 addEventListener(
   'focusin',
   ({ target }) => {
-    const isOne = target instanceof HTMLButtonElement && !target.closest('.reader')
+    const isOne =
+      target instanceof HTMLElement &&
+      target.matches('button, dialog *') &&
+      !target.closest('.reader')
     last = isOne ? target : undefined
     around = []
     page = location.hash
