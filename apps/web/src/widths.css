@@ -276,6 +276,13 @@ body:has([data-kind="welcome"]) .toasts {
   .page {
     padding-bottom: 2rem;
   }
+  /* A page with little on it reaches down to the tabs, like the lists. On Home, the place of the theme is below it. */
+  .app:not([data-kind="home"]) .page:has(> .page-inner) {
+    padding-bottom: 0;
+    > .page-inner {
+      min-height: 100%;
+    }
+  }
   /* What one needs every day stays at the edge under the thumb, also where a folder has one button more. */
   .pane-head [data-mark-all] {
     order: 2;

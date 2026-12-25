@@ -418,10 +418,15 @@
     }
     .pane,
     .page-fill {
-      --cut: 0px;
-      --b: 0px;
       margin: 0;
       height: 100%;
+    }
+    /* What fills the screen has no edge and no corners. */
+    .pane,
+    .page-fill,
+    .app:not([data-kind="home"]) .page-inner {
+      --cut: 0px;
+      --b: 0px;
     }
     .pane-scroll {
       margin: 0;
