@@ -93,6 +93,21 @@ test('looks for news soon after the device was offline, however long that was', 
   ])
 })
 
+test('brings the first articles soon after a first start without a network', async () => {
+  const net = { isOnline: false }
+  const pages = { [alpha]: rss('Alpha', [{ title: 'One' }]), [beta]: rss('Beta', []) }
+  const { client, engine, pass } = await setup(pages, { kind: 'phone' }, web(net))
+  await client.call('feeds.import', { opml: opml(alpha, beta) })
+  await client.call('feeds.refresh', {})
+  pass(1)
+  await engine.tick()
+  net.isOnline = true
+  pass(1)
+  await engine.tick()
+  const { articles } = await client.call('articles.list', {})
+  expect(articles.map(({ title }) => title)).toEqual(['One'])
+})
+
 test('visits all feeds of a person at once on a phone, and a part of them on a server', async () => {
   const urls = Array.from({ length: 50 }, (_, at) => `https://paper${at}.example/feed`)
   const pages = Object.fromEntries(urls.map((url) => [url, rss('Paper', [{ title: url }])]))

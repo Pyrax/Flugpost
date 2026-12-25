@@ -14,7 +14,7 @@ import { openPost, type Post } from './mail/post.ts'
 import { isMail } from './mail/privacy.ts'
 import { visitMail } from './mail/visit.ts'
 import { NoServer } from './mail/wire.ts'
-import { hostIn, isOnline } from './online.ts'
+import { hostIn, isAnyThere, isOnline } from './online.ts'
 import { longestKeep } from './prune.ts'
 import { forgetOldNames, oldRead, type Reader, readersOf } from './readers.ts'
 import { askedToWait, cachedFor, type Hearing, habit, isTold, pauseAfter } from './rhythm.ts'
@@ -126,8 +126,11 @@ async function judge(system: System, desk: Desk): Promise<void> {
   const hasAnswer = desk.isOnline
   const websites = new Set(silent.map((feed) => hostIn(feed.fetch_url)))
   const isThere = silent.length > 0 ? await isOnline(system, websites) : undefined
-  if (isThere === false)
-    cutOff.set(db, new Set([...(cutOff.get(db) ?? []), ...silent.map(({ id }) => id)]))
+  // Where nothing has ever answered, nobody can say it. But a feed that fails again is probably to blame itself.
+  const isUnsure = isThere === undefined && !hasAnswer
+  const cut = silent.filter(({ failures }) => isThere === false || (isUnsure && failures === 0))
+  if (cut.length > 0)
+    cutOff.set(db, new Set([...(cutOff.get(db) ?? []), ...cut.map(({ id }) => id)]))
   const longest = isThere || hasAnswer ? day : 30 * minute
   await runAll(
     db,
@@ -152,14 +155,13 @@ async function judge(system: System, desk: Desk): Promise<void> {
 }
 
 /**
-/**
  * After a round without a network, the feeds wait for some minutes, and so does what needs an AI or another service.
  * One small question tells whether the network is back, and then everything is due at once.
  */
 export async function lookForNetwork(system: System): Promise<void> {
   const { db, now } = system
   const put = cutOff.get(db)
-  if (!put || !(await isOnline(system, new Set()))) return
+  if (!put || !((await isOnline(system, new Set())) ?? (await isAnyThere(system)))) return
   cutOff.delete(db)
   await db.batch([
     ...chunk([...put]).map((ids) => ({
