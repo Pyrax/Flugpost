@@ -34,18 +34,15 @@ export const isSensible = (html: string, deepest = 120, most = 60_000): boolean 
 function isParsedSensibly(html: string, deepest: number, most: number): boolean {
   let depth = 0
   let count = 0
-  let isSensible = true
-  const parser = new Parser({
-    onopentagname() {
-      isSensible = ++depth <= deepest && ++count <= most
-      if (!isSensible) parser.pause()
-    },
-    onclosetag() {
-      depth--
-    },
-  })
+  const isTooMuch = () => depth > deepest || count > most
+  const step = (down: 1 | -1) => () => {
+    depth += down
+    count++
+    if (isTooMuch()) parser.pause()
+  }
+  const parser = new Parser({ onopentagname: step(1), onclosetag: step(-1) })
   parser.write(html)
-  return isSensible
+  return !isTooMuch()
 }
 
 function looksSensible(html: string, deepest: number, most: number): boolean {
