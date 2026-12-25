@@ -115,21 +115,29 @@ export async function storeArticles(
   const items = await toItems(db, feed, fresh, now, round, compared)
   const news = fresh.map((article, index) => ({ ...article, ...(items[index] as StoryItem) }))
   const past = await pastOf(db, feed, fresh, now)
+  const rulings = Map.groupBy(
+    await ruleStatements(db, feed, rules, news, now, past),
+    ({ articleId }) => articleId,
+  )
   const statements = [
-    ...news.flatMap((article) => insertion(article, lang, now)),
-    // Nobody read them, so this mark has no time, as the ones of a first visit.
+    // Nobody read them, so this mark has no time, as the ones of a first visit. It comes before the article, because
+    // only new articles get one, and the app may be closed in between.
     ...[...past].map(([userId, ids]) => ({
       sql: `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT ?, value, 1, 0 FROM json_each(?) WHERE true
         ON CONFLICT DO NOTHING`,
       params: [userId, JSON.stringify([...ids])],
     })),
+    // The same goes for what the rules say.
+    ...news.map((article) => [
+      ...insertion(article, lang, now),
+      ...(rulings.get(article.id) ?? []),
+    ]),
     ...versions,
-    ...changed.flatMap((change) => correction(change, feed.id, now)),
+    ...changed.map((change) => correction(change, feed.id, now)),
     ...redated.map((id) => ({
       sql: 'UPDATE articles SET full_outdated = 2 WHERE id = ? AND full_outdated = 0',
       params: [id],
     })),
-    ...(await ruleStatements(db, feed, rules, news, now, past)),
     ...rest,
   ]
   const store = async () => {

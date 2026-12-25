@@ -398,6 +398,51 @@ test('blames no website while the disk is full, and has the news soon after ther
   expect(articles.map(({ title }) => title)).toContain('New')
 })
 
+test('no rule misses an article when the app is closed while many are stored', async () => {
+  const url = 'https://many.example/feed'
+  const words = ['Football', 'Garden', 'Train', 'Weather']
+  const items = Array.from({ length: 200 }, (_, index) => ({
+    title: `${words[index % 4]} ${index}`,
+  }))
+  const db = openNodeDb(':memory:')
+  let portions = Infinity
+  const { client, engine, pages, pass } = await setup(
+    { [url]: rss('Many', [{ title: 'One' }]) },
+    { kind: 'phone' },
+    undefined,
+    {
+      ...db,
+      batch: (statements) =>
+        --portions < 0 ? Promise.reject(new Error('The app was closed.')) : db.batch(statements),
+    },
+  )
+  await client.call('feeds.add', { url })
+  for (const [kind, word] of [
+    ['mute', 'Football'],
+    ['save', 'Garden'],
+    ['alert', 'Train'],
+  ] as const)
+    await client.call('rules.save', {
+      kind,
+      name: word,
+      spec: { terms: [word], maxPerDay: 100 },
+    })
+  pass(24 * 60)
+  pages[url] = rss('Many', items)
+  portions = 1
+  await expect(engine.tick()).rejects.toThrow('closed')
+  portions = Infinity
+  const { unread } = await client.call('feeds.list', {})
+  expect(unread).toBeGreaterThan(50)
+  expect(unread).toBeLessThan(140)
+  pass(24 * 60)
+  await engine.tick()
+  const list = await client.call('feeds.list', {})
+  expect(list).toMatchObject({ unread: 151, alerts: 50 })
+  const { articles } = await client.call('articles.list', { view: 'bookmarks', limit: 100 })
+  expect(articles).toHaveLength(50)
+})
+
 test('half an emoji never reaches the database', async () => {
   const half = '\ud83d'
   const url = site('alpha')
