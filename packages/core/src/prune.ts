@@ -16,9 +16,12 @@ export async function longestKeep(db: Db): Promise<number> {
   return Math.max(90, row?.days ?? 0)
 }
 
+/** The next visit reads the file again, also when it is the same. Only the version of the parser stays, see parse.ts. */
+const readAgain = "print = substr(print, 1, instr(print, ':'))"
+
 /** Forgets the visits to a feed, so that the next one is the first again. */
 export const startAnew = `UPDATE feeds SET fetch_url = url, fetched_at = NULL, next_fetch_at = 0, failures = 0, error = NULL,
-  etag = NULL, last_modified = NULL, print = NULL, listed = NULL`
+  etag = NULL, last_modified = NULL, ${readAgain}, listed = NULL`
 
 /** Removes articles and what the search knows about them. */
 export function removals(ids: string[]): Statement[] {
@@ -78,9 +81,9 @@ export async function prune(system: System): Promise<void> {
           sql: 'INSERT OR IGNORE INTO gone (id, published_at) VALUES (?, ?)',
           params: [id, publishedAt],
         })),
-        // The next visit has to look which of them the file still has. Only the version of the parser stays.
+        // The next visit has to look which of them the file still has.
         {
-          sql: `UPDATE feeds SET print = substr(print, 1, instr(print, ':')) WHERE id IN (SELECT feed_id FROM articles WHERE id IN (${list}))`,
+          sql: `UPDATE feeds SET ${readAgain} WHERE id IN (SELECT feed_id FROM articles WHERE id IN (${list}))`,
           params: ids,
         },
         ...removals(ids),

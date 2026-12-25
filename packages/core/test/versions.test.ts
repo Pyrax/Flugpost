@@ -213,6 +213,18 @@ test('what another version of the app reads differently is no edit, but what the
   expect((await edited()).sort()).toEqual(['Storm', 'Tide'])
 })
 
+test('a bookmark that was edited while nobody followed its feed says so afterwards', async () => {
+  const { client, pages, pass } = await follow([story(first)])
+  const { articles } = await client.call('articles.list', {})
+  const { id = '', feedId = '' } = articles[0] ?? {}
+  await client.call('articles.mark', { ids: [id], bookmarked: true })
+  await client.call('feeds.remove', { id: feedId })
+  pages[alpha] = rss('Alpha', [story(second)])
+  pass(hour)
+  await client.call('feeds.add', { url: alpha })
+  expect((await client.call('articles.versions', { id })).versions).toHaveLength(2)
+})
+
 test('a feed that gives all titles another form has edited nothing', async () => {
   const titles = (extra: string) =>
     Array.from({ length: 8 }, (_, index) => ({ title: `${extra}Part ${index}`, guid: `${index}` }))

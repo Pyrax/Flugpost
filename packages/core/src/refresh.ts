@@ -344,7 +344,7 @@ async function visitWebsite(
       if (feed.fetch_url === feed.url || !isGone(feed, now()) || restOf(system, desk, website))
         throw error
       // Its own address may work again.
-      const own = { ...feed, fetch_url: feed.url, etag: null, last_modified: null, print: null }
+      const own = { ...feed, fetch_url: feed.url, etag: null, last_modified: null, print: readWith }
       return askWebsite(system, desk, own, originOf(own), answer).catch(() => {
         throw error
       })
