@@ -4,6 +4,8 @@
 
 **Your news by airmail.** An open-source feed reader for the browser, Linux and Android. It runs on your own device or on a server of your own, and uses AI only where you want it.
 
+**[Try the demo](https://pyrax.github.io/Flugpost/)** in your browser, without an account. Its news is invented, and what you change stays in your browser.
+
 > Version 0.1.0. Flugpost is built in public and changes every day. It is not in any app store yet.
 
 - **Home** shows what is new since your last visit, with the same story from several outlets in one place. Folders can have a section of their own there.
@@ -29,14 +31,6 @@
 | Android                 | [Build the app](docs/development.md#android-app)                                                                                                                                           | nothing                   |
 | Your own server         | `docker compose up -d`, see [Self-hosting](docs/self-hosting.md)                                                                                                                           | your server               |
 | Your Cloudflare account | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Pyrax/Flugpost), see [the guide](docs/cloudflare.md) | nothing for a small group |
-
-To look around first, start the demo with invented news:
-
-```sh
-npm install --global pnpm@12
-pnpm install
-pnpm demo
-```
 
 ## Read more
 
