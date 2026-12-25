@@ -1,6 +1,7 @@
 import './style.css'
 import { ClientContext, queries } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
+import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, useEffect, useState } from 'react'
@@ -59,13 +60,7 @@ addEventListener('storage', ({ key, oldValue }) => {
 function Remote() {
   const [door, setDoor] = useState<DoorState | 'offline'>()
   const [client] = useState(() =>
-    httpClient('./api', () => {
-      setDoor((state) =>
-        typeof state === 'object'
-          ? { ...state, signedIn: false }
-          : { fresh: false, needsCode: false, signedIn: false },
-      )
-    }),
+    httpClient('./api', () => setDoor({ fresh: false, needsCode: false, signedIn: false })),
   )
   useEffect(() => {
     askDoor()
@@ -133,9 +128,10 @@ if (!isDesktop && !isDemo) {
   setPlatform({
     ...web,
     async signOut() {
+      const answer = await fetch('./api/logout', { method: 'POST' }).catch(() => undefined)
+      if (!answer?.ok) return toast(t('There is no connection to your server.'), { tone: 'error' })
       // The server deletes the address for push when it can no longer be reached, which happens with this.
       await forgetPerson()
-      await fetch('./api/logout', { method: 'POST' })
       localStorage.removeItem(personKey)
       startAgain()
     },
