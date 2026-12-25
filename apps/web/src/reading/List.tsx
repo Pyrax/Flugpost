@@ -225,10 +225,17 @@ function useFarRows(
     const portions = scroller.current?.querySelectorAll('.rows') ?? []
     const observer = new IntersectionObserver(
       (entries) => {
+        // In a narrow window, the open article hides the whole list, and that comes back as it was.
+        if (!scroller.current?.checkVisibility()) return
+        // The row with the focus would lose it, and the next key would mean another article.
         for (const { target, isIntersecting } of entries)
-          target.toggleAttribute('data-far', !isIntersecting)
+          target.toggleAttribute(
+            'data-far',
+            !isIntersecting && !target.contains(document.activeElement),
+          )
       },
-      { root: scroller.current, rootMargin: '3000px' },
+      // Far enough for whoever drags the scroll bar.
+      { root: scroller.current, rootMargin: '8000px' },
     )
     for (const portion of portions) observer.observe(portion)
     return () => {
