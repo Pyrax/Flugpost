@@ -48,7 +48,7 @@ export const news = inGroup('News and blogs', [
     name: 'Substack',
     isPopular: true,
     about: 'A newsletter without the emails',
-    label: 'Name or link of the newsletter',
+    label: 'Name in the address, or link',
     example: 'astralcodexten',
     host: /(^|\.)substack\.com$/,
     // The name of a writer is not always the name of the newsletter. The page of the writer names it.
@@ -111,7 +111,7 @@ export const news = inGroup('News and blogs', [
     id: 'tumblr',
     name: 'Tumblr',
     about: 'A blog on Tumblr',
-    label: 'Name of the blog',
+    label: 'Name in the address, or link',
     example: 'staff',
     host: /(^|\.)tumblr\.com$/,
     rules: [

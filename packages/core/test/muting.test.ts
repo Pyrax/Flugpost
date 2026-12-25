@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { openNodeDb } from '../src/sqlite-node.ts'
-import { rss, setup } from './setup.ts'
+import { type Item, rss, setup } from './setup.ts'
 
 const alpha = 'https://alpha.example/feed'
 const beta = 'https://beta.example/feed'
@@ -123,4 +123,67 @@ test('a mute rule counts after the next start when the app was closed too early'
   const next = await start({}, db)
   await next.engine.tick()
   expect(await next.titles()).toEqual(['Green apple', 'Blue plum'])
+})
+
+test('news that are being stored while someone mutes something, or takes it back, follow the filters of now', async () => {
+  const { client, db, engine, titles, mute, pages, pass } = await start()
+  await client.call('feeds.add', { url: alpha })
+  const { batch } = db
+  const meanwhile = async (title: string, change: () => Promise<unknown>) => {
+    pages[alpha] = rss('Alpha', [{ title, age: 0 }])
+    db.batch = async (statements) => {
+      if (statements.some(({ sql }) => sql.includes('INTO articles '))) {
+        db.batch = batch
+        await change()
+      }
+      return batch.call(db, statements)
+    }
+    pass(61)
+    await engine.tick()
+  }
+  await meanwhile('Red cherry', () => mute('cherry'))
+  expect(await titles()).not.toContain('Red cherry')
+  const [rule] = await client.call('rules.list', {})
+  await meanwhile('Black cherry', () => client.call('rules.remove', { id: rule?.id as string }))
+  expect(await titles()).toEqual(expect.arrayContaining(['Red cherry', 'Black cherry']))
+})
+
+test('an edit that brings the word of a filter or an alert counts, but not one of an article that had it before', async () => {
+  const { client, engine, titles, mute, pages, pass } = await start()
+  const visit = async (...items: Item[]) => {
+    pages[alpha] = rss('Alpha', items)
+    pass(61)
+    await engine.tick()
+  }
+  const blog = { guid: 'blog', title: 'Live blog: what happened today', age: 0 }
+  const kept = { guid: 'kept', title: 'Live blog: what the council said', age: 0.1 }
+  const old = { guid: 'old', title: 'Trump and the storm', age: 0.2 }
+  await client.call('feeds.add', { url: alpha })
+  await visit(blog, kept, old)
+  const idOf = async (name: string) =>
+    (await client.call('articles.list', {})).articles.find(({ title }) => title === name)?.id ?? ''
+  await client.call('articles.mark', { ids: [await idOf(kept.title)], bookmarked: true })
+  await client.call('rules.save', { kind: 'alert', name: 'Quake', spec: { terms: ['quake'] } })
+  await client.call('rules.save', { kind: 'alert', name: 'Storm', spec: { terms: ['storm'] } })
+  await mute('Berlin')
+  const lists: (string | undefined)[] = []
+  engine.subscribe((event) => {
+    if (event.type === 'changed' && event.topics.includes('lists')) lists.push(event.userId)
+  })
+  await visit(blog, kept, { ...old, title: 'Trump and the winter storm' })
+  await visit({ ...blog, title: 'Live blog: a quake near Hamburg' }, kept)
+  expect(lists).toEqual([])
+  await visit(
+    { ...blog, title: 'Live blog: a second quake near Berlin' },
+    { ...kept, title: 'Live blog: what the council of Berlin said' },
+  )
+  // Nothing moves in the lists of the others on a server.
+  expect(lists).toEqual(['local'])
+  // What someone keeps on purpose is never hidden.
+  expect((await titles()).slice(0, 2)).toEqual([
+    'Live blog: what the council of Berlin said',
+    'Trump and the winter storm',
+  ])
+  const alerts = (await client.call('notices.list', {})).map(({ title }) => title)
+  expect(alerts).toEqual(['Live blog: a quake near Hamburg'])
 })

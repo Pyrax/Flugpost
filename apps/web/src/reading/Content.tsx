@@ -5,6 +5,7 @@ import { ExternalLink, Play } from 'lucide-react'
 import { createElement, Fragment, memo, type ReactNode, useMemo } from 'react'
 import { pathOf, readRoute } from '../app/router.ts'
 import { Picture } from './Picture.tsx'
+import { keepPlace } from './playing.ts'
 
 type LinkFor = (href: string) => { href: string; label?: string; title?: string } | undefined
 
@@ -82,11 +83,13 @@ function renderElement(element: Element, options: Options): ReactNode {
         <Picture src={src} {...{ alt, title, width, height }} />
       ) : null
     case 'video':
+      if (!src || !options.trusted) return null
       // biome-ignore lint/a11y/useMediaCaption: feeds do not send captions
-      return src && options.trusted ? <video src={src} controls preload="none" /> : null
+      return <video ref={keepPlace} src={src} controls preload="none" />
     case 'audio':
+      if (!src || !options.trusted) return null
       // biome-ignore lint/a11y/useMediaCaption: feeds do not send captions
-      return src && options.trusted ? <audio src={src} controls preload="none" /> : null
+      return <audio ref={keepPlace} src={src} controls preload="none" />
     case 'embed':
       // Players of other companies follow people around the web. They open only after a click, on their own page.
       return src && options.trusted ? <Embed src={src} /> : null

@@ -198,7 +198,8 @@ const saveRule = command({
   async run(context, change) {
     const { db, userId, now, changed } = context
     const { kind, name, spec, enabled } = await changedRule(context, change)
-    const { id = newId(now()) } = change
+    // Small models send an empty one for a new rule.
+    const id = change.id || newId(now())
     await db.run(
       `INSERT INTO rules (id, user_id, kind, name, spec, enabled, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (user_id, id) DO UPDATE SET kind = excluded.kind, name = excluded.name, spec = excluded.spec,

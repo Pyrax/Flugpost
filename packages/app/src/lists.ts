@@ -134,7 +134,14 @@ export function useMarkAll() {
     if (ids.length === 0) return toast(t('Everything was read already'))
     patchArticles(ids, { read: true })
     toast(plural(ids.length, '{n} marked as read', '{n} marked as read'), {
-      undo: () => void marks.read(ids, false),
+      async undo() {
+        const { list, ids: here } = shown.get()
+        if (!(await marks.read(ids, false)) || list.view === 'home') return
+        // A list that was opened after that does not hold them yet.
+        const back = new Set(ids)
+        if (!here.some((id) => back.has(id)))
+          await queries.refetchQueries({ queryKey: ['articles.list'], type: 'active' })
+      },
     })
   }
 }

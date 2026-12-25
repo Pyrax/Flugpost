@@ -130,6 +130,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: var(--lines, 2);
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .meta {
   display: flex;
@@ -238,6 +239,7 @@
   font-weight: 600;
   font-size: 0.875rem;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 .speech-progress {
   position: absolute;

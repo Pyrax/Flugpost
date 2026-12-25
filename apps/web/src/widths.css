@@ -196,6 +196,10 @@
 .app:has(> .speech) :is(.list > .pane-scroll, .page-inner, .page-fill) {
   padding-bottom: 5rem;
 }
+/* Nobody can scroll that field up. The bar grows with the letters, and may have a second row, see toast.css. */
+.app:has(> .speech) > .main .page-fill {
+  padding-bottom: calc(2.3rem + 2.2rem * var(--zoom) + clamp(0rem, (21rem - 100vw) * 99, 2.5rem));
+}
 
 /* On the first start, the fields and buttons that one needs next are at the lower edge. */
 body:has([data-kind="welcome"]) .toasts {
@@ -375,8 +379,11 @@ body:has([data-kind="welcome"]) .toasts {
   /* Above the keyboard there is just enough room for what someone types. */
     :root[data-keyboard]
     .app
-    > .top {
+    > :is(.top, .speech) {
     display: none;
+  }
+  :root[data-keyboard] .app .page-fill {
+    padding-bottom: 0;
   }
   :root[data-keyboard] .main {
     padding-top: var(--inset-top);

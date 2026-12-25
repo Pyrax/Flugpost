@@ -107,8 +107,13 @@ test('says what it leaves out, and is quick with a file made to be slow', () => 
     ],
   })
   const start = performance.now()
-  for (const text of ['\n'.repeat(400_000), 'a = [\n'.repeat(60_000), '['.repeat(400_000)])
-    readPackages(text)
+  for (const [sign, count] of [
+    ['\n', 400_000],
+    ['a = [\n', 60_000],
+    ['[', 400_000],
+    ['a', 60_000],
+  ] as const)
+    readPackages(sign.repeat(count))
   readPackages(`{"components":${'['.repeat(4000)}${']'.repeat(4000)}}`)
   expect(performance.now() - start).toBeLessThan(2000)
 })

@@ -39,7 +39,7 @@ export const isLongAgo = ({ at }: Told, now: number): boolean => at > now || now
 export const lately = (now: number) => ({ since: now - 2 * day })
 
 // Should two entries ever share such a short name, one of them arrives a day later.
-const nameOf = (entry: unknown) => hashId(JSON.stringify(entry)).slice(0, 8)
+export const nameOf = (entry: unknown) => hashId(JSON.stringify(entry)).slice(0, 8)
 
 /** All entries with their names, list by list. */
 function named(snapshot: Snapshot): [list: (typeof lists)[number], entries: [string, unknown][]][] {
@@ -52,6 +52,9 @@ function named(snapshot: Snapshot): [list: (typeof lists)[number], entries: [str
   return lists.map((list) => {
     if (list === 'marks')
       return [list, snapshot.marks.map((mark) => [nameOf([mark, texts.get(mark[0])]), mark])]
+    // What an AI wrote about a bookmark has a name of its own among its texts, and is not always with the bookmark.
+    if (list === 'bookmarks')
+      return [list, snapshot.bookmarks.map((one) => [nameOf({ ...one, ai: undefined }), one])]
     if (list === 'versions')
       return [list, (snapshot.versions ?? []).map((one) => [versions.get(one.id) ?? '', one])]
     return [list, snapshot[list].map((entry) => [nameOf(entry), entry])]

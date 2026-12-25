@@ -109,6 +109,14 @@ interface Story {
   articles: { id: string; title: string; excerpt: string; outlet: string; url: string | null }[]
 }
 
+/** What is the same for all articles of a story, and how many articles there are in all. */
+interface Ranked {
+  story: string
+  outlets: number
+  score: number
+  total: number
+}
+
 interface Period {
   kind: SummaryKind
   from: number
@@ -128,50 +136,41 @@ async function collect(
     hasDense(word)
       ? "AND a.title || ' ' || a.excerpt || ' ' || a.content LIKE ?"
       : 'AND a.rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)'
-  const rows = await db.all<{
-    id: string
-    storyId: string
-    title: string
-    excerpt: string
-    outlet: string
-    url: string | null
-    score: number
-  }>(
-    `SELECT a.id, a.story_id AS storyId, coalesce(t.title, a.title) AS title, coalesce(t.excerpt, a.excerpt) AS excerpt,
-      coalesce(s.title, f.title) AS outlet, a.url,
-      (m.bookmarked_at IS NOT NULL) * 3 + (m.opened_at IS NOT NULL) + ifnull(p.share, 0) * 2 AS score
-      FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0 JOIN feeds f ON f.id = a.feed_id
-      LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
-      LEFT JOIN ai_texts t ON t.user_id = s.user_id AND t.article_id = a.id AND t.hidden = 0
-      LEFT JOIN (SELECT b.feed_id, min(1.0, count(*) / 20.0) AS share FROM marks n JOIN articles b ON b.id = n.article_id
-        WHERE n.user_id = ? AND n.opened_at > ? GROUP BY b.feed_id) p ON p.feed_id = a.feed_id
-      WHERE ifnull(m.muted, 0) = 0 AND ${mayLeave('a', 's.user_id')} AND a.published_at > ? AND a.published_at <= ?
-      ${words.map(hasWord).join(' ')}
-      ORDER BY a.published_at DESC LIMIT 1500`,
+  // A month can have tens of thousands of articles. So the database looks for the best stories, and only their texts are
+  // read. Newer stories win ties. Of a story, each outlet counts with what it wrote last.
+  const rows = await db.all<Story['articles'][number] & Ranked>(
+    `WITH found AS MATERIALIZED (SELECT a.id, a.story_id, a.published_at, coalesce(s.title, f.title) AS outlet,
+        (m.bookmarked_at IS NOT NULL) * 3 + (m.opened_at IS NOT NULL) + ifnull(p.share, 0) * 2 AS score
+        FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0 JOIN feeds f ON f.id = a.feed_id
+        LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
+        LEFT JOIN (SELECT b.feed_id, min(1.0, count(*) / 20.0) AS share FROM marks n JOIN articles b ON b.id = n.article_id
+          WHERE n.user_id = ? AND n.opened_at > ? GROUP BY b.feed_id) p ON p.feed_id = a.feed_id
+        WHERE ifnull(m.muted, 0) = 0 AND ${mayLeave('a', 's.user_id')} AND a.published_at > ? AND a.published_at <= ?
+        ${words.map(hasWord).join(' ')}),
+      best AS (SELECT story_id, count(DISTINCT outlet) AS outlets, sum(count(*)) OVER () AS total,
+        (count(DISTINCT outlet) - 1) * 3 + max(score)
+          - row_number() OVER (ORDER BY max(published_at) DESC) / max(1000.0, count(*) OVER ()) AS points
+        FROM found GROUP BY story_id ORDER BY points DESC LIMIT ?),
+      latest AS (SELECT id, story_id, outlet, max(published_at) AS time FROM found
+        WHERE story_id IN (SELECT story_id FROM best) GROUP BY story_id, outlet)
+      SELECT b.story_id AS story, b.outlets, b.points AS score, b.total, a.id, coalesce(t.title, a.title) AS title,
+        coalesce(t.excerpt, a.excerpt) AS excerpt, l.outlet, a.url
+        FROM best b JOIN latest l ON l.story_id = b.story_id JOIN articles a ON a.id = l.id
+        LEFT JOIN ai_texts t ON t.user_id = ? AND t.article_id = a.id AND t.hidden = 0
+        ORDER BY b.points DESC, b.story_id, l.time DESC`,
     [
       ...[userId, userId, now() - 30 * day, from, to],
       ...words.map((word) => (hasDense(word) ? `%${word}%` : `"${word}"`)),
+      ...[limit * 2, userId],
     ],
   )
-  const ranked = [...Map.groupBy(rows, (row) => row.storyId).values()]
-    .map((articles, index) => {
-      const outlets = new Set(articles.map((article) => article.outlet)).size
-      // Newer stories win ties.
-      return {
-        outlets,
-        articles,
-        score:
-          (outlets - 1) * 3 + Math.max(...articles.map((article) => article.score)) - index / 1000,
-      }
-    })
-    .sort((a, b) => b.score - a.score)
-  const stories = await mostImportant(context, ranked.slice(0, limit * 2), limit)
+  const ranked = [...Map.groupBy(rows, ({ story }) => story).values()].flatMap((articles) =>
+    articles.slice(0, 1).map(({ outlets, score }) => ({ outlets, score, articles })),
+  )
+  const stories = await mostImportant(context, ranked, limit)
   return {
-    stories: stories.map(({ outlets, articles }) => {
-      const latest = new Map(articles.toReversed().map((article) => [article.outlet, article]))
-      return { outlets, articles: [...latest.values()].reverse().slice(0, 4) }
-    }),
-    total: rows.length,
+    stories: stories.map(({ outlets, articles }) => ({ outlets, articles: articles.slice(0, 4) })),
+    total: rows[0]?.total ?? 0,
   }
 }
 
@@ -367,6 +366,18 @@ function localTime(now: number, timeZone: string) {
   }
 }
 
+/**
+ * The day that counts now, and the time on it. A phone may sleep past midnight. So until three, the late evening is not
+ * over for a summary that was meant for it.
+ */
+function dayFor(at: string, now: number, timeZone: string) {
+  const here = localTime(now, timeZone)
+  const [hours = 0, minutes = 0] = here.time.split(':').map(Number)
+  if (at < '21:00' || hours >= 3) return { end: now, ...here }
+  const end = now - (hours * 60 + minutes + 1) * 60_000
+  return { end, ...localTime(end, timeZone) }
+}
+
 interface DigestState {
   date: string
   /** How often writing failed on this day. */
@@ -432,7 +443,7 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
   const { db, userId, now } = context
   const begin = now()
   const { digests, timeZone } = await readSettings(db, userId)
-  const { date, time } = localTime(now(), timeZone)
+  const { end, date, time } = dayFor(digests.at, begin, timeZone)
   const keep = (state: DigestState) => saveValue(context, 'device:digests', state)
   const before = await readValue<DigestState>(db, userId, 'device:digests')
   if (!before) {
@@ -462,7 +473,7 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
       if (known && !(known.isPlain && hasAi)) continue
       const summary = await makeSummary(
         context,
-        periodOf(kind, now() - late * day, topic),
+        periodOf(kind, end - late * day, topic),
         id,
         state.failures < 2,
       )

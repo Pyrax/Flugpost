@@ -56,7 +56,7 @@ export async function readForPerson(context: Context): Promise<boolean> {
   return answered
 }
 
-/** Alerts with a question wait until an AI has said yes. */
+/** Alerts with a question wait until an AI has said yes. Nobody is told about an article that is hidden by now. */
 async function answerAlerts(context: Context): Promise<boolean> {
   const { db, userId, now, changed } = context
   const waiting = await db.all<{
@@ -69,8 +69,10 @@ async function answerAlerts(context: Context): Promise<boolean> {
     isRead: number
   }>(
     `SELECT n.id, n.rule_id AS ruleId, r.spec, a.title, a.excerpt, n.created_at AS createdAt,
-      EXISTS (SELECT 1 FROM marks m WHERE m.user_id = n.user_id AND m.article_id = n.article_id AND m.read = 1) AS isRead FROM notices n JOIN rules r ON r.user_id = n.user_id AND r.id = n.rule_id
-      JOIN articles a ON a.id = n.article_id WHERE n.user_id = ? AND n.status = 'asking' AND ${mayLeave('a', 'n.user_id')} ORDER BY n.created_at LIMIT 60`,
+      EXISTS (SELECT 1 FROM marks m WHERE m.user_id = n.user_id AND m.article_id = n.article_id AND m.read = 1) AS isRead FROM notices n
+      JOIN rules r ON r.user_id = n.user_id AND r.id = n.rule_id AND r.enabled = 1 AND r.deleted = 0
+      JOIN articles a ON a.id = n.article_id WHERE n.user_id = ? AND n.status = 'asking' AND ${mayLeave('a', 'n.user_id')}
+      AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.user_id = n.user_id AND m.article_id = n.article_id AND m.muted = 1) ORDER BY n.created_at LIMIT 60`,
     [userId],
   )
   if (waiting.length === 0) return false
@@ -82,11 +84,14 @@ async function answerAlerts(context: Context): Promise<boolean> {
   for (const [ruleId, notices] of Map.groupBy(waiting, (notice) => notice.ruleId)) {
     const spec = readSpec(notices[0]?.spec ?? '{}')
     if (!spec) continue
-    const answers = model
-      ? await decide(context, userId, spec.question ?? '', notices)
-      : // Without an AI, the keywords decide alone. A rule without keywords would match everything, so it stays silent.
-        new Map(notices.map(({ id }) => [id, spec.terms.length > 0 ? 1 : 0]))
-    if (model && answers.size === 0 && (await hasBudget(context, userId, model))) {
+    const { question } = spec
+    const answers =
+      model && question
+        ? await decide(context, userId, question, notices)
+        : // Without an AI, the keywords decide alone. A rule without keywords would match everything, so it stays silent.
+          // Whoever has taken the question away since wants to hear of all of them.
+          new Map(notices.map(({ id }) => [id, spec.terms.length > 0 || !question ? 1 : 0]))
+    if (model && question && answers.size === 0 && (await hasBudget(context, userId, model))) {
       // One bad answer can be chance. After an hour, the same question would most likely fail and cost again.
       const old = notices.filter(({ createdAt }) => createdAt < now() - 3_600_000)
       await runAll(
@@ -114,8 +119,10 @@ async function answerAlerts(context: Context): Promise<boolean> {
     }
     await db.batch(
       ranked.map(({ id, isRead }) => ({
-        sql: 'UPDATE notices SET status = ? WHERE id = ?',
-        params: [statusOf(isRead, answers.get(id)), id],
+        // An AI can take a minute, and someone may have deleted or paused the alert in the meantime.
+        sql: `UPDATE notices SET status = ? WHERE id = ?
+          AND EXISTS (SELECT 1 FROM rules WHERE user_id = ? AND id = ? AND enabled = 1 AND deleted = 0)`,
+        params: [statusOf(isRead, answers.get(id)), id, userId, ruleId],
       })),
     )
   }

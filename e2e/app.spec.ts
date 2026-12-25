@@ -167,6 +167,9 @@ test('goes back to the same place, and closes what is on top first', async ({ pa
   await expect(page.getByRole('heading', { level: 1, name: /Flamingos return/ })).toBeVisible()
   await page.goBack()
   await expect.poll(where).toEqual(place)
+  // Also when the page is loaded again, or was put to sleep by the browser.
+  await page.reload()
+  await expect.poll(where).toEqual(place)
   // Coming back from another page leads to where someone was then, and not to the article from before.
   await home.evaluate((box) => box.scrollTo(0, 0))
   await page.getByRole('link', { name: 'Feeds' }).click()
@@ -260,7 +263,7 @@ test('follows something by its name on a phone', async ({ page }) => {
   await page.goto('/#/feeds/discover')
   await page.getByRole('button', { name: 'YouTube' }).click()
   // An open window that nobody sees would block the whole page.
-  await expect(page.getByRole('dialog').getByLabel('Channel or link')).toBeVisible()
+  await expect(page.getByRole('dialog').getByLabel('@name of the channel, or link')).toBeVisible()
   await page.goBack()
   await expect(page.getByRole('dialog')).toBeHidden()
 })
@@ -273,10 +276,19 @@ test('begins with the first articles, also after a step back', async ({ page }) 
   await expect(page.getByRole('heading', { name: 'Choose a look' })).toBeVisible()
   await page.goBack()
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
-  await page.mouse.wheel(0, 300)
-  await page.getByRole('button', { name: 'Start reading' }).click()
+  const start = page.getByRole('button', { name: 'Start reading' })
+  await expect(start).toBeVisible()
+  // However far someone looked through the themes, the first Home begins at its top.
+  const down = (box: Element) => {
+    box.scrollTo(0, 200)
+    return new Promise<number>((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => done(box.scrollTop))),
+    )
+  }
+  expect(await page.locator('main').evaluate(down)).toBe(200)
+  await start.click()
   await expect(page.getByRole('link', { name: /Night trains return/ }).first()).toBeVisible()
-  expect(await page.locator('.home').evaluate((home) => home.scrollTop)).toBe(0)
+  expect(await page.locator('.home').evaluate((box) => box.scrollTop)).toBe(0)
 })
 
 for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'])
@@ -362,6 +374,13 @@ test.describe('with a finger', () => {
     await page.goBack()
     await expect(assistant).toBeHidden()
     await expect(page).toHaveURL(/unread$/)
+    // On the page of the assistant, its key and its button leave the chat about an article there.
+    await page.locator('.list a[href*="unread/"]').first().tap()
+    await page.getByRole('button', { name: 'Ask', exact: true }).tap()
+    await assistant.getByRole('button', { name: 'Open as a page' }).tap()
+    await expect(assistant).toHaveCount(0)
+    await page.keyboard.press('a')
+    await expect(page.getByText('Ask about this article')).toBeVisible()
   })
 
   test('the assistant stays beside the next article, and closes first after the phone was turned', async ({
@@ -395,33 +414,64 @@ test.describe('with a finger', () => {
     await expect(page).toHaveURL(/unread$/)
   })
 
-  test('a podcast goes on when the whole article takes the place of its text', async ({ page }) => {
-    await page.goto('/#/home')
-    await page
-      .getByRole('link', { name: /Night trains return/ })
-      .first()
-      .tap()
-    await expect(page.locator('.reader-title')).toBeVisible()
-    const isGoingOn = await page.evaluate(async () => {
-      // Ten seconds of silence with 8,000 samples each.
-      const size = 80_000
-      const whole = (...numbers: number[]) => new Uint32Array(numbers)
-      const half = (...numbers: number[]) => new Uint16Array(numbers)
-      const format = [whole(16), half(1, 1), whole(8000, 8000), half(1, 8)]
-      const sound = [whole(size), new Uint8Array(size).fill(128)]
-      const file = ['RIFF', whole(36 + size), 'WAVEfmt ', ...format, 'data', ...sound]
-      const src = URL.createObjectURL(new Blob(file, { type: 'audio/wav' }))
-      const player = () => Object.assign(document.createElement('audio'), { src, controls: true })
-      const [first, second] = [player(), player()]
-      document.querySelector('.reader')?.append(first)
-      first.muted = true
-      first.currentTime = 4
-      await first.play()
-      first.replaceWith(second)
-      await new Promise((done) => setTimeout(done, 1000))
-      return !second.paused && second.currentTime >= 4
+  test('a podcast goes on when another version takes the place of its text', async ({ page }) => {
+    // Twenty seconds of silence with 8,000 samples each.
+    const size = 160_000
+    const file = Buffer.alloc(44 + size, 128)
+    file.write('RIFF----WAVEfmt ', 'latin1')
+    file.writeUInt32LE(36 + size, 4)
+    for (const [at, number] of [16, 0x1_0001, 8000, 8000, 0x8_0001].entries())
+      file.writeUInt32LE(number, 16 + 4 * at)
+    file.write('data', 36, 'latin1')
+    file.writeUInt32LE(size, 40)
+    await page.route('https://sound.example/*', (route) => {
+      const from = Number(/\d+/.exec(route.request().headers().range ?? '')?.[0] ?? 0)
+      const headers = { 'content-range': `bytes ${from}-${file.length - 1}/${file.length}` }
+      return route.fulfill({
+        status: 206,
+        contentType: 'audio/wav',
+        headers,
+        body: file.subarray(from),
+      })
     })
-    expect(isGoingOn).toBe(true)
+    // The demo has nothing to hear, so one of its articles gets a podcast on the way here.
+    const words = 'From March, sleeper trains'
+    await page.route(/assets\/.*\.js$/, async (route) => {
+      const response = await route.fetch()
+      const body = await response.text()
+      const sound = '<audio src=https://sound.example/1.wav></audio>'
+      await route.fulfill({ response, body: body.replace(words, sound + words) })
+    })
+    await page.goto('/#/unread')
+    await page.getByRole('link', { name: /Night trains return/ }).tap()
+    const player = page.locator('.reader audio')
+    await player.evaluate(async (sound: HTMLAudioElement) => {
+      sound.muted = true
+      sound.currentTime = 4
+      await sound.play()
+    })
+    const isFrom = (place: number, isPaused: boolean) =>
+      expect
+        .poll(() =>
+          player.evaluate(
+            ({ paused, currentTime }: HTMLAudioElement, place) => [paused, currentTime >= place],
+            place,
+          ),
+        )
+        .toEqual([isPaused, true])
+    const first = await player.elementHandle()
+    await page.getByRole('button', { name: 'Rewrite with AI' }).tap()
+    await page.getByText('Main points', { exact: true }).tap()
+    await expect(page.locator('.versions')).toBeVisible()
+    await expect.poll(() => first?.evaluate((sound) => sound.isConnected)).toBe(false)
+    await isFrom(4, false)
+    await player.evaluate((sound: HTMLAudioElement) => {
+      sound.pause()
+      sound.currentTime = 12
+    })
+    await page.getByText('Original', { exact: true }).tap()
+    await expect(page.getByText(words)).toBeVisible()
+    await isFrom(12, true)
   })
 
   test('the back button always shows another page', async ({ page }) => {

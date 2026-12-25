@@ -7,6 +7,7 @@ import { type Command, type Context, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
 import { completeUrl } from '../feed/discover.ts'
+import { hostOf } from '../feed/parse.ts'
 import { fieldsOf, isRecord } from '../fields.ts'
 import { assertAllOpen } from '../mail/privacy.ts'
 import { isReachable } from '../readers.ts'
@@ -120,7 +121,7 @@ export async function problemWith(
   }
   if (!isChange(name, command)) return undefined
   const [stray] = strayIn(input, data)
-  if (stray) return `There is no field ${stray}. Use describe to see all fields of ${name}.`
+  if (stray) return `There is no field ${stray}. Look up which ones there are first.`
   const before = await stateOf(context, read, name, fieldsOf(input))
   const [unknown] = await unknownIn(context, name, input, before)
   if (unknown) return `None of the ${unknown.kind} has the id ${unknown.id}. Look it up first.`
@@ -134,6 +135,18 @@ export async function problemWith(
     throw error
   }
   return undefined
+}
+
+/** The same for a program that calls commands directly. It would tell the person that all of it is done. */
+export async function assertWorks(
+  context: Context,
+  registry: Registry,
+  name: string,
+  command: Command,
+  input: unknown,
+): Promise<void> {
+  const problem = await problemWith(context, readOnce(context, registry), name, command, input)
+  if (problem) throw new UserError(problem)
 }
 
 /** Fields that a command leaves out without a word, because it does not know them. */
@@ -192,10 +205,28 @@ export async function questionsFor(
         pending.input = { ...fieldsOf(pending.input), folder }
       }
       const things = await lookUp(context, [...idsIn(name, input), ...idsIn(name, before)])
-      pending.names = Object.fromEntries(things.map(({ id, name }) => [id, asName(name)]))
+      const siteOf = await sitesFor(read, things)
+      pending.names = Object.fromEntries(
+        things.map((thing) => [thing.id, asName(thing.name) + asName(siteOf(thing))]),
+      )
       return pending
     }),
   )
+}
+
+/** Where a feed comes from, when it shares its name with another: its website, or its address on the same website. */
+async function sitesFor(read: Read, things: Thing[]): Promise<(thing: Named) => string> {
+  if (!things.some(({ kind }) => kind === 'feeds')) return () => ''
+  const { feeds, aside } = await read<Feeds>('feeds.list')
+  return ({ id, name }) => {
+    const alike = [...feeds, ...aside].filter(({ title }) => isSameName(title, name))
+    const url = alike.find((feed) => feed.id === id)?.url ?? ''
+    const site = hostOf(url)
+    // Emails have no website.
+    if (alike.length < 2 || !site) return ''
+    const isOnlyOne = alike.filter((feed) => hostOf(feed.url) === site).length === 1
+    return ` (${isOnlyOne ? site : url.replace(/^https?:\/\//, '')})`
+  }
 }
 
 /** Signs that turn the direction of text could make a question say something else. No name needs hundreds of letters. */
@@ -276,6 +307,7 @@ interface Thing {
   kind: string
   id: string
 }
+type Named = Thing & { name: string; isGone?: number }
 
 /** Every id in the fields of a command, also those of the feeds and folders that a rule is about. */
 function idsIn(name: string, value: unknown, field = ''): Thing[] {
@@ -308,16 +340,13 @@ async function unknownIn(
 }
 
 /** Someone who is asked for a yes should read a name, not an id. */
-async function lookUp(
-  context: Context,
-  things: Thing[],
-): Promise<(Thing & { name: string; isGone?: number })[]> {
+async function lookUp(context: Context, things: Thing[]): Promise<Named[]> {
   if (things.length === 0) return []
   const { db, userId } = context
   const wanted = 'IN (SELECT value FROM json_each(?))'
   const list = JSON.stringify(things.map(({ id }) => id))
   const [found, connections] = await Promise.all([
-    db.all<Thing & { name: string; isGone: number }>(
+    db.all<Named>(
       `SELECT 'feeds' AS kind, f.id, coalesce(s.title, f.title) AS name, iif(${isKept('s')}, 0, 1) AS isGone
           FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ? AND s.feed_id ${wanted}
         UNION ALL SELECT 'folders', id, name, deleted FROM folders WHERE user_id = ? AND id ${wanted}

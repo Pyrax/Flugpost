@@ -7,6 +7,8 @@ import { cx } from './index.tsx'
 import { usePull } from './pull.ts'
 
 interface MenuItem {
+  /** For a list in which two can have the same label. */
+  id?: string
   label: string
   hint?: string
   icon?: ReactNode
@@ -177,7 +179,7 @@ export function ActionList({
           if ('steps' in item) return <Steps key={item.steps} {...item} />
           return (
             <button
-              key={item.label}
+              key={item.id ?? item.label}
               type="button"
               {...(item.checked === undefined
                 ? { role: 'menuitem' }

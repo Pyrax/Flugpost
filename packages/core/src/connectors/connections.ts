@@ -15,18 +15,18 @@ export interface Connection {
   since?: Partial<Record<keyof Sends, number>>
 }
 
-const key = 'secret:connections'
+export const connectionsKey = 'secret:connections'
 
 export const readConnections = async ({ db, userId }: Pick<Context, 'db' | 'userId'>) =>
-  (await readValue<Connection[]>(db, userId, key)) ?? []
+  (await readValue<Connection[]>(db, userId, connectionsKey)) ?? []
 
 /** All connections are one value. So `change` gets them as they are now, and nothing long may happen in there. */
 export async function changeConnections(
   context: Context,
   change: (list: Connection[]) => Connection[],
 ): Promise<void> {
-  await inTurn(context, key, async () =>
-    saveValue(context, key, change(await readConnections(context))),
+  await inTurn(context, connectionsKey, async () =>
+    saveValue(context, connectionsKey, change(await readConnections(context))),
   )
   context.changed('connections')
 }

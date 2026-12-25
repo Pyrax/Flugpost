@@ -2,7 +2,7 @@
   "flugpost": 1,
   "id": "review",
   "name": "Weekly review",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "What you bookmarked and noted this week as one Markdown page, to copy or save for Obsidian, Logseq or a newsletter.",
   "author": "Flugpost",
   "commands": ["articles.list", "articles.get", "feeds.list"],

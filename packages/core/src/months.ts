@@ -1,11 +1,12 @@
 import type { Context } from './context.ts'
 import { hashId } from './id.ts'
-import { readBookmarks, type Snapshot } from './snapshot.ts'
+import { readBookmarks, readSummaries, type Snapshot, summariesSince } from './snapshot.ts'
 
 /**
  * The texts of bookmarks are nearly all of what a person has, and they hardly ever change. So they do not travel every
  * day with the rest: the bookmarks of each month in which the articles appeared have a file of their own. It is only
- * written again when one of them comes or goes. Its form is that of a snapshot, also for older versions of Flugpost.
+ * written again when one of them comes or goes, or when an AI writes about it. Its form is that of a snapshot, also for
+ * older versions of Flugpost. The summaries of a month are in there too, as soon as the large file no longer has them.
  */
 export interface Month {
   /** What the name of its file ends with. */
@@ -20,14 +21,15 @@ const nameOf = (time: number) => {
   return `b${date.getUTCFullYear()}${String(date.getUTCMonth() + 1).padStart(2, '0')}`
 }
 
-type Kept = Pick<Snapshot, 'bookmarks' | 'feeds' | 'marks'>
+type Kept = Pick<Snapshot, 'bookmarks' | 'feeds' | 'marks' | 'summaries'>
 
 /**
- * What the file of a month holds, without the texts and whatever may change for a feed. Only a feed that someone leaves
- * counts, or years later the file would bring it back. Of a mark, it is when the article was kept: whoever does that a
- * second time may have devices that have deleted its text in between, and they only read a file that is new.
+ * What the file of a month holds, without the texts and whatever may change for a feed. Of a text by an AI, it is when
+ * that was written. Only a feed that someone leaves counts, or years later the file would bring it back. Of a mark, it is
+ * when the article was kept: whoever does that a second time may have devices that have deleted its text in between, and
+ * they only read a file that is new.
  */
-export const printOfMonth = ({ bookmarks, feeds, marks }: Kept) => {
+export const printOfMonth = ({ bookmarks, feeds, marks, summaries }: Kept) => {
   const times = new Map(
     marks.map(([id, , bookmarkedAt, , , , , changedAt, notedAt]) => [
       id,
@@ -47,8 +49,10 @@ export const printOfMonth = ({ bookmarks, feeds, marks }: Kept) => {
         one.author,
         one.imageUrl,
         one.words,
+        ...(one.ai ? [one.ai.createdAt] : []),
       ]),
       feeds.map(({ url, deleted }) => [url, deleted]),
+      ...summaries.map(({ id, createdAt }) => [id, createdAt]),
     ]),
   )
 }
@@ -80,15 +84,27 @@ export const about = (bookmarks: Snapshot['bookmarks'], whole: Snapshot): Snapsh
 })
 
 /** `whole` has all bookmarks without their texts. A month in `old` that has none any more is still told, as empty. */
-export function monthsOf({ db, userId }: Context, whole: Snapshot, old: string[]): Month[] {
+export async function monthsOf(
+  { db, userId }: Context,
+  whole: Snapshot,
+  old: string[],
+): Promise<Month[]> {
+  const past = await readSummaries(db, userId, 'created_at <= ? AND deleted = 0', [
+    summariesSince(whole.savedAt),
+  ])
+  const summaries = Map.groupBy(past, ({ createdAt }) => nameOf(createdAt))
   const months = Map.groupBy(whole.bookmarks, ({ publishedAt }) => nameOf(publishedAt))
-  for (const name of old) if (!months.has(name)) months.set(name, [])
-  return [...months].map(([name, brief]) => ({
-    name,
-    print: printOfMonth(complete(brief, whole)),
-    read: async () => {
-      const between = [brief[0]?.publishedAt ?? 0, brief.at(-1)?.publishedAt ?? 0] as const
-      return about(brief.length > 0 ? await readBookmarks(db, userId, { between }) : [], whole)
-    },
-  }))
+  return [...new Set([...months.keys(), ...summaries.keys(), ...old])].map((name) => {
+    const brief = months.get(name) ?? []
+    const written = summaries.get(name) ?? []
+    return {
+      name,
+      print: printOfMonth({ ...complete(brief, whole), summaries: written }),
+      read: async () => {
+        const between = [brief[0]?.publishedAt ?? 0, brief.at(-1)?.publishedAt ?? 0] as const
+        const bookmarks = brief.length > 0 ? await readBookmarks(db, userId, { between }) : []
+        return { ...about(bookmarks, whole), summaries: written }
+      },
+    }
+  })
 }

@@ -1,11 +1,12 @@
 import { z } from 'zod'
 import { dense, hasDense } from './content/dense.ts'
+import { readable } from './content/text.ts'
 import { compilePattern, type Pattern } from './pattern.ts'
 
 export const ruleSpec = z.object({
   terms: z
-    .array(z.string().trim().min(1).max(200))
-    .max(100)
+    .array(z.string().overwrite(readable).trim().min(1).max(200))
+    .max(100, 'At most 100 words fit into one alert or filter.')
     .default([])
     .describe(
       'Words or phrases to look for. Whole words only, and a word also finds its plural. Wrap in slashes for a regular expression without look-around and back-references, such as /CVE-\\d+/.',
@@ -86,9 +87,11 @@ function matcher(term: string): Pattern {
     const custom = customPattern(term)
     const start = hasDense(term[0] ?? '') ? '' : `(?<!${letter})`
     const end = hasDense(term.at(-1) ?? '') ? '' : `(?!${letter})`
-    const literal = formsOf(
-      term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'),
-    ).join('|')
+    const literal = formsOf(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'))
+      .join('|')
+      // Outlets write apostrophes and hyphens in other ways than a keyboard.
+      .replace(/['‘’´`]/g, "['‘’´`]")
+      .replace(/[-\u2010\u2011]/g, '[-\\u2010\\u2011]')
     pattern = (custom && compilePattern(custom)) || new RegExp(`${start}(?:${literal})${end}`, 'iu')
     if (cache.size > 500) cache.clear()
     cache.set(term, pattern)
