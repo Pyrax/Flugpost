@@ -83,6 +83,10 @@
 :is(.home, .page, .pane-scroll:not(.reader)):focus-visible {
   outline: none;
 }
+/* These reach the edges of what they are in, which would cut off a frame around them. */
+:is(.list .row, .tree .tree-row, .reader-body .photo):focus-visible {
+  outline-offset: -2px;
+}
 /* The day at the top of a list lies above its rows. */
 .list .row {
   scroll-margin-block: 2.5rem 1rem;
