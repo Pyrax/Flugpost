@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { Meta } from '../../reading/Row.tsx'
 import { Photo } from '../../ui/index.tsx'
+import { useReadingOrder } from '../../views/Home.tsx'
 import { Hold, Story, storyPath, useBeginning } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 
@@ -266,6 +267,7 @@ function useTravel(home: HomeModel) {
 function Home({ home }: { home: HomeModel }) {
   const { latest, lead: top } = home
   const travel = useTravel(home)
+  useReadingOrder(home.ids)
   const { front: place, isNew, settle, tall } = travel
   const isNow = travel.at === 0 && !travel.isPast
   const { take, rest, sections } = places(home)
@@ -286,7 +288,13 @@ function Home({ home }: { home: HomeModel }) {
     <div className="home">
       <HomeTools />
       <div className="deck">
-        <div ref={place} className="front" style={{ '--tall': `${tall}px` } as React.CSSProperties}>
+        <div
+          ref={place}
+          className="front"
+          style={{ '--tall': `${tall}px` } as React.CSSProperties}
+          // The story stands in the middle beside the list, and is the first one to read all the same.
+          data-id={front?.id}
+        >
           {front && (
             <a
               key={front.id}
