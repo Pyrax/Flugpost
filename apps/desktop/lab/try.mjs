@@ -54,7 +54,7 @@ for (const bar of ['threebutton', 'gestural'])
     // Android makes a window anew for this, and then the page would forget what was chosen.
     await sleep(6000)
     await open()
-    await tap('.page-inner button', 'Design')
+    await tap('.page-inner button', 'Culture')
     await sleep(1500)
     const { bar: height, room } = await aboveBar()
     log('bar', height, 'room above it', room)
@@ -65,7 +65,7 @@ for (const bar of ['threebutton', 'gestural'])
     const isChosen = () =>
       [...document.querySelectorAll('.page-inner button')].at(-1).textContent.includes('Add')
     for (let attempt = 0; attempt < 4 && (await ask(isChosen)); attempt++) {
-      const { x, y } = await placeOf('.page-inner button', 'Design')
+      const { x, y } = await placeOf('.page-inner button', 'Culture')
       shell(`input tap ${x} ${y}`)
       await sleep(1500)
     }
