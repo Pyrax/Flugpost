@@ -258,9 +258,16 @@ const anyOf = (field: string, texts: string[]) =>
     ' ',
   ])
 
+/** Some servers end the list with a space. No email has the number 0. */
 const numbersIn = (answers: Answer[]): number[] =>
   answers.flatMap(({ name, line }) =>
-    name === 'SEARCH' ? line.split(' ').slice(2).map(Number).filter(Number.isInteger) : [],
+    name === 'SEARCH'
+      ? line
+          .split(' ')
+          .slice(2)
+          .map(Number)
+          .filter((uid) => Number.isInteger(uid) && uid > 0)
+      : [],
   )
 
 /** 3,4,5,9 becomes 3:5,9. Servers limit how long a command may be. */

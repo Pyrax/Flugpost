@@ -173,6 +173,16 @@ describe('strange servers', () => {
     expect((await both).map(({ status }) => status)).toEqual(['rejected', 'rejected'])
   })
 
+  test('can say in several ways that they found nothing', async () => {
+    const odd = host((text) => [
+      ...(text.includes('SEARCH') ? ['* SEARCH \r\n'] : []),
+      ...agree(text),
+    ])
+    const mailbox = await open(odd, { ...account, password: 'x' })
+    expect(await mailbox.since(1)).toEqual([])
+    expect(await mailbox.find({ from: ['a'], subject: [] })).toEqual([])
+  })
+
   test('cannot fill the memory or stop everything else', async () => {
     const lines = '* OK\r\n'.repeat(400_000)
     const endless = host((text) => (text.includes('LIST') ? [lines] : agree(text)))
