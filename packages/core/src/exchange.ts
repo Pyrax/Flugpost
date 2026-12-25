@@ -122,21 +122,22 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
   let isReached = false
   let isRestored = false
   const tell = async (told?: Told): Promise<Told> => {
-    let last = told?.moment
+    let moment = told?.moment
     const recent = await takeSnapshot(db, userId, now, newHere(context, told))
     const names = new Set([...(told?.names ?? []), ...namesOf(recent)])
     const ask = async (input: Sent) => {
-      const text = read(await askServer(context, place, { ...input, moment: told?.moment }))
+      const text = read(await askServer(context, place, { ...input, moment }))
       const answer: Answer = check(text)
       const { wanted, more = [], names: known = [], ...state } = text as Partial<Answer>
       if (await isWanted()) await bringIn(context, answer)
       isReached = true
-      isRestored ||= state.isRestored ?? false
-      last = state.moment ?? last
+      // A restored server has to say so again each time, until it was told everything.
+      if (state.isRestored) isRestored = true
+      else moment = state.moment ?? moment
       // An older server always answers with everything.
       for (const name of answer.isPart ? namesOf(answer) : known) names.add(name)
       // Both have all of these by now, also when the next answer gets lost.
-      if (told) told.names = [...names]
+      if (told) Object.assign(told, { names: [...names], moment })
       return { answer, wanted, more }
     }
     /** What an answer had no room for comes with the next ones, so that a phone never has all texts in memory. */
@@ -167,12 +168,7 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
         if (part.bookmarks.length > 0 && (await isWanted())) await sendPart(part, [])
       }
     }
-    // A restored server has to say so again each time, until it was told everything.
-    return {
-      at: told?.at ?? now,
-      names: [...names],
-      moment: told && isRestored ? told.moment : last,
-    }
+    return { at: told?.at ?? now, names: [...names], moment }
   }
   // This also shows whether the server can be reached at all, before everything is collected for it.
   const told = before.told && (await tell(before.told))

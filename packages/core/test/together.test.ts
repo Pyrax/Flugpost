@@ -750,8 +750,10 @@ test('what was read on a phone is read in the browser, also with its longer text
     pass(1)
     phone.pass(1)
     await phone.client.call('articles.mark', { ids: [id], read: isRead })
+    await phone.client.call('articles.showOriginal', { id, original: isRead })
     await sync()
     expect(await unread()).toEqual(isRead ? ['Two'] : ['One', 'Two'])
+    expect(await ada?.call('articles.get', { id })).toMatchObject({ original: isRead })
   }
   expect(await unread(ben)).toEqual(['One', 'Two'])
   // Nobody else gets the text.

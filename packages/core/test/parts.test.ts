@@ -1071,6 +1071,40 @@ test('a phone whose connection breaks tells a restored server everything with th
   expect(await unread(server)).toEqual(['Two', 'Three', 'Four'])
 })
 
+test('a round that broke off knows how much the server had heard by then', async () => {
+  const { server, phone, pass, meanwhile, requests } = await withServer()
+  const restore = await backupOf(server)
+  await phone.client.call('articles.mark', { ids: [await idOf(phone, 'One')], bookmarked: true })
+  pass(5)
+  meanwhile.push(
+    () => Promise.reject(new TypeError('fetch failed')),
+    // The first answer has no room for all texts, and the one with the rest gets lost.
+    async () => Object.assign(requests.at(-1)?.answer ?? {}, { more: ['a text'] }),
+  )
+  expect((await phone.client.call('sync.now', {})).error).toContain('could not be reached')
+  expect(await bookmarks(server)).toEqual(['One'])
+  await restore()
+  pass(5)
+  await sync(phone)
+  expect(await bookmarks(server)).toEqual(['One'])
+})
+
+test('gets what is new from a server that has no room left', async () => {
+  const { server, phone, pass } = await withServer()
+  await read(server, 'One')
+  const full = () => Promise.reject(new Error('database or disk is full'))
+  const { db } = server.engine.system
+  const { run, batch } = db
+  Object.assign(db, { run: full, batch: full })
+  pass(5)
+  await sync(phone)
+  expect(await unread(phone)).toEqual(['Two', 'Three', 'Four'])
+  Object.assign(db, { run, batch })
+  await read(phone, 'Two')
+  await sync(phone)
+  expect(await unread(server)).toEqual(['Three', 'Four'])
+})
+
 test('takes no server for a restored one that only has another clock or hears much from others', async () => {
   const { server, laptop, phone, pass, traffic } = await withServer()
   // Nobody has changed anything since this backup.

@@ -23,6 +23,9 @@ export async function readOriginals(db: Db, userId: string, since: number): Prom
 const insert = 'INSERT INTO marks (user_id, article_id, updated_at, original, original_changed_at)'
 const update = `ON CONFLICT (user_id, article_id) DO UPDATE SET original = excluded.original,
   original_changed_at = excluded.original_changed_at`
+// Of two choices at the same time, all devices take the same.
+const updateLater = `${update} WHERE excluded.original_changed_at > marks.original_changed_at
+  OR (excluded.original_changed_at = marks.original_changed_at AND excluded.original > marks.original)`
 
 /** What a person chooses is later than any choice before it, see the trigger for its time. */
 export const chooseOriginal = (
@@ -35,10 +38,15 @@ export const chooseOriginal = (
   params: [userId, id, Number(original), now],
 })
 
-/** Takes over what was chosen elsewhere. Of two choices at the same time, all devices take the same. */
+/** Takes over what was chosen elsewhere. */
 export const originalStatement = (userId: string, choices: Choice[]): Statement => ({
-  sql: `${insert} SELECT ?, value ->> 0, 0, value ->> 1, value ->> 2 FROM json_each(?) WHERE true ${update}
-    WHERE excluded.original_changed_at > marks.original_changed_at
-    OR (excluded.original_changed_at = marks.original_changed_at AND excluded.original > marks.original)`,
+  sql: `${insert} SELECT ?, value ->> 0, 0, value ->> 1, value ->> 2 FROM json_each(?) WHERE true ${updateLater}`,
   params: [userId, JSON.stringify(choices)],
+})
+
+/** The same for articles that come again at another address, see moving.ts. `pairs` is JSON. */
+export const movedOriginals = (userId: string, pairs: string, time: number): Statement => ({
+  sql: `${insert} SELECT m.user_id, p.value ->> 1, 0, m.original, ? FROM json_each(?) p
+    JOIN marks m ON m.user_id = ? AND m.article_id = p.value ->> 0 WHERE m.original_changed_at > 0 ${updateLater}`,
+  params: [time, pairs, userId],
 })

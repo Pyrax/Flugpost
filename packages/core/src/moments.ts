@@ -17,7 +17,7 @@ export async function nextMoment(
   { db, userId, now }: Context,
   last: string | undefined,
   hasNews: boolean,
-): Promise<{ moment: string; isRestored?: boolean }> {
+): Promise<{ moment?: string; isRestored?: boolean }> {
   const known = (await readValue<string[]>(db, userId, key)) ?? []
   const isRestored = (last !== undefined && !known.includes(last)) || undefined
   const newest = known.at(-1)
@@ -25,11 +25,15 @@ export async function nextMoment(
   const time = now()
   const moment = newId(time)
   // In one step, because another device may do the same right now.
-  await db.run(
+  const kept = db.run(
     `INSERT INTO settings (user_id, key, value, updated_at) VALUES (?, ?, json_array(?), ?)
       ON CONFLICT (user_id, key) DO UPDATE SET updated_at = excluded.updated_at, value = json_insert(
         iif(json_array_length(value) < ${most}, value, json_remove(value, '$[0]')), '$[#]', excluded.value ->> 0)`,
     [userId, key, moment, time],
   )
-  return { moment, isRestored }
+  // Where nothing more can be stored, the device still gets what is new here.
+  return kept.then(
+    () => ({ moment, isRestored }),
+    () => ({ moment: newest, isRestored }),
+  )
 }

@@ -37,7 +37,7 @@ async function devices(kind: 'storage' | 'server', isOlderServer = false) {
     const one = await setup({ ...pages }, { kind: 'phone', fetch }, (url, options) =>
       /news|cloud/.test(new URL(url).host) ? service(url, options) : undefined,
     )
-    const { client, engine, pass } = one
+    const { client, engine, pass, pages: own } = one
     await client.call('feeds.add', { url: feed })
     await client.call('settings.update', { digests: { daily: false } })
     await client.call(
@@ -57,6 +57,7 @@ async function devices(kind: 'storage' | 'server', isOlderServer = false) {
       client,
       engine,
       pass,
+      pages: own,
       id,
       sync: async () =>
         expect(await client.call('sync.now', {})).toMatchObject({ error: undefined }),
@@ -178,6 +179,56 @@ test('gets along with a server and with files that know nothing of the choice', 
   // Older versions refuse a mark with more in it than they know.
   const { marks } = await phone.client.call('data.export', {})
   expect(marks.every((mark) => mark.length <= 9)).toBe(true)
+})
+
+test('a choice from long ago does not make an old article new on another device', async () => {
+  const titles = Array.from({ length: 9 }, (_, index) => `Post ${index + 1}`)
+  // A small blog has the posts of many months in its feed.
+  const blog = rss(
+    'Alpha',
+    titles.map((title, index) => ({ title, age: 24 * 30 * (index + 1) })),
+  )
+  const storage = createWebdav()
+  const device = async () => {
+    const one = await setup({ [feed]: blog }, { kind: 'phone' }, storage.http)
+    one.pass(150 * day)
+    return one
+  }
+  const { client: phone } = await device()
+  await phone.call('feeds.add', { url: feed })
+  const last = (await phone.call('articles.list', {})).articles.at(-1)
+  await phone.call('articles.showOriginal', { id: last?.id ?? '', original: true })
+  const place = { url: 'https://cloud.example/dav', user: 'ada', password: 'app password' }
+  await phone.call('sync.connect', { kind: 'webdav', ...place })
+  const { client: tablet, engine } = await device()
+  await tablet.call('sync.connect', { kind: 'webdav', ...place })
+  await engine.tick()
+  expect(await tablet.call('articles.get', { id: last?.id ?? '' })).toMatchObject({
+    title: 'Post 9',
+    original: true,
+  })
+  const { articles } = await tablet.call('articles.list', { view: 'unread' })
+  expect(articles.map(({ title }) => title)).toEqual(titles.slice(0, 5))
+})
+
+test('the choice goes along when a feed gets another address', async () => {
+  const { phone, rounds } = await devices('storage')
+  await phone.write()
+  await phone.choose(true)
+  await rounds()
+  const { client, engine, pages: web } = phone
+  const url = 'https://beta.example/feed'
+  web[url] = web[feed] ?? ''
+  const { feeds } = await client.call('feeds.list', {})
+  await client.call('feeds.replace', { id: feeds[0]?.id ?? '', url })
+  await engine.tick()
+  const [article] = (await client.call('articles.list', {})).articles
+  expect(article?.id).not.toBe(phone.id)
+  expect(await client.call('articles.get', { id: article?.id ?? '' })).toMatchObject({
+    title: clickbait,
+    original: true,
+    change: { title: 'It rains', hidden: true },
+  })
 })
 
 test('an update keeps the original titles that someone chose before', async () => {

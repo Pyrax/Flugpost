@@ -37,6 +37,10 @@ export const forgetOldNames = (readers: Reader[], id: string, title: string): St
       params: [id, user_id],
     }))
 
+/** SQL for what counts as read without anyone reading it, unless there is a mark that says more than which title to show. */
+export const unlessMarked = `ON CONFLICT (user_id, article_id) DO UPDATE SET read = 1 WHERE marks.original_changed_at > 0
+  AND marks.updated_at = 0 AND marks.bookmarked_at IS NULL AND marks.note IS NULL`
+
 /**
  * A new feed should not start with hundreds of unread articles: only the last week, and at least five, stay unread. One
  * that came from another device was new when it was added there. The person did not read any of them, so such a mark has
@@ -46,7 +50,7 @@ export const oldRead = (now: number, id: string, userId?: string, days = 7): Sta
   sql: `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT s.user_id, a.id, 1, 0 FROM
       (SELECT id, published_at, row_number() OVER (ORDER BY published_at DESC) AS place FROM articles WHERE feed_id = ?) a
       JOIN subscriptions s ON s.feed_id = ? AND s.deleted = 0 ${userId ? 'AND s.user_id = ?' : ''}
-      WHERE a.place > 5 AND a.published_at < min(?, max(s.added_at, ?) - ?) ON CONFLICT DO NOTHING`,
+      WHERE a.place > 5 AND a.published_at < min(?, max(s.added_at, ?) - ?) ${unlessMarked}`,
   params: [
     id,
     id,

@@ -20,7 +20,7 @@ import {
 import { isMail, isNoMail } from './mail/privacy.ts'
 import { bothNotes } from './moving.ts'
 import { longestKeep } from './prune.ts'
-import { isAlone } from './readers.ts'
+import { isAlone, unlessMarked } from './readers.ts'
 import { ruleStatements, rulesFor } from './rulings.ts'
 import { indexAgainStatement, indexStatement } from './search.ts'
 import { readTerms, Stories, type StoryItem, termsOf, writeTerms } from './stories.ts'
@@ -142,7 +142,7 @@ export async function storeArticles(
     // only new articles get one, and the app may be closed in between.
     ...[...past].map(([userId, ids]) => ({
       sql: `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT ?, value, 1, 0 FROM json_each(?) WHERE true
-        ON CONFLICT DO NOTHING`,
+        ${unlessMarked}`,
       params: [userId, JSON.stringify([...ids])],
     })),
     // The same goes for what the rules say.
