@@ -749,7 +749,7 @@ await step('saves what can be read of a damaged database', async () => {
     shell(`fallocate -l ${(free() - 1024) * 1024} /data/full`, 60_000)
     log('free now', free())
     await tap('main button', 'Save what can be read')
-    setPatience(120)
+    setPatience(300)
     await until(() => /Nothing is lost|Saved:/.test(document.querySelector('main')?.textContent))
     await snap('r1-full', 1000)
     log('on a full disk', await ask(() => document.querySelector('main').textContent))
@@ -758,9 +758,27 @@ await step('saves what can be read of a damaged database', async () => {
     shell('rm -f /data/full')
   }
   log('free after', free())
-  if (await ask(() => /Nothing is lost/.test(document.querySelector('main').textContent)))
+  if (await ask(() => /Nothing is lost/.test(document.querySelector('main').textContent))) {
     await tap('main button', 'Go on')
-  else log('NOTE: the disk had room enough')
+    // The app ends in the middle of it, and nothing of the page is written down yet.
+    await sleep(1500)
+    shell(`am force-stop ${app}`)
+    log(shell(`ls -la /data/data/${app}/databases`))
+    shell(`rm -rf "/data/data/${app}/app_webview/Default/Local Storage"`)
+    shell(`am start -W -n ${main}`, 60_000)
+    await connect()
+    await until(() => /damaged/.test(document.body.textContent))
+    await sleep(1500)
+    await snap('r1-again')
+    log('after the end', await ask(() => document.body.innerText.slice(0, 400)))
+    if (await ask(() => !document.querySelector('main')?.textContent.includes('Save what'))) {
+      await tap('button', 'Save')
+      await sleep(3000)
+      await connect()
+    }
+    await until(() => document.querySelector('main')?.textContent.includes('Save what'))
+    await tap('main button', 'Save what can be read')
+  } else log('NOTE: the disk had room enough')
   await says('Flugpost works again')
   setPatience(40)
   await snap('r2-saved', 1000)
