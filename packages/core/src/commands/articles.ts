@@ -280,6 +280,7 @@ function readPage(
     if (isMerged)
       sql += ` AND NOT EXISTS (SELECT 1 FROM articles b ${joins(input, userId, put, 'b', 'n')} WHERE b.story_id = a.story_id
         AND (m.article_id IS NULL OR 1) AND ${where(input, userId, put, 'b', 'n')}
+        ${input.until ? `AND b.published_at <= ${put(input.until)}` : ''}
         AND (b.published_at > a.published_at OR (b.published_at = a.published_at AND b.id < a.id)))`
     if (input.cursor) {
       const [time = '0', id = ''] = input.cursor.split(':')

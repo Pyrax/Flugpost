@@ -202,7 +202,7 @@ const saveRule = command({
     await db.run(
       `INSERT INTO rules (id, user_id, kind, name, spec, enabled, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (user_id, id) DO UPDATE SET kind = excluded.kind, name = excluded.name, spec = excluded.spec,
-        enabled = excluded.enabled, updated_at = excluded.updated_at`,
+        enabled = excluded.enabled, updated_at = excluded.updated_at, deleted = 0`,
       [id, userId, kind, name, JSON.stringify(spec), Number(enabled), now()],
     )
     changed('rules')
