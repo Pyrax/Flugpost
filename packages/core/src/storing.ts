@@ -418,7 +418,7 @@ async function toItems(
   const items: StoryItem[] = []
   for (const { id, url, title, excerpt, publishedAt } of fresh) {
     const terms = termsOf(title, excerpt)
-    items.push({ id, feedId: feed.id, storyId: id, url, terms, publishedAt })
+    items.push({ id, feedId: feed.id, storyId: id, url, terms, publishedAt, began: publishedAt })
     await breathe()
   }
   // A private email is no report on what happened, even when it has the same words.
@@ -434,8 +434,9 @@ async function toItems(
 
 async function recentItems(db: Db, now: number, limit: number): Promise<StoryItem[]> {
   const rows = await db.all<Omit<StoryItem, 'terms'> & { terms: string }>(
-    `SELECT id, feed_id AS feedId, story_id AS storyId, ifnull(url, '') AS url, terms, published_at AS publishedAt FROM articles
-      WHERE published_at > ? AND ${isNoMail('feed_id')} ORDER BY published_at DESC LIMIT ?`,
+    `SELECT id, feed_id AS feedId, story_id AS storyId, ifnull(url, '') AS url, terms, published_at AS publishedAt,
+        iif(story_id = id, published_at, (SELECT min(b.published_at) FROM articles b WHERE b.story_id = articles.story_id)) AS began
+      FROM articles WHERE published_at > ? AND ${isNoMail('feed_id')} ORDER BY published_at DESC LIMIT ?`,
     [now - 3 * day, limit],
   )
   return rows.map((row) => ({ ...row, terms: readTerms(row.terms) }))

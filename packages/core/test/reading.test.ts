@@ -926,6 +926,43 @@ test('never hides or removes what someone keeps, and keeps unread articles for a
   expect(await titles()).toHaveLength(left.length + 1)
 })
 
+test('what outlets bring every day is a new story after a few days, with an alert of its own', async () => {
+  const { client, engine, pass, pages } = await setup({
+    [alpha]: rss('Alpha', [{ title: 'Bread', guid: '0' }]),
+    [beta]: rss('Beta', [{ title: 'Trains', guid: '0' }]),
+  })
+  for (const url of [alpha, beta]) await client.call('feeds.add', { url })
+  await client.call('rules.save', { kind: 'alert', name: 'Hints', spec: { terms: ['wordle'] } })
+  const { db } = engine.system
+  let days = 0
+  const nextDays = async (count: number) => {
+    for (const last = days + count; days < last; ) {
+      pass(24 * 60)
+      days++
+      const today = { guid: `${days}`, age: -24 * days }
+      pages[alpha] = rss('Alpha', [{ ...today, title: 'Wordle today: Answer and hints' }])
+      pages[beta] = rss('Beta', [{ ...today, title: 'Wordle hints and answer for today' }])
+      await engine.tick()
+    }
+    return await db.all<{ from: number; to: number }>(
+      `SELECT min(CAST(guid AS INTEGER)) AS "from", max(CAST(guid AS INTEGER)) AS "to" FROM articles WHERE guid > 0 GROUP BY story_id ORDER BY 1`,
+    )
+  }
+  expect(await nextDays(6)).toEqual([
+    { from: 1, to: 3 },
+    { from: 4, to: 6 },
+  ])
+  const notices = await client.call('notices.list', {})
+  expect(notices.filter(({ kind }) => kind === 'alert')).toHaveLength(2)
+
+  // One that an older version let go on for months, and whose beginning was cleaned up, ends as well.
+  await db.run("UPDATE articles SET story_id = 'cleaned up'")
+  expect(await nextDays(1)).toEqual([
+    { from: 1, to: 6 },
+    { from: 7, to: 7 },
+  ])
+})
+
 test('what someone has just read or kept is not cleaned up, however old it is', async () => {
   const feed = 'https://many.example/rss'
   const newest = Array.from({ length: 10 }, (_, n) => ({ title: `New ${n}` }))
