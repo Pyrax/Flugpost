@@ -27,7 +27,7 @@ With a server, devices exchange everything once a day, and in between only what 
 
 Deleted the files by accident? Every device writes its files again the next time.
 
-The files of a device that you no longer use stay there, with bookmarks and notes that you have deleted since. They bring nothing back, but a new device reads all of them once. To tidy up, delete all files of Flugpost in the storage, and every device writes its own again.
+The files of a device that you no longer use stay there, with bookmarks and notes that you have deleted since. They bring nothing back, but a new device reads all of them once. To tidy up, delete all files of Flugpost in the storage, and every device writes its own again. The hidden folder of Google Drive is emptied in its settings, under “Manage apps”.
 
 ## Registration
 
