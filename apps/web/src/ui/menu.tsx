@@ -246,6 +246,32 @@ const Steps = ({ steps, icon, value, less, more }: MenuSteps) => (
   </div>
 )
 
+/**
+ * What was chosen may take its line away, such as a feed that someone leaves. Whoever uses a keyboard or a screen reader
+ * goes on at the next line, and not at the beginning of the page.
+ */
+function useNextLine(button: React.RefObject<HTMLButtonElement | null>): void {
+  useLayoutEffect(() => {
+    const own = button.current
+    const page = location.hash
+    return () => {
+      const lines = '#main :is(.feed-row, .whole-line, .connection)'
+      if (!own || document.activeElement !== own || !own.closest(lines)) return
+      const all = [...document.querySelectorAll<HTMLElement>(`${lines} [aria-haspopup="menu"]`)]
+      const at = all.indexOf(own)
+      setTimeout(() => {
+        const next = [all[at + 1], all[at - 1]].find((other) => other?.isConnected)
+        // Another page takes the focus by itself, see router.ts.
+        const place =
+          location.hash === page
+            ? (next ?? document.querySelector<HTMLElement>('#main'))
+            : undefined
+        if (document.activeElement === document.body) place?.focus({ preventScroll: true })
+      })
+    }
+  }, [button])
+}
+
 /** A button with a list of actions. */
 export function Menu({
   label,
@@ -259,6 +285,7 @@ export function Menu({
   items: MenuEntry[]
 }) {
   const button = useRef<HTMLButtonElement>(null)
+  useNextLine(button)
   const [open, setOpen] = useState(false)
   /** Where the mouse is, when its right button has opened the menu. */
   const [mouse, setMouse] = useState<Place>()

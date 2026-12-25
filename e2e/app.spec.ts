@@ -266,6 +266,11 @@ test('a screen reader goes on in the page that was opened', async ({ page }) => 
     .getByRole('link', { name: /Straßenlampen/ })
     .first()
   await expect(german).toHaveAttribute('lang', 'de')
+  // The line of a feed that goes takes the focus with it, so the next one gets it.
+  await page.goto('/#/feeds')
+  await page.getByRole('button', { name: 'Options for Tagwerk' }).press('Enter')
+  await page.getByRole('menuitem', { name: 'Unsubscribe' }).press('Enter')
+  await expect(page.getByRole('button', { name: 'Options for Tech' })).toBeFocused()
 })
 
 test('follows something by its name on a phone', async ({ page }) => {
