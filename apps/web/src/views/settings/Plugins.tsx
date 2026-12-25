@@ -34,9 +34,11 @@ const read = async (file: string) => {
 /** Kept for the next visit, so that the page does not grow again under the hand. */
 let kept: Card[] | undefined
 
-/** Nothing while it loads, and none if that fails. */
-function useGallery() {
+/** Nothing while it loads, and none if that fails. Then it is tried again when the plugins here are loaded again. */
+function useGallery(loadedAt: number) {
   const [cards, setCards] = useState(kept)
+  const triedAt = cards?.length === 0 && loadedAt
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each time is another try
   useEffect(() => {
     if (kept) return
     let isOpen = true
@@ -55,7 +57,7 @@ function useGallery() {
     return () => {
       isOpen = false
     }
-  }, [])
+  }, [triedAt])
   return cards
 }
 
@@ -102,8 +104,8 @@ type Install = (
 
 export function Plugins() {
   const run = useRun()
-  const gallery = useGallery()
-  const { data: plugins } = useData('plugins.list')
+  const { data: plugins, dataUpdatedAt } = useData('plugins.list')
+  const gallery = useGallery(dataUpdatedAt)
   const [open, setOpen] = useState<string>()
   const [busy, setBusy] = useState('')
   const [dialog, confirm] = useConfirm()
