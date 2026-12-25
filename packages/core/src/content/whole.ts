@@ -108,11 +108,12 @@ export function continueTeaser(
   const first = whole.findIndex((node) => !isSilent(node))
   const above = first > 0 ? whole.slice(0, first) : []
   const { lead, text } = withoutLead(first > 0 ? whole.slice(first) : whole, known)
+  const isText = (node: Node) =>
+    showsMore(node) ||
+    (typeof node === 'object' && /^(pre|blockquote)$/.test(node.tag)) ||
+    /[.!?…。]\W*$/u.test(toText([node]))
   // Below a picture, it can be the caption.
-  const kept =
-    above.length > 0
-      ? lead
-      : lead.filter((node) => showsMore(node) || /[.!?…。]\W*$/u.test(toText([node])))
+  const kept = above.length > 0 ? lead : lead.filter(isText)
 
   let same = 0
   let count = 0

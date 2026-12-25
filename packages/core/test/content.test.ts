@@ -327,7 +327,8 @@ test('goes on where a teaser stopped, or keeps a summary above the article', () 
     return [toHtml(start) === line, goesOn, toHtml(rest)]
   }
   expect(goOn('<p>New York CNN —</p><p>Updated 10:14</p>')).toEqual([true, true, '<p>So.</p>'])
-  expect(goOn('<p>It rained.</p>')).toEqual([true, true, '<p>It rained.</p><p>So.</p>'])
+  for (const lead of ['<p>It rained.</p>', '<pre>npm install cranes</pre>'])
+    expect(goOn(lead)).toEqual([true, true, `${lead}<p>So.</p>`])
 })
 
 test('shows a corrected teaser above the old text, also when both begin alike', () => {
