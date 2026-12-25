@@ -87,7 +87,9 @@ export function readDesign(source: string): Reading {
     if (isHidden(element)) preview ||= plain(element.textContent ?? '')
     else if (name === 'img') writeImage(element)
     else if (name === 'br' || name === 'hr') html += `<${name}>`
-    else if (tableParts.has(name) && !isInTable(element)) wrap(element, 'div')
+    // On a website, both are for searching and signing up. In an email, a form can stand around all of the text.
+    else if (name === 'button') inside(element)
+    else if (name === 'form' || (tableParts.has(name) && !isInTable(element))) wrap(element, 'div')
     else wrap(element, name, keep(element))
   }
   const tables = new Map<Element, boolean>()

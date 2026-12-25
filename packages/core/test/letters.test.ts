@@ -92,8 +92,12 @@ describe('strange emails', () => {
     expect(readDesign(`<meta charset="utf-8"><style>p{}</style>${page}`).html).toBe(
       '<p>The letter.</p>',
     )
-    const button = '<a href="https://a.example/" style="color:red;mso-hide:all">Read</a>'
-    expect(readDesign(button).html).toContain('Read')
+    const link = '<a href="https://a.example/" style="color:red;mso-hide:all">Read</a>'
+    expect(readDesign(link).html).toContain('Read')
+    const button = '<a href="https://a.example/"><button>Read</button></a>'
+    expect(readDesign(`Hi<form action="x"><p>The letter.</p>${button}</form>`).html).toBe(
+      '<p>Hi</p><p>The letter.</p><p><a href="https://a.example/">Read</a></p>',
+    )
   })
 
   test('tell nobody that they were opened', () => {
