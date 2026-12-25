@@ -1,5 +1,5 @@
 import { fromMarkdown } from '../content/markdown.ts'
-import type { Element, Node } from '../content/nodes.ts'
+import { type Element, isBlock, type Node } from '../content/nodes.ts'
 import { escapeHtml } from '../content/text.ts'
 
 /**
@@ -19,44 +19,50 @@ const lines = (nodes: Node[], inline: Inline, safe: (text: string) => string): s
     if (node.tag === 'img') return ''
     return inline(node.tag, node.children.map(words).join(''), node)
   }
-  const block = (node: Node, depth = 0): string => {
-    if (typeof node === 'string') return words(node).trim()
-    const { tag, children } = node
-    const pad = '   '.repeat(depth)
+  const line = (nodes: Node[], pad: string) => {
+    const text = nodes.map(words).join('').trim()
+    return text && pad + text.replaceAll('\n', `\n${pad}`)
+  }
+  /** An item or a quote holds either words or whole paragraphs. */
+  const inside = (children: Node[], pad: string) =>
+    children.some(isBlock) ? stacked(children, pad) : line(children, pad)
+  const stacked = (nodes: Node[], pad: string): string =>
+    nodes
+      .map((node) => block(node, pad))
+      .filter(Boolean)
+      .join('\n')
+  const block = (node: Node, pad = ''): string => {
+    if (typeof node === 'string') return line([node], pad)
+    const { tag, children, start = 1 } = node
     switch (tag) {
       case 'ul':
       case 'ol':
         return children
           .filter(isElement)
           .map((item, index) => {
-            const mark = tag === 'ol' ? `${index + 1}.` : '•'
-            const isList = (child: Node) =>
-              typeof child === 'object' && (child.tag === 'ul' || child.tag === 'ol')
-            const own = item.children.filter((child) => !isList(child))
-            const inner = item.children.filter(isList).map((child) => block(child, depth + 1))
-            return [`${pad}${mark} ${own.map(words).join('').trim()}`, ...inner].join('\n')
+            const mark = tag === 'ol' ? `${start + index}.` : '•'
+            return `${pad}${mark} ${inside(item.children, `${pad}   `).trimStart()}`
           })
           .join('\n')
       case 'blockquote':
+        return inside(children, pad)
       case 'figure':
-        return children
-          .map((child) => block(child))
-          .filter(Boolean)
-          .join('\n')
+        return stacked(children, pad)
       case 'pre':
+        // Spaces before its lines would become a part of the code.
         return inline(tag, safe(wordsOf(children)).trim(), node)
       case 'tr':
-        return children
-          .filter(isElement)
-          .map((cell) => words(cell).trim())
-          .join(' | ')
+        return (
+          pad +
+          children
+            .filter(isElement)
+            .map((cell) => words(cell).trim())
+            .join(' | ')
+        )
       case 'table':
-        return children
-          .filter(isElement)
-          .map((row) => block(row))
-          .join('\n')
+        return stacked(children.filter(isElement), pad)
       default:
-        return words(node).trim()
+        return line([node], pad)
     }
   }
   return nodes
@@ -122,6 +128,10 @@ export const asSlack = (markdown: string) =>
 export const asGoogleChat = (markdown: string) =>
   chat(markdown, (text) => text).replace(/<(?=users?\/)/gi, '‹')
 
+/** Below a paragraph between its items, a list goes on with the next number. */
+const opened = ({ tag, start }: Element) =>
+  tag === 'ol' && start !== undefined ? `<ol start="${start}">` : `<${tag}>`
+
 /** HTML for wikis, mails and chats. Every tag is closed, because some of them read XML. */
 export function asHtml(markdown: string): string {
   const write = (node: Node): string => {
@@ -136,7 +146,7 @@ export function asHtml(markdown: string): string {
     if (tag === 'a') return href ? `<a href="${escapeHtml(href)}">${inner}</a>` : inner
     if (tag === 'figure') return children.map((child) => `<p>${write(child)}</p>`).join('')
     if (tag === 'figcaption') return `<em>${inner}</em>`
-    return `<${tag}>${inner}</${tag}>`
+    return `${opened(node)}${inner}</${tag}>`
   }
   return fromMarkdown(markdown).map(write).join('\n')
 }

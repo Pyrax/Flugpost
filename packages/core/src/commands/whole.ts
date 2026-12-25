@@ -6,7 +6,7 @@ import { countWords, htmlToText } from '../content/text.ts'
 import { teaserWords } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { first } from '../db.ts'
-import { mayOpen, mayShow } from '../http.ts'
+import { type HttpResponse, mayOpen, mayShow } from '../http.ts'
 import { isHeldUp, signInFirst } from '../online.ts'
 import { indexAgainStatement } from '../search.ts'
 import {
@@ -82,8 +82,18 @@ async function pageOf(context: Context, address: string, feedUrl: string) {
   })
   if (response.status === 404 || response.status === 410)
     throw new UserError('The website has taken this article down.')
-  if (!response.ok) throw new UserError(`${host} shows this article only in a browser.`)
+  if (!response.ok) throw new UserError(`${host} ${refusalOf(response)}`)
   return response
+}
+
+/** Some refusals are over in a few minutes. Others are for every program, and trying again would not help. */
+function refusalOf({ status, headers, text }: HttpResponse): string {
+  const isForPeople = headers.get('cf-mitigated') || /<title>\s*Just a moment/i.test(text)
+  if (!isForPeople && [408, 429, 503].includes(status))
+    return 'is too busy to show the whole article at the moment.'
+  // LinkedIn answers every program with 999.
+  if (!isForPeople && status >= 500 && status < 600) return 'has a problem at the moment.'
+  return 'shows this article only in a browser.'
 }
 
 /** The website has nothing better than what is here. */

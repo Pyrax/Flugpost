@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { topics } from '../src/feed/catalog.ts'
+import { languages, topics } from '../src/feed/topics.ts'
 import { mayOpen } from '../src/http.ts'
 import { readOpml } from '../src/opml.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
@@ -203,10 +203,33 @@ test('knows the feeds of sites that hide them', async () => {
   expect(feeds.map(({ title }) => title)).toEqual(['heise Security'])
 })
 
+test('takes a name or a website for the whole outlet, not for a part of it that Discover offers', async () => {
+  const { client } = await setup({
+    'https://www.bbc.com/travel/feed.rss': rss('BBC Travel', [{ title: 'A quiet island' }]),
+  })
+  const find = async (url: string) => (await client.call('feeds.find', { url })).feeds[0]?.title
+  expect(await find('le monde')).toBe('Le Monde')
+  expect(await find('tagesschau')).toBe('tagesschau')
+  await expect(find('bbc.com')).rejects.toThrow()
+})
+
 test('offers first what most people read', async () => {
   const { client } = await setup({})
   const feeds = await client.call('discover.browse', { language: 'en' })
   expect([...new Set(feeds.map(({ topic }) => topic))]).toEqual([...topics])
+})
+
+test('suggests outlets for everyday topics in every language, also by a word in that language', async () => {
+  const { client } = await setup({})
+  for (const language of languages) {
+    const feeds = await client.call('discover.browse', { language })
+    const everyday = topics.slice(topics.indexOf('Cooking'), topics.indexOf('Trains') + 1)
+    expect(everyday.filter((name) => !feeds.some(({ topic }) => topic === name))).toEqual([])
+  }
+  for (const query of ['kochen', 'jardin', 'ajedrez', 'photography'])
+    expect(await client.call('discover.browse', { query })).not.toEqual([])
+  const all = await client.call('discover.browse', {})
+  expect(new Set(all.map(({ url }) => url)).size).toBe(all.length)
 })
 
 test('mutes, bookmarks and alerts, with a daily maximum', async () => {
@@ -1525,6 +1548,45 @@ test('learns which feeds send whole articles already', async () => {
   pages['https://site.example/Two'] = page(300)
   expect(await load('Two')).toMatchObject({ full: true, more: 'no' })
   expect(await more('Four')).toBe('likely')
+})
+
+test('says that a website is busy only when that is over soon', async () => {
+  const link = 'https://site.example/One'
+  let [status, text, headers] = [200, '', new Headers()]
+  const { client } = await setup(
+    { [alpha]: rss('Alpha', [{ title: 'One', text: 'One is a short note.' }]) },
+    {},
+    (url) =>
+      url === link
+        ? Promise.resolve({ ok: status === 200, status, url, text, headers })
+        : undefined,
+  )
+  await client.call('feeds.add', { url: alpha })
+  const [{ id } = { id: '' }] = (await client.call('articles.list', {})).articles
+  const load = () => client.call('articles.loadFull', { id })
+  for (const [code, words] of [
+    [429, 'site.example is too busy'],
+    [503, 'site.example is too busy'],
+    [502, 'site.example has a problem at the moment'],
+    [403, 'only in a browser'],
+    [999, 'only in a browser'],
+  ] as const) {
+    status = code
+    await expect(load()).rejects.toThrow(words)
+    // It is asked again the next time.
+    expect((await client.call('articles.get', { id })).more).toBe('likely')
+  }
+  // A question whether a person is there, which only a browser can answer.
+  status = 503
+  headers = new Headers({ 'cf-mitigated': 'challenge' })
+  await expect(load()).rejects.toThrow('only in a browser')
+  headers = new Headers()
+  text = '<html><head><title>Just a moment...</title></head></html>'
+  await expect(load()).rejects.toThrow('only in a browser')
+  // A website that has no more than the feed is not busy.
+  status = 200
+  text = '<html><body><article><p>One is a short note.</p></article></body></html>'
+  expect(await load()).toMatchObject({ full: false, more: 'no' })
 })
 
 test('Home has the newest summary, and knows whether it was read', async () => {
