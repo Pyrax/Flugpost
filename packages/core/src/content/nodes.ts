@@ -470,12 +470,11 @@ const wordsIn = (node: Node): string =>
 /** Many blogs have a sign such as # behind each heading, which leads only to the heading itself. */
 function dropAnchor(heading: Element) {
   const hasWords = (node: Node) => /[\p{L}\p{N}]/u.test(wordsIn(node))
+  // Asked once, because in a heading made of thousands of pictures the question takes long.
+  const isNamed = hasWords(heading)
   // The sign may be a small picture. Without any words, the picture is the heading.
   const isAnchor = (node: Node) =>
-    typeof node === 'object' &&
-    node.goal &&
-    !hasWords(node) &&
-    (hasWords(heading) || !holdsPicture(node))
+    typeof node === 'object' && node.goal && !hasWords(node) && (isNamed || !holdsPicture(node))
   const anchor = heading.children.find(isAnchor)
   if (typeof anchor !== 'object') return
   heading.children = heading.children.filter((node) => node !== anchor)
