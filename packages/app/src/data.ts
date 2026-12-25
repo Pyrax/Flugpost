@@ -265,6 +265,14 @@ export function useRun() {
   }
 }
 
+/** Nobody can reach the file on a phone, but its system can throw it away. */
+const damaged: Record<string, string> = {
+  android:
+    'Your data on this phone is damaged. To start again, clear the storage of Flugpost in the settings of Android. That deletes everything here, and only an export or another device that syncs can bring it back.',
+  iphone:
+    'Your data on this phone is damaged. To start again, delete the app and install it again. That deletes everything here, and only an export or another device that syncs can bring it back.',
+}
+
 /** What SQLite says about the file with everything in it, in words that help. */
 export function storageProblem(error: unknown): string | undefined {
   const text = String(error)
@@ -273,7 +281,8 @@ export function storageProblem(error: unknown): string | undefined {
     return t('Flugpost may not write to the folder of its data.')
   if (!/malformed|not a database/.test(text)) return undefined
   return t(
-    'The file flugpost.db with your data is damaged. Put a copy of it back, or move it away to start again.',
+    damaged[document.documentElement.dataset.shell ?? ''] ??
+      'The file flugpost.db with your data is damaged. Put a copy of it back, or move it away to start again.',
   )
 }
 
