@@ -14,6 +14,13 @@ import { playersOnlyIn } from '../content/whole.ts'
 import { hashId } from '../id.ts'
 import type { HubLinks } from './hub.ts'
 
+/**
+ * To be raised when the same file gives another title or text than before. Then the first visit after the update takes
+ * the difference quietly, instead of telling people that the website has edited its articles.
+ */
+const parserVersion = 1
+export const readWith = `${parserVersion}:`
+
 export interface ParsedFeed {
   title: string
   description?: string

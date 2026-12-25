@@ -10,6 +10,7 @@ import { articleId, type ParsedArticle, type ParsedFeed } from './feed/parse.ts'
 import { mayShow } from './http.ts'
 import { hashId, realId } from './id.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
+import { bothNotes } from './moving.ts'
 import { longestKeep } from './prune.ts'
 import { type Rule, ruleStatements, rulesFor } from './rulings.ts'
 import { indexAgainStatement, indexStatement } from './search.ts'
@@ -30,6 +31,8 @@ interface Target {
   url: string
   fetched_at: number | null
   listed: string | null
+  /** Another version of the app has read the file the last time. */
+  isParserNew?: boolean
 }
 
 type Incoming = ParsedArticle & { id: string; publishedAt: number }
@@ -114,21 +117,29 @@ export async function storeArticles(
   const items = await toItems(db, feed, fresh, now, round, compared)
   const news = fresh.map((article, index) => ({ ...article, ...(items[index] as StoryItem) }))
   const past = await pastOf(db, feed, fresh, now)
+  const rulings = Map.groupBy(
+    await ruleStatements(db, feed, rules, news, now, past),
+    ({ articleId }) => articleId,
+  )
   const statements = [
-    ...news.flatMap((article) => insertion(article, lang, now)),
-    // Nobody read them, so this mark has no time, as the ones of a first visit.
+    // Nobody read them, so this mark has no time, as the ones of a first visit. It comes before the article, because
+    // only new articles get one, and the app may be closed in between.
     ...[...past].map(([userId, ids]) => ({
       sql: `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT ?, value, 1, 0 FROM json_each(?) WHERE true
         ON CONFLICT DO NOTHING`,
       params: [userId, JSON.stringify([...ids])],
     })),
+    // The same goes for what the rules say.
+    ...news.map((article) => [
+      ...insertion(article, lang, now),
+      ...(rulings.get(article.id) ?? []),
+    ]),
     ...versions,
-    ...changed.flatMap((change) => correction(change, feed.id, now)),
+    ...changed.map((change) => correction(change, feed.id, now)),
     ...redated.map((id) => ({
       sql: 'UPDATE articles SET full_outdated = 2 WHERE id = ? AND full_outdated = 0',
       params: [id],
     })),
-    ...(await ruleStatements(db, feed, rules, news, now, past)),
     ...rest,
   ]
   const store = async () => {
@@ -354,8 +365,12 @@ async function changesOf(
     return count < manyEdits || count <= known.size / 2
   }
   const counts = { isTitle: isRare('isTitle'), isText: isRare('isText') }
+  // What only a better parser makes of the same words is no edit. Unless the feed says itself that there was one.
+  const mayBeEdit = ({ changedAt = 0 }: Incoming) =>
+    !feed.isParserNew || changedAt > (feed.fetched_at ?? Infinity)
   return found.map(({ isTitle, isText, before, whole, ...change }) => {
-    const isEdit = (isTitle && counts.isTitle) || (isText && counts.isText)
+    const isEdit =
+      mayBeEdit(change.article) && ((isTitle && counts.isTitle) || (isText && counts.isText))
     // The text from before is among the versions now, and may say what the website took back.
     const settled = isEdit ? { ...change, isEdit, isOutdated: true, isCut: false } : change
     const longer = textThatCounts({
@@ -522,13 +537,14 @@ async function adoptCopies(db: Db, feed: Target): Promise<string[]> {
             indexAgainStatement(article, htmlToText(content)),
           ]
         : []),
-      // A filter may have made a mark for the article already. It must not cost a bookmark or a note.
+      // A filter may have made a mark for the article already. It must not cost a bookmark or a note. Two notes become
+      // one that is newer than both, so that it reaches the devices which know one of them.
       {
-        sql: `UPDATE marks SET bookmarked_at = coalesce(marks.bookmarked_at, c.bookmarked_at), note = coalesce(marks.note, c.note),
+        sql: `UPDATE marks SET bookmarked_at = coalesce(marks.bookmarked_at, c.bookmarked_at), note = ${bothNotes('c')},
           saved_at = coalesce(marks.saved_at, c.saved_at), opened_at = coalesce(marks.opened_at, c.opened_at),
           read = iif(c.updated_at > marks.updated_at, c.read, marks.read), seconds = max(marks.seconds, c.seconds), updated_at = max(marks.updated_at, c.updated_at),
           bookmark_changed_at = max(marks.bookmark_changed_at, c.bookmark_changed_at),
-          note_changed_at = max(marks.note_changed_at, c.note_changed_at), muted = 0
+          note_changed_at = max(marks.note_changed_at, c.note_changed_at) + ifnull(marks.note <> c.note, 0), muted = 0
           FROM marks c WHERE c.user_id = marks.user_id AND c.article_id = ? AND marks.article_id = ?`,
         params: [id, article],
       },

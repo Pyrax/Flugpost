@@ -19,6 +19,24 @@ export async function first<T>(db: Db, sql: string, params?: Value[]): Promise<T
   return (await db.all<T>(sql, params))[0]
 }
 
+/** How SQLite begins to say that nothing can be stored or read, right now or for good. */
+const troubles = {
+  full: /^database or disk is full/,
+  closed: /^(attempt to write a readonly database|unable to open database)/,
+  damaged: /^(database disk image is malformed|malformed database schema|file is not a database)/,
+  busy: /^(database is locked|disk I\/O error)/,
+}
+
+/**
+ * What is wrong with the own database, if that is why something failed. Mail servers and other services use SQLite too,
+ * and an error for people that repeats what they said is about their database and not about this one.
+ */
+export function storageTrouble(error: unknown): keyof typeof troubles | undefined {
+  const said = String(error).replace(/^(Error: |D1_ERROR: )+/, '')
+  const names = Object.keys(troubles) as (keyof typeof troubles)[]
+  return names.find((name) => troubles[name].test(said))
+}
+
 /** Gives the question mark for a value. */
 export type Put = (value: Value) => string
 
@@ -43,10 +61,18 @@ export function chunk<T>(items: T[], size = 80): T[][] {
 
 /**
  * Runs any number of statements. Each portion is one question to the database, which takes a phone longer than the work
- * itself. Between two of them, others get their turn.
+ * itself. Between two of them, others get their turn, and the app may be closed. So what stands together in a list of
+ * its own goes into the same portion.
  */
-export async function runAll(db: Db, statements: Statement[]): Promise<void> {
-  for (const part of chunk(statements, 250)) {
+export async function runAll(db: Db, statements: (Statement | Statement[])[]): Promise<void> {
+  const parts: Statement[][] = []
+  for (const group of statements) {
+    const together = [group].flat()
+    const last = parts.at(-1)
+    if (last && last.length + together.length <= 250) last.push(...together)
+    else parts.push(together)
+  }
+  for (const part of parts) {
     await breathe()
     await db.batch(part)
   }

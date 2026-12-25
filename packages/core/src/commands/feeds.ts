@@ -4,7 +4,7 @@ import { syncIfDue } from '../connecting.ts'
 import { excerpt } from '../content/text.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { joinReadCounts, unreadCount } from '../counts.ts'
-import { first, parameters, runAll, type Statement } from '../db.ts'
+import { first, parameters } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
 import {
   completeUrl,
@@ -17,13 +17,15 @@ import {
 import { isGone, tooFast } from '../feed/health.ts'
 import { sourceOfShort } from '../feed/sources.ts'
 import { type Choice, readChoice } from '../mail/choice.ts'
+import { movingMarks, type Replacing, replacingKey } from '../moving.ts'
 import { applyMutes } from '../muting.ts'
 import { readOpml, writeOpml } from '../opml.ts'
 import { markOldRead } from '../readers.ts'
 import { type FeedRow, refreshDue, refreshFeed } from '../refresh.ts'
+import { readValue, writeValue } from '../settings.ts'
 import { movedFeeds, type NewFeed, startCalmly, subscribe, subscribeAll } from '../subscribing.ts'
 import { addFolder, changeOptions, type Folder, folderNamed, shared } from './folders.ts'
-import { assertOwn, remove, restore, setAside, trace } from './leaving.ts'
+import { assertOwn, placing, remove, restore, setAside, trace } from './leaving.ts'
 
 export interface Feed {
   id: string
@@ -190,26 +192,38 @@ const add = command({
       .transform((title) => excerpt(title, 199))
       .optional(),
   }),
-  async run(context, input) {
-    let target = { url: input.url, title: input.title, siteUrl: undefined as string | undefined }
-    const known = await first<{ url: string }>(context.db, 'SELECT url FROM feeds WHERE url = ?', [
-      completeUrl(input.url) ?? '',
-    ])
-    if (!known) {
-      const [best] = (await find.run(context, { url: input.url })).feeds as [FeedCandidate]
-      target = { url: best.url, title: input.title ?? best.title, siteUrl: best.siteUrl }
-    }
-    const name = input.title ?? catalog.find((feed) => feed.url === target.url)?.title
-    const { id, isNew } = await subscribe(context, { ...target, name, folderId: input.folderId })
-    await firstVisit(context, id)
-    if (isNew) await markOldRead(context, id, context.userId)
-    if (isNew && input.folder) await move.run(context, { ids: [id], folder: input.folder })
-    // On a server, others may have followed it for long.
-    else if (isNew) await applyMutes(context)
-    context.changed('feeds', 'articles')
-    return { id, isNew }
-  },
+  run: (context, input) => follow(context, input),
 })
+
+interface Wanted {
+  url: string
+  folderId?: string | null
+  folder?: string
+  title?: string
+  /** The feed in whose place it comes, see `replace`. */
+  replaces?: string
+}
+
+async function follow(context: Context, input: Wanted): Promise<{ id: string; isNew: boolean }> {
+  let target = { url: input.url, title: input.title, siteUrl: undefined as string | undefined }
+  const known = await first<{ url: string }>(context.db, 'SELECT url FROM feeds WHERE url = ?', [
+    completeUrl(input.url) ?? '',
+  ])
+  if (!known) {
+    const [best] = (await find.run(context, { url: input.url })).feeds as [FeedCandidate]
+    target = { url: best.url, title: input.title ?? best.title, siteUrl: best.siteUrl }
+  }
+  const name = input.title ?? catalog.find((feed) => feed.url === target.url)?.title
+  const { folderId, replaces } = input
+  const { id, isNew } = await subscribe(context, { ...target, name, folderId, replaces })
+  await firstVisit(context, id)
+  if (isNew) await markOldRead(context, id, context.userId)
+  if (isNew && input.folder) await move.run(context, { ids: [id], folder: input.folder })
+  // On a server, others may have followed it for long.
+  else if (isNew) await applyMutes(context)
+  context.changed('feeds', 'articles')
+  return { id, isNew }
+}
 
 const update = command({
   summary:
@@ -288,7 +302,11 @@ const replace = command({
     )
     if (!old) throw new UserError('This feed is not in your list.')
     await assertOwn(context, input.id)
-    const { id, isNew } = await add.run(context, { url: input.url, folderId: old.folder_id })
+    const { id, isNew } = await follow(context, {
+      url: input.url,
+      folderId: old.folder_id,
+      replaces: input.id,
+    })
     if (id === input.id)
       throw new UserError('This address leads to the same feed as before. Nothing was changed.')
     const next = await first<{ title: string; error: string | null }>(
@@ -297,67 +315,75 @@ const replace = command({
         JOIN subscriptions s ON s.feed_id = f.id AND s.user_id = ? WHERE f.id = ?`,
       [userId, id],
     )
-    if (!isNew)
+    // It is also there when the app was closed in the middle of this. Then it goes on.
+    const begun = isNew ? undefined : await readValue<Replacing | null>(db, userId, replacingKey)
+    if (!isNew && !(begun?.from === input.id && begun.to === id))
       throw new UserError(`${next?.title} is behind this address and in your list already.`)
     if (next?.error) {
       await remove.run(context, { id })
       throw new UserError(`The feed at this address could not be loaded: ${next.error}`)
     }
-    await db.run(
-      `UPDATE subscriptions SET title = coalesce(?, title), folder_id = ?, options = ?, updated_at = ?,
-        title_changed_at = ?, folder_changed_at = ?, options_changed_at = ? WHERE user_id = ? AND feed_id = ?`,
-      [old.title, old.folder_id, old.options, ...Array(4).fill(now()), userId, id],
-    )
-    await moveMarks(context, input.id, id)
-    // Filters and alerts for this feed go along.
-    await db.run(
-      'UPDATE rules SET spec = replace(spec, ?, ?), updated_at = ? WHERE user_id = ? AND deleted = 0 AND instr(spec, ?) > 0',
-      [JSON.stringify(input.id), JSON.stringify(id), now(), userId, JSON.stringify(input.id)],
-    )
+    const time = now()
+    // All in one go, so that nothing is in both places or in none when the app is closed now.
+    await db.batch([
+      {
+        sql: `UPDATE subscriptions SET title = coalesce(?, title), folder_id = ?, options = ?, updated_at = ?,
+          title_changed_at = ?, folder_changed_at = ?, options_changed_at = ? WHERE user_id = ? AND feed_id = ?`,
+        params: [old.title, old.folder_id, old.options, time, time, time, time, userId, id],
+      },
+      ...(await movedMarks(context, input.id, id)),
+      // Filters and alerts for this feed go along.
+      {
+        sql: 'UPDATE rules SET spec = replace(spec, ?, ?), updated_at = ? WHERE user_id = ? AND deleted = 0 AND instr(spec, ?) > 0',
+        params: [
+          JSON.stringify(input.id),
+          JSON.stringify(id),
+          time,
+          userId,
+          JSON.stringify(input.id),
+        ],
+      },
+      placing(context, input.id, {}),
+      writeValue(userId, replacingKey, null, time),
+    ])
     await applyMutes(context)
-    await remove.run(context, { id: input.id })
-    context.changed('feeds', 'articles', 'rules')
+    context.changed('feeds', 'articles', 'rules', 'lists')
     return { id }
   },
 })
 
-/** The same articles come with the new address again. What a person read, saved and wrote moves over to them. */
-async function moveMarks({ db, userId, now }: Context, from: string, to: string): Promise<void> {
-  type Known = { id: string; guid: string; url: string | null }
-  const [old, fresh] = await Promise.all([
-    db.all<Known>(
-      'SELECT a.id, a.guid, a.url FROM articles a JOIN marks m ON m.article_id = a.id AND m.user_id = ? WHERE a.feed_id = ?',
-      [userId, from],
+interface Known {
+  id: string
+  guid: string
+  url: string | null
+}
+
+/** Articles by their links. In some feeds, many of them lead to the same page, and then a link says nothing. */
+const byLink = (articles: Known[]) =>
+  new Map(
+    [...Map.groupBy(articles, ({ url }) => url)].flatMap(([url, [one, other]]) =>
+      url && one && !other ? [[url, one]] : [],
     ),
-    db.all<Known>('SELECT id, guid, url FROM articles WHERE feed_id = ?', [to]),
-  ])
-  const byGuid = new Map(fresh.map((article) => [article.guid, article.id]))
-  const byUrl = new Map(fresh.map((article) => [article.url, article.id]))
-  const statements = old.flatMap(({ id, guid, url }): Statement[] => {
-    const next = byGuid.get(guid) ?? (url ? byUrl.get(url) : undefined)
-    if (!next) return []
-    return [
-      { sql: 'DELETE FROM marks WHERE user_id = ? AND article_id = ?', params: [userId, next] },
-      {
-        sql: `INSERT INTO marks (user_id, article_id, read, bookmarked_at, muted, opened_at, seconds, note, saved_at, updated_at,
-          bookmark_changed_at, note_changed_at) SELECT user_id, ?, read, bookmarked_at, muted, opened_at, seconds, note, saved_at,
-          max(?, updated_at + 1), ? * (bookmarked_at IS NOT NULL), ? * (note IS NOT NULL) FROM marks WHERE user_id = ? AND article_id = ?`,
-        params: [next, now(), now(), now(), userId, id],
-      },
-      {
-        sql: `UPDATE marks SET bookmarked_at = NULL, note = NULL, saved_at = NULL, opened_at = NULL, seconds = 0, updated_at = ?,
-          bookmark_changed_at = iif(bookmarked_at IS NULL, bookmark_changed_at, ?),
-          note_changed_at = iif(note IS NULL, note_changed_at, ?) WHERE user_id = ? AND article_id = ?`,
-        params: [now(), now(), now(), userId, id],
-      },
-      // Folders and services have it already.
-      {
-        sql: 'UPDATE OR IGNORE deliveries SET item_id = ? WHERE user_id = ? AND item_id = ?',
-        params: [next, userId, id],
-      },
-    ]
+  )
+
+/**
+ * The same articles come with the new address again. What a person read, saved and wrote moves over to them. No two go
+ * to the same one, because then two bookmarks would become one.
+ */
+async function movedMarks({ db, userId, now }: Context, from: string, to: string) {
+  const [old = [], fresh = []] = await Promise.all(
+    [from, to].map((id) =>
+      db.all<Known>('SELECT id, guid, url FROM articles WHERE feed_id = ?', [id]),
+    ),
+  )
+  const guids = new Set(old.map(({ guid }) => guid))
+  const byGuid = new Map(fresh.map((article) => [article.guid, article]))
+  const [links, newLinks] = [byLink(old), byLink(fresh.filter(({ guid }) => !guids.has(guid)))]
+  const pairs = old.flatMap(({ id, guid, url }) => {
+    const next = byGuid.get(guid) ?? (url && links.has(url) ? newLinks.get(url) : undefined)
+    return next ? [[id, next.id]] : []
   })
-  await runAll(db, statements)
+  return movingMarks(userId, pairs, now())
 }
 
 /** How many articles a person got since then. A rule may have hidden some, and on a server others have their own feeds. */
