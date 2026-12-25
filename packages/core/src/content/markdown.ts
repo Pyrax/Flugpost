@@ -1,6 +1,6 @@
 import { Marked } from 'marked'
 import { type Element, isBlock, isDropped, type Node, parseContent } from './nodes.ts'
-import { excerpt, inLine } from './text.ts'
+import { escapeHtml, excerpt, inLine } from './text.ts'
 
 /** Turns the safe node tree of an article into Markdown. */
 export const toMarkdown = (nodes: Node[]): string =>
@@ -56,7 +56,12 @@ export function fromMarkdown(markdown: string): Node[] {
         'escaped' in token && token.escaped ? token.text.replaceAll('<', '&lt;') : false,
     },
   })
-  return parseContent(reader.parse(markdown, { async: false }))
+  try {
+    return parseContent(reader.parse(markdown, { async: false }))
+  } catch {
+    // A model that got stuck writes a quote in a quote in a quote, thousands of times, and the parser gives up.
+    return parseContent(escapeHtml(markdown))
+  }
 }
 
 const paragraphs = (nodes: Node[]): string => nodes.map(block).filter(Boolean).join('\n\n')
@@ -162,8 +167,10 @@ function table(node: Element): string {
   )
   const width = Math.max(0, ...cells.map((row) => row.length))
   if (width === 0) return ''
+  // One long row and thousands of short ones, made to fill the memory with empty cells, stay as short as they are.
+  const isHuge = width * cells.length > 1_000_000
   const show = (row: string[]) =>
-    `| ${Array.from({ length: width }, (_, i) => row[i] ?? '').join(' | ')} |`
+    `| ${Array.from({ length: isHuge ? row.length : width }, (_, i) => row[i] ?? '').join(' | ')} |`
   const [head = [], ...body] = cells
   return [show(head), `|${' --- |'.repeat(width)}`, ...body.map(show)].join('\n')
 }
