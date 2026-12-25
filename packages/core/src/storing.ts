@@ -333,7 +333,7 @@ async function differenceOf(
     article: { ...article, excerpt: article.excerpt || (isMoved ? '' : old.excerpt) },
     isTitle: isOwn && isTitle,
     isText: isOwn && isText,
-    isStart: isOtherStart(before, after),
+    isStart: isText && isOtherStart(before, after),
     isEdit: false,
     isOutdated: isMoved || (old.isCopy === 1 && !isSame && !isShort),
     isCut: isShort,
