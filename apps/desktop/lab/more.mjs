@@ -345,6 +345,12 @@ await step('saves the feeds as a file and reads it back', async () => {
   await sleep(1000)
   await tap('[role="menuitem"]', 'Import')
   await sleep(3000)
+  // A busy emulator loses a tap now and then.
+  if (await ask(() => Boolean(document.querySelector('[role="menuitem"]')))) {
+    log('LOST a tap')
+    await tap('[role="menuitem"]', 'Import')
+    await sleep(3000)
+  }
   await snap('m12-open')
   await press(/^flugpost-feeds/)
   await sleep(4000)

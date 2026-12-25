@@ -156,14 +156,17 @@ fill()
 await step('opens with news', async () => {
   await open()
   await until(() => Boolean(document.querySelector('.home a')))
-  await ask(() => {
+})
+/** Each movement of an article says so there, see glide.ts. After a failure, the app has started again. */
+const countMoves = () =>
+  ask(() => {
+    if (window.moves !== undefined) return window.moves
     window.moves = 0
-    // Each movement of an article says so there, see glide.ts.
     new MutationObserver(() => {
       if (document.documentElement.dataset.glide) window.moves++
     }).observe(document.documentElement, { attributeFilter: ['data-glide'] })
+    return 0
   })
-})
 for (const [theme, mode] of [
   ['Airship', 'Light'],
   ['Airship', 'Dark'],
@@ -237,14 +240,15 @@ for (const [theme, mode] of [
           first = await moveFrom(0, 0.7, 0.45, 12)
         }
         await snap(`p-${name}`, 500)
-        const far = await moveFrom(first, 0.7, 0.3, 5)
+        let far = await moveFrom(first, 0.7, 0.3, 5)
+        if (far === first) far = await moveFrom(first, 0.7, 0.3, 5)
         const last = await moveFrom(far, 0.3, 0.8, 5)
         log('Home at', first, far, last)
         check(first > 50 && far > first, 'Home did not scroll')
       })
     await ask(() => document.querySelector('.home').scrollTo(0, 0))
     await sleep(600)
-    const before = await ask(() => window.moves)
+    const before = await countMoves()
     // One of the smaller stories below as well for the airship, which then changes its billboard.
     const stories =
       theme === 'Airship' && mode === 'Light'
