@@ -215,10 +215,17 @@ test('the lists follow another device in what it chose, and not in what it read'
     there.pass(1)
     await here.client.call('sync.exchange', { data: await there.client.call('data.export', {}) })
   }
-  const [one] = (await there.client.call('articles.list', {})).articles
+  const [one, two] = (await there.client.call('articles.list', {})).articles
   await there.client.call('articles.mark', { ids: [one?.id ?? ''], read: true })
   await sync()
   await vi.waitFor(() => expect(rowsIn(unread)?.map(({ read }) => read)).toEqual([true, false]))
+
+  const saved = { view: 'bookmarks' } as const
+  await here.client.call('articles.mark', { ids: [one?.id ?? ''], bookmarked: true })
+  await prepareArticles(here.client, saved, false)
+  await there.client.call('articles.mark', { ids: [two?.id ?? ''], bookmarked: true })
+  await sync()
+  await vi.waitFor(() => expect(titles(saved)?.toSorted()).toEqual(['One', 'Two']))
 
   await there.client.call('settings.update', { order: 'oldest' })
   await sync()

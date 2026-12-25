@@ -374,10 +374,13 @@ export function useMarks() {
 }
 
 /** Whether the answer of a query may be another one after a change. */
-function isTouched({ queryKey: [name], state }: Query, topics: Set<Topic>): boolean {
+function isTouched({ queryKey: [name, input], state }: Query, topics: Set<Topic>): boolean {
   if (readsFrom[name as CommandName]?.some((topic) => topics.has(topic))) return true
+  if (name !== 'articles.list') return false
+  // What was saved on another device has no button that offers it. Its data always comes with this topic.
+  if ((input as ListInput).view === 'bookmarks' && topics.has('summaries')) return true
   // Nobody is reading in an empty list, so it fills on its own.
-  const [page] = (name === 'articles.list' && (state.data as InfiniteData<ListPage>)?.pages) || []
+  const [page] = (state.data as InfiniteData<ListPage> | undefined)?.pages ?? []
   return topics.has('articles') && page?.articles.length === 0
 }
 
