@@ -315,20 +315,49 @@ const unwrapped = (url?: string) =>
     ? new URL(url).searchParams.get('url') || url
     : url
 
+/**
+ * A post on Mastodon has no title, and names its pictures, videos and sounds only beside the text. In other feeds, the
+ * same place has one picture in several sizes.
+ */
+function filesOfPost(item: Loose) {
+  const files: Loose[] = item.title
+    ? []
+    : (item.media?.contents ?? []).filter(({ url }: Loose) => url)
+  const pictures = files.filter(
+    ({ medium, type }) => medium === 'image' || /^image/.test(type ?? ''),
+  )
+  const tags = pictures.map(
+    ({ url, description }) =>
+      `<p><img src="${escapeHtml(url)}" alt="${escapeHtml(description?.value ?? '')}"></p>`,
+  )
+  return {
+    player: player(files),
+    first: pictures[0],
+    // A single one stands above the text anyway.
+    pictures: tags.length > 1 && !/<img/i.test(item.description ?? '') ? tags.join('') : '',
+    about: files.find(({ description }) => description?.value)?.description.value,
+  }
+}
+
 /** Some episodes of a podcast describe themselves only for iTunes. `cover` is that of the whole podcast. */
 function fromRss(item: Loose, cover?: string): RawItem {
   const { itunes } = item
+  const post = filesOfPost(item)
+  const summary = item.description ?? itunes?.summary
   // Few feeds say that their ids are no addresses.
   const isAddress = item.guid?.isPermaLink !== false && /^(https?:\/)?\//i.test(item.guid?.value)
   return {
     guid: item.guid?.value ?? item.rdf?.about,
     url: unwrapped(item.link) ?? (isAddress ? item.guid.value : undefined),
-    title: item.title ?? item.dc?.titles?.[0],
-    summary: item.description ?? itunes?.summary,
-    content: item.content?.encoded,
-    player: player(item.enclosures),
+    title: item.title ?? item.dc?.titles?.[0] ?? (summary ? undefined : post.about),
+    summary,
+    content: post.pictures
+      ? `${item.content?.encoded ?? summary ?? ''}${post.pictures}`
+      : item.content?.encoded,
+    player: player(item.enclosures) || post.player,
     author: item.authors?.[0]?.name ?? item.dc?.creators?.[0] ?? itunes?.author,
     image:
+      post.first ??
       pictureOf(item.media, item.enclosures) ??
       (itunes?.image === cover ? undefined : { url: itunes?.image }),
     tags: item.categories?.map((category: Loose) => category.name),

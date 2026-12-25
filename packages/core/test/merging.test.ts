@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 import { createUser } from '../src/accounts.ts'
 import { createEngine } from '../src/index.ts'
 import { migrations } from '../src/schema.ts'
@@ -95,13 +95,14 @@ test.each([
   if (isShort) {
     // It goes on by itself too, for the pauses in which the engine lets others have their turn.
     vi.useFakeTimers({ toFake: ['setTimeout'], shouldAdvanceTime: true })
-    // The connection was lost, and a new one takes its time.
+    onTestFinished(() => void vi.useRealTimers())
+    // The connection was lost, and a new one takes its time. The last moments pass at their real speed.
     storage.pause = new Promise((done) => setTimeout(done, 5000))
     breakOff()
-    await vi.advanceTimersByTimeAsync(5000)
+    await expect.poll(() => phone.titles('unread')).toContain('Five')
+    await vi.advanceTimersByTimeAsync(4800)
   }
   await round
-  vi.useRealTimers()
   expect(await phone.titles('unread')).toEqual([])
   expect(await phone.client.call('notices.list', {})).toEqual([])
 })

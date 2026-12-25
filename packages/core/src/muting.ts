@@ -108,20 +108,33 @@ async function* hiddenOnes(
   }
 }
 
-/** Everything that LIKE does not find in both cases, or that has a meaning there. */
-const unsure = new RegExp(`[^a-zA-Z0-9${dense}]`, 'gu')
+/** What LIKE does not find in both cases, or what has a meaning there. */
+const unsure = new RegExp(`[^ -~${dense}]`, 'gu')
 
 /** The same as `forms` in rules.ts: a plural also finds the singular, and what follows the word is left open. */
-const wordOf = (term: string) => term.replace(/(?:ies|(?<=[^aeiou])y|(?<=\p{L}{3}[^su])s)$/iu, '')
+const wordOf = (term: string) =>
+  term.replace(/(?:(?<=\p{L})ies|(?<=\p{L}[^aeiou])y|(?<=\p{L}{3}[^su])s)$/iu, '')
 /** Only the beginning, because D1 takes no pattern of more than 50 bytes. */
-const patternOf = (term: string) =>
-  `%${[
-    ...wordOf(term)
-      .replace(/\s+/g, '%')
-      .replace(unsure, (sign) => (sign === '%' ? '%' : '_')),
-  ]
-    .slice(0, 15)
-    .join('')}%`
+const patternOf = (term: string) => {
+  const signs = [...wordOf(term.replaceAll('%', '_')).replace(/\s+/g, '%').replace(unsure, '_')]
+  return `%${signs.slice(0, 15).join('')}%`
+}
+/** Rules look for whole words, and only those of three letters have a plural. */
+const queryOf = (term: string) =>
+  `"${wordOf(term).replaceAll('"', ' ')}"${/\p{L}{3}$/u.test(term) ? ' *' : ''}`
+
+const isLike = (text: string) => `EXISTS (SELECT 1 FROM json_each(?) w WHERE ${text} LIKE w.value)`
+const inFullText = '+a.n IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)'
+const allText = "a.title || ' ' || a.excerpt || ' ' || a.content"
+
+/** Which words of a rule are enough to look for. A pattern says nothing, and a single letter is nearly everywhere. */
+function wordsOf({ terms, match }: RuleSpec): string[] | undefined {
+  const isWord = new RegExp(`[${dense}]|[\\p{L}\\p{N}][^\\s]`, 'u')
+  const known = terms.filter((term) => !term.startsWith('/') && isWord.test(term))
+  // With "all of them", one is enough.
+  if (match === 'all') return known.toSorted((a, b) => b.length - a.length).slice(0, 1)
+  return known.length < terms.length ? undefined : known
+}
 
 /**
  * Finds at least every article with a word of these rules, or in the feeds of one without words, so that only few have to
@@ -131,44 +144,49 @@ function roughly(specs: RuleSpec[], userId: string): Filter | undefined {
   const feeds: string[] = []
   const folders: string[] = []
   /** What the full-text index is asked for. It takes a moment where reading all texts takes seconds. */
-  const words: string[] = []
+  const queries: string[] = []
+  const plain: string[] = []
+  /** The index knows no signs, so C++ and C# would find every C there. */
+  const signed: { query: string; pattern: string }[] = []
   const inNames: string[] = []
   const inAll: string[] = []
-  const inNew: string[] = []
-  for (const { terms, match, fields, ...spec } of specs) {
-    if (terms.length === 0 && spec.feeds.length + spec.folders.length > 0) {
+  for (const spec of specs) {
+    if (spec.terms.length === 0 && spec.feeds.length + spec.folders.length > 0) {
       feeds.push(...spec.feeds)
       folders.push(...spec.folders)
       continue
     }
-    const known = terms.filter((term) => !term.startsWith('/') && /[\p{L}\p{N}]/u.test(term))
-    if (known.length === 0 || (match === 'any' && known.length < terms.length)) return
-    const isInText = fields.includes('text')
-    // With "all of them", one of the words is enough to look for.
-    const longest = known.toSorted((a, b) => b.length - a.length).slice(0, 1)
-    for (const term of match === 'all' ? longest : known) {
+    const words = wordsOf(spec)
+    if (!words?.length) return
+    const field = spec.fields.includes('text') ? '' : 'title : '
+    const hasNames = spec.fields.includes('author') || spec.fields.includes('tags')
+    for (const term of words) {
       const pattern = patternOf(term)
-      inNew.push(pattern)
-      if (fields.includes('author') || fields.includes('tags')) inNames.push(pattern)
+      const query = field + queryOf(term)
+      if (hasNames) inNames.push(pattern)
       // The index has whole words, and these stand in the middle of others.
       if (hasDense(term)) inAll.push(pattern)
-      else words.push(`${isInText ? '' : 'title : '}"${wordOf(term).replaceAll('"', ' ')}" *`)
+      else plain.push(pattern)
+      if (/[\p{L}\p{N}][+#]/u.test(term)) signed.push({ query, pattern })
+      else if (!hasDense(term)) queries.push(query)
     }
   }
-  const isLike = (text: string) =>
-    `EXISTS (SELECT 1 FROM json_each(?) w WHERE ${text} LIKE w.value)`
-  // Looks at the index of the articles first, because each of the others has to be read for this.
-  const parts: [list: string[], sql: string, params?: string[]][] = [
+  const everywhere = [...plain, ...inAll]
+  const parts: [list: unknown[], sql: string, params: string[]][] = [
+    [queries, inFullText, [queries.join(' OR ')]],
     [
-      words,
-      '+a.n IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)',
-      [words.join(' OR ')],
+      signed,
+      `(${inFullText} AND ${isLike(allText)})`,
+      [
+        signed.map(({ query }) => query).join(' OR '),
+        JSON.stringify(signed.map(({ pattern }) => pattern)),
+      ],
     ],
     [
-      inNew,
+      everywhere,
       `+a.id IN (SELECT article_id FROM ai_texts WHERE user_id = ? AND hidden = 0
         AND ${isLike("ifnull(title, '') || ' ' || ifnull(excerpt, '')")})`,
-      [userId, JSON.stringify(inNew)],
+      [userId, JSON.stringify(everywhere)],
     ],
     [
       [...feeds, ...folders],
@@ -176,13 +194,21 @@ function roughly(specs: RuleSpec[], userId: string): Filter | undefined {
         SELECT feed_id FROM subscriptions WHERE user_id = ? AND folder_id IN (SELECT value FROM json_each(?))))`,
       [JSON.stringify(feeds), userId, JSON.stringify(folders)],
     ],
-    [inNames, isLike("ifnull(a.author, '') || ' ' || a.tags")],
-    [inAll, isLike("a.title || ' ' || a.excerpt || ' ' || a.content")],
+    [inNames, isLike("ifnull(a.author, '') || ' ' || a.tags"), [JSON.stringify(inNames)]],
+    [inAll, isLike(allText), [JSON.stringify(inAll)]],
+    // The index takes "最新iPhoneを発表" for one word, and it knows only the whole text where that was loaded later.
+    [
+      plain,
+      `((a.full_content IS NOT NULL OR +a.feed_id IN (SELECT id FROM feeds f WHERE EXISTS (SELECT 1 FROM
+        (SELECT title, excerpt FROM articles WHERE feed_id = f.id ORDER BY published_at DESC LIMIT 20)
+        WHERE title || excerpt GLOB ?))) AND ${isLike(allText)})`,
+      [`*[${dense}]*`, JSON.stringify(plain)],
+    ],
   ]
   const used = parts.filter(([list]) => list.length > 0)
   return {
     sql: used.map(([, sql]) => sql).join(' OR '),
-    params: used.flatMap(([list, , params]) => params ?? [JSON.stringify(list)]),
+    params: used.flatMap(([, , params]) => params),
   }
 }
 

@@ -348,7 +348,7 @@ export function ChatPanel() {
   // On a phone it covers everything, so the back button and links close it. Beside a page it leaves both alone, but on a
   // phone that lies on its side, the back button still closes what was opened last.
   const coversAll = useNarrow()
-  useLayer(useSingle(), closeChat)
+  useLayer(useSingle(), closeChat, !coversAll)
   // Before the field in it takes the focus. On a phone it does not, because of the keyboard.
   const before = useRef<Element>(null)
   useLayoutEffect(() => {

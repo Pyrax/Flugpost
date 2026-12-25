@@ -436,6 +436,38 @@ test('reads a file that did not change only when something else did', async () =
   expect(all).not.toContain('Spoiled')
 })
 
+test('old articles that come back are neither unread nor news', async () => {
+  const file = (mark: string) =>
+    rss(
+      'Alpha',
+      Array.from({ length: 200 }, (_, index) => ({
+        title: `Story ${index}`,
+        age: index * 24 + 1,
+      })),
+    ).replaceAll('</guid>', `${mark}</guid>`)
+  const { client, engine, pass, pages } = await setup({ [alpha]: file('') })
+  await client.call('feeds.add', { url: alpha })
+  await client.call('rules.save', { kind: 'alert', name: 'All', spec: { terms: ['Story'] } })
+  await client.call('articles.markAllRead', {})
+  const unread = async () => (await client.call('feeds.list', {})).unread
+  await engine.prune()
+  pass(24 * 60)
+
+  await client.call('settings.update', { keepDays: 0 })
+  await engine.tick()
+  expect((await client.call('articles.list', { limit: 200 })).articles).toHaveLength(200)
+  expect(await unread()).toBe(0)
+  expect(await client.call('notices.list', {})).toEqual([])
+
+  // Other ids for everything, and a stay of two weeks. Then only what is still kept can be told apart from news.
+  await client.call('settings.update', { keepDays: 14 })
+  await engine.prune()
+  pages[alpha] = file('#2').replaceAll('site.example/', 'site.example/new/')
+  pass(24 * 60)
+  await engine.tick()
+  expect(await unread()).toBeLessThan(16)
+})
+
 test('knows an article again when its website gives it a new id', async () => {
   const file = (host: string, mark: string) =>
     rss('Alpha', [{ title: 'One' }, { title: 'Two', age: 2 }])
@@ -762,6 +794,9 @@ test('a mute rule finds each way to write its words in articles that are already
     'Climate Change report',
     'The climate will change',
     'Notes _of_ a 100% day',
+    'IES Madrid abre',
+    '最新iPhoneを発表',
+    'アップルのAI戦略',
   ]
   const { client } = await setup({
     [alpha]: rss(
@@ -783,6 +818,9 @@ test('a mute rule finds each way to write its words in articles that are already
   expect(await find('c++')).toEqual(['Learn C++ now'])
   expect(await find('climate change')).toEqual(['Climate Change report'])
   expect(await find('"quoted"', '100% day')).toEqual(['Notes _of_ a 100% day'])
+  expect(await find('IES')).toEqual(['IES Madrid abre'])
+  expect(await find('iPhone', 'AI')).toEqual(['最新iPhoneを発表', 'アップルのAI戦略'])
+  expect(await find('戦略')).toEqual(['アップルのAI戦略'])
 })
 
 test('never hides or removes what someone keeps, and keeps unread articles for a year', async () => {

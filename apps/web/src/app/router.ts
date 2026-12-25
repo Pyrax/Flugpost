@@ -71,7 +71,7 @@ const arrive = (event: PopStateEvent | HashChangeEvent) => {
   if (!to) {
     // Somebody followed a link, so this entry is new. It may come from a message above the assistant, which would cover
     // the page.
-    closeLayers()
+    closeLayers(({ staysWithLinks }) => !staysWithLinks())
     entry = { step: from.step + 1 }
     history.replaceState(entry, '')
     isReturn = false
@@ -167,11 +167,18 @@ export function goBack(fallback: Route): void {
   else navigate(fallback, { replace: true })
 }
 
-const layers: { step: number; close: () => void }[] = []
+interface Layer {
+  step: number
+  close: () => void
+  staysWithLinks: () => boolean
+}
+let layers: Layer[] = []
 
-/** Closes everything that lies on top of the page, for someone who comes from outside and wants to see a page. */
-export function closeLayers(): void {
-  for (const { close } of layers.splice(0)) close()
+/** Closes what lies on top of the page, for someone who comes from outside and wants to see a page. */
+export function closeLayers(isMeant: (layer: Layer) => boolean = () => true): void {
+  const closing = layers.filter(isMeant)
+  layers = layers.filter((layer) => !closing.includes(layer))
+  for (const { close } of closing) close()
 }
 
 /** The back button of Android. Says whether there was anything to go back to. */
@@ -182,10 +189,10 @@ export function stepBack(): boolean {
   return true
 }
 
-/** While something lies on top of the page, the back button closes it and leaves the page as it is. */
-export function useLayer(isOpen: boolean, close: () => void): void {
-  const latest = useRef(close)
-  latest.current = close
+/** While something lies on top of the page, the back button closes it and leaves the page as it is. So does a link. */
+export function useLayer(isOpen: boolean, close: () => void, staysWithLinks = false): void {
+  const latest = useRef({ close, staysWithLinks })
+  latest.current = { close, staysWithLinks }
   useEffect(() => {
     if (!isOpen) return
     // What was closed before may have left its entry, and then that one serves again.
@@ -193,7 +200,11 @@ export function useLayer(isOpen: boolean, close: () => void): void {
       entry = { step: entry.step + 1, page: entry.page ?? entry.step }
       history.pushState(entry, '')
     }
-    const layer = { step: entry.step, close: () => latest.current() }
+    const layer = {
+      step: entry.step,
+      close: () => latest.current.close(),
+      staysWithLinks: () => latest.current.staysWithLinks,
+    }
     layers.push(layer)
     return () => {
       const at = layers.indexOf(layer)
