@@ -286,6 +286,21 @@ fn drawing_script() -> &'static str {
     }
 }
 
+/// The region whose times and dates this computer uses. WebKit only knows the language of the texts.
+fn region() -> Option<String> {
+    let formats = ["LC_ALL", "LC_TIME"]
+        .iter()
+        .find_map(|name| env::var(name).ok().filter(|value| !value.is_empty()))?;
+    region_of(&formats)
+}
+
+/// "DE" for "de_DE.UTF-8".
+fn region_of(formats: &str) -> Option<String> {
+    let region = formats.split(['.', '@']).next()?.split_once('_')?.1;
+    let is_region = region.len() == 2 && region.bytes().all(|byte| byte.is_ascii_uppercase());
+    is_region.then(|| region.into())
+}
+
 /// The web process dies when memory runs out or WebKit crashes. The page then comes back by itself, also in the tray,
 /// where nobody would see that Flugpost no longer looks for news.
 #[cfg(target_os = "linux")]
@@ -411,6 +426,10 @@ pub fn run() {
                 if let Some(ground) = options.ground {
                     builder = builder.background_color(ground);
                 }
+                if let Some(region) = region() {
+                    let script = format!("window.flugpostRegion = '{region}'");
+                    builder = builder.initialization_script(script);
+                }
                 options.zoom
             };
             let window = builder.build()?;
@@ -464,5 +483,13 @@ mod tests {
         for other in ["https://alpha.example", "file:///etc/passwd", "#/settings"] {
             assert_eq!(link(other), None);
         }
+    }
+
+    #[test]
+    fn finds_the_region_of_the_formats() {
+        assert_eq!(region_of("de_DE.UTF-8"), Some("DE".into()));
+        assert_eq!(region_of("ca_ES@valencia"), Some("ES".into()));
+        assert_eq!(region_of("C.UTF-8"), None);
+        assert_eq!(region_of("POSIX"), None);
     }
 }

@@ -36,7 +36,9 @@ const options: Record<DateFormat, Intl.DateTimeFormatOptions> = {
 
 /** The language of the app with the habits of the region: en-DE writes 14:32 and 23 December. */
 const locale = () => {
-  const region = new Intl.Locale(navigator.language || 'en').maximize().region
+  // WebKit does not know which formats somebody has chosen on Linux, so the app says it, see region() in computer.rs.
+  const { flugpostRegion } = globalThis as { flugpostRegion?: string }
+  const region = flugpostRegion ?? new Intl.Locale(navigator.language || 'en').maximize().region
   return region ? `${language}-${region}` : language
 }
 
