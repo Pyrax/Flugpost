@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest'
 import type { Host } from '../src/index.ts'
 import { fits } from '../src/mail/choice.ts'
 import { readDesign, readPlain, unfold } from '../src/mail/letter.ts'
-import { open, openPost } from '../src/mail/post.ts'
+import { open, openPost, withMailbox } from '../src/mail/post.ts'
 import { providerOf, serversIn } from '../src/mail/servers.ts'
 import { contentsOf, readStructure } from '../src/mail/structure.ts'
 import { Lines, readTokens, type Wire } from '../src/mail/wire.ts'
@@ -171,6 +171,25 @@ describe('strange servers', () => {
     await vi.advanceTimersByTimeAsync(10 * 60_000)
     vi.useRealTimers()
     expect((await both).map(({ status }) => status)).toEqual(['rejected', 'rejected'])
+  })
+
+  test('never speak to people like to programmers when they break off', async () => {
+    const world = host(agree)
+    const { openMail } = world
+    world.openMail = async (server) => {
+      const wire = (await openMail?.(server)) as Wire
+      let isOver = false
+      return {
+        ...wire,
+        send: async (text) => {
+          isOver = text.includes('LIST')
+          await wire.send(text)
+        },
+        receive: () => (isOver ? Promise.reject(new Error('close_notify')) : wire.receive()),
+      }
+    }
+    const visit = withMailbox(world, { ...account, password: 'x' }, (box) => box.folders())
+    await expect(visit).rejects.toThrow('The connection to the mail server broke off.')
   })
 
   test('can say in several ways that they found nothing', async () => {

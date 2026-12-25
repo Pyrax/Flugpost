@@ -1,4 +1,4 @@
-import { useData } from '@flugpost/app/data'
+import { messageOf, useData } from '@flugpost/app/data'
 import { plural, shortTime, t } from '@flugpost/app/language'
 import { mailWindow } from '@flugpost/app/mail'
 import { type Mailbox, type Sender, useMailboxForm, useMailChoice } from '@flugpost/app/mailbox'
@@ -70,10 +70,15 @@ export function MailWindow() {
   )
 }
 
-const Mistake = ({ children }: { children: ReactNode }) => (
-  <p role="alert" className="flex items-start gap-2 text-[0.9375rem] text-alert">
-    <CircleAlert className="mt-0.5 size-4 flex-none" /> <span>{children}</span>
-  </p>
+const Mistake = ({ children, retry }: { children: ReactNode; retry?: () => void }) => (
+  <div role="alert" className="flex items-start gap-2 text-[0.9375rem] text-alert">
+    <CircleAlert className="mt-0.5 size-4 flex-none" /> <span className="flex-1">{children}</span>
+    {retry && (
+      <Button small onClick={retry}>
+        {t('Try again')}
+      </Button>
+    )}
+  </div>
 )
 
 function Connect({
@@ -246,6 +251,11 @@ function Choose({
             ))}
           </Select>
         </div>
+        {form.folderError && (
+          <div className="sm:col-span-2">
+            <Mistake retry={form.retry}>{messageOf(form.folderError)}</Mistake>
+          </div>
+        )}
       </div>
       <Words
         label={t('From')}
@@ -401,11 +411,11 @@ function Senders({
 
 /** The newest emails that the feed would have. */
 function Preview({
-  form: { found, error, isLooking },
+  form: { found, error, isLooking, retry },
 }: {
-  form: Pick<ReturnType<typeof useMailChoice>, 'found' | 'error' | 'isLooking'>
+  form: Pick<ReturnType<typeof useMailChoice>, 'found' | 'error' | 'isLooking' | 'retry'>
 }) {
-  if (error) return <Mistake>{error.message}</Mistake>
+  if (error) return <Mistake retry={retry}>{messageOf(error)}</Mistake>
   return (
     <section
       aria-label={t('Preview')}

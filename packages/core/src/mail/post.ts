@@ -36,7 +36,7 @@ export async function open(host: Host, account: Omit<Account, 'id' | 'address'>)
   })
   return inTime(openMailbox(wire, user, password), 45_000).catch((error) => {
     wire.close()
-    throw error instanceof UserError ? error : new NoServer(lost)
+    throw inWords(error)
   })
 }
 
@@ -52,6 +52,8 @@ export async function withMailbox<T>(
   const mailbox = await open(host, account)
   try {
     return await inTime(work(mailbox), 60_000)
+  } catch (error) {
+    throw inWords(error)
   } finally {
     mailbox.close()
   }
@@ -72,7 +74,9 @@ export async function isMailServer({ openMail }: Host, server: MailServer): Prom
   }
 }
 
-const lost = 'The connection to the mail server broke off.'
+/** What a connection says at its end is only for programmers. */
+const inWords = (error: unknown): UserError =>
+  error instanceof UserError ? error : new NoServer('The connection to the mail server broke off.')
 
 const problemWith = (server: string, problem: string) =>
   isUntrusted(problem)
@@ -119,7 +123,7 @@ export function openPost(host: Host): Post {
           // everyone waiting is not asked again.
           line.opening = error instanceof TooLate ? Promise.reject(error) : undefined
           line.opening?.catch(() => {})
-          throw error instanceof UserError ? error : new NoServer(lost)
+          throw inWords(error)
         }
       })
       line.last = mine.catch(() => {})

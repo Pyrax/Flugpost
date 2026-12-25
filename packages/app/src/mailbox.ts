@@ -136,7 +136,8 @@ export function useMailChoice(mailbox: string, feed?: Feed) {
   }
   const settled = useSettled(whole, 400)
   const folders = useData('mail.folders', { id: choice.mailbox })
-  const { data: found, error, isPlaceholderData } = useData('mail.look', settled, { keep: true })
+  const look = useData('mail.look', settled, { keep: true })
+  const { data: found, error, isPlaceholderData } = look
   const isSettled = JSON.stringify(settled) === JSON.stringify(whole)
   const folder = folders.data?.find(({ id }) => id === choice.folder)
   const typed = sender.trim().toLowerCase()
@@ -144,7 +145,13 @@ export function useMailChoice(mailbox: string, feed?: Feed) {
     ...{ choice, sender, setSender, words, setWords, name, setName, busy, problem },
     folders: folders.data,
     found,
-    error: folders.error ?? error,
+    error,
+    /** Without the list of folders, the inbox can still be followed. */
+    folderError: error ? null : folders.error,
+    retry() {
+      if (error) void look.refetch()
+      if (folders.error) void folders.refetch()
+    },
     /** What is shown belongs to an earlier choice. */
     isLooking: !isSettled || isPlaceholderData || (!found && !error),
     /** A feed that is here already gets other emails than before. */
