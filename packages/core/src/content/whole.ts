@@ -1,6 +1,6 @@
 import { toHtml } from './html.ts'
 import { type Element, type Node, parseContent } from './nodes.ts'
-import { toText } from './text.ts'
+import { countWords, toText } from './text.ts'
 
 /** Below this many words, a feed most likely sends only the beginning of its articles. */
 export const teaserWords = 120
@@ -108,11 +108,12 @@ export function continueTeaser(
   const first = whole.findIndex((node) => !isSilent(node))
   const above = first > 0 ? whole.slice(0, first) : []
   const { lead, text } = withoutLead(first > 0 ? whole.slice(first) : whole, known)
+  const saysMore = (node: Node) => {
+    const line = toText([node])
+    return showsMore(node) || countWords(line) > 4 || /[.!?…。]\W*$/u.test(line)
+  }
   // Below a picture, it can be the caption.
-  const kept =
-    above.length > 0
-      ? lead
-      : lead.filter((node) => showsMore(node) || /[.!?…。]\W*$/u.test(toText([node])))
+  const kept = above.length > 0 ? lead : lead.filter(saysMore)
 
   let same = 0
   let count = 0

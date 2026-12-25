@@ -465,9 +465,10 @@ function dropAnchor(heading: Element) {
 function withCaption(children: Node[]): Node[] {
   const hasWords = (node: Node) => Boolean(wordsIn(node).trim())
   const isLoose = (node: Node) =>
-    typeof node === 'string' || !(isBlock(node) || /^(img|br|figcaption)$/.test(node.tag))
+    typeof node === 'string' || !(isBlock(node) || /^(img|figcaption)$/.test(node.tag))
   const isWord = (node: Node) =>
-    isLoose(node) && (typeof node === 'string' || (hasWords(node) && !holdsPicture(node)))
+    isLoose(node) &&
+    (typeof node === 'string' || node.tag === 'br' || (hasWords(node) && !holdsPicture(node)))
   const words = trim(children.filter(isWord))
   const others = children.filter((node) => !isWord(node))
   if (!words.some(hasWords) || others.length === 0) return children

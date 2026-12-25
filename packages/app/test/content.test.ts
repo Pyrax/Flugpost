@@ -1,6 +1,7 @@
-import { parseContent } from '@flugpost/core'
+import { type Article, parseContent } from '@flugpost/core'
 import { expect, test } from 'vitest'
 import { toHtml } from '../../core/src/content/html.ts'
+import { isComic, readParts } from '../src/article.ts'
 import { wordsBelow } from '../src/content.ts'
 import { comicOf, withoutImage } from '../src/photo.ts'
 
@@ -43,4 +44,22 @@ test('knows a comic, and writes what stands in the title of its picture below it
   expect(read(comic.replace(/title="[^"]+"/, 'title="IMG_2034"'))).toHaveLength(1)
   expect(read(`${comic}<p>And a text.</p>`)).toBeUndefined()
   expect(read('')).toBeUndefined()
+})
+
+test('keeps a picture where it is when the website has a text for it', () => {
+  const picture = '<img src="https://a.example/harbour.jpg">'
+  const line = '<p>The harbour of the town was closed on Tuesday after a storm.</p>'
+  const article = {
+    title: 'Closed',
+    url: 'https://a.example/1',
+    imageUrl: 'https://a.example/harbour.jpg',
+    excerpt: 'The harbour of the town was closed on Tuesday after a storm.',
+    teaser: picture,
+    content: `<p>${picture}</p>${line}<p>It opens again soon.</p>`,
+    full: true,
+    editedAt: null,
+  } as unknown as Article
+  expect(isComic(article)).toBe(true)
+  const { start, rest } = readParts(article)
+  expect(toHtml([...start, ...rest])).toBe(`${picture}${line}<p>It opens again soon.</p>`)
 })
