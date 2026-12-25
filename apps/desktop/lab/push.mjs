@@ -328,7 +328,7 @@ await step('a tap opens an article that the phone does not have yet', async () =
     'the article is not there',
   )
 })
-await step('with the app open, it makes no sound', async () => {
+await step('with the app open, it comes once', async () => {
   const since = await publish('A rocket over the open app', 'Everyone looks up.')
   log('seconds', await arrives('over the open app', since, 120))
   const record =
