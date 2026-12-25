@@ -18,6 +18,10 @@ export const readersOf = (db: Db, id: string) =>
     [id],
   )
 
+/** Someone can only mark what one of their feeds brought, or what they kept. It takes the person twice. */
+export const isReachable = `(EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = ? AND s.feed_id = a.feed_id)
+  OR EXISTS (SELECT 1 FROM marks k WHERE k.user_id = ? AND k.article_id = a.id))`
+
 /** Another reader exports the title of a feed also when nobody gave it a name. */
 export const forgetOldNames = (readers: Reader[], id: string, title: string): Statement[] =>
   readers

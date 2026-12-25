@@ -48,7 +48,7 @@
   }
   .brand {
     font-weight: 700;
-    font-size: 1.25rem;
+    font-size: min(1.25rem, 8.5vw);
   }
 
   /* A band above lists and pages */

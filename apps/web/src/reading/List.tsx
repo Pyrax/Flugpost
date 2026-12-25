@@ -4,7 +4,8 @@ import { inputOf, onlyUnread, useNewer } from '@flugpost/app/lists'
 import { plainRow } from '@flugpost/app/settings'
 import { shown } from '@flugpost/app/shown'
 import type { ArticleRow } from '@flugpost/core'
-import { Fragment, useEffect, useMemo, useRef } from 'react'
+import { Fragment, Suspense, useEffect, useMemo, useRef } from 'react'
+import { StoppedFeed } from '../app/parts.tsx'
 import { cameBack, isIncoming, type Route } from '../app/router.ts'
 import { Pointed } from '../mouse/late.tsx'
 import { Loading, Problem, Spinner } from '../ui/index.tsx'
@@ -113,6 +114,11 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
           <Problem error={list.error} retry={() => void list.refetch()} />
         ) : (
           articles.length === 0 && <NothingHere route={route} />
+        )}
+        {route.view === 'feed' && articles.length > 0 && (
+          <Suspense>
+            <StoppedFeed id={route.id ?? ''} />
+          </Suspense>
         )}
         {articles.map((article, index) => {
           const name = showDays ? dayName(article.publishedAt) : ''

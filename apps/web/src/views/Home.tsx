@@ -2,13 +2,13 @@ import { useClient, useData } from '@flugpost/app/data'
 import { wantedFolder } from '@flugpost/app/folders'
 import { keepStill, renewHome, useHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
-import { useEmptyReason, useRefresh } from '@flugpost/app/lists'
+import { useEmptyReason } from '@flugpost/app/lists'
 import { shown } from '@flugpost/app/shown'
 import { memo, useEffect, useLayoutEffect } from 'react'
 import { finishMoves } from '../app/moves.ts'
 import { cameBack, navigate, returnTo } from '../app/router.ts'
 import { PullToRefresh } from '../reading/Pulls.tsx'
-import { Broken, Fetching, Newer, openFeeds } from '../reading/trouble.tsx'
+import { Broken, Fetching, Newer, useRefreshHere } from '../reading/trouble.tsx'
 import type { ThemeModule } from '../themes/types.ts'
 import { Button, Empty, Loading, Problem } from '../ui/index.tsx'
 
@@ -30,10 +30,8 @@ function useRenewal() {
     let left = Date.now()
     const onChange = () => {
       if (document.hidden) left = Date.now()
-      else if (Date.now() - left > 5 * 60_000 && !homePage()?.scrollTop) {
-        void client.call('home.visit', {}).catch(() => {})
+      else if (Date.now() - left > 5 * 60_000 && !homePage()?.scrollTop)
         void renewHome(client).catch(() => {})
-      }
     }
     document.addEventListener('visibilitychange', onChange)
     return () => document.removeEventListener('visibilitychange', onChange)
@@ -127,7 +125,7 @@ export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme:
 })
 
 function Nothing() {
-  const refresh = useRefresh(openFeeds)
+  const refresh = useRefreshHere()
   const { isWaiting, broken } = useEmptyReason({ view: 'home' })
   const { data: feeds } = useData('feeds.list')
   const hasFeeds = feeds?.feeds.length !== 0

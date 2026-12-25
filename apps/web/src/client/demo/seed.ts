@@ -307,6 +307,7 @@ export async function openDemo(db: Db, kept?: Pick<Kept, 'started' | 'saved'>): 
     renew: () =>
       changed(
         'articles',
+        'lists',
         'feeds',
         'rules',
         'notices',

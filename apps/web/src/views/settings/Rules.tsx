@@ -13,6 +13,7 @@ import type { Article, Rule } from '@flugpost/core'
 import { BellRing, Ellipsis, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { askToNotify } from '../../app/notify.ts'
+import { Choices } from '../../ui/Choices.tsx'
 import {
   Button,
   Checkbox,
@@ -26,9 +27,9 @@ import {
 } from '../../ui/index.tsx'
 import { Menu } from '../../ui/menu.tsx'
 import { once } from '../../ui/once.ts'
-import { Section } from './parts.tsx'
+import { inSight, Section } from './parts.tsx'
 
-/** Opens when someone starts a rule from an article. */
+/** Opens when someone starts a rule outside of this page, mostly from an article. */
 export function RuleAboutArticle() {
   const now = ruleAbout.use()
   if (!now) return null
@@ -141,7 +142,9 @@ function EditRule({
           placeholder={t('For example {words}', { words: t(ruleKinds[kind].example) })}
           hint={
             form.problem ? (
-              <span className="text-alert">{form.problem}</span>
+              <span ref={inSight} role="alert" className="text-alert">
+                {form.problem}
+              </span>
             ) : (
               <>
                 {form.found || t('Separate several with commas. A word also finds its plural.')}
@@ -209,8 +212,8 @@ function EditRule({
             <summary className="cursor-pointer font-semibold text-[0.9375rem]">
               {where.length === 0 ? t('In every feed') : t('Only in chosen feeds')}
             </summary>
-            <div className="choices mt-2">
-              {form.places.map(({ id, name, isFolder }) => (
+            <Choices items={form.places} nameOf={({ name }) => name}>
+              {({ id, name, isFolder }) => (
                 <Checkbox
                   key={id}
                   checked={where.includes(id)}
@@ -220,8 +223,8 @@ function EditRule({
                 >
                   <span className={cx(isFolder && 'font-semibold')}>{name}</span>
                 </Checkbox>
-              ))}
-            </div>
+              )}
+            </Choices>
           </details>
         )}
         {kind === 'alert' && (

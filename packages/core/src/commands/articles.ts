@@ -9,6 +9,7 @@ import { type Context, command, UserError } from '../context.ts'
 import { type Db, first, type Put, parameters } from '../db.ts'
 import { mayShow } from '../http.ts'
 import { allowedBy, isMail, isNoMail, mayLeave } from '../mail/privacy.ts'
+import { isReachable } from '../readers.ts'
 import { findsOnlyKept, searchHelp, searchSql } from '../search.ts'
 import { readSettings, type Settings } from '../settings.ts'
 import { editedAt, hereAt, readTextAt, sameTextAt } from '../versions.ts'
@@ -146,12 +147,13 @@ const scope = z.object({
     .optional()
     .describe(`Search in titles, texts and names of outlets. ${searchHelp}`),
 })
-type Scope = z.output<typeof scope> & { savedSince?: number; isForOthers?: boolean }
+type Scope = z.output<typeof scope> & { savedSince?: number; ids?: string[]; isForOthers?: boolean }
 
 /** The WHERE part of a list, for the article alias `a` and its marks alias `m`. */
 function where(input: Scope, userId: string, put: Put, a = 'a', m = 'm'): string {
-  const { view, feedId, folderId, query, isForOthers } = input
+  const { view, feedId, folderId, query, ids, isForOthers } = input
   return [
+    ids && `${a}.id IN (SELECT value FROM json_each(${put(JSON.stringify(ids))}))`,
     isForOthers && mayLeave(a, put(userId)),
     `ifnull(${m}.muted, 0) = 0`,
     findsKept(input) &&
@@ -191,6 +193,8 @@ const joins = (input: Scope, userId: string, put: Put, a = 'a', m = 'm') =>
   } ON ${m}.user_id = ${put(userId)} AND ${m}.article_id = ${a}.id`
 
 const listInput = scope.extend({
+  ids: z.array(z.string()).max(200).optional().describe('Only these articles'),
+  order: z.enum(['newest', 'oldest']).optional().describe('Leave out for the one of the settings'),
   limit: z.number().int().min(1).max(200).default(50),
   cursor: z.string().optional().describe('The cursor of the previous page'),
   since: z
@@ -198,6 +202,11 @@ const listInput = scope.extend({
     .int()
     .optional()
     .describe('Only articles published after this time in milliseconds'),
+  until: z
+    .number()
+    .int()
+    .optional()
+    .describe('Only articles published up to this time in milliseconds'),
   arrivedSince: z
     .number()
     .int()
@@ -225,13 +234,15 @@ const list = command({
     wishes.set(db, known)
     // Settings rarely change, so the list is asked for together with them. If they did, it is asked for again.
     const guess = known.get(userId) ?? { order: 'newest', mergeStories: true }
+    const page = (wish: Wishes) =>
+      readPage(db, userId, input, { ...wish, order: input.order ?? wish.order })
     const [{ order, mergeStories }, early] = await Promise.all([
       readSettings(db, userId),
-      readPage(db, userId, input, guess),
+      page(guess),
     ])
     known.set(userId, { order, mergeStories })
     const isRight = guess.order === order && guess.mergeStories === mergeStories
-    const rows = isRight ? early : await readPage(db, userId, input, { order, mergeStories })
+    const rows = isRight ? early : await page({ order, mergeStories })
     const last = rows.length > input.limit ? rows[input.limit - 1] : undefined
     return {
       articles: rows.slice(0, input.limit).map(toRow),
@@ -250,7 +261,7 @@ function readPage(
 ): Promise<RawRow[]> {
   const [way, past] = order === 'oldest' ? (['ASC', '>'] as const) : (['DESC', '<'] as const)
   const { params, put } = parameters()
-  const isMerged = mergeStories && !input.feedId && !input.query && !isKept(input)
+  const isMerged = mergeStories && !input.feedId && !input.query && !input.ids && !isKept(input)
   const place = input.view === 'bookmarks' ? 'm.bookmarked_at' : 'a.published_at'
   const page = () => {
     let sql = `SELECT ${columnsFor(put(userId))}, ${place} AS place FROM articles a ${joins(input, userId, put)} ${aiJoin(put(userId))}
@@ -258,6 +269,7 @@ function readPage(
     if (input.savedSince)
       sql += ` AND m.saved_at > ${put(input.savedSince)} AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`
     if (input.since) sql += ` AND a.published_at > ${put(input.since)}`
+    if (input.until) sql += ` AND a.published_at <= ${put(input.until)}`
     if (input.arrivedSince) sql += ` AND a.fetched_at > ${put(input.arrivedSince)}`
     // Show a story once, through its newest article in this list.
     // Naming "m" makes SQLite look at the read mark first, which is much cheaper than looking for the whole story.
@@ -441,10 +453,6 @@ async function changeOf(
   }
   return { change, isStart: isStart === 1 && change.isTranslation }
 }
-
-/** Someone can only mark what one of their feeds brought, or what they kept. It takes the person twice. */
-const isReachable = `(EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = ? AND s.feed_id = a.feed_id)
-  OR EXISTS (SELECT 1 FROM marks k WHERE k.user_id = ? AND k.article_id = a.id))`
 
 /** Returns since when it is a bookmark. */
 export async function assertKnown({ db, userId }: Pick<Context, 'db' | 'userId'>, id = '') {

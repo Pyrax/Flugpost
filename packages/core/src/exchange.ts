@@ -16,7 +16,7 @@ import {
   stateKey,
 } from './places.ts'
 import { markOldRead } from './readers.ts'
-import { readValue, saveValue } from './settings.ts'
+import { readSettings, readValue, saveValue } from './settings.ts'
 import { checkSnapshot, type Snapshot, takeSnapshot } from './snapshot.ts'
 import { mergeSnapshot } from './sync.ts'
 
@@ -242,7 +242,10 @@ async function ownFiles(context: Context, anew = false) {
   return { large: `flugpost-${id}.json`, small: `flugpost-${id}new.json` }
 }
 
-/** Takes over what changed elsewhere. New mute rules then also count for the articles that are here. */
+/**
+ * Takes over what changed elsewhere. New mute rules then also count for the articles that are here. Lists are only
+ * loaded again when something else belongs into them, not when an article was read.
+ */
 export async function bringIn(
   context: Context,
   snapshot: Snapshot,
@@ -251,21 +254,28 @@ export async function bringIn(
   const { db, userId, changed } = context
   if (isEmpty(snapshot)) return
   const visited = async () =>
-    (
-      await db.all<{ id: string }>(
-        `SELECT s.feed_id AS id FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
+    new Map(
+      (
+        await db.all<{ id: string; folder: string | null }>(
+          `SELECT s.feed_id AS id, s.folder_id AS folder FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
           WHERE s.user_id = ? AND s.deleted = 0 AND f.fetched_at IS NOT NULL`,
-        [userId],
-      )
-    ).map(({ id }) => id)
-  const known = new Set(await visited())
+          [userId],
+        )
+      ).map(({ id, folder }) => [id, folder]),
+    )
+  const known = await visited()
+  const old = await readSettings(db, userId)
   const hasNews = await mergeSnapshot(context, snapshot, restores)
+  const followed = await visited()
   // Someone else on this server follows the feed for long, so its first visit is over.
   if (hasNews)
-    for (const id of await visited()) if (!known.has(id)) await markOldRead(context, id, userId)
+    for (const id of followed.keys()) if (!known.has(id)) await markOldRead(context, id, userId)
   // Also without news, because the app may have been closed before this was done the last time.
   await applyMutes(context)
   if (!hasNews) return
+  const { order, mergeStories } = await readSettings(db, userId)
+  const isMoved = [...known].some(([id, folder]) => followed.get(id) !== folder)
+  if (isMoved || order !== old.order || mergeStories !== old.mergeStories) changed('lists')
   // What comes back is no recent change, so the other devices only learn of it when they are told everything.
   if (restores)
     await db.run(

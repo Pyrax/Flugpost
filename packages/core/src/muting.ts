@@ -289,7 +289,7 @@ export async function applyMutes(context: Context): Promise<{ hidden: number; ba
     })),
   )
   await saveValue(context, appliedKey, applied)
-  if (changes.length > 0) changed('articles', 'feeds')
+  if (changes.length > 0) changed('articles', 'feeds', 'lists')
   const hidden = changes.filter(({ muted }) => muted).length
   return { hidden, back: changes.length - hidden }
 }
@@ -298,11 +298,12 @@ export async function applyMutes(context: Context): Promise<{ hidden: number; ba
 export async function tryRule(
   context: Context,
   spec: RuleSpec,
+  kind?: string,
 ): Promise<{ count: number; titles: string[] }> {
   const titles: string[] = []
   let count = 0
   for await (const article of recent(context, 7, roughly([spec], context.userId))) {
-    if (!matches(spec, targetOf(article))) continue
+    if ((kind === 'mute' && article.isKept) || !matches(spec, targetOf(article))) continue
     count++
     if (titles.length < 3) titles.push(article.newTitle ?? article.title)
   }

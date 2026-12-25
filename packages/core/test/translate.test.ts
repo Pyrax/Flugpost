@@ -123,6 +123,13 @@ test('shows a translation paragraph by paragraph, below a title that is there fi
   expect(asked[0]?.system).toContain('Use “du”.')
   expect(titleThen).toBe('Schwimmbad schließt')
   expect(article.title).toBe('Schwimmbad schließt')
+  // What someone copies by hand is the version they see. The files that write themselves keep the original text.
+  const copy = async (version?: 'ai' | 'original') =>
+    (await client.call('markdown.get', { articleId: article.id, version })).content
+  expect(await copy('ai')).toMatch(/^# Schwimmbad schließt$[\s\S]*Für die Reparatur fehlt/m)
+  expect(await copy('original')).toMatch(/^# Pool closes$[\s\S]*The council of the city/m)
+  expect(await copy('original')).not.toContain('ai_model')
+  expect(await copy()).toMatch(/^# Schwimmbad schließt$[\s\S]*The council of the city/m)
   expect(article.change).toMatchObject({
     content: paragraphs.join('\n\n'),
     originalTitle: 'Pool closes',

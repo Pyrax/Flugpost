@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { type Feed, type Folder, isSameName } from '../commands/feeds.ts'
+import type { Feed } from '../commands/feeds.ts'
+import { type Folder, isSameName } from '../commands/folders.ts'
 import { type Versions, wholeArticle } from '../commands/whole.ts'
 import { toMarkdown } from '../content/markdown.ts'
 import { parseContent } from '../content/nodes.ts'

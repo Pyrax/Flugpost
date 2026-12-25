@@ -41,7 +41,7 @@ const dropped = new Set(
 const tableParts = new Set(['table', 'tbody', 'thead', 'tfoot', 'tr', 'td', 'th'])
 /** Only what an article needs of each. */
 const keep = (element: Element) =>
-  ['href', 'src', 'alt', 'width', 'height', 'lang']
+  ['href', 'src', 'alt', 'width', 'height', 'lang', 'id', 'name']
     .map((key) => {
       const value = element.getAttribute(key)
       return value ? ` ${key}="${escapeHtml(value)}"` : ''
@@ -52,17 +52,20 @@ interface Reading {
   html: string
   /** The line that mail programs show below the subject. */
   preview: string
+  /** Pictures came along with the email. They are not loaded, so only their descriptions are here. */
+  hasPictures: boolean
 }
 
 /** Emails are built from tables. Only those that hold a table stay one, such as the items of an order. */
 export function readDesign(source: string): Reading {
   if (!isSensible(source, deepest, mostTags))
-    return { html: readPlain(htmlToText(source)), preview: '' }
+    return { html: readPlain(htmlToText(source)), preview: '', hasPictures: false }
   // Mail servers and programs put things before and behind the page, and a page has only one beginning.
   const { document } = parseHTML(
     `<html>${source.replace(/<!doctype[^<>]*>|<\/?html(\s[^<>]*)?>/gi, '')}</html>`,
   )
   let preview = ''
+  let hasPictures = false
   let html = ''
   const inside = (element: Element) => {
     for (const child of element.childNodes) write(child as unknown as Node)
@@ -74,8 +77,23 @@ export function readDesign(source: string): Reading {
   }
   const writeImage = (image: Element) => {
     if (isTiny(image)) return
-    html += isIcon(image) ? escapeHtml(image.getAttribute('alt') ?? '') : `<img${keep(image)}>`
+    const about = escapeHtml(image.getAttribute('alt') ?? '')
+    const source = image.getAttribute('src')?.trim() ?? ''
+    if (isIcon(image)) html += about
+    else if (/^https?:/i.test(source)) html += `<img${keep(image)}>`
+    else {
+      html += ` ${about} `
+      hasPictures ||= /^(cid|data):/i.test(source)
+    }
   }
+  const places = new Set(
+    [...document.querySelectorAll('[id], [name]')].flatMap((place) => [
+      place.getAttribute('id'),
+      place.getAttribute('name'),
+    ]),
+  )
+  /** Leads to a place that this email does not have. */
+  const isDead = (link: string) => link.startsWith('#') && !places.has(link.slice(1))
   function write(node: Node) {
     if (node.nodeType === 3) html += escapeHtml(node.textContent ?? '')
     if (node.nodeType !== 1) return
@@ -85,9 +103,16 @@ export function readDesign(source: string): Reading {
     // Outlook has names of its own for things that nobody else knows.
     if (name === 'body' || /[^a-z0-9]/.test(name)) return inside(element)
     if (isHidden(element)) preview ||= plain(element.textContent ?? '')
-    else if (name === 'img') writeImage(element)
+    else writeTag(element, name)
+  }
+  function writeTag(element: Element, name: string) {
+    if (name === 'img') writeImage(element)
     else if (name === 'br' || name === 'hr') html += `<${name}>`
-    else if (tableParts.has(name) && !isInTable(element)) wrap(element, 'div')
+    else if (isDead(element.getAttribute('href') ?? '')) inside(element)
+    // On a website, both are for searching and signing up. In an email, a form can stand around all of the text.
+    else if (name === 'button') inside(element)
+    else if (name === 'form' || (tableParts.has(name) && !isInTable(element)))
+      wrap(element, 'div', keep(element))
     else wrap(element, name, keep(element))
   }
   const tables = new Map<Element, boolean>()
@@ -99,7 +124,7 @@ export function readDesign(source: string): Reading {
     return known
   }
   inside(document.documentElement as unknown as Element)
-  return { html: safe(html), preview }
+  return { html: safe(html), preview, hasPictures }
 }
 
 /** Rows that all have the same columns, and nothing in them but text. */

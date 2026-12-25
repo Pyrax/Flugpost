@@ -67,6 +67,7 @@ test('short rounds tell what is there, also when a website does not answer or th
   )
   for (const url of [alpha, beta]) await client.call('feeds.add', { url })
   await client.call('settings.update', { notifications: { enabled: true } })
+  await engine.tick()
   hangs = true
   for (const title of ['Night trains return', 'A station gets its clock back']) {
     web[alpha] = rss('Alpha', [{ title }])

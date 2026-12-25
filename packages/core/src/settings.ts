@@ -170,9 +170,7 @@ const settingsSchema = z.object({
       home: z
         .boolean()
         .default(true)
-        .describe(
-          'The front page shows the beginning of the newest one by an AI until it was seen',
-        ),
+        .describe('The front page shows the beginning of the newest one by an AI'),
     })
     .prefault({})
     .describe('Summaries written on a schedule'),

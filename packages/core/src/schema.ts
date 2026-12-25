@@ -261,6 +261,8 @@ export const migrations: string[][] = [
       WHERE options ->> 'aside'`,
     forwardTrigger('subscriptions', 'aside'),
   ],
+  // When this device saw a feed for the first time. What was in it by then is its past and no news.
+  ['ALTER TABLE feeds ADD COLUMN first_at INTEGER'],
 ]
 
 async function versionOf(db: Db): Promise<number> {
@@ -271,8 +273,11 @@ async function versionOf(db: Db): Promise<number> {
 }
 
 export async function migrate(db: Db): Promise<void> {
-  await db.run('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)')
-  const current = await versionOf(db)
+  // Where nothing more can be stored, even a table that is there may not be created, and people can still read.
+  const current = await versionOf(db).catch(async () => {
+    await db.run('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)')
+    return versionOf(db)
+  })
   for (const [index, statements] of migrations.entries()) {
     const version = index + 1
     if (version <= current) continue

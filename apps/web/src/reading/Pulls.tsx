@@ -1,10 +1,9 @@
 import { t } from '@flugpost/app/language'
-import { useRefresh } from '@flugpost/app/lists'
 import { ArrowUp, RefreshCw } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { wait } from '../app/wait.ts'
 import { usePull } from '../ui/pull.ts'
-import { openFeeds } from './trouble.tsx'
+import { useRefreshHere } from './trouble.tsx'
 
 /** Checks the feeds for whoever pulls a page down over its top. */
 export function PullToRefresh({
@@ -18,7 +17,7 @@ export function PullToRefresh({
   feed?: string
 }) {
   const sign = useRef<HTMLDivElement>(null)
-  const refresh = useRefresh(openFeeds)
+  const refresh = useRefreshHere()
   const [busy, setBusy] = useState(false)
   usePull({
     sign,

@@ -1,6 +1,16 @@
 import { UserError } from '../context.ts'
 import { type Part, readStructure } from './structure.ts'
-import { inTime, Lines, lettersOf, type Piece, readTokens, type Token, type Wire } from './wire.ts'
+import {
+  ended,
+  inTime,
+  Lines,
+  lettersOf,
+  type Piece,
+  readTokens,
+  type Token,
+  TooLate,
+  type Wire,
+} from './wire.ts'
 import { bytesOf, folderName, inLine, quoted, readHeader } from './words.ts'
 
 /**
@@ -19,6 +29,8 @@ export interface Mailbox {
   structures(uids: number[]): Promise<Map<number, Part | undefined>>
   /** The part with this path of several emails, or at least its beginning. */
   parts(uids: number[], path: string, size: number): Promise<Map<number, Uint8Array>>
+  /** Emails of the open folder that the server did not hand out, and what it said. */
+  refused: Map<number, UserError>
   close(): void
 }
 
@@ -47,16 +59,20 @@ export interface Head {
 /** Folders that nobody wants to read news from. */
 const useless = /\\(noselect|nonexistent|drafts|sent|trash|junk)\b/i
 
-export async function openMailbox(wire: Wire, user: string, password: string): Promise<Mailbox> {
-  const run = talkOver(wire)
-  try {
-    await run.greeting()
-    await signIn(run, user, password)
-  } catch (error) {
-    wire.close()
-    throw error
-  }
+/** `connect` is for another connection to the same server, see `stayIn`. */
+export async function openMailbox(
+  wire: Wire,
+  user: string,
+  password: string,
+  connect: () => Promise<Wire>,
+): Promise<Mailbox> {
+  const { run, open, fetch, close } = await stayIn(wire, connect, (run) =>
+    signIn(run, user, password),
+  )
+  const refused: Mailbox['refused'] = new Map()
+  const fetchEach = (uids: number[], wanted: string) => fetchAll(fetch, refused, uids, wanted)
   return {
+    refused,
     async folders() {
       const answers = await run('LIST "" "*"')
       return answers.flatMap(({ name, tokens }): MailFolder[] => {
@@ -69,11 +85,8 @@ export async function openMailbox(wire: Wire, user: string, password: string): P
       })
     },
     async open(folder) {
-      const answers = await run('EXAMINE ', quoted(folder)).catch((error) => {
-        if (error instanceof Refusal)
-          throw new UserError('The mailbox no longer has this folder. Choose another one.')
-        throw error
-      })
+      refused.clear()
+      const answers = await open(folder)
       const lines = answers.map(({ line }) => line)
       const find = (pattern: RegExp) =>
         lines.map((line) => pattern.exec(line)?.[1]).find((found) => found !== undefined)
@@ -92,17 +105,21 @@ export async function openMailbox(wire: Wire, user: string, password: string): P
     },
     async heads(emails) {
       const wanted = '(UID INTERNALDATE RFC822.SIZE ENVELOPE)'
-      if ('uids' in emails) {
-        if (emails.uids.length === 0) return []
-        return headsIn(await run(`UID FETCH ${rangesOf(emails.uids)} ${wanted}`))
-      }
+      if ('uids' in emails) return headsIn(await fetchEach(emails.uids, wanted))
       const { newest, count } = emails
       if (count === 0) return []
-      return headsIn(await run(`FETCH ${Math.max(1, count - newest + 1)}:* ${wanted}`))
+      const places = `${Math.max(1, count - newest + 1)}:*`
+      try {
+        return headsIn(await fetch(`FETCH ${places} ${wanted}`))
+      } catch (error) {
+        if (!(error instanceof Refusal)) throw error
+        const heads = headsIn(await fetchEach(numbersIn(await run(`UID SEARCH ${places}`)), wanted))
+        if (heads.length === 0) throw error
+        return heads
+      }
     },
     async structures(uids) {
-      if (uids.length === 0) return new Map()
-      const answers = await run(`UID FETCH ${rangesOf(uids)} (UID BODYSTRUCTURE)`)
+      const answers = await fetchEach(uids, '(UID BODYSTRUCTURE)')
       return new Map(
         factsIn(answers).map((facts) => [
           Number(facts.get('UID')),
@@ -111,7 +128,7 @@ export async function openMailbox(wire: Wire, user: string, password: string): P
       )
     },
     async parts(uids, path, size) {
-      const answers = await run(`UID FETCH ${rangesOf(uids)} (UID BODY.PEEK[${path}]<0.${size}>)`)
+      const answers = await fetchEach(uids, `(UID BODY.PEEK[${path}]<0.${size}>)`)
       return new Map(
         factsIn(answers).flatMap((facts) => {
           const [, content = null] = [...facts].find(([name]) => name.startsWith('BODY[')) ?? []
@@ -121,11 +138,75 @@ export async function openMailbox(wire: Wire, user: string, password: string): P
         }),
       )
     },
-    close() {
-      // Politeness that nobody waits for.
-      void inTime(run('LOGOUT'), 2000)
-        .catch(() => {})
-        .then(() => wire.close())
+    close,
+  }
+}
+
+/** When connections end so often, the emails are not the reason. Finding one among 500 takes eleven. */
+const mostEnds = 12
+
+/**
+ * Some servers hang up over an email that they cannot hand out, instead of saying no to it. So this goes on with another
+ * connection, and the end of the last one counts as a no.
+ */
+async function stayIn(
+  first: Wire,
+  connect: () => Promise<Wire>,
+  enter: (run: Run) => Promise<void>,
+) {
+  let folder = ''
+  let ends = 0
+  let isLeft = false
+  const begin = async (wire: Wire) => {
+    const run = talkOver(wire)
+    try {
+      await run.greeting()
+      await enter(run)
+    } catch (error) {
+      wire.close()
+      throw error
+    }
+    return { wire, run }
+  }
+  let line = await begin(first)
+  const examine = () =>
+    line.run('EXAMINE ', quoted(folder)).catch((error) => {
+      if (error instanceof Refusal)
+        throw new UserError('The mailbox no longer has this folder. Choose another one.')
+      throw error
+    })
+  const close = () => {
+    isLeft = true
+    const { wire, run } = line
+    // Politeness that nobody waits for.
+    void inTime(run('LOGOUT'), 2000)
+      .catch(() => {})
+      .then(() => wire.close())
+  }
+  return {
+    close,
+    run: (...command: Command) => line.run(...command),
+    open(name: string) {
+      folder = name
+      ends = 0
+      return examine()
+    },
+    async fetch(command: string): Promise<Answer[]> {
+      try {
+        return await line.run(command)
+      } catch (error) {
+        // A server that says nothing would only keep everyone waiting again.
+        if (error instanceof Refusal || error instanceof TooLate || isLeft || ++ends > mostEnds)
+          throw error
+        line.wire.close()
+        line = await begin(await connect())
+        if (isLeft) {
+          close()
+          throw error
+        }
+        await examine()
+        throw new Refusal(error instanceof UserError ? error.message : ended)
+      }
     },
   }
 }
@@ -142,7 +223,10 @@ interface Answer {
   tokens(): Token[]
 }
 
-type Run = ((...command: (string | { long: string })[]) => Promise<Answer[]>) & {
+/** Texts that do not fit on a line are sent on their own. */
+type Command = (string | { long: string })[]
+
+type Run = ((...command: Command) => Promise<Answer[]>) & {
   greeting(): Promise<void>
 }
 
@@ -152,7 +236,7 @@ function talkOver(wire: Wire): Run {
   let count = 0
   let last: Promise<unknown> = Promise.resolve()
 
-  async function ask(command: (string | { long: string })[]): Promise<Answer[]> {
+  async function ask(command: Command): Promise<Answer[]> {
     const tag = `a${++count}`
     const answers: Answer[] = []
     lines.begin()
@@ -167,8 +251,7 @@ function talkOver(wire: Wire): Run {
           if (state.toUpperCase() !== 'OK') throw new Refusal(text.join(' ').slice(0, 2000))
           return
         }
-        if (/^\* BYE\b/i.test(line) && command[0] !== 'LOGOUT')
-          throw new UserError('The mail server ended the connection.')
+        if (/^\* BYE\b/i.test(line) && command[0] !== 'LOGOUT') throw new UserError(ended)
         answers.push(answerOf(line, pieces))
       }
     }
@@ -187,7 +270,7 @@ function talkOver(wire: Wire): Run {
     return answers
   }
 
-  const run = (...command: (string | { long: string })[]) => {
+  const run = (...command: Command) => {
     const mine = last.catch(() => {}).then(() => ask(command))
     last = mine
     return mine
@@ -258,10 +341,47 @@ const anyOf = (field: string, texts: string[]) =>
     ' ',
   ])
 
+/** Some servers end the list with a space. No email has the number 0. */
 const numbersIn = (answers: Answer[]): number[] =>
   answers.flatMap(({ name, line }) =>
-    name === 'SEARCH' ? line.split(' ').slice(2).map(Number).filter(Number.isInteger) : [],
+    name === 'SEARCH'
+      ? line
+          .split(' ')
+          .slice(2)
+          .map(Number)
+          .filter((uid) => Number.isInteger(uid) && uid > 0)
+      : [],
   )
+
+/** When a server refuses so many, the emails are not the reason. */
+const mostRefused = 50
+
+/**
+ * A server that cannot hand out one email refuses all that were asked for with it. So the others are asked for again in
+ * halves, until only those are missing that it also refuses alone.
+ */
+async function fetchAll(
+  fetch: (command: string) => Promise<Answer[]>,
+  refused: Mailbox['refused'],
+  uids: number[],
+  wanted: string,
+): Promise<Answer[]> {
+  if (uids.length === 0) return []
+  try {
+    return await fetch(`UID FETCH ${rangesOf(uids)} ${wanted}`)
+  } catch (error) {
+    if (!(error instanceof Refusal) || refused.size >= mostRefused) throw error
+    const half = Math.ceil(uids.length / 2)
+    if (half === uids.length) {
+      refused.set(uids[0] as number, error)
+      return []
+    }
+    return [
+      ...(await fetchAll(fetch, refused, uids.slice(0, half), wanted)),
+      ...(await fetchAll(fetch, refused, uids.slice(half), wanted)),
+    ]
+  }
+}
 
 /** 3,4,5,9 becomes 3:5,9. Servers limit how long a command may be. */
 export function rangesOf(uids: number[]): string {

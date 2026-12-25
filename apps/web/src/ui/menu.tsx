@@ -182,8 +182,12 @@ export function ActionList({
               disabled={item.disabled}
               className={cx('menu-item', item.danger && 'text-alert')}
               onClick={() => {
-                // The focus goes back to where it was before the action moves it.
-                if (!item.stays) menu.current?.close()
+                if (!item.stays) {
+                  // The focus goes back to where it was before the action moves it.
+                  menu.current?.close()
+                  // The event would come too late for an action that is done at once and leaves the page.
+                  onClose()
+                }
                 item.run()
               }}
             >

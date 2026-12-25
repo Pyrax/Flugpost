@@ -6,6 +6,7 @@ import { isMail } from '@flugpost/core/mail/privacy'
 import { type Platform, setPlatform } from '../app/platform.ts'
 import { isIphone } from '../app/shell.ts'
 import { ask } from './phone-native.ts'
+import { showPlayers } from './players.ts'
 
 type NoticeState = 'yes' | 'ask' | 'no'
 let notices: NoticeState = 'ask'
@@ -106,6 +107,7 @@ export function startPhone(): void {
   if (!isIphone) {
     addEventListener('voice', (event) => listenToAndroid(event as CustomEvent<string>))
     Object.assign(navigator, { share })
+    showPlayers(report)
     return
   }
   // A page that iOS had to load again reads nothing aloud yet, but the app may still do.

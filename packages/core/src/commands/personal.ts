@@ -7,6 +7,7 @@ import { bringIn } from '../exchange.ts'
 import { newId } from '../id.ts'
 import { mayAnnounce, saysOutside } from '../mail/privacy.ts'
 import { applyMutes, tryRule } from '../muting.ts'
+import { isNews } from '../notices.ts'
 import { isUsable, type RuleSpec, readSpec, ruleSpec } from '../rules.ts'
 import {
   readSettings,
@@ -32,7 +33,7 @@ const home = command({
     const visit = `(SELECT iif(? - (value ->> 'last') > ${visitGap}, value ->> 'last', value ->> 'since') FROM settings
       WHERE user_id = ? AND key = '${visitKey}')`
     // A feed that was just added brings its past along, which is not news, and neither is anything two days older.
-    const isNew = `(a.fetched_at > s.added_at + 60000 OR a.published_at > v.since) AND a.published_at > v.since - ${2 * day}`
+    const isNew = `(${isNews} OR a.published_at > v.since) AND a.published_at > v.since - ${2 * day}`
     const [unread, counts] = await Promise.all([
       first<{ count: number }>(
         db,
@@ -45,7 +46,7 @@ const home = command({
         `WITH v AS MATERIALIZED (SELECT before, ifnull(before, ?) AS since FROM (SELECT ${visit} AS before))
           SELECT v.before, n.* FROM v, (SELECT ifnull(sum(ifnull(m.read, 0) = 0), 0) AS fresh, count(*) AS arrived
           FROM v CROSS JOIN articles a CROSS JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
-          LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
+          CROSS JOIN feeds f ON f.id = a.feed_id LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
           WHERE a.fetched_at > v.since AND ${isNew} AND ifnull(m.muted, 0) = 0) n`,
         [at - day, at, userId, userId],
       ),
@@ -126,6 +127,7 @@ const updateSettings = command({
     if (statements.length > 0) await db.batch(statements)
     if (input.ai || input.digests) await forgetTrouble(context)
     changed('settings', 'articles')
+    if (input.order || input.mergeStories !== undefined) changed('lists')
     return readSettings(db, userId)
   },
 })
@@ -167,7 +169,7 @@ type RuleChange = Partial<Omit<Rule, 'spec'>> & { spec?: Partial<RuleSpec> }
 async function changedRule(context: Context, { id, spec: change, ...rest }: RuleChange) {
   const old = id ? (await listRules.run(context, {})).find((rule) => rule.id === id) : undefined
   const { kind = old?.kind, name = old?.name, enabled = old?.enabled ?? true } = rest
-  if (!kind || !name) throw new UserError('This rule no longer exists.', 404)
+  if (!kind || !name) throw new UserError('This alert or filter no longer exists.', 404)
   const sent = Object.entries(change ?? {}).filter(([, value]) => value !== undefined)
   const spec = ruleSpec.parse({ ...old?.spec, ...Object.fromEntries(sent) })
   const broken = spec.terms.find((term) => !isUsable(term))
@@ -211,9 +213,12 @@ const saveRule = command({
 const tryOutRule = command({
   summary: 'Tell which articles of the last week a rule would have found, without saving it',
   effect: 'read',
-  input: z.object({ spec: ruleSpec }),
-  run: (context, { spec }) =>
-    isEmpty(spec) ? Promise.resolve({ count: 0, titles: [] }) : tryRule(context, spec),
+  input: z.object({
+    spec: ruleSpec,
+    kind: ruleKind.optional().describe('With mute, only what the rule would really hide'),
+  }),
+  run: (context, { spec, kind }) =>
+    isEmpty(spec) ? Promise.resolve({ count: 0, titles: [] }) : tryRule(context, spec, kind),
 })
 
 const removeRule = command({
@@ -304,6 +309,7 @@ const importData = command({
     const snapshot = checkSnapshot(data, 'This is not a Flugpost export.')
     const before = await countKept(context)
     await bringIn(context, snapshot, true)
+    context.changed('lists')
     const after = await countKept(context)
     return {
       feeds: after.feeds - before.feeds,
