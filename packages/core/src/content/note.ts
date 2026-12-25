@@ -2,9 +2,19 @@ import { hasDense } from './dense.ts'
 import { fromMarkdown } from './markdown.ts'
 import { excerpt, toText } from './text.ts'
 
+/**
+ * Whoever writes below the last line means a new one, but Markdown would go on in the same line. Two spaces before the
+ * end keep them apart. Code shows its lines anyway.
+ */
+export const withLines = (note: string): string =>
+  note.replace(
+    /(`{3,}|~{3,})[\s\S]*?(?:\1|$)|(?<=\S[ \t]*)\n(?=[ \t]*\S)/g,
+    (found, isCode: string | undefined) => (isCode ? found : '  \n'),
+  )
+
 /** The words of a note as one line, without the signs of Markdown. A point stands for the end of a line. */
 const inOneLine = (note: string) =>
-  toText(fromMarkdown(note))
+  toText(fromMarkdown(withLines(note)))
     .replace(/(?<=\p{P})\n/gu, ' ')
     .replaceAll('\n', ' · ')
 
