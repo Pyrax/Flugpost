@@ -362,6 +362,8 @@ interface DigestState {
   /** Since when the AI could not be reached. */
   since?: number
   isDone: boolean
+  /** The time that was set then. */
+  at?: string
   /** The day before this one on which everything was written. */
   last?: string
 }
@@ -423,11 +425,13 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
   const before = await readValue<DigestState>(db, userId, 'device:digests')
   if (!before) {
     // Someone who starts at noon gets the first one tomorrow, not a minute after the first feed.
-    await keep({ date, failures: 0, isDone: time >= digests.at })
+    await keep({ date, failures: 0, isDone: time >= digests.at, at: digests.at })
     return false
   }
   const last = before.isDone ? before.date : before.last
-  const state = before.date === date ? before : { date, failures: 0, isDone: false, last }
+  // Whoever chooses a later time still gets today what is not written yet, as the page of summaries promises.
+  const isSame = before.date === date && !(before.isDone && before.at && digests.at > before.at)
+  const state = isSame ? before : { date, failures: 0, isDone: false, last }
   if (time < digests.at || state.isDone) return false
   const due = dueOn(digests, date, last)
   let wrote = false
@@ -467,6 +471,6 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
     await keep({ ...state, since, failures: isPatient ? failures : failures + 1 })
     throw error
   }
-  await keep({ ...state, isDone: true })
+  await keep({ ...state, isDone: true, at: digests.at })
   return wrote
 }

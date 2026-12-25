@@ -19,6 +19,16 @@ test('says when the next summary comes', () => {
   expect(scheduleLine({ ...digests, daily: false }, 'every', at(9))).toBe('None write themselves.')
 })
 
+test('does not promise a second one for the same day', () => {
+  const later = { ...digests, at: '20:00' }
+  expect(scheduleLine(later, 'every', at(9))).toBe('The next one comes today at 20:00.')
+  const written = ['day-2026-12-24']
+  expect(scheduleLine(later, 'every', at(9), written)).toContain('tomorrow')
+  const withTopic = { ...later, topics: ['Linux'] }
+  expect(scheduleLine(withTopic, 'every', at(9), written)).toContain('today')
+  expect(scheduleLine(withTopic, 'day', at(9), written)).toContain('tomorrow')
+})
+
 test('looks only at the kind that is shown', () => {
   expect(scheduleLine(digests, 'week', at(9))).toBe('Weekly ones are off.')
   const weekly = scheduleLine({ ...digests, weekly: true }, 'week', at(9))
