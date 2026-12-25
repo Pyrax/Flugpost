@@ -117,7 +117,7 @@ const snapshotSchema = z.object({
       z.tuple([
         z.string(),
         z.object({
-          /** Everything until then. */
+          /** Everything before then. */
           until: stamp,
           /** The names of those after it. */
           seen: z.array(z.string()),

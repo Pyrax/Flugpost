@@ -19,14 +19,23 @@ export const noted = (text: string) => ({
   isNoteJoined: false,
 })
 
-/** As the index of the search sees a word. */
+/** The index of the search knows only letters and digits, so C++, C# and emoji are looked up in the text itself. */
+export const hasSigns = (text: string) => /[\p{L}\p{N}][+#]/u.test(text)
+
+/** As that index sees a word. */
 const bare = (word: string) => word.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
-/** Where these words follow each other, the last one maybe only begun. */
-function placeOf(sought: string, text: string): number {
+/** What a search looks for: words that follow each other, the last one maybe only begun. */
+export interface Sought {
+  text: string
+  isUnfinished: boolean
+}
+
+/** Where that stands in a text, or -1. */
+function placeOf({ text: sought, isUnfinished }: Sought, text: string): number {
   const words = sought.match(/[\p{L}\p{N}]+/gu)?.map(bare) ?? []
-  // Without letters or without spaces, the search looks for the signs as they are.
-  if (words.length === 0 || hasDense(sought))
+  // Without letters, without spaces or in C++, the search looks for the signs as they are.
+  if (words.length === 0 || hasDense(sought) || hasSigns(sought))
     return text.toLowerCase().indexOf(sought.toLowerCase())
   const all = [...text.matchAll(/[\p{L}\p{N}]+/gu)].map(({ 0: word, index }) => ({
     word: bare(word),
@@ -36,19 +45,20 @@ function placeOf(sought: string, text: string): number {
   const found = all.find((_, at) =>
     words.every((word, step) => {
       const own = all[at + step]?.word
-      return step === last ? own?.startsWith(word) : own === word
+      return isUnfinished && step === last ? own?.startsWith(word) : own === word
     }),
   )
   return found?.index ?? -1
 }
 
 /** The place in a note where one of these words stands, or nothing. Two lines on a phone have to show it. */
-export function noteAround(note: string, words: string[]): string | undefined {
+export function noteAround(note: string, words: Sought[]): string | undefined {
   const isThere = (text: string) => words.map((word) => placeOf(word, text)).filter((at) => at >= 0)
   if (isThere(note).length === 0) return undefined
   const text = inOneLine(note)
   // Nowhere, when it is only in the address of a link.
   const at = Math.min(...isThere(text))
   if (at < 40 || at === Number.POSITIVE_INFINITY) return noteLine(note)
-  return `… ${excerpt(text.slice(text.indexOf(' ', at - 24) + 1), 240)}`
+  const space = text.indexOf(' ', at - 24)
+  return `… ${excerpt(text.slice(space < 0 || space > at ? at : space + 1), 240)}`
 }

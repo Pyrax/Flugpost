@@ -15,7 +15,7 @@ export interface Note {
   past: Past | null
 }
 
-/** Which texts a note has replaced, by their names. Everything until a certain time is known without a name. */
+/** Which texts a note has replaced, by their names. Everything before a certain time is known without a name. */
 export type Past = NonNullable<Snapshot['notes']>[number][1]
 type Part = [at: number, text: string]
 
@@ -98,24 +98,25 @@ function noteFrom(parts: Part[], at: number, until: number, names: Iterable<stri
   const isOne = parts.length === 1 && parts[0]?.[0] === at
   const own = new Set([...parts, [at, text] satisfies Part].map(nameOf))
   const seen = [...new Set(names)]
-    .filter((name) => !own.has(name) && name > `${startOf(until)}~`)
+    .filter((name) => !own.has(name) && name > startOf(until))
     .sort()
     .slice(-mostNames)
   const past = { until, seen, ...(!isOne && { parts }) }
   return { text, at, past: isOne && until === at && seen.length === 0 ? null : past }
 }
 
-const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+const wordsOf = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu))
 
 /**
- * Until when a note knows of everything. An older version does not say what its text was written on. When it has no word
- * of the note here, it was most likely written without having seen it.
+ * Until when a note knows of everything. An older version does not say what its text was written on. When the two have
+ * few words in common, it was most likely written without having seen the other one.
  */
 function untilOf(note: Note, other: Note): number {
   if (note.past) return note.past.until
-  const words = new Set(wordsOf(other.text))
+  const [words, others] = [wordsOf(note.text), wordsOf(other.text)]
+  const common = [...words].filter((word) => others.has(word)).length
   const isApart =
-    other.past && note.text && other.text && !wordsOf(note.text).some((word) => words.has(word))
+    other.past && note.text && other.text && 2 * common <= Math.min(words.size, others.size)
   return isApart ? 0 : note.at
 }
 
@@ -128,7 +129,7 @@ export function joined(here: Note, sent: Note): Note {
   const [until, sentUntil] = [untilOf(here, sent), untilOf(sent, here)]
   const isKept = (part: Part, by: Note, known: Set<string>, time: number) =>
     partsOf(by).some((own) => nameOf(own) === nameOf(part)) ||
-    !(part[0] <= time || known.has(nameOf(part)))
+    !(part[0] < time || known.has(nameOf(part)))
   const all = new Map([...partsOf(here), ...partsOf(sent)].map((part) => [nameOf(part), part]))
   const parts = withoutDoubles(
     [...all]
