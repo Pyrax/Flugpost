@@ -97,6 +97,15 @@ test('a server writes into no folder that a person names', async () => {
   ).rejects.toThrow()
 })
 
+test('a folder that cannot be written says why', async () => {
+  const full = 'The disk is full. Free some space and try again.'
+  const files = { ...sharedFiles().files, write: () => Promise.reject(full) } as Host['files']
+  const { client } = await setup(pages(), { files, kind: 'desktop' })
+  await expect(client.call('sync.connect', { kind: 'folder', folder: 'sync' })).rejects.toThrow(
+    full,
+  )
+})
+
 test('a feed that was removed stays away, also when an old device comes back later', async () => {
   const { files } = sharedFiles()
   const laptop = await setup(pages(), { files, kind: 'desktop' })
