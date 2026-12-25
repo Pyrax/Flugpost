@@ -40,6 +40,8 @@ interface Asked {
   byHand: boolean
   /** Why there is not more. It holds for a while, then the website is asked again. */
   note?: string
+  /** There was no network, so the answer only holds until there is one. */
+  wasOffline?: boolean
   at: number
 }
 const asked = store<ReadonlyMap<string, Asked>>(new Map())
@@ -74,7 +76,8 @@ async function load(client: Client, id: string): Promise<Article | undefined> {
     remember(id, isMissed ? { isLoading: false, byHand: true, note } : undefined)
     return whole
   } catch (error) {
-    remember(id, { isLoading: false, byHand: isAwaited(), note: messageOf(error) })
+    const wasOffline = !navigator.onLine
+    remember(id, { isLoading: false, byHand: isAwaited(), note: messageOf(error), wasOffline })
     return undefined
   }
 }
@@ -100,7 +103,7 @@ export async function lookForEdits(client: Client, { id }: Article): Promise<voi
         ? t('The website shows less of this article by now. The text you have stays.')
         : now.isEdited
           ? t('The website has edited this article.')
-          : t('The website has not edited this article.'),
+          : t('There is no newer version of this article.'),
     )
   } catch (error) {
     toast(messageOf(error), { tone: 'error' })
@@ -182,7 +185,8 @@ function useRenewal({ id, feedId, stale }: Article) {
   }, [stale, isWanted, client, id])
 }
 
-const isFresh = ({ isLoading, at }: Asked) => isLoading || at > Date.now() - 10 * 60_000
+const isFresh = ({ isLoading, wasOffline, at }: Asked) =>
+  isLoading || (at > Date.now() - 10 * 60_000 && !(wasOffline && navigator.onLine))
 
 /**
  * Many feeds send only a teaser. The rest comes from the website by itself, or on demand for people who want it so.

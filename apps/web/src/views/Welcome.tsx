@@ -45,6 +45,7 @@ export function Welcome({
               feeds={feeds}
               onNext={() => {
                 void visit()
+                void feeds.tidy()
                 toasts.set([])
                 setStep('look')
               }}

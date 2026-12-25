@@ -1,5 +1,4 @@
 import type { Article } from '@flugpost/core'
-import { shownText } from '@flugpost/core/content/whole'
 import { guessLanguage, langOf } from './content.ts'
 import { t } from './language.ts'
 import { inVersion, readsOriginal } from './original.ts'
@@ -179,10 +178,9 @@ export async function listenToArticle(article: Article): Promise<void> {
   const { id, change } = article
   const isAi = Boolean(change?.content) && !readsOriginal(id)
   const shown = change?.content ? inVersion(article, !isAi) : article
-  const { textOfHtml, textOfMarkdown } = texts ?? (await prepareToListen())
+  const { textOfArticle, textOfMarkdown } = texts ?? (await prepareToListen())
   const { title, excerpt } = shown
-  const text =
-    (isAi ? textOfMarkdown(change?.content ?? '') : textOfHtml(shownText(article))) || excerpt
+  const text = (isAi ? textOfMarkdown(change?.content ?? '') : textOfArticle(article)) || excerpt
   // One voice reads all of it, and could not say a title that AI wrote in another language.
   const isOther = !isAi && change && (guessLanguage(title) ?? '') !== guessLanguage(text)
   listen(

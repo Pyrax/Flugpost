@@ -280,7 +280,7 @@ function Others({ article, list }: { article: Article; list: Route }) {
             >
               <span className="wrap-anywhere text-muted text-sm">{names.get(other.feedId)}</span>
               <span
-                className="outside font-medium leading-snug"
+                className="outside wrap-anywhere font-medium leading-snug"
                 lang={guessLanguage(other.title) ?? langOf(article)}
                 dir="auto"
               >

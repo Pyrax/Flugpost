@@ -51,9 +51,12 @@ function Words({
     return isSaved
   }
   const field = useDraft('', async (text) => {
-    const words = new Set([...latest.current, ...text.split(',').map((word) => word.trim())])
-    words.delete('')
-    return words.size === latest.current.length || change([...words])
+    const words = [...latest.current]
+    // "coffee" is there already with "Coffee".
+    const isNew = (word: string) =>
+      word && !words.some((one) => one.toLowerCase() === word.toLowerCase())
+    for (const word of text.split(',').map((word) => word.trim())) if (isNew(word)) words.push(word)
+    return words.length === latest.current.length || change(words)
   })
   return (
     <div className="field py-3">
@@ -62,13 +65,13 @@ function Words({
         {value.map((word) => (
           <span
             key={word}
-            className="inline-flex items-center rounded-ui bg-raised ps-3 text-[0.9375rem]"
+            className="wrap-anywhere inline-flex max-w-full items-center rounded-ui bg-raised ps-3 text-[0.9375rem]"
           >
             {word}
             <button
               type="button"
               aria-label={t('Remove {name}', { name: word })}
-              className="grid size-8 place-items-center"
+              className="grid size-8 flex-none place-items-center"
               onClick={() => void change(latest.current.filter((entry) => entry !== word))}
             >
               <X className="size-3.5" />
@@ -377,6 +380,7 @@ export function Data() {
                   'It is added to what is here, and what you removed since then comes back. Where both know the same thing, the newer one wins.',
                 ),
                 action: t('Import'),
+                isSafe: true,
               })
               if (yes) await importAll(data)
             }}

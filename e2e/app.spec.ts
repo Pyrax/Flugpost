@@ -533,6 +533,14 @@ test.describe('with a finger', () => {
     await finger.swipe(-120)
     await expect(row.getByRole('img', { name: 'Bookmarked' })).toBeVisible()
 
+    // The logo takes the place of the way back, and a second tap there does not count.
+    await row.tap()
+    const { x = 0, y = 0 } = (await page.getByRole('button', { name: 'Back' }).boundingBox()) ?? {}
+    await page.touchscreen.tap(x + 20, y + 20)
+    await page.waitForTimeout(80)
+    await page.touchscreen.tap(x + 20, y + 20)
+    await expect(page).toHaveURL(/unread$/)
+
     await tabs.getByRole('link', { name: 'Bookmarks' }).tap()
     await expect(page).toHaveURL(/bookmarks$/)
     await tabs.getByRole('link', { name: 'Home' }).tap()

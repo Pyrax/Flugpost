@@ -8,7 +8,7 @@ interface Toast {
   tone: 'plain' | 'error' | 'busy'
   undo?: () => void
   action?: { label: string; run: () => void }
-  /** The command that failed. */
+  /** The command that failed, or the feed that was left. */
   of?: string
   /** When it came, and for how many milliseconds it stays. One that is `busy` stays until the work is done. */
   at: number
@@ -103,9 +103,9 @@ export async function during<Result>(
   }
 }
 
-/** The command has worked now, so nobody needs to read any longer why it did not before. */
-export function settle(command: string): void {
-  for (const { id, of } of toasts.get()) if (of === command) dismiss(id)
+/** The command has worked now, or the feed is back, so nobody needs to read any longer what was before. */
+export function settle(what: string): void {
+  for (const { id, of } of toasts.get()) if (of === what) dismiss(id)
 }
 
 /** It fades away for a moment, in which it can no longer be used. */
