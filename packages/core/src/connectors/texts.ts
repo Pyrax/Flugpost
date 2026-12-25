@@ -32,8 +32,8 @@ export const ifShort = (url: string | null | undefined, most: number) =>
 /** Cuts to a number of bytes, because some services count those. */
 export function cutBytes(text: string, most: number): string {
   let kept = text
-  for (let size = sizeOf(kept); size > most; size = sizeOf(kept))
-    kept = whole(kept.slice(0, Math.floor((kept.length * (most - 4)) / size)))
+  for (let size = sizeOf(kept); size > most && kept; size = sizeOf(kept))
+    kept = whole(kept.slice(0, Math.max(0, Math.floor((kept.length * (most - 4)) / size))))
   return kept === text ? text : `${kept.trimEnd()}…`
 }
 export const sizeOf = (text: string) => new TextEncoder().encode(text).length

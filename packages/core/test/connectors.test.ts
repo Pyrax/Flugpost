@@ -214,6 +214,10 @@ test('writes to old and new versions of Memos', async () => {
     })
     expect(url).toBe(`https://memos.example${path}`)
     expect(json.content).toMatch(/^# The &lt;dialog> element.*#Solar-power-Wind$/s)
+    // Some feeds put a whole list of words into one tag, which must not leave the rest without room.
+    const long = await memos.send({ tags: ['wind '.repeat(2000)], markdown: 'Text. '.repeat(2000) })
+    expect(long.json.content).toContain('Text. Text.')
+    expect(new TextEncoder().encode(long.json.content).length).toBeLessThan(8000)
   }
   // Every page of Memos answers with success.
   const page = connect('memos', { 'POST ': '<!doctype html>' })
