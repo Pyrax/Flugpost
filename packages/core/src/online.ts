@@ -25,9 +25,13 @@ export async function isOnline(
 
 /**
  * Whether a page of the network comes instead of what is at an address. In a hotel, this lasts until one has signed in.
+ * Until then, encrypted websites often give no answer at all, because no network can put its page in their place.
  */
-export const isHeldUp = async (system: System, url: string): Promise<boolean> =>
-  (await askLast(system, new Set([hostIn(url)]))) === 'page'
+export async function isHeldUp(system: System, url: string): Promise<boolean> {
+  const asked = new Set([hostIn(url)])
+  const sign = await askLast(system, asked)
+  return sign === 'page' || (sign === 'silent' && (await isNoneThere(system, asked)))
+}
 
 export const signInFirst =
   'This network wants you to sign in first. Open any website in the browser to do so.'

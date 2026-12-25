@@ -2,6 +2,7 @@ import { complete } from '../address.ts'
 import { type Context, UserError } from '../context.ts'
 import { type Fields, fieldsOf } from '../fields.ts'
 import { type HttpResponse, isUntrusted, noTrust } from '../http.ts'
+import { isHeldUp, isWebPage, signInFirst } from '../online.ts'
 import { cut } from './texts.ts'
 import type { Request } from './types.ts'
 
@@ -67,6 +68,9 @@ export async function request(
   // A page that answers instead of the service, such as a sign-in, looks like a success. Scripts of Google really do this.
   if (response.turnedToGet && !/\.googleusercontent\.com$/.test(new URL(response.url).hostname))
     throw new UserError(`${host} leads to another address: ${response.url}. Enter that one.`)
+  // In a hotel, its page would count as sent. Some scripts at home answer with a page too, so another website is asked.
+  if (response.ok && isWebPage(response.text) && (await isHeldUp(context, url)))
+    throw new UserError(signInFirst)
   if (response.ok || [expects].flat().includes(response.status)) return response
   throw refusal(url, response)
 }
