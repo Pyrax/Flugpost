@@ -62,6 +62,8 @@
     padding-inline: 0.8cm !important;
     /* The letters of the screen are read from further away. */
     zoom: 0.8;
+    /* Paper is as narrow as a phone, where the open assistant would hide the page behind it. */
+    content-visibility: visible !important;
   }
   /* One that nobody has scrolled to yet is still pale. */
   img {
