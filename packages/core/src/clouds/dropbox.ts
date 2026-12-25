@@ -3,7 +3,7 @@ import { UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { sha256 } from '../sha256.ts'
 import { post, refused, renew, tokensOf } from './oauth.ts'
-import { type Cloud, type SharedFile, wholeFile } from './types.ts'
+import { type Call, type Cloud, type SharedFile, wholeFile } from './types.ts'
 
 const tokens = 'https://api.dropboxapi.com/oauth2/token'
 const api = 'https://api.dropboxapi.com/2/files'
@@ -22,6 +22,21 @@ const challengeOf = (secret: string) =>
     .replaceAll('+', '-')
     .replaceAll('/', '_')
     .replaceAll('=', '')
+
+const upload = (call: Call, name: string, text: string, mode: unknown, expected?: number[]) =>
+  call(
+    `${content}/upload`,
+    {
+      method: 'POST',
+      headers: {
+        'Dropbox-API-Arg': JSON.stringify({ path: `/${name}`, mode, mute: true }),
+        'Content-Type': 'application/octet-stream',
+      },
+      body: text,
+      timeout: wholeFile.timeout,
+    },
+    expected,
+  )
 
 /** Uses a folder of its own below "Apps". Dropbox lets Flugpost see nothing else. */
 export const dropbox: Cloud = {
@@ -97,15 +112,11 @@ export const dropbox: Cloud = {
       return answer.ok ? answer.text : undefined
     },
     async write(name, text) {
-      await call(`${content}/upload`, {
-        method: 'POST',
-        headers: {
-          'Dropbox-API-Arg': JSON.stringify({ path: `/${name}`, mode: 'overwrite', mute: true }),
-          'Content-Type': 'application/octet-stream',
-        },
-        body: text,
-        timeout: wholeFile.timeout,
-      })
+      await upload(call, name, text, 'overwrite')
+    },
+    async claim(name, text, old) {
+      const mode = old ? { '.tag': 'update', update: old.version } : 'add'
+      return (await upload(call, name, text, mode, [409])).ok ? 'sure' : 'refused'
     },
   }),
 }

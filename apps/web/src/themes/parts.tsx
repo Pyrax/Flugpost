@@ -71,7 +71,7 @@ export function Story({
         )}
         <Meta
           article={article}
-          outlet={home.outletOf(article)}
+          {...home.namesOf(article)}
           alert={home.isAlert(article)}
           time={time}
           minutes={settings?.list.minutes ?? plainRow.minutes}
@@ -239,7 +239,7 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
             <Row
               article={article}
               list={homeList}
-              outlet={home.outletOf(article)}
+              {...home.namesOf(article)}
               show={settings?.list ?? homeRow}
               fresh={home.isNew(article)}
               alert={home.isAlert(article)}

@@ -3,6 +3,7 @@ import { askFor } from './ai/ask.ts'
 import { modelFor } from './ai/connections.ts'
 import { decide } from './ai/decide.ts'
 import { isSmall } from './ai/device.ts'
+import type { Turn } from './ai/lock.ts'
 import { hasBudget } from './ai/usage.ts'
 import { hasDense } from './content/dense.ts'
 import { firstLine } from './content/markdown.ts'
@@ -436,10 +437,36 @@ async function isCutOff({ host }: Context, error: unknown, begin: number): Promi
 }
 
 /**
+ * What is there under an id, which is the same on every device, so that two of them do not write a summary twice. A list
+ * without an AI comes from a device that has none, and makes room. `busy` is when another device may be writing it.
+ */
+async function lookFor(
+  context: Context,
+  id: string,
+  hasAi: boolean,
+  turn: Turn,
+): Promise<'nothing' | 'list' | 'summary' | 'busy'> {
+  const look = async () => {
+    const row = await first<{ isPlain: number }>(
+      context.db,
+      'SELECT model IS NULL AND deleted = 0 AS isPlain FROM summaries WHERE user_id = ? AND id = ?',
+      [context.userId, id],
+    )
+    if (!row) return 'nothing'
+    return row.isPlain && hasAi ? 'list' : 'summary'
+  }
+  const found = await look()
+  if (found === 'summary' || !hasAi) return found
+  if (!(await turn.isMine())) return 'busy'
+  return turn.hasNews ? look() : found
+}
+
+/**
  * Writes the summaries that are due today and tells whether there are any. After a day offline, today's is still made once.
  * When the AI fails three times, the summary is put together without it, because a plain one is better than none.
+ * While the AI of another device has its turn, they wait for a later round.
  */
-export async function writeDueSummaries(context: Context): Promise<boolean> {
+export async function writeDueSummaries(context: Context, turn: Turn): Promise<boolean> {
   const { db, userId, now } = context
   const begin = now()
   const { digests, timeZone } = await readSettings(db, userId)
@@ -460,17 +487,12 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
   let wrote = false
   try {
     const model = state.failures < 2 && (await modelFor(context, userId, 'chat'))
-    const hasAi = model && (await hasBudget(context, userId, model))
+    const hasAi = Boolean(model && (await hasBudget(context, userId, model)))
     for (const { kind, topic, date, late } of due) {
-      // The id is the same on every device, so two synced devices do not write the same summary twice.
       const id = [kind, topic?.toLowerCase(), date].filter(Boolean).join('-')
-      const known = await first<{ isPlain: number }>(
-        db,
-        'SELECT model IS NULL AND deleted = 0 AS isPlain FROM summaries WHERE user_id = ? AND id = ?',
-        [userId, id],
-      )
-      // One without an AI comes from a device that has none.
-      if (known && !(known.isPlain && hasAi)) continue
+      const found = await lookFor(context, id, hasAi, turn)
+      if (found === 'busy') return wrote
+      if (found === 'summary') continue
       const summary = await makeSummary(
         context,
         periodOf(kind, end - late * day, topic),
@@ -480,7 +502,7 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
       if (!summary) continue
       wrote = true
       // The other device has told already.
-      if (!digests.notify || known) continue
+      if (!digests.notify || found === 'list') continue
       await db.batch([
         noticeStatement({
           userId,

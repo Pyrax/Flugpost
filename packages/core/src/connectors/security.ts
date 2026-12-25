@@ -1,4 +1,5 @@
 import { UserError } from '../context.ts'
+import { uuidOf } from './repeats.ts'
 import { answerOf, at, basic, bearer, request } from './request.ts'
 import { cut, issueText, withNote } from './texts.ts'
 import { type Item, inGroup, key } from './types.ts'
@@ -39,7 +40,7 @@ export const security = inGroup({ group: 'security', suggests: { alerts: true } 
         json: {
           routing_key: key,
           event_action: 'trigger',
-          dedup_key: item.id,
+          dedup_key: item.delivery,
           payload: {
             summary: cut(item.title, 1000),
             source: item.outlet || 'Flugpost',
@@ -70,6 +71,7 @@ export const security = inGroup({ group: 'security', suggests: { alerts: true } 
       await request(context, at(url, '/events/add'), {
         headers: { Authorization: key, Accept: 'application/json' },
         json: {
+          uuid: uuidOf(item.delivery),
           info: item.title,
           distribution: '0',
           threat_level_id: '4',
@@ -83,6 +85,10 @@ export const security = inGroup({ group: 'security', suggests: { alerts: true } 
         },
       })
     },
+    find: (context, { url = '', key = '' }, item) =>
+      answerOf(context, at(url, `/events/view/${uuidOf(item.delivery)}`), {
+        headers: { Authorization: key, Accept: 'application/json' },
+      }),
   },
   {
     id: 'splunk',

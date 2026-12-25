@@ -1,7 +1,7 @@
 import type { Article, ArticleRow, Client, Version } from '@flugpost/core'
 import { expect, test, vi } from 'vitest'
 import { queries } from '../src/data.ts'
-import { showVersion } from '../src/original.ts'
+import { isOriginal, preferOriginal, showVersion } from '../src/original.ts'
 import { translated } from '../src/translation.ts'
 import { editsBetween, knownVersion } from '../src/versions.ts'
 
@@ -102,5 +102,28 @@ test('an article that got another title has it in the lists, too', async () => {
   expect(title()).toBe('Schwimmbad schließt')
   showVersion(done, true)
   expect(title()).toBe('Pool closes')
+
+  // Someone chose the original on another device, before there was a translation here.
+  Object.assign(done, { title: 'Pool closes', original: true })
+  done.change = { ...done.change, hidden: true } as Article['change']
+  await translated(client, { ...open, original: true }, new AbortController())
+  expect(title()).toBe('Pool closes')
   vi.unstubAllGlobals()
+})
+
+test('a choice counts at once here, and after that the last one of any device', () => {
+  const article = (original?: boolean) => {
+    const now = { id: 'storm', title: 'Storm', original } as Article
+    queries.setQueryData(['articles.get', { id: 'storm' }], now)
+    return now
+  }
+  expect(isOriginal(article())).toBe(false)
+  preferOriginal('storm', true)
+  expect([isOriginal(article()), isOriginal(article(false))]).toEqual([true, true])
+  // The engine knows it by now, and then the computer takes it back.
+  preferOriginal('storm')
+  expect([isOriginal(article(true)), isOriginal(article(false))]).toEqual([true, false])
+  // Whoever has only the id, such as for a copy as Markdown, gets the same.
+  article(true)
+  expect(isOriginal({ id: 'storm' })).toBe(true)
 })

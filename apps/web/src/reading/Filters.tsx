@@ -2,8 +2,9 @@ import { useData } from '@flugpost/app/data'
 import { editedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { FolderPlus } from 'lucide-react'
-import { useLayoutEffect, useRef } from 'react'
+import { Suspense, useLayoutEffect, useRef } from 'react'
 import { useAlertCount } from '../app/alerts.ts'
+import { Stopped } from '../app/parts.tsx'
 import { cameBack, pathOf, type Route } from '../app/router.ts'
 import { Pointed } from '../mouse/late.tsx'
 import { Count } from '../ui/index.tsx'
@@ -99,11 +100,23 @@ export function Filters({ route }: { route: Route }) {
   )
 }
 
+/** Says why nothing new comes when nothing can be kept, on a full disk for example. */
+export function StopLine() {
+  const { data } = useData('storage.state', {}, { every: (now) => (now?.kind ? 5 * 60_000 : 0) })
+  if (!data?.kind) return null
+  return (
+    <Suspense>
+      <Stopped stop={{ ...data, kind: data.kind }} />
+    </Suspense>
+  )
+}
+
 /** What every front page has besides the stories of its theme. */
 export const HomeTools = () => (
   <>
     <Swipes />
     <Pointed />
+    <StopLine />
     <Filters route={{ view: 'home' }} />
   </>
 )

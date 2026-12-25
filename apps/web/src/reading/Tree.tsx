@@ -37,7 +37,7 @@ export function FeedIcon({
     <span
       aria-hidden
       className={cx(
-        'grid size-4 flex-none place-items-center rounded-[3px] bg-current/15 font-semibold text-[0.6rem]',
+        'grid size-4 flex-none place-items-center rounded-[3px] bg-current/10 font-semibold text-[0.6rem]',
         className,
       )}
     >

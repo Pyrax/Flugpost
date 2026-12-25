@@ -13,11 +13,24 @@ interface Toast {
   /** When it came, and for how many milliseconds it stays. One that is `busy` stays until the work is done. */
   at: number
   stay: number
+  /** Since when its time stands still, and why. */
+  held?: { since: number; by: Hold[] }
   isLeaving?: boolean
 }
+/** A finger or the mouse is on it, or its button has the focus. */
+type Hold = 'pointer' | 'focus'
 
 export const toasts = store<Toast[]>([])
 let next = 1
+const find = (id: number) => toasts.get().find((entry) => entry.id === id)
+const change = (id: number, news: Partial<Toast>) =>
+  toasts.set((list) => list.map((entry) => (entry.id === id ? { ...entry, ...news } : entry)))
+
+/** Some people need longer to read a message, or to reach its button. For them, no message leaves before that. */
+let least = { text: 0, button: 0 }
+export const giveTime = (text: number, button: number): void => {
+  least = { text, button }
+}
 
 /** The last change that can be taken back, also after its message has left. */
 let last: { id: number; undo: () => void; at: number } | undefined
@@ -52,13 +65,20 @@ export function toast(
 ): void {
   const id = next++
   const at = Date.now()
-  const stay = undo || action || tone === 'error' ? 8000 : 3500
+  const hasButton = Boolean(undo || action)
+  const stay = Math.max(
+    hasButton || tone === 'error' ? 8000 : 3500,
+    hasButton ? least.button : least.text,
+  )
   if (undo) last = { id, undo, at }
   toasts.set((list) => [
     ...list.filter((entry) => entry.undo || entry.text !== text).slice(-2),
     { id, text, tone, undo, action, of, at, stay },
   ])
-  const leave = () => leaveIn(id, stay)
+  const leave = () => {
+    change(id, { at: Date.now() })
+    leaveIn(id, stay)
+  }
   // The desktop app also runs without a window. Then the message waits for it.
   if (document.hidden) document.addEventListener('visibilitychange', leave, { once: true })
   else leave()
@@ -66,17 +86,33 @@ export function toast(
 
 const timers = new Map<number, ReturnType<typeof setTimeout>>()
 /** Lets a message leave after a while. */
-export function leaveIn(id: number, time: number): void {
-  keepToast(id)
+function leaveIn(id: number, time: number): void {
   timers.set(
     id,
     setTimeout(() => dismiss(id), time),
   )
 }
-/** Someone points at it and may want to use it. */
-export function keepToast(id: number): void {
+
+/** Someone may want to use it, so its time stands still. */
+export function holdToast(id: number, by: Hold): void {
+  const entry = find(id)
+  if (!entry) return
   clearTimeout(timers.get(id))
-  timers.delete(id)
+  const { since = Date.now(), by: others = [] } = entry.held ?? {}
+  change(id, { held: { since, by: [...others, by] } })
+}
+/** Its time goes on, with at least a moment to come back to it. */
+export function freeToast(id: number, by: Hold): void {
+  const entry = find(id)
+  if (!entry?.held) return
+  const { since } = entry.held
+  const others = entry.held.by.filter((one) => one !== by)
+  if (others.length > 0) {
+    change(id, { held: { since, by: others } })
+    return
+  }
+  change(id, { held: undefined, at: entry.at + Date.now() - since })
+  if (entry.tone !== 'busy') leaveIn(id, Math.max(2500, entry.at + entry.stay - since))
 }
 
 /** Says what is going on, as soon as it takes longer than a moment. What has a `stop` can be cancelled there. */
@@ -110,9 +146,8 @@ export function settle(what: string): void {
 
 /** It fades away for a moment, in which it can no longer be used. */
 export function dismiss(id: number): void {
-  if (!toasts.get().some((entry) => entry.id === id && !entry.isLeaving)) return
-  toasts.set((list) =>
-    list.map((entry) => (entry.id === id ? { ...entry, isLeaving: true } : entry)),
-  )
+  const entry = find(id)
+  if (!entry || entry.isLeaving) return
+  change(id, { isLeaving: true })
   setTimeout(() => toasts.set((list) => list.filter((entry) => entry.id !== id)), 160)
 }

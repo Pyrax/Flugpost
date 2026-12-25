@@ -1,4 +1,4 @@
-import { hasDense } from './content/dense.ts'
+import { dense, hasDense } from './content/dense.ts'
 import { chunk, type Db, runAll, type Statement } from './db.ts'
 import { hashId } from './id.ts'
 import type { Snapshot } from './snapshot.ts'
@@ -106,11 +106,14 @@ function noteFrom(parts: Part[], at: number, until: number, names: Iterable<stri
   return { text, at, past: isOne && until === at && seen.length === 0 ? null : past }
 }
 
+const denseRun = new RegExp(`[${dense}]+`, 'g')
 /** Languages without spaces have no words here, but each two letters that stand side by side. */
 const wordsOf = (text: string) =>
   new Set(
     text
       .toLowerCase()
+      // A name in other letters, such as "YouTube見る", is still one word.
+      .replace(denseRun, ' $& ')
       .match(/[\p{L}\p{M}\p{N}]+|\p{Extended_Pictographic}/gu)
       ?.flatMap((word) =>
         hasDense(word) && word.length > 1

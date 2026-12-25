@@ -11,7 +11,7 @@ import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
 import { Activity, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { AtWindow } from '../mouse/late.tsx'
-import { useNewArticleHooks } from '../plugins/news.ts'
+import { useNewArticleHooks, useNewVersions, useStuck } from '../plugins/news.ts'
 import { ArticleMenu } from '../reading/ArticleMenu.tsx'
 import { sendTo } from '../reading/open.tsx'
 import { Reading } from '../reading/Reading.tsx'
@@ -201,7 +201,7 @@ function kindOf({ view, article }: Route): 'reading' | 'article' | 'home' | 'pag
   return view === 'home' ? 'home' : 'page'
 }
 
-/** What the browser tab is called. A list and an article say so themselves. */
+/** What the browser tab is called. A list, an article and the settings say so themselves. */
 const titles: Record<string, string> = {
   home: 'Home',
   summaries: 'Summaries',
@@ -209,7 +209,6 @@ const titles: Record<string, string> = {
   'feeds/discover': 'Discover',
   'feeds/statistics': 'Statistics',
   chat: 'Assistant',
-  settings: 'Settings',
 }
 function titleOf({ view, id, article }: Route): string | undefined {
   const title = titles[`${view}/${id}`] ?? titles[view]
@@ -222,6 +221,8 @@ function Main({ theme }: { theme: ThemeModule }) {
   const [help, setHelp] = useState(false)
   useShortcuts(() => setHelp(true))
   useNewArticleHooks()
+  useNewVersions()
+  useStuck()
   useAlerts()
   useTold()
   useUnseen()

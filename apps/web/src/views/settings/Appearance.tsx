@@ -1,4 +1,4 @@
-import { useData } from '@flugpost/app/data'
+import { useData, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { choices, useSettings } from '@flugpost/app/settings'
 import { type Mode, palettes, themeOf, themes } from '@flugpost/themes'
@@ -8,6 +8,7 @@ import { useNarrow } from '../../app/platform.ts'
 import { preview } from '../../app/sound.ts'
 import { colorsOf, look, mode } from '../../app/theme.ts'
 import { Choice, cx, IconButton, Segments, Switch, soft } from '../../ui/index.tsx'
+import { cameFrom, OfferButton, useLook } from './looking.tsx'
 import { Section } from './parts.tsx'
 import './appearance.css'
 
@@ -120,6 +121,35 @@ export function ThemePicker() {
   )
 }
 
+/** The themes that another device has and this one lacks. */
+function OtherThemes() {
+  const run = useRun()
+  const { data } = useData('plugins.offers')
+  const { dialog, look, lookAtFiles } = useLook(async (origin) =>
+    Boolean(await run('plugins.install', origin)),
+  )
+  const offers = data?.filter(({ base }) => base) ?? []
+  return (
+    <>
+      {offers.length > 0 && <h3 className="mt-2 font-semibold">{t('On your other devices')}</h3>}
+      {offers.map(({ id, name, source }) => (
+        <div key={id} className="feed-row">
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold">{name}</div>
+            <div className="wrap-anywhere text-muted text-sm">{cameFrom(source)}</div>
+          </div>
+          <OfferButton
+            name={name}
+            source={source}
+            onAdd={() => void (source ? look({ url: source }) : lookAtFiles())}
+          />
+        </div>
+      ))}
+      {dialog}
+    </>
+  )
+}
+
 export function Appearance() {
   const { settings, set } = useSettings()
   if (!settings) return null
@@ -151,6 +181,7 @@ export function Appearance() {
       </Section>
       <Section title={t('Theme')}>
         <ThemePicker />
+        <OtherThemes />
       </Section>
       <Section title={t('Sounds')}>
         <Switch

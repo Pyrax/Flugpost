@@ -1,7 +1,8 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { pairPrefix } from '../src/accounts.ts'
 import { writeCarefully } from '../src/careful.ts'
-import { isWebPage } from '../src/online.ts'
+import { UserError } from '../src/context.ts'
+import { isWebPage, signInFirst } from '../src/online.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
 import { fakePost, password } from './post.ts'
 import { rss, setup, start } from './setup.ts'
@@ -171,6 +172,161 @@ test('nobody waits for each of many websites when the network is gone', async ()
   await engine.tick()
   await wait(1)
   expect((await states()).filter(({ error, failures }) => error || failures)).toEqual([])
+})
+
+test('says that the device is offline when that is why nothing comes', async () => {
+  let isSilent = (_: string) => false
+  const { client, names, pass, requests } = await follow(5, { isSilent: (host) => isSilent(host) })
+  for (const name of names) await client.call('feeds.add', { url: site(name) })
+  const { feeds } = await client.call('feeds.list', {})
+  const pull = async (id?: string) => (await client.call('feeds.refresh', { id })).trouble
+  pass(60)
+  expect(await pull()).toBeNull()
+
+  // One website is gone, and then all feeds of one website.
+  isSilent = (host) => host === 'paper0.example'
+  pass(60)
+  expect(await pull()).toBeNull()
+  expect(await pull(feeds[0]?.id)).toBeNull()
+
+  // Those that were visited a moment ago are not asked again, so nobody can say it.
+  isSilent = () => false
+  await pull()
+  requests.length = 0
+  expect(await pull()).toBeUndefined()
+  expect(requests).toEqual([])
+
+  isSilent = () => true
+  pass(60)
+  expect(await pull(feeds[1]?.id)).toMatch(/^Your server has no connection/)
+  // Also after some days, when nobody knows any more which website worked lately.
+  pass(4 * day)
+  expect(await pull()).toMatch(/^Your server has no connection/)
+})
+
+test('one website with several feeds is gone, and not the network', async () => {
+  const urls = ['news.paper.example', 'blog.paper.example'].map((host) => `https://${host}/feed`)
+  let isGone = false
+  const { client, pass } = await setup(
+    Object.fromEntries(urls.map((url) => [url, rss('Paper', [{ title: 'One' }])])),
+    { kind: 'phone' },
+    () => {
+      if (isGone) throw new Error('ENOTFOUND')
+      return undefined
+    },
+  )
+  for (const url of urls) await client.call('feeds.add', { url })
+  isGone = true
+  pass(60)
+  const { broken, trouble } = await client.call('feeds.refresh', {})
+  expect(broken).toHaveLength(2)
+  expect(trouble).toBeUndefined()
+})
+
+test('nobody waits for the last website to hear that the network is dead', async () => {
+  let isDead = false
+  let isSlow = false
+  const names = Array.from({ length: 20 }, (_, index) => `paper${index}`)
+  const pages = Object.fromEntries(names.map((name) => [site(name), rss(name, [{ title: name }])]))
+  const { client, engine, pass } = await setup(pages, { kind: 'phone' }, (url, options) => {
+    if (!isDead && !isSlow) return undefined
+    const text = pages[url] ?? ''
+    const answer = { ok: true, status: 200, url, text, headers: new Headers() }
+    return new Promise((resolve, reject) => {
+      if (isDead) setTimeout(reject, options?.timeout ?? 20_000, new Error('timed out'))
+      else setTimeout(resolve, 5000, answer)
+    })
+  })
+  for (const name of names) await client.call('feeds.add', { url: site(name) })
+  vi.useFakeTimers({ toFake: ['setTimeout'] })
+  /** What comes of it, and after how many seconds. */
+  const pull = async (minutes = 60) => {
+    pass(minutes)
+    let answer: { trouble?: string | null; broken: unknown[] } | undefined
+    let seconds = 0
+    void client.call('feeds.refresh', {}).then((next) => {
+      answer = next
+    })
+    for (; !answer && seconds < 200; seconds++) await vi.advanceTimersByTimeAsync(1000)
+    return { ...answer, seconds }
+  }
+  isDead = true
+  const dead = await pull()
+  expect(dead.trouble).toMatch(/^This device is offline/)
+  expect(dead.seconds).toBeLessThan(11)
+
+  // Whoever has another network by then does not wait for what still hangs in the old one, and no website is blamed.
+  isDead = false
+  const back = await pull(3)
+  expect(back).toMatchObject({ trouble: null, broken: [] })
+  expect(back.seconds).toBeLessThan(3)
+  await vi.advanceTimersByTimeAsync(120_000)
+  const sql = 'SELECT url FROM feeds WHERE error IS NOT NULL OR failures > 0'
+  expect(await engine.system.db.all(sql)).toEqual([])
+
+  // A slow network is one too.
+  isSlow = true
+  expect(await pull()).toMatchObject({ trouble: null, broken: [] })
+  vi.useRealTimers()
+})
+
+test('someone who has to sign in to the network first hears that, also when no website answers', async () => {
+  let hotel: 'page' | 'address' | undefined
+  let clock = false
+  const names = ['alpha', 'beta', 'gamma']
+  const pages = Object.fromEntries(names.map((name) => [site(name), rss(name, [{ title: name }])]))
+  const { client, pass } = await setup(pages, { kind: 'phone' }, (url) => {
+    if (clock) throw new Error('error sending request: invalid peer certificate: Expired')
+    if (!hotel) return undefined
+    // No network can put its page in the place of an encrypted website.
+    if (url.startsWith('https:')) throw new Error('error sending request')
+    if (hotel === 'address')
+      throw new UserError('This website leads to an address on your own network.')
+    const headers = new Headers({ 'Content-Type': 'text/html' })
+    const text = '<!doctype html><title>Welcome to our hotel</title>'
+    return Promise.resolve({ ok: true, status: 200, url: 'https://hotel.example/', text, headers })
+  })
+  for (const url of Object.keys(pages)) await client.call('feeds.add', { url })
+  const pull = async () => {
+    pass(60)
+    return (await client.call('feeds.refresh', {})).trouble
+  }
+  for (hotel of ['page', 'address'] as const) expect(await pull()).toBe(signInFirst)
+  // With a wrong clock, no website is trusted. What is wrong stands at each feed.
+  hotel = undefined
+  clock = true
+  expect(await pull()).toBeUndefined()
+})
+
+test('tells what is in a file from another app, and follows nothing by that', async () => {
+  const { client, pages } = await setup()
+  const opml = `<opml version="2.0"><body><outline text="News">
+    <outline text="A" xmlUrl="https://a.example/feed"/><outline text="B" xmlUrl="https://b.example/feed"/></outline>
+    <outline text="Empty"/><outline text="news"><outline text="C" xmlUrl="https://c.example/feed"/></outline>
+    <outline text="A" xmlUrl="https://a.example/feed"/></body></opml>`
+  expect(await client.call('feeds.count', { opml })).toEqual({ feeds: 3, folders: 1 })
+  expect((await client.call('feeds.list', {})).feeds).toEqual([])
+  expect(await client.call('feeds.import', { opml })).toEqual({ added: 3, skipped: 0 })
+  expect((await client.call('feeds.list', {})).folders).toHaveLength(1)
+
+  // The file of a feed, which knows where it comes from.
+  const from = (self: string) =>
+    rss('Delta', [{ title: 'One' }], `<atom:link rel="self" href="${self}"/>`)
+  const url = 'https://delta.example/feed'
+  pages[url] = from(url)
+  expect(await client.call('feeds.count', { opml: from(url) })).toEqual({ feeds: 1, folders: 0 })
+  await client.call('feeds.import', { opml: from(url) })
+  await client.call('feeds.refresh', {})
+  const { feeds } = await client.call('feeds.list', {})
+  expect(feeds.find((feed) => feed.url === url)?.title).toBe('Delta')
+
+  // "/feed.xml" is no website of that name.
+  const nowhere = [rss('Delta', []), from('/feed.xml'), from('feed.xml')]
+  const wrong = ['', 'Dear Ada', '<html></html>', opml.slice(0, 150), ...nowhere]
+  for (const text of wrong)
+    await expect(client.call('feeds.count', { opml: text })).rejects.toThrow('no list of feeds')
+  const large = client.call('feeds.count', { opml: ' '.repeat(5_000_001) })
+  await expect(large).rejects.toThrow('This file is too large for a list of feeds.')
 })
 
 test('the page of a hotel takes the place of no feed and no article', async () => {

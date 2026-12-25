@@ -14,6 +14,7 @@ import { realId } from './id.ts'
 import { rulesToTake } from './mail/rules.ts'
 import { hasMutes, muteAgain } from './muting.ts'
 import { takeNotes } from './notes.ts'
+import { originalStatement } from './originals.ts'
 import { withoutKnown } from './parts.ts'
 import { forgetVisits } from './prune.ts'
 import { isAlone } from './readers.ts'
@@ -60,13 +61,19 @@ export async function mergeSnapshot(
   }
   await takeNotes(db, userId, news, restores, now)
   const texts = await textsToTake(db, userId, aiTextsIn(news))
+  // Not what someone has opened and translated.
+  const titled = texts
+    .filter((text) => (text.title ?? text.excerpt) && !isTranslation(text.prompt))
+    .map(({ id }) => id)
   await runAll(db, [
     ...seenStatements(userId, news),
     // Late, because a rule that is here already is not applied again when the app was closed in between.
     ...ruleStatements(userId, await rulesToTake(db, userId, news.rules, restores), restores),
     ...(await bookmarkStatements(context, news, isShared, isOnly)),
     ...versions,
-    ...aiTextStatements(userId, texts),
+    // A backup brings no news.
+    ...aiTextStatements(userId, texts, new Set(restores ? [] : titled)),
+    originalStatement(userId, originalsIn(snapshot, news, texts)),
     ...summaryStatements(userId, news.summaries, restores),
   ])
   // The versions of an article may have come in a round before its mark.
@@ -77,16 +84,20 @@ export async function mergeSnapshot(
     )
   }
   await joinFolders(db, userId, now)
-  // People see the title by an AI from another device, so filters count for it as they do there. What someone has opened
-  // and translated is hidden on neither.
-  const titled = texts.filter((text) => (text.title ?? text.excerpt) && !isTranslation(text.prompt))
-  if (titled.length > 0 && (await hasMutes(context)))
-    await muteAgain(
-      context,
-      titled.map(({ id }) => id),
-    )
+  // People see the title by an AI from another device, so filters count for it as they do there. Alerts follow when all
+  // of the sync is done.
+  if (titled.length > 0 && (await hasMutes(context))) await muteAgain(context, titled)
   return (await newest(db, userId, news)) !== before
 }
+
+const originalsIn = (snapshot: Snapshot, news: Snapshot, texts: SentText[]) =>
+  snapshot.originals
+    ? (news.originals ?? [])
+    : // Older versions tell no choice, and show what someone had an AI write.
+      texts.flatMap(
+        ({ id, content, createdAt }): NonNullable<Snapshot['originals']> =>
+          content ? [[id, 0, createdAt]] : [],
+      )
 
 /** SQL for whether an entry of the snapshot beats the one that is here. */
 const isNewer = (table: string, restores: boolean, time = 'updated_at') =>
@@ -508,7 +519,8 @@ async function textsToTake(db: Db, userId: string, texts: SentText[]): Promise<S
   })
 }
 
-function aiTextStatements(userId: string, news: SentText[]): Statement[] {
+/** `unheard` are the articles with a title that alerts have to look at. */
+function aiTextStatements(userId: string, news: SentText[], unheard: Set<string>): Statement[] {
   const isWanted = `excluded.content IS NOT NULL
     AND (ai_texts.content IS NULL OR excluded.created_at > ai_texts.created_at)`
   const take = (condition: string, columns: string[]) =>
@@ -521,14 +533,14 @@ function aiTextStatements(userId: string, news: SentText[]): Statement[] {
     },
     ...news.map((text) => ({
       sql: `INSERT INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, content, content_model, content_prompt,
-      content_is_start, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET
+      content_is_start, created_at, unheard) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET
       ${take(`${isWanted} AND excluded.title IS NOT NULL`, ['title', 'reason', 'model', 'prompt'])},
       ${take(isWanted, ['content', 'content_is_start', 'created_at'])},
       content_model = CASE WHEN ${isWanted} THEN excluded.content_model ELSE coalesce(content_model, excluded.content_model) END,
       content_prompt = CASE WHEN ${isWanted} THEN excluded.content_prompt ELSE coalesce(content_prompt, excluded.content_prompt) END,
       excerpt = coalesce(iif(${isWanted}, excluded.excerpt, NULL), excerpt),
-      -- Whoever asked for it wants to see it, and it follows the wishes of one person.
-      hidden = iif(${isWanted}, 0, hidden), shared = iif(${isWanted}, 0, shared)`,
+      -- It follows the wishes of one person.
+      shared = iif(${isWanted}, 0, shared)`,
       params: [
         userId,
         text.id,
@@ -542,6 +554,7 @@ function aiTextStatements(userId: string, news: SentText[]): Statement[] {
         text.contentPrompt,
         Number(text.contentIsStart ?? false),
         text.createdAt,
+        Number(unheard.has(text.id)),
       ],
     })),
   ]
@@ -670,7 +683,7 @@ async function newest(db: Db, userId: string, snapshot: Snapshot): Promise<strin
     summaries: 'created_at',
   }
   const long = {
-    marks: 'updated_at + bookmark_changed_at + note_changed_at',
+    marks: 'updated_at + bookmark_changed_at + note_changed_at + original_changed_at',
     ai_texts: 'created_at',
     versions: 'at + ifnull(back_at, 0)',
   }

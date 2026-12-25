@@ -25,7 +25,7 @@ Emails that you [read as feeds](connectors.md#emails) are more private than news
 - **Your mailbox stays as it is.** Flugpost opens it read-only, over an encrypted connection, and marks nothing as read.
 - **Only what you chose is kept.** To show who wrote and which emails fit, Flugpost reads the senders and subjects of the newest emails in a folder. Only the emails that fit are loaded and stored.
 - **No AI, plugin, script or connected service gets them.** Summaries and the briefing on Home leave them out. “Allow AI and connected services” in the settings of a feed changes that for all of its emails. Sending a single email somewhere yourself always works.
-- **Pictures wait.** A sender learns from a loaded picture that you opened the email, when and from where. Invisible ones for only this purpose are removed. The others load after a tap, or always if you choose so for a feed.
+- **Pictures from the web wait.** A sender learns from such a picture that you opened the email, when and from where. Invisible ones for only this purpose are removed. The others load after a tap, or always if you choose so for a feed. Pictures that came inside of an email show at once, because they tell the sender nothing.
 - **Nothing is synced or exported:** not the password, not the choice, not the emails, their bookmarks and notes. They stay on the device where you connected the mailbox. So does an alert or a filter that is only for emails. One that is also for other feeds goes to your other devices without the emails.
 - **Messages about news** on your own device name the title as with any article. Messages to connected services only say that there is a private email.
 
@@ -47,7 +47,7 @@ Without a server, or while this is off, none of it happens.
 
 If you sync through one of these, Flugpost asks for one permission: a folder of its own. It cannot see, change or delete any other file in your storage.
 
-- **What is stored there:** some files for each of your devices, see [Sync](sync.md#what-is-synced), with your feeds, folders, alerts, filters, settings, bookmarks with their text, notes, summaries, texts an AI wrote for you, which articles you read, when and for how long, and the versions of those that a website edited. Never a password or a key of a service. The address of a private feed can have a key in it, and then that is in the file as well.
+- **What is stored there:** some files for each of your devices, see [Sync](sync.md#what-is-synced), with your feeds, folders, alerts, filters, settings, bookmarks with their text, notes, summaries, texts an AI wrote for you, which articles you read, when and for how long, where you chose the original title, and the versions of those that a website edited. Also the names of your plugins and the addresses they came from. Never a password or a key of a service. The address of a private feed or plugin can have a key in it, and then that is in the file as well.
 - **What it is used for:** only to keep your own devices the same. It is not passed on, sold, used for advertising or used to train an AI, and no person reads it.
 - **How it gets there:** straight from your device to the storage over HTTPS, or from your server if you connected the storage there. The files are not encrypted beyond that, so the provider could read them, as with any other file you keep there.
 - **The sign-in:** you sign in on the page of the provider. Flugpost never sees your password. It keeps a token on your device or server, which opens only this folder.

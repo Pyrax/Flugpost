@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { webAddress } from '../address.ts'
 import { type Command, type Context, command, readInput, UserError } from '../context.ts'
+import builtIn from '../extras.json' with { type: 'json' }
+import { readTold, rememberRemoved, type Told, tellExtras } from '../extras.ts'
 import { completeUrl } from '../feed/discover.ts'
 import { runForOthers } from '../mail/privacy.ts'
 import {
@@ -60,6 +62,22 @@ const readsFrom = ({ hooks }: Pick<Manifest, 'hooks'>): string[] => [
     : []),
 ]
 
+/** What a plugin may do and whom it may ask, in the words that a person reads. */
+const canDo = (manifest: Pick<Manifest, 'hooks' | 'commands'>, registry: Registry) => [
+  ...readsFrom(manifest),
+  ...manifest.commands.map((name) => registry[name]?.summary ?? name),
+]
+const reachOf = (manifest: Omit<Manifest, 'main' | 'code'>, registry: Registry) => [
+  ...canDo(manifest, registry),
+  ...manifest.hosts,
+  ...manifest.settings.filter(({ kind }) => kind === 'address').map(({ label }) => label),
+]
+/** What the next version wants beyond what the person has allowed. */
+function moreThan(old: Plugin, next: Omit<Manifest, 'main' | 'code'>, registry: Registry) {
+  const allowed = reachOf(old, registry)
+  return reachOf(next, registry).filter((line) => !allowed.includes(line))
+}
+
 /** The commands that the app itself uses to tell the code about articles. */
 const usedFor = ({ hooks }: Pick<Manifest, 'hooks'>): string[] => [
   ...(hooks.articlePanel || hooks.articleActions.length > 0
@@ -82,6 +100,19 @@ type Origin = z.infer<typeof origin>
 /** Marks the plugins that come with the app. */
 export const ours = 'flugpost'
 const sourceOf = ({ url, isOurs }: Origin) => url ?? (isOurs ? ours : null)
+/** The version that this app brings along. */
+const ourVersion = (id: string) => builtIn.plugins.find((plugin) => plugin.id === id)?.version
+
+/** What the other devices have and what also works here. Of two with the same id, the one that is easier to install. */
+async function offers(context: Context, plugins: Plugin[], registry: Registry): Promise<Told[]> {
+  const effort = ({ source }: Told) => (source === ours ? 0 : source ? 1 : 2)
+  const works = ({ id, source, commands }: Told) =>
+    (source !== ours || ourVersion(id)) &&
+    commands.every((name) => registry[name] && mayUse(name, registry[name]))
+  const list = (await readTold(context, plugins)).filter(works)
+  list.sort((a, b) => effort(a) - effort(b))
+  return list.filter(({ id }, index) => list.findIndex((other) => other.id === id) === index)
+}
 
 async function load(context: Context, { url, source }: Origin, registry: Registry) {
   // What the person looked at is what gets installed, even if the website has something else by now.
@@ -114,19 +145,19 @@ async function load(context: Context, { url, source }: Origin, registry: Registr
 async function preview(context: Context, input: Origin, registry: Registry, plugins: Plugin[]) {
   const whole = await load(context, input, registry)
   const { code, main: _, ...manifest } = whole
-  const old = plugins.find(({ id }) => id === manifest.id)
+  const same = plugins.find(({ id }) => id === manifest.id)
+  const old = same && isUpdate(same, manifest, sourceOf(input), registry) ? same : undefined
   return {
     ...manifest,
     /** To be installed exactly like this. */
     source: JSON.stringify(whole),
     size: code.length,
     /** Another plugin with the same id, which goes with its settings. */
-    replaces: old && !isUpdate(old, manifest, sourceOf(input), registry) ? old.name : undefined,
+    replaces: old ? undefined : same?.name,
+    /** Only of an update: which of the lines, hosts and services were not there before. */
+    more: old && moreThan(old, manifest, registry),
     reachesAnywhere: manifest.commands.some((name) => registry[name]?.opens),
-    can: [
-      ...readsFrom(manifest),
-      ...manifest.commands.map((name) => registry[name]?.summary ?? name),
-    ],
+    can: canDo(manifest, registry),
   }
 }
 
@@ -210,7 +241,7 @@ async function fetchFor(
     maxBytes: 12_000_000,
   }).catch((error) => {
     if (error instanceof UserError) throw error
-    throw new UserError(`${host} could not be reached.`)
+    throw new UserError(`${host} could not be reached.`, 503)
   })
   // A redirect must not bring back something from a host the person never saw.
   check(response.url)
@@ -230,13 +261,80 @@ async function callFor(
   return runForOthers(context, target, readInput(target, input))
 }
 
+/** Puts a plugin into the list. A newer version keeps its place, its switch and what the person has set. */
+async function install(
+  context: Context,
+  list: Plugin[],
+  { main: _, ...manifest }: Manifest,
+  source: string | null,
+  registry: Registry,
+): Promise<Plugin[]> {
+  const { id } = manifest
+  const same = list.find((plugin) => plugin.id === id)
+  const old = same && isUpdate(same, manifest, source, registry) ? same : undefined
+  if (same && !old) await forget(context, id)
+  await rememberRemoved(context, id, false)
+  const next = {
+    ...manifest,
+    source,
+    enabled: old?.enabled ?? true,
+    values: old?.values ?? {},
+    installedAt: context.now(),
+  }
+  return same ? list.map((plugin) => (plugin === same ? next : plugin)) : [...list, next]
+}
+
+type Read = (context: Context) => Promise<Plugin[]>
+
+/** What the code of a plugin needs while it runs. */
+const runningCommandsOf = (registry: () => Registry, read: Read) => ({
+  'plugins.memory': command({
+    summary: 'Read what a plugin kept',
+    effect: 'read',
+    access: 'person',
+    input: z.object({ id: z.string() }),
+    run: async ({ db, userId }, { id }) =>
+      (await readValue<unknown>(db, userId, memoryKey(id))) ?? null,
+  }),
+  'plugins.keep': command({
+    summary: 'Keep something for a plugin until its next start',
+    effect: 'write',
+    access: 'person',
+    input: z.object({ id: z.string(), value: z.json() }),
+    async run(context, { id, value }) {
+      if (!(await read(context)).some((plugin) => plugin.id === id)) return
+      if (JSON.stringify(value).length > 1_000_000)
+        throw new UserError('A plugin cannot keep more than one megabyte.')
+      await saveValue(context, memoryKey(id), value)
+    },
+  }),
+  'plugins.call': command({
+    summary: 'Run a command for an installed plugin, which gets no private emails',
+    effect: 'write',
+    access: 'person',
+    input: z.object({ id: z.string(), name: z.string(), input: z.unknown() }),
+    run: async (context, input) => callFor(context, await read(context), registry(), input),
+  }),
+  'plugins.fetch': command({
+    summary: 'Load something from a host that an installed plugin named',
+    effect: 'write',
+    access: 'person',
+    input: request,
+    run: async (context, input) => fetchFor(context, await read(context), input),
+  }),
+})
+
 /** Plugins use the full list of commands, which contains these here. The engine passes it in. */
 export const pluginCommandsOf = (registry: () => Registry) => {
-  const read = (context: Context) => installedPlugins(context, registry())
+  const read: Read = (context) => installedPlugins(context, registry())
   /** The plugins are one value, and one tap can leave a text and press a switch. */
   const change = (context: Context, next: (list: Plugin[]) => Promise<Plugin[]>) =>
     inTurn(context, pluginsKey, async () => {
-      await saveValue(context, pluginsKey, await next(await read(context)))
+      const before = await read(context)
+      const after = await next(before)
+      if (after === before) return
+      await saveValue(context, pluginsKey, after)
+      await tellExtras(context, after)
       context.changed('settings')
     })
   const changeOne = (context: Context, id: string, next: (plugin: Plugin) => Plugin) =>
@@ -244,12 +342,27 @@ export const pluginCommandsOf = (registry: () => Registry) => {
       list.map((plugin) => (plugin.id === id ? next(plugin) : plugin)),
     )
   return {
+    ...runningCommandsOf(registry, read),
     'plugins.list': command({
       summary: 'List the installed plugins and themes',
       effect: 'read',
       access: 'person',
       input: z.object({}),
-      run: read,
+      run: async (context) =>
+        (await read(context)).map((plugin) => ({
+          ...plugin,
+          /** The app brings another version along. It is installed by itself, see plugins.renew. */
+          isOld:
+            plugin.source === ours && (ourVersion(plugin.id) ?? plugin.version) !== plugin.version,
+        })),
+    }),
+    'plugins.offers': command({
+      summary:
+        'List the plugins and themes that other devices of the person have and this one lacks',
+      effect: 'read',
+      access: 'person',
+      input: z.object({}),
+      run: async (context) => offers(context, await read(context), registry()),
     }),
     'plugins.preview': command({
       summary: 'Read a plugin without installing it, to show what it may do',
@@ -264,24 +377,31 @@ export const pluginCommandsOf = (registry: () => Registry) => {
       access: 'person',
       input: origin,
       async run(context, input) {
-        const { main: _, ...manifest } = await load(context, input, registry())
-        const source = sourceOf(input)
-        await change(context, async (list) => {
-          const same = list.find(({ id }) => id === manifest.id)
-          const old = same && isUpdate(same, manifest, source, registry()) ? same : undefined
-          if (same && !old) await forget(context, manifest.id)
-          return [
-            ...list.filter(({ id }) => id !== manifest.id),
-            {
-              ...manifest,
-              source,
-              enabled: old?.enabled ?? true,
-              values: old?.values ?? {},
-              installedAt: context.now(),
-            },
-          ]
-        })
+        const manifest = await load(context, input, registry())
+        await change(context, (list) =>
+          install(context, list, manifest, sourceOf(input), registry()),
+        )
         return { id: manifest.id }
+      },
+    }),
+    'plugins.renew': command({
+      summary:
+        'Update an installed plugin that comes with the app, unless the new version wants more than the person has allowed',
+      effect: 'write',
+      access: 'person',
+      input: origin.pick({ source: true }),
+      async run(context, { source }) {
+        const manifest = await load(context, { source, isOurs: true }, registry())
+        const { id, version } = manifest
+        let isWaiting = false
+        await change(context, async (list) => {
+          const old = list.find((plugin) => plugin.id === id && plugin.source === ours)
+          // The window may also have loaded another version than the one of this engine, or the person was faster.
+          if (!old || old.version === version || version !== ourVersion(id)) return list
+          isWaiting = moreThan(old, manifest, registry()).length > 0
+          return isWaiting ? list : install(context, list, manifest, ours, registry())
+        })
+        return { isWaiting }
       },
     }),
     'plugins.enable': command({
@@ -305,40 +425,6 @@ export const pluginCommandsOf = (registry: () => Registry) => {
           values: { ...plugin.values, ...values },
         })),
     }),
-    'plugins.memory': command({
-      summary: 'Read what a plugin kept',
-      effect: 'read',
-      access: 'person',
-      input: z.object({ id: z.string() }),
-      run: async ({ db, userId }, { id }) =>
-        (await readValue<unknown>(db, userId, memoryKey(id))) ?? null,
-    }),
-    'plugins.keep': command({
-      summary: 'Keep something for a plugin until its next start',
-      effect: 'write',
-      access: 'person',
-      input: z.object({ id: z.string(), value: z.json() }),
-      async run(context, { id, value }) {
-        if (!(await read(context)).some((plugin) => plugin.id === id)) return
-        if (JSON.stringify(value).length > 1_000_000)
-          throw new UserError('A plugin cannot keep more than one megabyte.')
-        await saveValue(context, memoryKey(id), value)
-      },
-    }),
-    'plugins.call': command({
-      summary: 'Run a command for an installed plugin, which gets no private emails',
-      effect: 'write',
-      access: 'person',
-      input: z.object({ id: z.string(), name: z.string(), input: z.unknown() }),
-      run: async (context, input) => callFor(context, await read(context), registry(), input),
-    }),
-    'plugins.fetch': command({
-      summary: 'Load something from a host that an installed plugin named',
-      effect: 'write',
-      access: 'person',
-      input: request,
-      run: async (context, input) => fetchFor(context, await read(context), input),
-    }),
     'plugins.remove': command({
       summary: 'Remove a plugin',
       effect: 'danger',
@@ -346,7 +432,10 @@ export const pluginCommandsOf = (registry: () => Registry) => {
       input: z.object({ id: z.string() }),
       async run(context, { id }) {
         await leaveTheme(context, await read(context), id)
-        await change(context, async (list) => list.filter((plugin) => plugin.id !== id))
+        await change(context, async (list) => {
+          await rememberRemoved(context, id, true)
+          return list.filter((plugin) => plugin.id !== id)
+        })
         await forget(context, id)
       },
     }),

@@ -1,6 +1,6 @@
 import type { ChatMessage } from '@flugpost/core'
 import { expect, test } from 'vitest'
-import { type Live, type Turn, turnsOf } from '../src/chat.ts'
+import { type Live, stepText, type Turn, turnsOf } from '../src/chat.ts'
 import { linkCitations, readLink } from '../src/content.ts'
 
 const message = (id: string, role: ChatMessage['role'], text: string): ChatMessage => ({
@@ -32,6 +32,17 @@ test('a chat never shows anything twice or not at all while an answer gets store
         ['Hello', '2Hi'],
         ['Hello', '4Hi again'],
       ])
+})
+
+test('a step says what became of it', () => {
+  const step = { name: 'feeds.move', summary: '' }
+  const shown = [{}, { undone: 'all' }, { undone: 'part' }, { failed: 'refused' }] as const
+  expect(shown.map((more) => stepText({ ...step, ...more }))).toEqual([
+    'Moved feeds',
+    'Moved feeds (undone)',
+    'Moved feeds (undone, except for what has changed again since then)',
+    'Not done: Move feeds',
+  ])
 })
 
 test('a link that cannot be read breaks nothing', () => {

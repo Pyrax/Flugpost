@@ -24,6 +24,7 @@ export function openFront(): boolean {
   }
 }
 
+export const hasFront = () => localStorage.getItem(frontKey) !== null
 export const closeFront = () => localStorage.removeItem(frontKey)
 
 const readPhotos = () =>

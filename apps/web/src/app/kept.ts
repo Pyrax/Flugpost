@@ -47,3 +47,7 @@ export function valuesIn(name: string) {
     })
   }
 }
+
+/** What was typed for the assistant and not sent, see views/unsent.ts. */
+export const unsentValues = valuesIn('flugpost-unsent')
+export const forgetUnsent = () => unsentValues('readwrite', (values) => values.clear())

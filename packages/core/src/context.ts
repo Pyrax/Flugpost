@@ -6,6 +6,7 @@ import type { Db } from './db.ts'
 import type { Hub } from './feed/hub.ts'
 import type { Http } from './http.ts'
 import type { Wire } from './mail/wire.ts'
+import type { Stop } from './stop.ts'
 
 /** What a device or server can do beyond the database and the network. Everything here is optional. */
 export interface Host {
@@ -34,6 +35,11 @@ export interface Host {
    * puts it to sleep, so a website that gave no answer is not to blame.
    */
   wasAway?(since: number): Promise<boolean>
+  /**
+   * Whether loading costs no mobile data right now. Only the apps on a phone tell it. While they do not know it, they say
+   * yes, because nothing may wait for a Wi-Fi that nobody would notice.
+   */
+  isOnWifi?(): Promise<boolean>
   /** Pictures from here are shown although the address is on this computer. The demo brings its own. */
   pictures?: string
   /** The address under which people open this server. */
@@ -47,7 +53,7 @@ export interface Host {
   openMail?(server: { host: string; port: number }): Promise<Wire>
   /** Asks a hub to tell this server about news of a feed. Only a server with a public address can be told. */
   askHub?(feedId: string, hub: Hub): Promise<void>
-  sendMail?(to: string, mail: { subject: string; text: string; html: string }): Promise<void>
+  sendMail?(to: string, mail: Mail): Promise<void>
   /** Returns false when the browser or the phone has cancelled the subscription, and throws when it did not arrive. */
   sendPush?(subscription: PushSubscription, payload: string, isUrgent?: boolean): Promise<boolean>
   /** On a phone: lets a server tell it something while the app is closed, see Push.kt in apps/desktop. */
@@ -58,6 +64,14 @@ export interface Host {
     current(): Promise<PushAddress | undefined>
     stop(): Promise<void>
   }
+}
+
+export interface Mail {
+  /** Becomes the Message-ID. Many mailboxes show what comes twice with the same one only once. */
+  id: string
+  subject: string
+  text: string
+  html: string
 }
 
 /** Limits that these programs take from the environment and not as options. */
@@ -81,13 +95,23 @@ export interface PushAddress extends PushSubscription {
   service: string
 }
 
+/** Whether the database takes anything new, see room.ts. */
+export interface Room {
+  stop(): Stop | undefined
+  /** Tries to store something after it was full, unless somebody did that during the `pause`. Fails when it still is. */
+  tryAgain(pause?: number): Promise<void>
+}
+
 /** The engine without a person: used by everything that runs on a timer. */
 export interface System {
   db: Db
+  room: Room
   http: Http
   host: Host
   now(): number
   emit(event: EngineEvent): void
+  /** Set while the app works by itself instead of for someone who waits, see wifi.ts. */
+  isUnasked?: boolean
 }
 
 export interface Context extends System {
@@ -119,6 +143,8 @@ export type Topic =
   | 'ai'
   | 'accounts'
   | 'connections'
+  /** Whether anything new can be kept. */
+  | 'storage'
 
 /** Without a userId an event concerns everyone, such as new articles from a shared feed. */
 export type EngineEvent =

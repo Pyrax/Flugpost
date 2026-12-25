@@ -1,5 +1,5 @@
 import { langOf, wordsBelow } from '@flugpost/app/content'
-import { outletCount } from '@flugpost/app/home'
+import { type Names, outletCount } from '@flugpost/app/home'
 import { clock, language, plural, shortTime, t } from '@flugpost/app/language'
 import type { ArticleRow, Settings } from '@flugpost/core'
 import { Bookmark, NotebookPen } from 'lucide-react'
@@ -20,12 +20,12 @@ function outletsOf(article: ArticleRow): string | undefined {
 export function Meta({
   article,
   outlet,
+  feed,
   alert,
   time = true,
   minutes,
-}: {
+}: Names & {
   article: ArticleRow
-  outlet: string | undefined
   alert?: boolean
   /** Under the heading of a day, the clock is enough. */
   time?: boolean | 'clock'
@@ -66,6 +66,11 @@ export function Meta({
       {article.ai.title && <span className="ai">{t('AI title')}</span>}
       {!article.ai.title && article.ai.excerpt && <span className="ai">{t('AI summary')}</span>}
       {outlets && <span>{outlets}</span>}
+      {feed && (
+        <span className="feed">
+          <span dir="auto">{feed}</span>
+        </span>
+      )}
       {minutes && article.minutes && (
         <span className="minutes">{t('{n} min', { n: article.minutes })}</span>
       )}
@@ -77,16 +82,16 @@ export const Row = memo(function Row({
   article,
   list,
   outlet,
+  feed,
   show,
   open,
   fresh,
   alert,
   underDay,
-}: {
+}: Names & {
   article: ArticleRow
   /** The list this row belongs to. The article opens on top of it. */
   list: Route
-  outlet: string | undefined
   show: Settings['list']
   open?: boolean
   fresh?: boolean
@@ -103,6 +108,7 @@ export const Row = memo(function Row({
     title,
     alert && t('Alert'),
     outlet,
+    feed,
     shortTime(article.publishedAt),
     article.editedSinceRead && t('Edited'),
     article.ai.title ? t('AI title') : article.ai.excerpt && t('AI summary'),
@@ -158,6 +164,7 @@ export const Row = memo(function Row({
         <Meta
           article={article}
           outlet={outlet}
+          feed={feed}
           alert={alert}
           time={show.date && (underDay ? 'clock' : true)}
           minutes={show.minutes}

@@ -1,4 +1,5 @@
 import type { Notice } from '@flugpost/core'
+import { storageTrouble } from '@flugpost/core/db'
 import { type ComponentType, useSyncExternalStore } from 'react'
 
 /** What the surroundings can do: a browser tab, the window of the desktop app, or the app on a phone. */
@@ -12,6 +13,8 @@ export interface Platform {
   files?: {
     save(name: string, text: string): Promise<void>
     pick?(several: boolean): Promise<{ name: string; text: string }[]>
+    /** What another app has opened with this one. It is there only once. */
+    take?(): Promise<string | undefined>
   }
   /** Copies a text at any time. A page may only do that in the moment of a tap. */
   copy?(text: string): Promise<void>
@@ -36,6 +39,8 @@ export interface Platform {
     /** What the keys of a window do. A browser does it by itself. */
     window(wish: 'close' | 'quit' | 'full' | 'larger' | 'smaller' | 'normal'): void
   }
+  /** Leads to the page that brings back what a damaged database still has. A server does that by itself. */
+  rescue?(): void
   /** Signs out of the server. */
   signOut?(): Promise<void>
   /** A page of the settings that only this kind has. The header leads to it. */
@@ -76,6 +81,10 @@ export const platform = () => current
 export const setPlatform = (next: Platform) => {
   current = next
 }
+
+/** What helps when something did not load because the database is damaged. To load it again does not. */
+export const rescueFrom = (error: unknown) =>
+  storageTrouble(error) === 'damaged' ? current.rescue : undefined
 
 function screen(media: string) {
   const query = () => matchMedia(media)

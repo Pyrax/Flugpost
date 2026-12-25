@@ -243,7 +243,7 @@ test('a phone keeps its address on the server up to date', async () => {
 })
 
 test('signing up says what is wrong, and leaves nothing behind', async () => {
-  const { phone, answers, net, connect, isSignedUp } = await pair()
+  const { phone, answers, net, connect, pass, isSignedUp } = await pair()
   await connect()
   const join = () => phone.client.call('push.join', {})
   net.isOld = true
@@ -262,6 +262,10 @@ test('signing up says what is wrong, and leaves nothing behind', async () => {
   answers.set(endpoint, new UserError('The push service answered with error 507.', 503))
   await join()
   expect(isSignedUp()).toBe(true)
+  // A new database knows nothing of it, such as after the old one was damaged.
+  await phone.engine.system.db.run("DELETE FROM settings WHERE key = 'device:push'")
+  await pass(1)
+  expect(isSignedUp()).toBe(false)
 })
 
 test('a phone hears only from the server and the person it belongs to', async () => {

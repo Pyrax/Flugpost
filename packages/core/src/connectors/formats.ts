@@ -160,3 +160,11 @@ export function asHtml(markdown: string): string {
 /** Cards of Microsoft Teams know links, lists and bold text, but no headings. */
 export const withoutHeadings = (markdown: string) =>
   markdown.replace(/^#{1,6}\s+(.+)$/gm, (_, text: string) => `**${text.replaceAll('**', '')}**`)
+
+/** Changes a text but leaves blocks of code in it as they are. */
+export const outsideCode = (markdown: string, change: (part: string) => string) =>
+  markdown
+    .split(/(^`{3,}[\s\S]*?^`{3,}$)/m)
+    // Every second part is code.
+    .map((part, index) => (index % 2 ? part : change(part)))
+    .join('')

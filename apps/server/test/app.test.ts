@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createEngine, type Host, httpOver } from '@flugpost/core'
+import { createEngine, type Db, type Host, httpOver } from '@flugpost/core'
 import { migrate } from '@flugpost/core/schema'
 import { openNodeDb } from '@flugpost/core/sqlite-node'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -15,10 +15,15 @@ import { programs } from '../src/programs.ts'
 import { createPush } from '../src/push.ts'
 import { restore } from '../src/restore.ts'
 
-const open = async (setupCode?: string, now?: () => number, sendPush?: Host['sendPush']) => {
+const open = async (
+  setupCode?: string,
+  now?: () => number,
+  sendPush?: Host['sendPush'],
+  db: Db = openNodeDb(':memory:'),
+) => {
   const engine = await createEngine({
     now,
-    db: openNodeDb(':memory:'),
+    db,
     http: async () => {
       throw new Error('No network in this test')
     },
@@ -38,6 +43,38 @@ const open = async (setupCode?: string, now?: () => number, sendPush?: Host['sen
 }
 
 const password = 'correct horse battery'
+
+it('says why it answers nothing, and when it goes on', async () => {
+  let problem = ''
+  const db = openNodeDb(':memory:')
+  const all: Db['all'] = (sql, params) =>
+    problem ? Promise.reject(new Error(problem)) : db.all(sql, params)
+  const now = Date.UTC(2026, 11, 25, 23)
+  const { app, post, cookieOf } = await open(undefined, () => now, undefined, { ...db, all })
+  const cookie = cookieOf(await post('/api/setup', { name: 'Ada', password }))
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const ask = async (said: string) => {
+    problem = said
+    const door = await app.request('/api/door', { headers: cookie })
+    const list = await post('/api/call/feeds.list', {}, cookie)
+    expect([door.status, door.headers.get('retry-after')]).toEqual([
+      list.status,
+      list.headers.get('retry-after'),
+    ])
+    const { stopped } = await door.json()
+    expect((await list.json()).stopped).toEqual(stopped)
+    return { status: door.status, retry: door.headers.get('retry-after'), stopped }
+  }
+  expect(await ask('Exceeded allowed rows read in Durable Objects free tier.')).toEqual({
+    status: 503,
+    retry: '3600',
+    stopped: { kind: 'limit', until: Date.UTC(2026, 11, 26) },
+  })
+  expect((await ask('database or disk is full: SQLITE_FULL')).stopped).toEqual({ kind: 'full' })
+  expect((await ask('database disk image is malformed')).stopped).toEqual({ kind: 'damaged' })
+  expect(await ask('no such table: feeds')).toEqual({ status: 500, retry: null })
+  log.mockRestore()
+})
 
 describe('the door of the server', () => {
   it('lets the first person in only with the code from the log, and only once', async () => {
@@ -462,7 +499,11 @@ it('keeps two devices of one person in step', async () => {
     const client = engine.client()
     const connect = () =>
       client.call('sync.connect', { kind: 'server', url: 'https://news.example', token: key })
-    return { client, connect }
+    const lock = async () =>
+      (
+        await post('/api/call/sync.lock', { device: name }, { Authorization: `Bearer ${key}` })
+      ).json()
+    return { client, connect, lock }
   }
   const laptop = await device('Laptop')
   const phone = await device('Phone')
@@ -476,6 +517,8 @@ it('keeps two devices of one person in step', async () => {
   await phone.client.call('sync.now', {})
   await laptop.client.call('sync.now', {})
   expect(await laptop.client.call('articles.get', { id })).toMatchObject({ bookmarked: true })
+  // Only the AI of one of them works by itself at a time.
+  expect([await laptop.lock(), await phone.lock()]).toEqual([{ isMine: true }, { isMine: false }])
   await expect(
     phone.client.call('sync.connect', {
       kind: 'server',

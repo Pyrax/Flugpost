@@ -100,6 +100,12 @@ const settingsSchema = z.object({
     .describe(
       'Shortest time between two visits to a feed. 0 lets Flugpost decide: each feed is checked when it usually has news, on a server up to every 5 minutes, in an app up to every 30',
     ),
+  wifiOnly: z
+    .boolean()
+    .default(false)
+    .describe(
+      'Only in the app on a phone, and only for this phone: load news only on Wi-Fi. On mobile data they come when the person asks for them, while syncing and the AI go on',
+    ),
   keepDays: z
     .number()
     .int()

@@ -38,10 +38,11 @@ The assistant looks up what each one is for with the command `extras.list`. Its 
 
 After you add, change or remove a built-in plugin or theme:
 
-1. Run `pnpm test -u` and commit `extras.json` with your change. Without it, `about.test.ts` fails.
-2. Read the description again, in the manifest of the plugin or as `about` of the theme. The assistant recommends by it, so it has to say what it is good for in plain words.
-3. Look whether `about.ts` says that something does not work which a plugin now does, or the other way round.
-4. Correct the table in [docs/plugins.md](docs/plugins.md), and the numbers there and in the [README](README.md).
+1. After a change, raise the version in the manifest of the plugin. Otherwise those who have it never get the new one.
+2. Run `pnpm test -u` and commit `extras.json` with your change. Without it, `about.test.ts` fails.
+3. Read the description again, in the manifest of the plugin or as `about` of the theme. The assistant recommends by it, so it has to say what it is good for in plain words.
+4. Look whether `about.ts` says that something does not work which a plugin now does, or the other way round.
+5. Correct the table in [docs/plugins.md](docs/plugins.md), and the numbers there and in the [README](README.md).
 
 | What        | Where                                                                                                                                                                    |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -40,6 +40,37 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="feed" />
             </intent-filter>
+            <!--
+              "Open with" for a list of feeds, and for the file of a feed. Android itself knows no type for .opml. So most
+              apps name one that fits every file, and then only the name tells, where the address has it. Nobody wants to
+              see Flugpost at every text or unknown file.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="text/x-opml" />
+                <data android:mimeType="text/x-opml+xml" />
+                <data android:mimeType="text/opml" />
+                <data android:mimeType="application/x-opml" />
+                <data android:mimeType="application/x-opml+xml" />
+                <data android:mimeType="application/opml" />
+                <data android:mimeType="application/opml+xml" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="text/xml" />
+                <data android:mimeType="application/rss+xml" />
+                <data android:mimeType="application/atom+xml" />
+            </intent-filter>
+            <!-- Before Android 12 only patterns work, and each ends at the first dot that it finds. So it takes several. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" />
+                <data android:pathSuffix=".opml" />
+                <data android:pathPattern=".*\\.opml" />
+                <data android:pathPattern=".*\\..*\\.opml" />
+                <data android:pathPattern=".*\\..*\\..*\\.opml" />
+            </intent-filter>
             <!-- The code that a server shows for its phones leads here. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

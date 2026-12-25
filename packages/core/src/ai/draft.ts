@@ -8,7 +8,7 @@ import { parseJson } from './answer.ts'
 export interface Draft {
   /** Null when the article keeps its own. */
   title?: string | null
-  /** One for each part of the article. */
+  /** One for each part of the article. Behind them, the lists that were made of the main points of all parts. */
   texts: string[]
   /** The finished paragraphs of the part that comes next. */
   begun?: string

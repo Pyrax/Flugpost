@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
 import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
@@ -23,6 +24,7 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import java.io.InputStream
 import java.util.concurrent.Executors
 import kotlinx.coroutines.launch
 
@@ -65,6 +67,13 @@ class Phone(private val activity: Activity) : Plugin(activity) {
     @Command
     fun pace(invoke: Invoke) {
         Voice.pace(invoke.getArgs().getDouble("rate").toFloat())
+        invoke.resolve()
+    }
+
+    /** Zero milliseconds switch the timer off. */
+    @Command
+    fun sleep(invoke: Invoke) {
+        Voice.sleep(invoke.getArgs().getLong("after"))
         invoke.resolve()
     }
 
@@ -222,6 +231,30 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** The file that another app has opened with this one. Nothing is left of it after that, so it is read only once. */
+    @Command
+    fun takeFile(invoke: Invoke) = later(invoke) {
+        val uri = Arrival.file
+        Arrival.file = null
+        if (uri == null) return@later null
+        val bytes = runCatching { activity.contentResolver.openInputStream(uri)?.use(::beginOf) }.getOrNull()
+            ?: error("This file could not be opened. Save it on this phone and open it from there.")
+        if (bytes.size > MOST_OPML) error("This file is too large for a list of feeds.")
+        textOf(bytes)
+    }
+
+    /** Not every app says how large its file is, so nothing after the limit is read. */
+    private fun beginOf(stream: InputStream): ByteArray {
+        val bytes = ByteArray(MOST_OPML + 1)
+        var size = 0
+        while (size < bytes.size) {
+            val count = stream.read(bytes, size, bytes.size - size)
+            if (count < 0) break
+            size += count
+        }
+        return bytes.copyOf(size)
+    }
+
     @Command
     fun saveFile(invoke: Invoke) {
         val name = invoke.getArgs().getString("name")
@@ -271,6 +304,19 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
+    /**
+     * How many milliseconds a message has to stay for this person, and one with a button. It is 0 unless they chose a
+     * "Time to take action", which Android has since version 10.
+     */
+    @Command
+    fun patience(invoke: Invoke) {
+        val needs = activity.getSystemService(AccessibilityManager::class.java)
+        fun least(content: Int) =
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) 0 else needs.getRecommendedTimeoutMillis(0, content)
+        val text = AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_ICONS
+        invoke.resolveObject(listOf(least(text), least(text or AccessibilityManager.FLAG_CONTENT_CONTROLS)))
+    }
+
     /** The engine waits for every answer, so there always has to be one. */
     private fun askAi(invoke: Invoke, work: suspend () -> Any) {
         Ai.scope.launch {
@@ -297,5 +343,6 @@ class Phone(private val activity: Activity) : Plugin(activity) {
     private companion object {
         const val ASKED = "asked to notify"
         const val MOST_BYTES = 60_000_000
+        const val MOST_OPML = 5_000_000
     }
 }

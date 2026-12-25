@@ -3,8 +3,9 @@ import { ClientContext, queries } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
+import { storageTrouble } from '@flugpost/core/db'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { StrictMode, useEffect, useState } from 'react'
+import { lazy, StrictMode, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App.tsx'
 import { allowStorage } from './app/kept.ts'
@@ -46,6 +47,12 @@ function Local({ start }: { start: () => Promise<Client> }) {
       shell?.ready()
     })
   }, [])
+  if (error && Rescue && storageTrouble(error) === 'damaged')
+    return (
+      <Suspense>
+        <Rescue />
+      </Suspense>
+    )
   if (error) return <Problem error={error} retry={() => location.reload()} />
   return client ? <Ready client={client} /> : <Loading />
 }
@@ -141,6 +148,9 @@ function askAgain(): void {
 /** The first half leaves everything for the desktop and Android app out of what a server delivers. */
 const isDesktop = __BUILD__ !== '' && '__TAURI_INTERNALS__' in window
 const isDemo = import.meta.env.MODE === 'demo'
+const Rescue = isDesktop
+  ? lazy(() => import('./views/Rescue.tsx').then((m) => ({ default: m.Rescue })))
+  : undefined
 
 if (!isDesktop && !isDemo) {
   setPlatform({

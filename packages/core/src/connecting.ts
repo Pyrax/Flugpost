@@ -1,5 +1,4 @@
 import { pairPrefix } from './accounts.ts'
-import { keyIn } from './calling.ts'
 import { clouds, registrationOf, SignedOutError } from './clouds/index.ts'
 import type { CloudKind, Invitation } from './clouds/types.ts'
 import { type Context, UserError } from './context.ts'
@@ -19,6 +18,7 @@ import {
   whoAnswers,
   writePlace,
 } from './places.ts'
+import { keyIn } from './server.ts'
 import { readValue, saveValue } from './settings.ts'
 import { inTurn } from './turns.ts'
 
@@ -38,13 +38,21 @@ export async function connect(context: Context, chosen: Place): Promise<SyncStat
   return syncState(context)
 }
 
+/** Only one at a time uses a place. Whoever did so before may have brought new tokens. */
+export const inRound = <Result>(
+  context: Context,
+  id: string | undefined,
+  run: (place: Place) => Promise<Result>,
+): Promise<Result | undefined> =>
+  inTurn(context, `round ${id}`, async () => {
+    const place = await readPlace(context)
+    // Otherwise the person chose another one.
+    return place && place.id === id ? run(place) : undefined
+  })
+
 /** `isAsked` when a person wants it, and `met` when someone else answers there now. See `Round` for both. */
 export async function syncNow(context: Context, isAsked = true, met?: string): Promise<SyncState> {
-  const id = (await readPlace(context))?.id
-  await inTurn(context, `round ${id}`, async () => {
-    // The round before may have brought new tokens, or the person chose another place.
-    const place = await readPlace(context)
-    if (!place || place.id !== id) return
+  await inRound(context, (await readPlace(context))?.id, async (place) => {
     const before = (await readProgress(context)) ?? { at: 0 }
     // On Android, the background may have done a round of its own while the window slept in the middle of this one.
     const isWanted = async () =>
@@ -137,10 +145,11 @@ export async function syncIfDue(context: Context, pause = 5 * minute): Promise<v
   await inTurn(context, 'due', async () => {
     const place = await readPlace(context)
     if (!place) return
-    const { at = 0, signedOut, refusals } = (await readStatus(context)) ?? {}
+    const { at = 0, signedOut, refusals, limitedUntil = 0 } = (await readStatus(context)) ?? {}
     const isRefused = signedOut || refusals
+    const isLimited = context.now() < limitedUntil
     // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
-    const every = isRefused ? day : pause
+    const every = isRefused ? day : isLimited ? 60 * minute : pause
     // A time that lies ahead is from a clock that was wrong for a moment.
     if (Math.abs(context.now() - at) >= every) return syncNow(context, false)
     const met = isRefused && (await meet(context, place, pause, refusals))

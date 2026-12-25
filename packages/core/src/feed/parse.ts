@@ -55,6 +55,8 @@ export interface ParsedArticle {
   publishedAt?: number
   /** When the feed says that the article was last changed. Few do, and some name the time of the visit. */
   changedAt?: number
+  /** Those that came inside of an email, by their numbers in its text, see mail/pictures.ts. */
+  pictures?: Map<number, string>
 }
 
 interface Picture {

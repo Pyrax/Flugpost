@@ -1,5 +1,5 @@
 import { createEngine, type Db, type Host, httpOver, UserError, type Value } from '@flugpost/core'
-import { answerFor, type Question } from '@flugpost/core/apart'
+import { answerFor, type Question, type Reply } from '@flugpost/core/apart'
 import { invoke } from '@tauri-apps/api/core'
 import type { Place } from './engine.ts'
 import { mailOver } from './mail.ts'
@@ -119,6 +119,8 @@ const host: Host = {
   clouds: __CLOUDS__,
   wakesRarely: place === 'background' || isIphone,
   wasAway: place === 'phone' ? wasAway : undefined,
+  // The page answers this one, see engine.ts.
+  isOnWifi: place === 'desktop' ? undefined : () => invoke('is_free'),
 }
 
 // A page that was loaded anew waits for nothing yet, but the app may still think so.
@@ -141,7 +143,22 @@ const http = httpOver(async (url, init) => {
   }
 })
 
-const answer = answerFor(createEngine({ db, host, http }), (reply) => postMessage(reply))
+/** Nothing else may touch a database that is being rescued. */
+async function mend({ id, name, input }: Question): Promise<void> {
+  if (name === 'ready') return postMessage({ id } satisfies Reply)
+  try {
+    const { rescue } = await import('@flugpost/core/rescue')
+    postMessage({ id, result: await rescue(db, String(input)) } satisfies Reply)
+  } catch (error) {
+    const problem = error instanceof Error ? error.message : String(error)
+    postMessage({ id, problem } satisfies Reply)
+  }
+}
+
+const answer =
+  place === 'rescue'
+    ? mend
+    : answerFor(createEngine({ db, host, http }), (reply) => postMessage(reply))
 
 addEventListener('message', ({ data }: MessageEvent<ToWorker>) => {
   if (!('answer' in data)) return void answer(data)

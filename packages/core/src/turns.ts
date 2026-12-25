@@ -3,6 +3,13 @@ import type { Db } from './db.ts'
 
 const lines = new WeakMap<Db, Map<string, Promise<unknown>>>()
 
+/**
+ * Whoever raises an alert first looks which stories and how many alerts there were already. So this waits until nobody
+ * else stores articles or alerts, also when sync, the feeds and the AI are at work at the same time.
+ */
+export const storeInTurn = <Result>(db: Db, run: () => Promise<Result>): Promise<Result> =>
+  inTurn({ db, userId: '' }, 'store', run)
+
 /** Work of the same name happens one after the other for each person. */
 export function inTurn<Result>(
   { db, userId }: Pick<Context, 'db' | 'userId'>,
@@ -19,4 +26,17 @@ export function inTurn<Result>(
   }
   result.then(leave, leave)
   return result
+}
+
+/** A failure counts as done, and whoever waits for the work itself hears of it. */
+export async function isDoneIn(work: Promise<unknown>, time: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const isLate = new Promise<false>((done) => {
+    timer = setTimeout(done, time, false)
+  })
+  const isDone = work.then(
+    () => true,
+    () => true,
+  )
+  return Promise.race([isDone, isLate]).finally(() => clearTimeout(timer))
 }

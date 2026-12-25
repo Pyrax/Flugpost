@@ -81,6 +81,7 @@ export const about = (bookmarks: Snapshot['bookmarks'], whole: Snapshot): Snapsh
   folders: [],
   settings: [],
   rules: [],
+  originals: [],
   aiTexts: [],
   summaries: [],
   ...complete(bookmarks, whole),

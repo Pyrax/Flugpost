@@ -2,6 +2,7 @@ import { holdsRows, queries, useClient } from '@flugpost/app/data'
 import { renewHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { newerLabel, refreshing, useRefresh } from '@flugpost/app/lists'
+import { useWaitsForWifi } from '@flugpost/app/pictures'
 import { ArrowUp, RefreshCw } from 'lucide-react'
 import { type CSSProperties, Suspense, useEffect } from 'react'
 import { FindFeed } from '../app/parts.tsx'
@@ -72,8 +73,20 @@ export function Checking() {
   )
 }
 
+/** Feeds that were never visited are on their way, or wait for Wi-Fi, such as those that came from another device. */
 export function Fetching() {
   const busy = refreshing.use()
+  const isWaiting = useWaitsForWifi()
+  const check = useCheck()
+  if (isWaiting && !busy)
+    return (
+      <Empty
+        title={t('Waiting for Wi-Fi')}
+        action={<Button onClick={check}>{t('Check for new articles')}</Button>}
+      >
+        {t('You chose to load news only on Wi-Fi.')}
+      </Empty>
+    )
   return (
     <Empty title={t('Fetching your first articles')} action={<Spinner className="size-6" />}>
       {t('This takes a few seconds. They appear here on their own.')}

@@ -14,7 +14,9 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Bundle
 import android.os.IBinder
+import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.ViewConfiguration
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 
@@ -42,7 +44,7 @@ class ReadingService : Service() {
                 playing?.go(at)
             }
             override fun onStop() = act(STOP)
-            override fun onMediaButtonEvent(intent: Intent) = skipSeconds(intent) || super.onMediaButtonEvent(intent)
+            override fun onMediaButtonEvent(intent: Intent) = skip(intent) || super.onMediaButtonEvent(intent)
         })
         session.setSessionActivity(openApp())
         session.isActive = true
@@ -78,17 +80,31 @@ class ReadingService : Service() {
         super.onDestroy()
     }
 
-    /** For a podcast the state says that nothing follows, and then Android keeps these buttons of headphones to itself. */
-    private fun skipSeconds(intent: Intent): Boolean {
-        if (playing?.place == null) return false
+    /** The state says that no other track follows, and then Android keeps these buttons of headphones to itself. */
+    private fun skip(intent: Intent): Boolean {
         val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java) ?: return false
+        val isPress = key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0
         val action = when (key.keyCode) {
             KeyEvent.KEYCODE_MEDIA_NEXT -> NEXT
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> PREVIOUS
+            KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                if (isPress) pressOnlyButton()
+                return false
+            }
             else -> return false
         }
-        if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) act(action)
+        if (isPress) act(action)
         return true
+    }
+
+    private var pressedAt = 0L
+
+    /** Two quick presses of the only button go on, too. Android itself then forgets the pause of the first one. */
+    private fun pressOnlyButton() {
+        val now = SystemClock.uptimeMillis()
+        val isSecond = now - pressedAt < ViewConfiguration.getDoubleTapTimeout()
+        pressedAt = if (isSecond) 0 else now
+        if (isSecond) act(NEXT)
     }
 
     private fun act(action: String) {
@@ -126,11 +142,13 @@ class ReadingService : Service() {
             PlaybackState.ACTION_STOP
         val state = if (isPaused) PlaybackState.STATE_PAUSED else PlaybackState.STATE_PLAYING
         val next = PlaybackState.Builder()
+        // Android would call its own buttons the previous and the next track, and it has none for some seconds.
         if (place == null) return next
-            .setActions(basics or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+            .setActions(basics)
+            .addCustomAction(PREVIOUS, LINES_BACK, android.R.drawable.ic_media_previous)
+            .addCustomAction(NEXT, LINES_ON, android.R.drawable.ic_media_next)
             .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, if (isPaused) 0f else 1f)
             .build()
-        // Android only draws arrows for some seconds on and back when they are buttons of the app itself.
         return next
             .setActions(
                 basics or PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_REWIND,
@@ -152,14 +170,14 @@ class ReadingService : Service() {
             .setOngoing(!isPaused)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(
-                if (place == null) button(android.R.drawable.ic_media_previous, PREVIOUS)
+                if (place == null) button(android.R.drawable.ic_media_previous, PREVIOUS, LINES_BACK)
                 else button(android.R.drawable.ic_media_rew, PREVIOUS, BACK),
             )
             .addAction(
                 if (isPaused) button(android.R.drawable.ic_media_play, PLAY) else button(android.R.drawable.ic_media_pause, PAUSE),
             )
             .addAction(
-                if (place == null) button(android.R.drawable.ic_media_next, NEXT)
+                if (place == null) button(android.R.drawable.ic_media_next, NEXT, LINES_ON)
                 else button(android.R.drawable.ic_media_ff, NEXT, ON),
             )
             .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1, 2))
@@ -187,6 +205,8 @@ class ReadingService : Service() {
         private const val STOP = "Stop"
         private const val ON = "30 seconds on"
         private const val BACK = "15 seconds back"
+        private const val LINES_ON = "Forward a few sentences"
+        private const val LINES_BACK = "Back a few sentences"
 
         private var current: ReadingService? = null
 

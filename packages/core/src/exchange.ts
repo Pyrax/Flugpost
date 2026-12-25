@@ -1,15 +1,17 @@
-import { askServer, type ServerPlace } from './calling.ts'
-import { openCloud, SignedOutError } from './clouds/index.ts'
-import type { SharedFile, SharedFolder } from './clouds/types.ts'
+import { LimitError, openCloud, SignedOutError } from './clouds/index.ts'
+import { type SharedFile, type SharedFolder, wholeFile } from './clouds/types.ts'
 import { webdavFolder } from './clouds/webdav.ts'
 import { type Context, UserError } from './context.ts'
 import { chunk } from './db.ts'
-import { hashId, newId } from './id.ts'
+import { tellExtras } from './extras.ts'
+import { hashId } from './id.ts'
+import { nextMoment } from './moments.ts'
 import { about, monthsOf, printOfMonth } from './months.ts'
 import { applyMutes } from './muting.ts'
 import { isHeldUp, signInFirst } from './online.ts'
 import { isEmpty, isLongAgo, lately, nameOf, namesOf, type Told, without } from './parts.ts'
 import {
+  deviceId,
   isResting,
   keep,
   type Place,
@@ -22,10 +24,12 @@ import {
   whoAnswers,
 } from './places.ts'
 import { markOldRead } from './readers.ts'
-import { readSettings, readValue, saveValue } from './settings.ts'
+import { askServer, type ServerPlace } from './server.ts'
+import { readSettings } from './settings.ts'
 import { checkSnapshot, readBookmarks, type Snapshot, sentDays, takeSnapshot } from './snapshot.ts'
 import { mergeSnapshot } from './sync.ts'
 import { firstTexts, type Kept, keptTexts, missingIn, partWith } from './texts.ts'
+import { noteThinker, otherThinker, ownThinker } from './thinkers.ts'
 
 export interface Round<Kind extends Place = Place> {
   context: Context
@@ -62,6 +66,7 @@ export async function exchange(round: Round): Promise<Progress> {
   const { context, place } = round
   const at = context.now()
   try {
+    await tellExtras(round.context)
     return {
       at,
       ...(place.kind === 'server'
@@ -77,12 +82,13 @@ export async function exchange(round: Round): Promise<Progress> {
 /** What a server gets, and what it answers. */
 interface Sent {
   data: Snapshot
-  /** Without it, the answer is everything of both. */
   seen?: string[]
   /** Of which saved articles the device has the text. Those that the server lacks are the `wanted` ones. */
   kept?: Kept[]
   /** What the last answer had no room for. */
   texts?: string[]
+  /** The last one that the server has named. */
+  moment?: string
 }
 type Answer = Snapshot & {
   wanted?: string[]
@@ -90,9 +96,12 @@ type Answer = Snapshot & {
   more?: string[]
   /** Of bookmarks that came to the server lately. The device has them now and need not get them again. */
   names?: string[]
+  moment?: string
+  /** The server does not know the moment that the device has named. */
+  isRestored?: boolean
 }
 
-type FilePlace = Exclude<Place, { kind: 'server' }>
+export type FilePlace = Exclude<Place, { kind: 'server' }>
 
 async function troubleOf(round: Round, error: unknown): Promise<Problem> {
   const { context, place, before, met } = round
@@ -127,21 +136,28 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
   const { context, place, before, isWanted, isAsked } = round
   const { db, userId } = context
   const now = context.now()
+  const thinker = await ownThinker(context)
   let isReached = false
+  let isRestored = false
   const tell = async (told?: Told): Promise<Told> => {
+    let moment = told?.moment
     const recent = sinceArrival(place, await takeSnapshot(db, userId, now, newHere(context, told)))
     const names = new Set([...(told?.names ?? []), ...namesOf(recent)])
     const ask = async (input: Sent) => {
-      const text = read(await askServer(context, place, 'sync.exchange', input))
+      const sent = { ...input, data: { ...input.data, thinker }, moment }
+      const text = read(await askServer(context, place, 'sync.exchange', sent, wholeFile))
       round.met = undefined
       const answer: Answer = check(text)
-      const { wanted, more = [], names: known = [] } = text as Partial<Answer>
+      const { wanted, more = [], names: known = [], ...state } = text as Partial<Answer>
       if (await isWanted()) await bringIn(context, sinceArrival(place, answer))
       isReached = true
+      // A restored server has to say so again each time, until it was told everything.
+      if (state.isRestored) isRestored = true
+      else moment = state.moment ?? moment
       // An older server always answers with everything.
       for (const name of answer.isPart ? namesOf(answer) : known) names.add(name)
       // Both have all of these by now, also when the next answer gets lost.
-      if (told) told.names = [...names]
+      if (told) Object.assign(told, { names: [...names], moment })
       return { answer, wanted, more }
     }
     /** What an answer had no room for comes with the next ones, so that a phone never has all texts in memory. */
@@ -173,16 +189,18 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
         if (part.bookmarks.length > 0 && (await isWanted())) await sendPart(part, [])
       }
     }
-    return { at: told?.at ?? now, names: [...names] }
+    return { at: told?.at ?? now, names: [...names], moment }
   }
   // This also shows whether the server can be reached at all, before everything is collected for it.
   const told = before.told && (await tell(before.told))
-  if (told && !isLongAgo(told, now)) return { told, isReached }
+  if (told && !isRestored && !isLongAgo(told, now)) return { told, isReached }
   let { failed } = before
   if (isAsked || !isResting(before, now))
     try {
       return { told: await tell(), isReached }
     } catch (error) {
+      // Tomorrow it works again at once.
+      if (error instanceof LimitError) throw error
       failed = await failedNow(round, before, error, now)
     }
   return { told, failed, isReached, ...failed?.problem }
@@ -220,6 +238,7 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   let { problem } = arrived
   const { told } = state
   const now = context.now()
+  const thinker = await ownThinker(context)
   const recent = sinceArrival(place, await takeSnapshot(db, userId, now, newHere(context, told)))
   // What came from the file of another device does not have to be in this one as well.
   const elsewhere = new Set([...(told?.names ?? []), ...names])
@@ -244,14 +263,15 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   try {
     if (isDue && !waits) {
       await writeAll(round, now, files, arrived, write)
-      state.told = { at: now, names: namesOf(recent) }
+      state.told = { at: now, names: namesOf(recent), thinker }
       state.failed = undefined
       // All of it is in the others. An update that wants something gone from the storage must not leave it here.
       if (!told && files.some(({ name }) => name === own.small))
-        await write(own.small, without(recent, state.told.names))
-    } else if (told && !isEmpty(news)) {
-      await write(own.small, news)
+        await write(own.small, { ...without(recent, state.told.names), thinker })
+    } else if (told && hasNews(told, news, thinker)) {
+      await write(own.small, { ...news, thinker })
       told.own = namesOf(news)
+      told.thinker = thinker
     }
   } catch (error) {
     problem = error
@@ -267,6 +287,10 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
     ...(problem ? await troubleOf(round, problem) : waits && state.failed?.problem),
   }
 }
+
+/** The others also have to hear when this device gets an AI, so that they take turns from then on. */
+const hasNews = (told: Told, news: Snapshot, thinker: string | undefined) =>
+  !isEmpty(news) || told.thinker !== thinker
 
 /** Whether it took something. When only the connection broke, files that came before show that it is the right place. */
 const wasReached = ({ told, seen }: Arrived['state'], written: Set<string>, problem: unknown) =>
@@ -294,7 +318,7 @@ async function writeAll(
     const data = await month.read()
     await write(name, data, printOfMonth(data))
   }
-  await write(own.large, { ...whole, bookmarks: [] })
+  await write(own.large, { ...whole, bookmarks: [], thinker: await ownThinker(context) })
 }
 
 type Arrived = NonNullable<Awaited<ReturnType<typeof readFiles>>>
@@ -400,7 +424,7 @@ async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: S
 }
 
 /** The folder where the devices meet, wherever it is. */
-async function openFolder(context: Context, place: FilePlace): Promise<SharedFolder> {
+export async function openFolder(context: Context, place: FilePlace): Promise<SharedFolder> {
   if (place.kind === 'folder') return localFolder(context, place)
   if (place.kind === 'webdav') return webdavFolder(context, place)
   return openCloud(context, place.kind, place.tokens, (tokens) =>
@@ -416,11 +440,7 @@ const isMonth = (name: string) => monthName.test(name)
 
 /** The names of the files of this device. `anew` gives it others. */
 async function ownFiles(context: Context, anew = false) {
-  let id = anew ? undefined : await readValue<string>(context.db, context.userId, 'device:id')
-  if (!id) {
-    id = newId(context.now())
-    await saveValue(context, 'device:id', id)
-  }
+  const id = await deviceId(context, anew)
   const [large, small] = [`flugpost-${id}.json`, `flugpost-${id}new.json`]
   const month = (name: string) => `flugpost-${id}${name}.json`
   /** Which month a file is for, when it is one of this device. */
@@ -442,6 +462,7 @@ export async function bringIn(
   restores = false,
 ): Promise<void> {
   const { db, userId, changed } = context
+  if (!restores) await noteThinker(context, snapshot.thinker)
   if (isEmpty(snapshot)) return
   // A feed that starts anew has not been visited, but may still have its articles.
   const filled = async () =>
@@ -517,12 +538,24 @@ function localFolder(
 export async function receive(
   context: Context,
   data: unknown,
-  { seen, kept, texts }: Omit<Sent, 'data'>,
+  { moment, ...how }: Omit<Sent, 'data'>,
 ): Promise<Answer> {
-  const { db, userId } = context
   const problem = 'This device uses another version of Flugpost. Update both.'
   const sent = checkSnapshot(data, problem)
   await bringIn(context, sent)
+  await tellExtras(context)
+  const answer = await answerTo(context, sent, how)
+  // Last, so that a backup with this moment in it also has all that came by then.
+  const named = await nextMoment(context, moment, !isEmpty(sent) || !isEmpty(answer))
+  return { ...answer, thinker: await otherThinker(context, sent.thinker), ...named }
+}
+
+async function answerTo(
+  context: Context,
+  sent: Snapshot,
+  { seen, kept, texts }: Omit<Sent, 'data' | 'moment'>,
+): Promise<Answer> {
+  const { db, userId } = context
   const now = context.now()
   if (texts) return { ...about([], sent), savedAt: now, ...(await firstTexts(context, texts)) }
   if (seen) {

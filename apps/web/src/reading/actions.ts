@@ -24,7 +24,7 @@ export function useArticleActions() {
     openOriginal(article: Pick<ArticleRow, 'id' | 'url' | 'read' | 'others'>) {
       if (!article.url) return
       openPage(article.url)
-      if (!article.read) void marks.readStory(article)
+      if (!article.read) void marks.readStory(article, true, true)
       void client.call('articles.track', { id: article.id }).catch(() => {})
     },
     share({ title, url }: Pick<ArticleRow, 'title' | 'url'>) {
@@ -42,7 +42,7 @@ export function useFiles(of: 'articleId' | 'summaryId') {
   const markdown = (id: string) => run('markdown.get', { [of]: id })
   /** The one of its versions that is on the screen. */
   const shown = (id: string) =>
-    run('markdown.get', { [of]: id, version: readsOriginal(id) ? 'original' : 'ai' })
+    run('markdown.get', { [of]: id, version: readsOriginal({ id }) ? 'original' : 'ai' })
   return {
     async copyMarkdown(id: string) {
       const content = shown(id).then((file) => (file ? file.content : undefined))

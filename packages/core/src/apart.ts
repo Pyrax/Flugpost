@@ -1,5 +1,6 @@
 import { type EngineEvent, UserError } from './context.ts'
 import type { Client, CommandName, Engine } from './engine.ts'
+import type { Rescued } from './rescue.ts'
 
 /**
  * An engine on a thread of its own. Reading feeds keeps a processor busy for seconds, and the app must answer every tap
@@ -11,8 +12,8 @@ export interface Question {
   name: CommandName | Chore
   input?: unknown
 }
-/** "ready" waits for the start of the engine. */
-type Chore = 'ready' | 'tick' | 'prune'
+/** "ready" waits for the start of the engine. "rescue" is for a database that is too damaged for one, see rescue.ts. */
+type Chore = 'ready' | 'tick' | 'prune' | 'rescue'
 
 export type Reply =
   | { id: number; result?: unknown }
@@ -23,9 +24,11 @@ export type Reply =
 /** The side of the app. */
 export interface DistantEngine {
   client: Client
-  ready(): Promise<void>
+  /** Says whether the database was empty. */
+  ready(): Promise<boolean>
   tick(isShort?: boolean): Promise<number>
   prune(): Promise<void>
+  rescue(file: string): Promise<Rescued>
   /** Takes what the other side sends. */
   receive(reply: Reply): void
 }
@@ -54,6 +57,7 @@ export function engineOver(send: (question: Question) => void): DistantEngine {
     ready: () => ask('ready'),
     tick: (isShort) => ask('tick', isShort),
     prune: () => ask('prune'),
+    rescue: (file) => ask('rescue', file),
     receive(reply) {
       if ('event' in reply) {
         for (const listener of listeners) listener(reply.event)
@@ -82,10 +86,10 @@ export function answerFor(
   ready.catch(() => {})
   const answer = async ({ name, input }: Question): Promise<unknown> => {
     const { engine, client } = await ready
-    if (name === 'ready') return undefined
+    if (name === 'ready') return engine.isNew
     if (name === 'tick') return engine.tick(input === true)
     if (name === 'prune') return engine.prune()
-    return client.call(name, input as never)
+    return client.call(name as CommandName, input as never)
   }
   return async (question) => {
     const { id } = question

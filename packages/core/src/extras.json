@@ -75,107 +75,123 @@
       "about": "Explains names in an article with Wikipedia, and shows what your feeds wrote about them before.",
       "shows": "below articles",
       "readsAllArticles": true,
-      "contacts": "*.wikipedia.org"
+      "contacts": "*.wikipedia.org",
+      "version": "1.0.1"
     },
     {
       "id": "outlet",
       "name": "Who writes this",
       "about": "Shows who owns the outlet of an article, where it is based and since when it exists.",
       "shows": "below articles",
-      "contacts": "www.wikidata.org"
+      "contacts": "www.wikidata.org",
+      "version": "1.0.1"
     },
     {
       "id": "studies",
       "name": "Studies",
       "about": "Finds the studies an article is based on, and says if one was withdrawn.",
       "shows": "below articles",
-      "contacts": "api.crossref.org"
+      "contacts": "api.crossref.org",
+      "version": "1.0.2"
     },
     {
       "id": "discussions",
       "name": "Discussions",
       "about": "Shows below an article where people talk about it on Hacker News, Lemmy and Lobsters.",
       "shows": "below articles",
-      "contacts": "hn.algolia.com, lemmy.world, lobste.rs"
+      "contacts": "hn.algolia.com, lemmy.world, lobste.rs",
+      "version": "1.0.0"
     },
     {
       "id": "units",
       "name": "Units",
       "about": "Turns miles, Fahrenheit, pounds and gallons in an article into kilometres, Celsius and kilograms, or the other way round.",
-      "shows": "below articles"
+      "shows": "below articles",
+      "version": "1.0.1"
     },
     {
       "id": "dates",
       "name": "Dates",
       "about": "Finds dates that are still to come in an article and saves them for your calendar.",
-      "shows": "below articles"
+      "shows": "below articles",
+      "version": "1.0.1"
     },
     {
       "id": "web-archive",
       "name": "Web archive",
       "about": "Opens the saved copy of an article at the Internet Archive, or saves one there.",
       "shows": "in the menu of an article",
-      "contacts": "archive.org"
+      "contacts": "archive.org",
+      "version": "1.0.0"
     },
     {
       "id": "reading-plan",
       "name": "Reading plan",
       "about": "Say how much time you have, and get unread articles that fit into it.",
       "shows": "on a page of its own",
-      "readsAllArticles": true
+      "readsAllArticles": true,
+      "version": "1.0.1"
     },
     {
       "id": "first-reports",
       "name": "Who was first",
       "about": "For stories that several of your feeds report: who had them first, and how much later the others came.",
       "shows": "on a page of its own",
-      "readsAllArticles": true
+      "readsAllArticles": true,
+      "version": "1.0.1"
     },
     {
       "id": "trends",
       "name": "Trends",
       "about": "A page with the words that fill the headlines of your feeds.",
       "shows": "on a page of its own",
-      "readsAllArticles": true
+      "readsAllArticles": true,
+      "version": "1.0.1"
     },
     {
       "id": "rediscover",
       "name": "Rediscover",
       "about": "Five articles from the past: bookmarks you may have forgotten and stories you never opened.",
       "shows": "on a page of its own",
-      "readsAllArticles": true
+      "readsAllArticles": true,
+      "version": "1.0.0"
     },
     {
       "id": "reading-calendar",
       "name": "Reading calendar",
       "about": "A year of reading at a glance: one square for each day.",
-      "shows": "on a page of its own"
+      "shows": "on a page of its own",
+      "version": "1.0.1"
     },
     {
       "id": "review",
       "name": "Weekly review",
       "about": "What you bookmarked and noted this week as one Markdown page, to copy or save for Obsidian, Logseq or a newsletter.",
       "shows": "on a page of its own",
-      "readsAllArticles": true
+      "readsAllArticles": true,
+      "version": "1.0.1"
     },
     {
       "id": "magazine",
       "name": "Magazine",
       "about": "Puts bookmarks or unread articles into one file for a Kindle, another e-reader or the printer.",
       "shows": "on a page of its own",
-      "readsAllArticles": true
+      "readsAllArticles": true,
+      "version": "1.0.1"
     },
     {
       "id": "cite",
       "name": "Cite",
       "about": "Copies an article as a citation, a BibTeX entry or a Markdown link.",
-      "shows": "in the menu of an article"
+      "shows": "in the menu of an article",
+      "version": "1.0.1"
     },
     {
       "id": "blogroll",
       "name": "Blogroll",
       "about": "A list of the feeds you recommend, for your own site or for friends: HTML, Markdown or OPML.",
-      "shows": "on a page of its own"
+      "shows": "on a page of its own",
+      "version": "1.0.0"
     },
     {
       "id": "my-software",
@@ -183,7 +199,8 @@
       "about": "Shows which news are about software you use. Takes a list, an SBOM file, or everything from Dependency-Track.",
       "shows": "on a page of its own, below articles",
       "readsAllArticles": true,
-      "contacts": "Your Dependency-Track"
+      "contacts": "Your Dependency-Track",
+      "version": "1.0.1"
     },
     {
       "id": "vulnerabilities",
@@ -191,27 +208,31 @@
       "about": "Finds CVE numbers in your articles and shows how likely an attack is and whether it already happens.",
       "shows": "on a page of its own, below articles",
       "readsAllArticles": true,
-      "contacts": "api.first.org, www.cisa.gov, cveawg.mitre.org"
+      "contacts": "api.first.org, www.cisa.gov, cveawg.mitre.org",
+      "version": "1.0.0"
     },
     {
       "id": "indicators",
       "name": "Indicators",
       "about": "Collects addresses, domains and file hashes from reports about attacks, ready to copy or save.",
-      "shows": "below articles"
+      "shows": "below articles",
+      "version": "1.0.0"
     },
     {
       "id": "releases",
       "name": "Releases",
       "about": "New versions of software from your feeds on one page, the big ones and security fixes marked.",
       "shows": "on a page of its own",
-      "readsAllArticles": true
+      "readsAllArticles": true,
+      "version": "1.0.1"
     },
     {
       "id": "repositories",
       "name": "Repositories",
       "about": "Shows the GitHub projects an article links to: what they do, how alive they are, their license.",
       "shows": "below articles",
-      "contacts": "api.github.com"
+      "contacts": "api.github.com",
+      "version": "1.0.1"
     }
   ]
 }

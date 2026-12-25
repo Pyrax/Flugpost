@@ -1,9 +1,19 @@
 import { isTranslation } from './ai/rewrite.ts'
 import { htmlToText } from './content/text.ts'
-import { forUser, type System } from './context.ts'
-import type { Db } from './db.ts'
-import { muteAgain } from './muting.ts'
-import { type Fresh, type Judged, type Rule, rulesFor, type Written } from './rulings.ts'
+import { type Context, forUser, type System } from './context.ts'
+import { chunk, type Db } from './db.ts'
+import { hasMutes, muteAgain } from './muting.ts'
+import {
+  type Fresh,
+  type Judged,
+  judgeRewritten,
+  type NewText,
+  type Rule,
+  rulesFor,
+  type Written,
+} from './rulings.ts'
+
+const day = 86_400_000
 
 interface Text {
   title: string
@@ -44,6 +54,34 @@ export async function announceRulings(
   // On a server, the lists of everyone else stay as they are.
   for (const [userId, rows] of Map.groupBy(hidden, ({ userId }) => userId))
     emit({ type: 'changed', topics: ['lists'], userId, hidden: rows.map(({ id }) => id) })
+}
+
+/**
+ * An alert rings on every device, also for a word that only the AI of another one wrote. This looks at what sync brought
+ * as soon as both the title and its article are here, whichever came first. What was written days ago is no news any
+ * more, such as after a long time without sync, and neither is a title that someone does not want to see.
+ */
+export async function alertAboutTitles(context: Context): Promise<void> {
+  const { db, userId, now } = context
+  const texts = await db.all<NewText>(
+    // A bookmark from another device has no terms until the feed brings the article itself, see storing.ts.
+    `SELECT t.article_id AS id, t.title, t.excerpt AS summary, t.created_at AS writtenAt
+      FROM ai_texts t CROSS JOIN articles a ON a.id = t.article_id
+      WHERE t.user_id = ? AND t.unheard = 1 AND t.created_at > ? AND t.hidden = 0 AND a.terms <> ''`,
+    [userId, now() - 2 * day],
+  )
+  for (const some of chunk(texts)) {
+    const ids = some.map(({ id }) => id)
+    // Another sync may be about to do this, or the app was closed before it did.
+    if (await hasMutes(context)) await muteAgain(context, ids)
+    const found = await judgeRewritten(context, some)
+    // Last, because the app may be closed in between. An alert that is there already does not ring again.
+    await db.run(
+      'UPDATE ai_texts SET unheard = 0 WHERE user_id = ? AND article_id IN (SELECT value FROM json_each(?))',
+      [userId, JSON.stringify(ids)],
+    )
+    await announceRulings(context, found, userId)
+  }
 }
 
 /**

@@ -126,6 +126,10 @@ node apps/server/dist/server.js restore backup.db
 
 The backup is checked before anything changes, and the database from before stays next to it as `flugpost.db.old`.
 
+Apps that sync with the server notice this by themselves and bring back what they had sent or received since the backup. What only the server knew is gone. A device that was connected after the backup has to connect again.
+
+When the database is damaged, the server does not start and says so in its log. Bring back the last backup in the same way. When the disk is full, everybody can go on reading, and a line on Home says that nothing new is kept. As soon as there is room, it goes on by itself.
+
 Each person can also export everything of theirs under Settings, Import and export.
 
 An update:
@@ -153,5 +157,5 @@ On Cloudflare, set the secret `FLUGPOST_RESET` to the name, open the page once, 
 - Keys for scripts and MCP clients can read and change what their owner can, but not accounts, groups or passwords.
 - Keys of AI and other services are never synced and never leave the server. The same holds for passwords of mailboxes, which go to their mail server only. They are not encrypted in the database, because the server has to use them.
 - Mail servers in your private network are out of reach, unless `FLUGPOST_ALLOW_PRIVATE_NETWORK` names them.
-- Plugins are not synced. Each device and each account installs its own.
+- Sync installs no plugin. Each device and each account has its own, and offers those of the other devices of the same person.
 - When you remove a person, their account goes at once. The Markdown files they saved in `people/<name>` stay until you delete the folder.

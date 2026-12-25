@@ -1,7 +1,7 @@
-import { askServer, keyIn, type ServerPlace } from './calling.ts'
 import { SignedOutError } from './clouds/index.ts'
 import { type Context, type PushAddress, UserError } from './context.ts'
 import { type Place, readPlace, readStatus } from './places.ts'
+import { askServer, keyIn, type ServerPlace } from './server.ts'
 import { readSettings, readValue, saveValue } from './settings.ts'
 import { inTurn } from './turns.ts'
 
@@ -105,7 +105,7 @@ async function tellServer(
 ): Promise<void> {
   const { url, id: place } = server
   const { timeZone } = await readSettings(context.db, context.userId)
-  await askServer(context, server, 'push.add', { endpoint, keys, timeZone }, patience)
+  await askServer(context, server, 'push.add', { endpoint, keys, timeZone }, { timeout: patience })
   const joined: Joined = { url, place, key: known, endpoint, service, timeZone, at: context.now() }
   await saveValue(context, key, joined)
   context.changed('settings')
@@ -124,7 +124,7 @@ async function leave(context: Context): Promise<void> {
 async function tellGone(context: Context, { url, endpoint }: Joined): Promise<boolean> {
   const server = await serverOf(context)
   if (server?.url !== url) return false
-  return askServer(context, server, 'push.remove', { endpoint }, 5_000).then(
+  return askServer(context, server, 'push.remove', { endpoint }, { timeout: 5_000 }).then(
     () => true,
     // It forgets every phone that was signed out.
     (error) => error instanceof SignedOutError,
@@ -133,11 +133,13 @@ async function tellGone(context: Context, { url, endpoint }: Joined): Promise<bo
 
 async function renew(context: Context): Promise<void> {
   const joined = await readJoined(context)
+  const address = await context.host.push?.current()
+  // The database is a new one, such as after the old one was damaged. The switch is off, so nothing may come.
+  if (!joined) return address && context.host.push?.stop()
   // The key of this phone no longer counts. Asking again and again could get it locked out.
   const { signedOut, refusals } = (await readStatus(context)) ?? {}
-  if (!joined || signedOut || refusals) return
+  if (signedOut || refusals) return
   const server = await serverOf(context)
-  const address = await context.host.push?.current()
   // The push service was removed, or this phone no longer belongs to that server.
   if (!address || server?.url !== joined.url) return leave(context)
   const { timeZone } = await readSettings(context.db, context.userId)

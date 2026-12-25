@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { createMailer } from '../src/mail.ts'
 
-const mail = { subject: 'A', text: 'B', html: '<p>B</p>' }
+const mail = { id: 'ab12', subject: 'A', text: 'B', html: '<p>B</p>' }
 
 const { createTransport } = vi.hoisted(() => ({ createTransport: vi.fn() }))
 vi.mock('nodemailer', async (original) => {
@@ -17,7 +17,8 @@ vi.mock('nodemailer', async (original) => {
 const sent = async (url: string, from?: string) => {
   await createMailer(url, from)?.('a@example.org', mail)
   const transport = createTransport.mock.results.at(-1)?.value
-  return { options: transport.options, from: transport.sendMail.mock.calls[0][0].from }
+  const [{ from: sender, messageId }] = transport.sendMail.mock.calls[0]
+  return { options: transport.options, from: sender, messageId }
 }
 
 test('reads the address of a mail server the way people write it', async () => {
@@ -42,8 +43,10 @@ test('reads the address of a mail server the way people write it', async () => {
     secure: false,
     requireTLS: true,
   })
-  expect((await sent('smtps://me:pw@mail.example.org', 'News <n@example.org>')).from).toBe(
-    'News <n@example.org>',
-  )
+  // A mailbox recognizes a mail that comes twice.
+  expect(await sent('smtps://me:pw@mail.example.org', 'News <n@example.org>')).toMatchObject({
+    from: 'News <n@example.org>',
+    messageId: '<ab12@example.org>',
+  })
   expect(createMailer(undefined)).toBeUndefined()
 })

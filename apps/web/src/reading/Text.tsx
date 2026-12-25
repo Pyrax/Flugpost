@@ -41,20 +41,20 @@ function useNotes(article: Article, translation?: Translation) {
 
 /** The text of an article in the version that someone wants, and what the rest of the page has to know about it. */
 export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
-  const version = useVersion(article.id)
+  const version = useVersion(article)
   const isOriginal = version === 'original'
   const translation = useTranslation(article, !whole.isBusy && !isOriginal)
   /** Without a single paragraph, there is only the original to read. Whoever reads it already is not disturbed. */
   const hasFailed = Boolean(translation?.problem && !translation.text && !isOriginal)
   const isGrowing = whole.isComing || (isComing(translation) && !isOriginal)
   const [before] = useState(article)
-  const { start } = useParts(before)
+  const { start, pairs } = useParts(before)
   const { change } = article
   const { above, below } = useNotes(article, translation)
   // Its language was in doubt until the whole article came. By then, someone is reading what was there, so that stays.
   const until = !before.translateInto && !before.change?.content && (
     <EmailPictures article={before}>
-      <Content nodes={start} lang={langOf(before)} />
+      <Content nodes={start} lang={langOf(before)} pairs={pairs} />
     </EmailPictures>
   )
   // A title that is translated together with the text would move the original while someone reads it.
@@ -121,14 +121,16 @@ function Text({
   /** The facts at the top do not tell how long the whole article is. */
   showsMinutes: boolean
 }) {
-  const { start, rest, goesOn } = useParts(article)
+  const { start, rest, goesOn, pairs } = useParts(article)
   const lang = langOf(article)
   // The feed has edited what it sends, and the rest was loaded before that.
   const isOld = isFromBefore(article)
   const [wasWhole] = useState(whole.state === 'here')
+  // The rest may show that it is no comic, but by then someone is looking at the start.
+  const [pairsBefore] = useState(pairs)
   return (
     <div className="grid grid-cols-1 gap-5">
-      <Content nodes={start} lang={lang} />
+      <Content nodes={start} lang={lang} pairs={pairsBefore} />
       {children}
       {!whole.isComing && rest.length > 0 && (!goesOn || isOld) && (
         <p className="rest">
@@ -138,7 +140,7 @@ function Text({
       )}
       {rest.length > 0 && (
         <div className={cx('grid grid-cols-1 gap-5', !wasWhole && 'appear')}>
-          <Content nodes={rest} lang={lang} />
+          <Content nodes={rest} lang={lang} pairs={pairs} />
         </div>
       )}
       <More article={article} whole={whole} />
