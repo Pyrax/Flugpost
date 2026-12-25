@@ -35,9 +35,12 @@ export function decode(bytes: Uint8Array, charset = ''): string {
   }
 }
 
-/** What a page says about its own letters. It was read before it was known, so it cannot be UTF-16. */
+/**
+ * What a page says about its own letters. It was read before it was known, so it cannot be UTF-16. UTF-8 is the first
+ * guess anyway, and without this word the second one can still help when it is wrong.
+ */
 export const charsetIn = (page: Uint8Array): string | undefined =>
-  /<meta[^>]*charset=["']?(?!utf-?16|unicode)([\w-]+)/i.exec(lettersOf(page.subarray(0, 4096)))?.[1]
+  /<meta[^>]*charset=["']?(?!utf|ucs|unicode)([\w-]+)/i.exec(lettersOf(page.subarray(0, 4096)))?.[1]
 
 function fromBase64(text: string): Uint8Array {
   const clean = text.replace(/[^A-Za-z0-9+/]/g, '')

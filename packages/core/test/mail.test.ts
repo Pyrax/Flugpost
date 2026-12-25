@@ -155,6 +155,16 @@ describe('a feed of emails', () => {
     expect(articles.filter(({ excerpt }) => /cannot read/.test(excerpt))).toHaveLength(2)
   })
 
+  test('goes on when the server hangs up over an email', async () => {
+    const bad = letter('Bad', 2, { refuses: 'BODY.PEEK', hangsUp: true })
+    const { post, client, id, titles, pass } = await withFeed([letter('One', 3), bad])
+    expect(await titles()).toEqual(['One'])
+    post.folders.INBOX?.push(letter('Two', 1))
+    pass(4 * 24 * 60)
+    await client.call('feeds.refresh', { id })
+    expect(await titles()).toEqual(['Two', 'Bad', 'One'])
+  })
+
   test('loses no email while the server refuses all of them', async () => {
     const { post, client, id, titles, pass } = await withFeed([letter('One', 3)])
     const more = [letter('Two', 2), letter('Three', 1)]

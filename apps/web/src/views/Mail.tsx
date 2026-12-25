@@ -260,7 +260,7 @@ function Choose({
         onAdd={() => form.addSender()}
         onRemove={(gone) => form.change({ from: choice.from.filter((one) => one !== gone) })}
       >
-        {(choice.from.length === 0 || form.sender) && (
+        {(choice.from.length === 0 || form.sender || form.isPart) && (
           <Senders senders={senders} onChoose={form.addSender} />
         )}
       </Words>

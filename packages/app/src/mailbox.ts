@@ -143,10 +143,16 @@ export function useMailChoice(mailbox: string, feed?: Feed) {
   const isSettled = JSON.stringify(settled) === JSON.stringify(whole)
   const folder = folders.data?.find(({ id }) => id === choice.folder)
   /** Who sent something to this folder and is not chosen yet. */
-  const senders = (found?.senders ?? []).filter(
-    ({ address, name }) =>
-      !choice.from.includes(address) &&
-      `${name} ${address}`.toLowerCase().includes(sender.toLowerCase()),
+  const sendersWith = (text: string) =>
+    (found?.senders ?? []).filter(
+      ({ address, name }) =>
+        !choice.from.includes(address) &&
+        `${name} ${address}`.toLowerCase().includes(text.toLowerCase()),
+    )
+  /** The list finds this part of an address, but no email fits before the address is whole. */
+  const part = found?.unknown.find(
+    // What was added with Enter only matters as long as nothing fits.
+    (text) => (text === sender || found.found === 0) && sendersWith(text).length > 0,
   )
   return {
     ...{ choice, sender: typedSender, setSender, words, setWords, name, setName, busy, problem },
@@ -164,9 +170,9 @@ export function useMailChoice(mailbox: string, feed?: Feed) {
     /** A feed that is here already gets other emails than before. */
     isChanged: Boolean(feed?.mail) && JSON.stringify(whole) !== JSON.stringify(feed?.mail),
     usualName: nameOf(whole, found?.senders ?? [], folder?.name),
-    senders,
-    /** A part of an address was typed. The list finds it, but no email fits before the address is whole. */
-    isPart: senders.length > 0 && Boolean(found?.unknown.includes(sender)),
+    senders: sendersWith(sender || part || ''),
+    /** Only a part of an address was typed. */
+    isPart: Boolean(part),
     change: (patch: Partial<MailChoice>) => setChoice((now) => ({ ...now, ...patch })),
     addSender(address = sender) {
       setSender('')
