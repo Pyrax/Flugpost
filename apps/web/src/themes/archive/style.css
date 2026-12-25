@@ -12,7 +12,7 @@
 
   .brand {
     font-weight: 500;
-    font-size: min(1.3125rem, 8vw);
+    font-size: min(1.3125rem, 8vw / var(--zoom));
     letter-spacing: -0.03em;
   }
   .row-title {

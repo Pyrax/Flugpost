@@ -48,7 +48,7 @@
   }
   .brand {
     font-weight: 700;
-    font-size: min(1.25rem, 8.5vw);
+    font-size: min(1.25rem, 8.5vw / var(--zoom));
   }
 
   /* A band above lists and pages */
@@ -70,7 +70,7 @@
       /* Names of feeds stand all the way down, so the clouds stay calm behind them. */
       --veil: 78%;
       > .scene {
-        width: var(--tree);
+        width: calc(var(--tree) + var(--inset-left));
         height: auto;
         bottom: 0;
       }
@@ -99,7 +99,7 @@
   /* Home: the sky takes the left third */
   .app[data-kind="home"] {
     > .scene {
-      width: var(--sky);
+      width: calc(var(--sky) + var(--inset-left));
       height: auto;
       bottom: 0;
     }

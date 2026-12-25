@@ -221,6 +221,17 @@ test('works with a mouse: buttons at an article, a feed into another folder, a l
   expect((await row.boundingBox())?.width).toBeGreaterThan(before + 50)
 })
 
+test('a screen reader goes on in the page that was opened', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/#/settings')
+  const link = page.getByRole('link', { name: 'Muting and filters' })
+  // It leaves with its page, and the focus with it.
+  await link.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1, name: 'Muting and filters' })).toBeVisible()
+  await expect(page.getByRole('main')).toBeFocused()
+})
+
 test('follows something by its name on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   await page.goto('/#/feeds/discover')

@@ -408,7 +408,7 @@
       font-size: 0;
     }
     .brand::before {
-      font-size: min(1rem, 4vw);
+      font-size: min(1rem, 4vw / var(--zoom));
     }
     .reading,
     .split {
