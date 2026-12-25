@@ -159,6 +159,11 @@ function problemAt({ id, name, refused }: FeedSource, url: string, status: numbe
     : `${name} has a problem right now or refuses this server (${status}). Try again later.`
 }
 
+export const nothingAt = (text: string): string =>
+  /^[^@\s/:]+@[^@\s/:]+$/.test(text)
+    ? 'This looks like an email address. To read newsletters, choose “Follow emails” in the menu on the Feeds page.'
+    : `No articles were found at ${text}. Check the spelling, or try the name of the website.`
+
 /** Finds feeds at a service from whatever a person typed there. */
 export async function findAt(
   source: FeedSource,
