@@ -117,12 +117,21 @@ export async function readSession(system: System, token: string): Promise<Sessio
   const { usedAt, ...session } = row
   const time = system.now()
   // Browsers stay signed in as long as they are used. An invitation ends on its day.
-  const isLonger = time - usedAt > day / 24
-  if (isLonger)
-    await system.db.run(
-      "UPDATE sessions SET used_at = ?, expires_at = iif(kind = 'web', ?, expires_at) WHERE id = ?",
-      [time, time + lifetimes.web, id],
-    )
+  const isLonger =
+    time - usedAt > day / 24 &&
+    (await system.db
+      .run(
+        "UPDATE sessions SET used_at = ?, expires_at = iif(kind = 'web', ?, expires_at) WHERE id = ?",
+        [time, time + lifetimes.web, id],
+      )
+      .then(
+        () => true,
+        (error) => {
+          // When nothing more can be stored, people can still read.
+          console.error('Flugpost: a session was not extended.', error)
+          return false
+        },
+      ))
   return { ...session, isLonger }
 }
 

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createEngine, httpOver } from '@flugpost/core'
 import { openNodeDb } from '@flugpost/core/sqlite-node'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { createFetch, isPrivate } from '../src/network.ts'
 import { programs } from '../src/programs.ts'
@@ -30,7 +30,7 @@ const open = async (setupCode?: string, now?: () => number) => {
   const cookieOf = (response: Response) => ({
     Cookie: response.headers.get('set-cookie')?.split(';')[0] ?? '',
   })
-  return { app, post, cookieOf }
+  return { app, engine, post, cookieOf }
 }
 
 const password = 'correct horse battery'
@@ -68,6 +68,18 @@ describe('the door of the server', () => {
       expect(cookieOf(answer)).toEqual(cookie)
       expect(answer.headers.get('set-cookie')).toMatch(/Max-Age=\d{7}/)
     }
+  })
+
+  it('lets people read while nothing can be stored', async () => {
+    let time = Date.parse('2026-12-01T08:00:00Z')
+    const { engine, post, cookieOf } = await open(undefined, () => time)
+    const cookie = cookieOf(await post('/api/setup', { name: 'Ada', password }))
+    await engine.system.db.run('PRAGMA query_only = ON')
+    time += 7_200_000
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect((await post('/api/call/feeds.list', {}, cookie)).status).toBe(200)
+    expect(log).toHaveBeenCalledOnce()
+    log.mockRestore()
   })
 
   it('refuses requests from other websites', async () => {
