@@ -59,22 +59,41 @@ export function topicsOf(title: string, tags: string[] = []): string[] {
 export interface Terms {
   title: string[]
   all: string[]
+  /** The CVE numbers in the whole article, in their order. The first one is what it is about. */
+  flaws: string[]
 }
 
-export function termsOf(title: string, excerpt: string): Terms {
+/** Some websites write a CVE number with another kind of hyphen. */
+const flaw = /\bCVE[-\u2010-\u2013 ](\d{4})[-\u2010-\u2013](\d{4,7})\b/gi
+
+/** The updates of a month can have some hundred. */
+const flawsOf = (...texts: string[]) =>
+  [
+    ...new Set(
+      texts.flatMap((text) => [...text.matchAll(flaw)].map(([, year, id]) => `${year}-${id}`)),
+    ),
+  ].slice(0, 300)
+
+export function termsOf(title: string, excerpt: string, text: string): Terms {
   const first = [...new Set(wordsOf(title))]
   return {
     title: first,
     all: [...new Set([...first, ...wordsOf(excerpt).slice(0, 24)])].slice(0, 32),
+    flaws: flawsOf(title, excerpt, text),
   }
 }
 
-export const writeTerms = ({ title, all }: Terms) =>
-  `${title.join(' ')}|${all.slice(title.length).join(' ')}`
+export const writeTerms = ({ title, all, flaws }: Terms) =>
+  [title, all.slice(title.length), ...(flaws.length > 0 ? [flaws] : [])]
+    .map((part) => part.join(' '))
+    .join('|')
 
 export function readTerms(text: string): Terms {
-  const [title = [], rest = []] = text.split('|').map((part) => part.split(' ').filter(Boolean))
-  return { title, all: [...title, ...rest] }
+  const [title = [], rest = [], flaws] = text
+    .split('|')
+    .map((part) => part.split(' ').filter(Boolean))
+  // Articles from before 25 December 2026 only have the numbers of their title and teaser.
+  return { title, all: [...title, ...rest], flaws: flaws ?? flawsOf(text) }
 }
 
 export interface StoryItem {
@@ -124,6 +143,8 @@ export class Stories {
   private readonly frequency = new Map<string, number>()
   private readonly byTerm = new Map<string, StoryItem[]>()
   private readonly byArticle = new Map<string, StoryItem>()
+  /** What the articles of a story are about, and every number that they mention. */
+  private readonly flaws = new Map<string, { main: Set<string>; all: Set<string> }>()
   private total = 0
 
   static async of(recent: Iterable<StoryItem>): Promise<Stories> {
@@ -163,6 +184,24 @@ export class Stories {
       if (list) list.push(item)
       else this.byTerm.set(term, [item])
     }
+    const [main] = item.terms.flaws
+    if (!main) return
+    const flaws = this.flaws.get(item.storyId) ?? { main: new Set(), all: new Set() }
+    flaws.main.add(main)
+    for (const one of item.terms.flaws) flaws.all.add(one)
+    this.flaws.set(item.storyId, flaws)
+  }
+
+  /**
+   * Two flaws in one product are two stories, although their headlines have the same words. An alert for the second one
+   * would be missing otherwise. An article often mentions older flaws too, so its first number has to be in the story,
+   * and the other way round.
+   */
+  private isOtherFlaw({ terms }: StoryItem, { storyId }: StoryItem): boolean {
+    const known = this.flaws.get(storyId)
+    const [main] = terms.flaws
+    if (!known || !main) return false
+    return !known.all.has(main) || !terms.flaws.some((one) => known.main.has(one))
   }
 
   private sameArticle(item: StoryItem): StoryItem | undefined {
@@ -198,7 +237,8 @@ export class Stories {
         if (
           match.feedId !== item.feedId &&
           Math.abs(match.publishedAt - item.publishedAt) <= window &&
-          isGoingOn(match, item)
+          isGoingOn(match, item) &&
+          !this.isOtherFlaw(item, match)
         )
           found.add(match)
     }
