@@ -376,9 +376,10 @@ function Create({
   const { period, topic, change, busy, write } = useNewSummary()
   const { data: ai } = useData('ai.state')
   const isPlain = ai && !ai.ready.chat
-  // biome-ignore lint/correctness/useExhaustiveDependencies: every new summary begins without a topic
+  // A topic that was typed before the window closed is still there, together with its time.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when it opens
   useEffect(() => {
-    if (open) change({ topic: '', period: length })
+    if (open && !topic) change({ period: length })
   }, [open])
   return (
     <Dialog title={t('New summary')} open={open} onClose={onClose}>

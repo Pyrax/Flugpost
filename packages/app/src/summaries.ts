@@ -1,6 +1,7 @@
 import type { Settings, Source, Summary, SummaryKind } from '@flugpost/core'
 import { useState } from 'react'
 import { useRun } from './data.ts'
+import { useKept } from './drafts.ts'
 import { play } from './feedback.ts'
 import { clock, fullDate, plural, shortDate, t } from './language.ts'
 
@@ -135,11 +136,12 @@ export const lengths = (): [Length, string][] => [
 /** Asks for a summary right now. */
 export function useNewSummary() {
   const run = useRun()
-  const [form, setForm] = useState({ period: 'day' as Length, topic: '' })
+  const draft = useKept('summary', () => ({ period: 'day' as Length, topic: '' }))
+  const form = draft.value
   const [busy, setBusy] = useState(false)
   return {
     ...form,
-    change: (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch })),
+    change: draft.change,
     busy,
     async write(): Promise<string | undefined> {
       setBusy(true)
@@ -148,7 +150,10 @@ export function useNewSummary() {
         topic: form.topic.trim() || undefined,
       })
       setBusy(false)
-      if (summary) play('news')
+      if (summary) {
+        play('news')
+        draft.change({ topic: '' })
+      }
       return summary ? summary.id : undefined
     },
   }

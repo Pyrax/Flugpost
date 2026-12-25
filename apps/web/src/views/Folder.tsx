@@ -31,7 +31,8 @@ export function AiOptions({
   value: AiChoices
   /** What the folder of a feed says. */
   folder?: AiChoices
-  onChange: (patch: AiChoices) => void
+  /** Answers with false when it could not be saved. */
+  onChange: (patch: AiChoices) => unknown
 }) {
   const options = useAiChoices()
   const language = useDraft(value.language ?? '', (next) => onChange({ language: next || null }))
@@ -215,12 +216,11 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
   /** The dialog grows with a new folder, and the second half of a double click would hit what appears there. */
   const isTooSoon = () => Date.now() - shownAt < 500
   const byPlace = (a: Feed, b: Feed) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)
-  const name = useDraft(
-    folder.name,
-    (next) => next.trim() && void run('folders.update', { id: folder.id, name: next }),
+  const name = useDraft(folder.name, (next) =>
+    next.trim() ? run('folders.update', { id: folder.id, name: next }) : undefined,
   )
   const set = (options: Folder['options']) =>
-    !isTooSoon() && void run('folders.update', { id: folder.id, options })
+    !isTooSoon() && run('folders.update', { id: folder.id, options })
   const move = (id: string, folderId: string | null) =>
     !isTooSoon() && void run('feeds.update', { id, folderId })
   return (

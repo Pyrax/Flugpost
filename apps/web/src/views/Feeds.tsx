@@ -472,11 +472,8 @@ function EditFeed({
 }) {
   const run = useRun()
   const [url, setUrl] = useState(feed.url)
-  const title = useDraft(
-    feed.title,
-    (next) => void run('feeds.update', { id: feed.id, title: next }),
-  )
-  const set = (options: Feed['options']) => void run('feeds.update', { id: feed.id, options })
+  const title = useDraft(feed.title, (next) => run('feeds.update', { id: feed.id, title: next }))
+  const set = (options: Feed['options']) => run('feeds.update', { id: feed.id, options })
   const inherited = folders.find(({ id }) => id === feed.folderId)?.options
   return (
     <Dialog title={feed.title} open onClose={onClose}>
