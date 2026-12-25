@@ -12,6 +12,7 @@ import {
 } from '../content/text.ts'
 import { playersOnlyIn } from '../content/whole.ts'
 import { hashId } from '../id.ts'
+import { communityOf, waysOf } from './discussion.ts'
 import type { HubLinks } from './hub.ts'
 import { inParagraphs, inSentences, teaserFrom } from './teaser.ts'
 
@@ -39,6 +40,8 @@ export interface ParsedFeed {
 export interface ParsedArticle {
   guid: string
   url?: string
+  /** Where people discuss it, when that is another page. */
+  discussion?: string
   title: string
   excerpt: string
   content: string
@@ -62,6 +65,8 @@ interface Picture {
 export interface RawItem {
   guid?: string
   url?: string
+  /** The address of the comments. */
+  comments?: string
   title?: string
   summary?: string
   content?: string
@@ -267,7 +272,7 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
   const hasPlayer = playersOnlyIn(parseContent(item.player ?? '', url ?? base), nodes).length === 0
   return {
     guid,
-    url,
+    ...waysOf(url, item.comments, nodes),
     // Scripts that write JSON sometimes cut an emoji in half.
     title: title.toWellFormed(),
     // Some feeds send only a link that says "Comments".
@@ -374,6 +379,7 @@ function fromRss(item: Loose, cover?: string): RawItem {
   return {
     guid: item.guid?.value ?? item.rdf?.about,
     url: unwrapped(item.link) ?? (isAddress ? item.guid.value : undefined),
+    comments: item.comments,
     title: item.title ?? item.dc?.titles?.[0] ?? (summary ? undefined : post.about),
     summary,
     content: post.pictures
@@ -463,3 +469,6 @@ export const hostOf = (url: string) => {
     return url
   }
 }
+
+/** What people call the place of a discussion. */
+export const placeOf = (url: string) => communityOf(url) ?? hostOf(url)

@@ -269,6 +269,16 @@ export const migrations: string[][] = [
     `UPDATE settings SET value = json_remove(value, '$.told') WHERE key = 'device:sync'
       AND EXISTS (SELECT 1 FROM rules r WHERE r.user_id = settings.user_id AND r.spec LIKE '%"mail-%')`,
   ],
+  // Where people discuss an article, when that is another page. Here the texts from Hacker News and Lobsters know it.
+  [
+    'ALTER TABLE articles ADD COLUMN discussion TEXT',
+    ...['https://news.ycombinator.com/item?id=', 'https://lobste.rs/s/'].map((place) => {
+      const rest = `substr(content, instr(content, '"${place}') + 1)`
+      return `UPDATE articles SET discussion = substr(${rest}, 1, instr(${rest}, '"') - 1)
+        WHERE feed_id IN (SELECT id FROM feeds WHERE url LIKE '%//hnrss.org/%' OR url LIKE '%//news.ycombinator.com/%' OR url LIKE '%//lobste.rs/%')
+        AND url NOT LIKE '${place}%' AND instr(content, '"${place}') > 0`
+    }),
+  ],
 ]
 
 async function versionOf(db: Db): Promise<number> {
