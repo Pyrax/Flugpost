@@ -629,6 +629,7 @@ test('takes what a text by an AI begins with as its preview, without marks and s
     ).toBe('The ECB cuts rates. Shares rose, says X.')
   expect(firstLine('See [the notes](https://a.example/b) [1](article:x).')).toBe('See the notes.')
   // A text of nothing but one bold line is no heading.
+  expect(firstLine('![](https://a.example/b.png)\n\n![B](https://a.example/b.png) So.')).toBe('So.')
   expect(firstLine('**Trains**')).toBe('Trains')
   expect(firstLine('')).toBe('')
   expect(firstLine('word '.repeat(80))).toMatch(/^(word )+word…$/)

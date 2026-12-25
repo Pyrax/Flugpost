@@ -71,7 +71,7 @@ export function fromMarkdown(markdown: string): Node[] {
  */
 export function withoutAddresses(markdown: string): string {
   // A picture without a usable address is none in the app, but a website may complete one such as //a.example/b.png.
-  let isChanged = /<|!\[|```|~~~|`\s*\$?=/.test(markdown)
+  let isChanged = /<[a-z!/?]|!\[|```|~~~|`\s*\$?=/i.test(markdown)
   const clean = (nodes: Node[]): Node[] =>
     nodes.flatMap((node) => {
       if (typeof node === 'string') return [node]
@@ -236,6 +236,7 @@ export function firstLine(markdown: string): string {
     if (/^\s*(#|\||```|([-*_]\s*){3,}$)/.test(line)) return []
     const text = line
       .replace(/\s*\[\d{1,3}(\s*[,–-]\s*\d{1,3})*\](\([^)]*\))?/g, '')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
       .replace(/^\s*(>\s*|[-*+]\s+|\d+[.)]\s+)+/, '')
       .replace(/[*_`]/g, '')

@@ -192,7 +192,8 @@ export async function summaryItem(
     kind: 'summary',
     title,
     url: null,
-    text: firstLine(content),
+    // Without the signs that only Markdown needs.
+    text: firstLine(summary.content),
     markdown: body,
     ai,
     tags,
