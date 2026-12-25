@@ -169,6 +169,6 @@ function refusal({ id, name }: Provider, status: number, detail = ''): UserError
       'Ollama does not answer under this name. Start it with OLLAMA_HOST=0.0.0.0, or let the proxy send localhost:11434 as the host.',
     )
   if ((status === 401 || status === 403) && !/\bmissing scopes\b/i.test(detail))
-    return new UserError(`${name} did not accept the key.`)
+    return new UserError(`${name} did not accept the key. Copy it again, or make a new one there.`)
   return problemOf(status, detail)
 }
