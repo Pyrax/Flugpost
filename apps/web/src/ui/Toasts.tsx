@@ -2,7 +2,9 @@ import { t } from '@flugpost/app/language'
 import { dismiss, keepToast, leaveIn, toasts, undoLast } from '@flugpost/app/toast'
 import { TriangleAlert } from 'lucide-react'
 import { type CSSProperties, useLayoutEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { Spinner } from './index.tsx'
+import { windows } from './windows.ts'
 
 /** The short messages at the bottom. Every theme gives them a ground of its own. */
 export function Toasts() {
@@ -11,7 +13,16 @@ export function Toasts() {
   const latest = useRef(list)
   latest.current = list
   const newest = list.at(-1)?.id
+  const open = windows.use()
+  const place = useRef<{ newest?: number; dialog?: HTMLDialogElement }>({})
+  const last = place.current
+  // They stay below a dialog that opens after them, because there they would cover its buttons.
+  const isStaying = newest !== undefined && newest === last.newest
+  if (!isStaying || (last.dialog && !open.includes(last.dialog)))
+    place.current = { newest, dialog: open.at(-1) }
+  const { dialog } = place.current
   // As a popover the messages also show above an open dialog, but only above those that were open before.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: in another dialog, they begin anew
   useLayoutEffect(() => {
     const popover = box.current
     if (!popover) return
@@ -23,8 +34,8 @@ export function Toasts() {
       for (const animation of popover.children[index]?.getAnimations({ subtree: true }) ?? [])
         animation.currentTime = Date.now() - at
     })
-  }, [newest])
-  return (
+  }, [newest, dialog])
+  const messages = (
     <div ref={box} popover="manual" className="toasts" role="status">
       {list.map(({ id, text, tone, undo, action, stay, isLeaving }) => (
         <div
@@ -64,4 +75,6 @@ export function Toasts() {
       ))}
     </div>
   )
+  // Beside an open dialog, their buttons would not react.
+  return dialog ? createPortal(messages, dialog) : messages
 }

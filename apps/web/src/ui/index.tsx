@@ -15,6 +15,7 @@ import {
 import { photoFrom } from '../app/photos.ts'
 import { platform } from '../app/platform.ts'
 import { useLayer } from '../app/router.ts'
+import { onTop } from './windows.ts'
 
 export const cx = (...names: (string | false | null | undefined)[]) =>
   names.filter(Boolean).join(' ')
@@ -173,6 +174,7 @@ export function Dialog({
         ?.focus()
     if (!open && dialog.current?.open) dialog.current.close()
   }, [open, title, asks])
+  useEffect(() => (open && dialog.current ? onTop(dialog.current) : undefined), [open])
   // When it leaves the page while it is open, closing it first brings the focus back to where it was.
   useLayoutEffect(() => {
     const element = dialog.current
