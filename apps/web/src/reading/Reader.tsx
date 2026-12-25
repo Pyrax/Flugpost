@@ -410,8 +410,6 @@ function Compare({ id, isReady }: { id: string; isReady: boolean }) {
       data-compare
       aria-pressed={isOn}
       disabled={!isReady}
-      // After a click, the keys still scroll the text.
-      onMouseDown={(event) => event.preventDefault()}
       onClick={() => void compare(id, !isOn)}
     >
       <TextQuote className="size-[1.1rem]" />
