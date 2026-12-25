@@ -55,7 +55,7 @@ function isOwnPage(c: Context): boolean {
   return !origin || (URL.canParse(origin) && new URL(origin).host === c.req.header('host'))
 }
 
-/** Android also says Linux, and Edge and Opera also say Chrome, so the first name in each list that is there counts. */
+/** Android also calls itself Linux, and Edge and Opera also say Chrome, so the more exact names come first. */
 const systems = ['Android', 'iPhone', 'iPad', 'Windows', 'Mac OS', 'Linux']
 const browsers = ['Edg', 'OPR', 'Firefox', 'Chrome', 'Safari']
 const deviceName = (agent = '') => {
