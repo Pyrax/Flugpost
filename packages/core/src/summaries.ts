@@ -225,9 +225,15 @@ export async function makeSummary(
     endsAt: period.to,
     createdAt: now(),
   }
+  // The background of a phone may have written the same one while this one waited for the AI, and someone reads it. Only
+  // a list that was put together without an AI makes room.
   await db.run(
-    `INSERT OR REPLACE INTO summaries (id, user_id, kind, topic, title, content, sources, model, prompt, articles, starts_at, ends_at,
-      created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO summaries (id, user_id, kind, topic, title, content, sources, model, prompt, articles, starts_at, ends_at,
+      created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (user_id, id) DO UPDATE SET title = excluded.title, content = excluded.content, sources = excluded.sources,
+      model = excluded.model, prompt = excluded.prompt, articles = excluded.articles, starts_at = excluded.starts_at,
+      ends_at = excluded.ends_at, created_at = excluded.created_at
+      WHERE summaries.deleted = 0 AND summaries.model IS NULL AND excluded.model IS NOT NULL`,
     [
       id,
       userId,
@@ -245,7 +251,13 @@ export async function makeSummary(
     ],
   )
   changed('summaries')
-  return summary
+  const stored = await first<{ createdAt: number; content: string }>(
+    db,
+    'SELECT created_at AS createdAt, content FROM summaries WHERE user_id = ? AND id = ?',
+    [userId, id],
+  )
+  const isMine = stored?.createdAt === summary.createdAt && stored.content === summary.content
+  return isMine ? summary : undefined
 }
 
 async function write(

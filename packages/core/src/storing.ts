@@ -114,8 +114,13 @@ export async function storeArticles(
   const items = await toItems(db, feed, fresh, now, round, compared)
   const news = fresh.map((article, index) => ({ ...article, ...(items[index] as StoryItem) }))
   const past = await pastOf(db, feed, fresh, now)
+  const ruled = await ruleStatements(db, feed, rules, news, now, past)
   const statements = [
-    ...news.flatMap((article) => insertion(article, lang, now)),
+    // An article that is here already is no longer new for the rules, also when the app ended before the others came.
+    ...news.map((article) => [
+      ...insertion(article, lang, now),
+      ...ruled.filter(({ params }) => params?.includes(article.id)),
+    ]),
     // Nobody read them, so this mark has no time, as the ones of a first visit.
     ...[...past].map(([userId, ids]) => ({
       sql: `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT ?, value, 1, 0 FROM json_each(?) WHERE true
@@ -128,7 +133,6 @@ export async function storeArticles(
       sql: 'UPDATE articles SET full_outdated = 2 WHERE id = ? AND full_outdated = 0',
       params: [id],
     })),
-    ...(await ruleStatements(db, feed, rules, news, now, past)),
     ...rest,
   ]
   const store = async () => {

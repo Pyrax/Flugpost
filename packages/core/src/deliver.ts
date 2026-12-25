@@ -17,6 +17,7 @@ import { phonesOf, pushToBrowsers, pushToPhone } from './push.ts'
 import { isHeld } from './quiet.ts'
 import { articleItem, folderOf, summaryItem } from './saving.ts'
 import { readSettings, type Settings } from './settings.ts'
+import { inTurn } from './turns.ts'
 
 const minute = 60_000
 const day = 86_400_000
@@ -261,8 +262,14 @@ const itemOf = (context: Context, { kind, id }: Pick<Due, 'kind' | 'id'>, settin
       ? summaryItem(context, id, settings)
       : noticeItem(context, id)
 
-/** Sends everything that is waiting. After a failure a target rests for a while, and nothing is lost meanwhile. */
-export async function deliver(context: Context): Promise<void> {
+/**
+ * Sends everything that is waiting. After a failure a target rests for a while, and nothing is lost meanwhile. A person
+ * can ask for it in the middle of a round, and then the same things are still waiting.
+ */
+export const deliver = (context: Context): Promise<void> =>
+  inTurn(context, 'send', () => deliverAll(context))
+
+async function deliverAll(context: Context): Promise<void> {
   const settings = await readSettings(context.db, context.userId)
   const { notifications, timeZone } = settings
   const isAllowed = (target: Target) => (part: Part) =>

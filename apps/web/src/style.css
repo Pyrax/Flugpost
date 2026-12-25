@@ -55,6 +55,8 @@
   --inset-right: env(safe-area-inset-right);
   --inset-bottom: env(safe-area-inset-bottom);
   --inset-left: env(safe-area-inset-left);
+  /* How much larger Android makes all letters. A size that depends on the screen has to leave room for that. */
+  --zoom: 1;
   font-size: 16px;
 }
 @media (max-width: 820px) {

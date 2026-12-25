@@ -20,6 +20,7 @@ import { forgetOldNames, oldRead, type Reader, readersOf } from './readers.ts'
 import { askedToWait, cachedFor, type Hearing, habit, isTold, pauseAfter } from './rhythm.ts'
 import { troubleKey } from './settings.ts'
 import { compareArticles, type Found, type Round, storeArticles } from './storing.ts'
+import { inTurn } from './turns.ts'
 
 export interface FeedRow extends Hearing {
   id: string
@@ -55,8 +56,6 @@ const parallel = 6
 interface Desk {
   /** Feeds that wait for their visit or are visited now. */
   visits: Map<string, () => Promise<number>>
-  /** The feed that is read now and the one that is stored now, see `inTurn`. */
-  turns: { read: Promise<unknown>; store: Promise<unknown> }
   round: Round
   /** The mailboxes that are open. */
   post: Post
@@ -84,7 +83,6 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
   const { db, host, now } = system
   const desk = desks.get(db) ?? {
     visits: new Map(),
-    turns: { read: Promise.resolve(), store: Promise.resolve() },
     round: {},
     post: openPost(host, now),
     later: [],
@@ -288,22 +286,26 @@ function visitOf(system: System, desk: Desk, feed: FeedRow): () => Promise<numbe
  * Feeds are loaded side by side, but only one at a time is read, because more would hold up everything else for longer.
  * Why only one is stored at a time, see `storeArticles`.
  */
-function inTurn<T>({ turns }: Desk, part: keyof Desk['turns'], work: () => Promise<T>): Promise<T> {
-  const mine = turns[part].catch(() => {}).then(work)
-  turns[part] = mine
-  return mine
-}
+const oneByOne = <T>({ db }: System, part: 'read' | 'store', work: () => Promise<T>): Promise<T> =>
+  inTurn({ db, userId: '' }, `feed ${part}`, work)
 
 /** Visits a feed and stores what is new. Never throws: a failure is saved with the feed and shown to the reader. */
 async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<number> {
   const website = originOf(feed)
-  if (restOf(system, desk, website)) return 0
+  if (restOf(system, desk, website) || (await isVisited(system, feed))) return 0
   const added = await visitWebsite(system, desk, feed, website)
   // The website may have asked for a rest while this visit was on its way.
   const until = restOf(system, desk, website)
   if (until) await letRest(system.db, desk, website, until)
   return added
 }
+
+/**
+ * Whether someone else was there since this row was read. A phone that stood still for hours goes on with its old rows
+ * after its background has visited the same feeds, and would take their articles for the ones of a first visit.
+ */
+const isVisited = async ({ db }: System, { id, fetched_at }: FeedRow) =>
+  (await rowOf(db, id))?.fetched_at !== fetched_at
 
 /** Until when a website has to be left alone. That may be long over when an iPhone stood still in the middle of a round. */
 function restOf({ now }: System, { resting }: Desk, website: string): number {
@@ -379,6 +381,7 @@ async function askWebsite(
   const response = found ?? (await ask().catch(askAgain))
   answer.isThere = true
   if (!isAtHome(feed.url)) desk.isOnline = true
+  if (await isVisited(system, feed)) return 0
   // Many websites send the same file again instead of saying that nothing is new. What is taken from it also depends on
   // the days that articles are kept, and on this version of the app.
   desk.round.keepDays ??= longestKeep(db)
@@ -400,7 +403,7 @@ async function askWebsite(
   if (!response.ok) throw new Error(sourceOf(feed.url)?.gone ?? statusText(response.status))
   // Links are relative to where the file really is. The mark of a page does not survive a redirect.
   const address = isPage(feed.url) ? response.url.replace(/#.*/, '') + pageMark : response.url
-  const parsed = await inTurn(desk, 'read', () => readCalmly(response.text, address, now()))
+  const parsed = await oneByOne(system, 'read', () => readCalmly(response.text, address, now()))
   return take(system, desk, { ...feed, print }, response, parsed)
 }
 
@@ -498,7 +501,7 @@ async function take(
   const listed = found.undated.length > 0 ? JSON.stringify(found.undated) : null
   const visited = { ...feed, last_article_at: latest, listed }
   const isDated = !isPage(feed.url) && parsed.articles.some(({ publishedAt }) => publishedAt)
-  const { stored } = await inTurn(desk, 'store', () =>
+  const { stored } = await oneByOne(system, 'store', () =>
     storeArticles(system, feed, found, desk.round, [
       ...(feed.fetched_at
         ? []

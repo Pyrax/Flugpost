@@ -212,6 +212,8 @@
   grid-area: main;
   min-height: 0;
   min-width: 0;
+  /* It has the focus after a page was opened, see app/router.ts. */
+  outline: none;
 }
 .tabs {
   grid-area: tabs;

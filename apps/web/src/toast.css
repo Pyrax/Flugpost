@@ -38,7 +38,7 @@ body:has(.speech) .toasts {
   border-radius: calc(var(--radius) + 4px);
   box-shadow: 0 10px 32px rgb(0 0 0 / 0.3);
   font-family: var(--body);
-  font-size: min(0.9688rem, 5vw);
+  font-size: min(0.9688rem, 5vw / var(--zoom));
   font-weight: 550;
   line-height: 1.35;
   pointer-events: auto;

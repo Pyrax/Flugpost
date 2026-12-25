@@ -130,6 +130,7 @@ class MainActivity : TauriActivity() {
         RefreshJob.finish()
         // Whoever opens the app sees by themselves what is new. Behind one notification, others may still be of use.
         if (isCalled) isCalled = false else Notes.clear(this)
+        ReadingService.showAgain(this)
     }
 
     override fun onSaveInstanceState(state: Bundle) {
@@ -152,6 +153,8 @@ class MainActivity : TauriActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         web?.settings?.textZoom = (newConfig.fontScale * 100).toInt()
+        // The page measures its letters too.
+        tell("insets")
     }
 
     override fun onPause() {
@@ -180,6 +183,29 @@ class MainActivity : TauriActivity() {
         // Plugins can call the shell too. A script that comes from here only runs in the page itself, so no plugin
         // sees the key of a server.
         if (path != null) path = next else tell("arrival", next)
+    }
+
+    /** The page asks from a thread of its own. */
+    @Volatile private var isWaking = false
+
+    /**
+     * About a minute after nobody sees or hears the page any more, the web view puts it to sleep, and then no button of
+     * Android reaches it. When it is shown for a moment, it stays awake for as long again. The page asks whether that is
+     * why it is visible.
+     */
+    fun wake() {
+        val page = web ?: return
+        if (isWaking || page.windowVisibility == View.VISIBLE) return
+        isWaking = true
+        page.onResume()
+        page.dispatchWindowVisibilityChanged(View.VISIBLE)
+        page.postDelayed({
+            isWaking = false
+            if (page !== web) return@postDelayed
+            page.dispatchWindowVisibilityChanged(View.GONE)
+            // Someone may have come back in the meantime, and the page has not heard of it.
+            if (page.windowVisibility == View.VISIBLE) page.dispatchWindowVisibilityChanged(View.VISIBLE)
+        }, 500)
     }
 
     /** Lets something happen in the page. It hears the detail as text. */
@@ -234,6 +260,9 @@ class MainActivity : TauriActivity() {
 
         @JavascriptInterface
         fun takePath(): String = path.orEmpty().also { path = null }
+
+        @JavascriptInterface
+        fun isWaking(): Boolean = isWaking
 
         @JavascriptInterface
         fun ready() = runOnUiThread {
