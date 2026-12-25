@@ -28,6 +28,7 @@ import androidx.webkit.WebViewStartupException
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
+import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.hours
 
@@ -73,6 +74,7 @@ class MainActivity : TauriActivity() {
         val frame = findViewById<View>(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(frame) { view, all -> readInsets(view, all) }
         addCover()
+        thread { Shortcuts.offer(applicationContext) }
     }
 
     /** The web view takes the longest to start, so it begins beside everything else that the app loads. */
