@@ -968,7 +968,10 @@ test('what outlets bring every day is a new story after a few days, with an aler
 test('what someone has just read or kept is not cleaned up, however old it is', async () => {
   const feed = 'https://many.example/rss'
   const newest = Array.from({ length: 10 }, (_, n) => ({ title: `New ${n}` }))
-  const old = ['Read', 'Kept', 'Seen long ago'].map((title, n) => ({ title, age: 200 * 24 + n }))
+  const old = ['Read', 'Kept', 'For later', 'Seen long ago'].map((title, n) => ({
+    title,
+    age: 400 * 24 + n,
+  }))
   const { client, engine, pass } = await setup({ [feed]: rss('Many', [...newest, ...old]) })
   await client.call('feeds.add', { url: feed })
   const { articles } = await client.call('articles.list', { limit: 200 })
@@ -980,12 +983,14 @@ test('what someone has just read or kept is not cleaned up, however old it is', 
   }
   await client.call('articles.mark', { ids: [idOf('Read'), idOf('Kept')], read: false })
   await client.call('articles.mark', { ids: [idOf('Kept')], bookmarked: true })
-  await client.call('articles.mark', { ids: [idOf('Read')], read: true })
-  expect(await left()).toEqual(['Read', 'Kept'])
+  await client.call('articles.mark', { ids: [idOf('Read'), idOf('For later')], read: true })
+  // Whoever marks one as unread again wants to read it later.
+  await client.call('articles.mark', { ids: [idOf('For later')], read: false })
+  expect(await left()).toEqual(['Read', 'Kept', 'For later'])
   pass(80 * 24 * 60)
-  expect(await left()).toEqual(['Read', 'Kept'])
+  expect(await left()).toEqual(['Read', 'Kept', 'For later'])
   pass(11 * 24 * 60)
-  expect(await left()).toEqual(['Kept'])
+  expect(await left()).toEqual(['Kept', 'For later'])
 
   // Nobody follows the feed any more, and a tap has taken the bookmark away. It can still be put back.
   await client.call('feeds.remove', {
@@ -1011,9 +1016,8 @@ test('unread articles stay for a year, or as long as someone wants, but not shor
     [feed]: rss('Many', [...newest, ...ages.map((days) => ({ title: `${days}`, age: days * 24 }))]),
   })
   await client.call('feeds.add', { url: feed })
-  // What a new feed brings along from earlier counts as read.
-  const { articles } = await client.call('articles.list', { limit: 200 })
-  await client.call('articles.mark', { ids: articles.map(({ id }) => id), read: false })
+  // What a new feed brings along from earlier counts as read. Here nobody has touched it since it was new.
+  await engine.system.db.run('UPDATE marks SET read = 0')
   const left = async (keep: { keepDays?: number; keepUnreadDays?: number }) => {
     await client.call('settings.update', keep)
     await engine.prune()

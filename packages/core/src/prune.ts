@@ -47,8 +47,9 @@ export async function prune(system: System): Promise<void> {
   const keep = `(ifnull(x.value, 90) + 0)`
   const keepUnread = `(ifnull(y.value, 365) + 0)`
   const isWanted = `(${isKept('s')} OR s.updated_at > ? - ${day})`
-  // An old article that was read yesterday is kept as long as a new one. The time of a mark says when that was.
-  const readAt = 'iif(m.read = 1, m.updated_at, 0)'
+  // An old article that was read yesterday, or marked as unread for later, is kept as long as a new one. The time of a
+  // mark says when that was.
+  const readAt = 'ifnull(m.updated_at, 0)'
   // Most articles are too new for anyone to lose them. The index knows that without reading the articles, which takes a
   // phone seconds.
   const [shortest] = await db.all<{ days: number }>(
