@@ -171,6 +171,8 @@ test('goes back to the same place, and closes what is on top first', async ({ pa
   await page.reload()
   await expect.poll(where).toEqual(place)
   // Coming back from another page leads to where someone was then, and not to the article from before.
+  // Until it stands still, a loaded page goes back to its place. The wheel of a person stops that, a script does not.
+  await home.dispatchEvent('wheel')
   await home.evaluate((box) => box.scrollTo(0, 0))
   await page.getByRole('link', { name: 'Feeds' }).click()
   await expect(home).toBeHidden()
@@ -472,6 +474,8 @@ test.describe('with a finger', () => {
     await page.getByText('Original', { exact: true }).tap()
     await expect(page.getByText(words)).toBeVisible()
     await isFrom(12, true)
+    // A part of the app that is still loading would count as an error once the test is over.
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
   })
 
   test('the back button always shows another page', async ({ page }) => {
@@ -531,6 +535,23 @@ test.describe('with a finger', () => {
     await page.setViewportSize({ width: 412, height: 915 })
     await page.goBack()
     await expect(row).toBeInViewport({ ratio: 1 })
+    // And behind another page, also when it is turned back afterwards.
+    await remembered(page)
+    await page.goto('/#/settings')
+    await expect(row).toBeHidden()
+    await page.setViewportSize({ width: 915, height: 412 })
+    await page.goBack()
+    await expect(row).toBeInViewport({ ratio: 1 })
+    await remembered(page)
+    await page.setViewportSize({ width: 412, height: 915 })
+    await expect(row).toBeInViewport({ ratio: 1 })
+    // But a new visit begins at the top.
+    await page.goto('/#/settings')
+    await expect(row).toBeHidden()
+    await page.setViewportSize({ width: 915, height: 412 })
+    await page.goto('/#/home')
+    await remembered(page)
+    expect(await page.locator('.main > .home').evaluate((it) => it.scrollTop)).toBe(0)
   })
 
   /** A finger on the middle of something, which can move from there. */

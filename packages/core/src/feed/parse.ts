@@ -19,7 +19,7 @@ import { inParagraphs, inSentences, teaserFrom } from './teaser.ts'
  * To be raised when the same file gives another title or text than before. Then the first visit after the update takes
  * the difference quietly, instead of telling people that the website has edited its articles.
  */
-const parserVersion = 2
+const parserVersion = 3
 export const readWith = `${parserVersion}:`
 
 export interface ParsedFeed {
@@ -234,10 +234,17 @@ export function readDate(date: string | null | undefined, now: number): number |
   return time > 0 ? Math.min(time, now) : undefined
 }
 
-/** Reddit puts a picture and the links below it into a table, which would be drawn with its lines. */
+/**
+ * Reddit puts a picture and the text beside it into a table, which would be drawn with its lines. The text may have tables
+ * of its own.
+ */
+const frame = /^\s*<table> <tr><td>(?= <a href="https:\/\/www\.reddit\.com\/)/
 const withoutFrame = (html: string) =>
-  /^\s*<table> <tr><td> <a href="https:\/\/www\.reddit\.com\//.test(html)
-    ? html.replace(/<\/?(?:table|tr|td)>/g, '')
+  frame.test(html)
+    ? html
+        .replace(frame, '')
+        .replace('</td><td>', '')
+        .replace(/<\/td><\/tr><\/table>\s*$/, '')
     : html
 
 /** Turns what a feed says about an article into one shape. */
@@ -269,8 +276,8 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
     text: text.toWellFormed(),
     author: toLine(item.author ?? '') || undefined,
     imageUrl: photo ?? inside?.src,
-    // Several German outlets begin their teasers with a tiny photo.
-    isImageSmall: photo ? width < 400 : Number(inside?.width) < 400,
+    // Several German outlets begin their teasers with a tiny photo. Many blogs have photos of 300 pixels in their text.
+    isImageSmall: photo ? width < 400 : Number(inside?.width) < 200,
     tags: [
       ...new Set((item.tags ?? []).flatMap((tag) => (tag?.trim() ? [titleToLine(tag)] : []))),
     ].slice(0, 12),

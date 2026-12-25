@@ -125,6 +125,19 @@ test('what arrives never moves Home, and a visit begins with it', async () => {
   stop()
 })
 
+test('a list that did not load without a connection comes when there is one again', async () => {
+  const { client } = await visited()
+  const unread = { view: 'unread' } as const
+  vi.spyOn(client, 'call').mockRejectedValueOnce(new Error('There is no connection.'))
+  await prepareArticles(client, unread, false)
+  expect(titles(unread)).toBeUndefined()
+  const stop = follow(client, checkHome)
+  const [first] = (await client.call('articles.list', homeInput)).articles
+  await client.call('articles.mark', { ids: [first?.id ?? ''], bookmarked: true })
+  await vi.waitFor(() => expect(titles(unread)).toEqual(['One', 'Two']))
+  stop()
+})
+
 test('Home and the lists behind another page hold what the person chose there', async () => {
   const { client } = await visited()
   const unread = { view: 'unread' } as const

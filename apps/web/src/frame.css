@@ -152,6 +152,9 @@
   align-items: center;
   gap: 1.6rem;
   min-width: 0;
+  /* What scrolls would cut off the frame around the name with the focus. */
+  margin: -4px;
+  padding: 4px;
   overflow-x: auto;
   scrollbar-width: none;
   font-size: 0.9688rem;

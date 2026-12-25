@@ -334,7 +334,9 @@ test('goes on where a teaser stopped, or keeps a summary above the article', () 
     return [toHtml(start) === line, goesOn, toHtml(rest)]
   }
   expect(goOn('<p>New York CNN —</p><p>Updated 10:14</p>')).toEqual([true, true, '<p>So.</p>'])
-  expect(goOn('<p>It rained.</p>')).toEqual([true, true, '<p>It rained.</p><p>So.</p>'])
+  const note = '<p>Correction: an earlier version had a wrong date</p>'
+  for (const lead of ['<p>It rained.</p>', '<ul><li>No ships</li><li>No new mayor</li></ul>', note])
+    expect(goOn(lead)).toEqual([true, true, `${lead}<p>So.</p>`])
 })
 
 test('shows a corrected teaser above the old text, also when both begin alike', () => {
@@ -434,6 +436,9 @@ test('leaves out what blogs put around headings and code, and finds captions', (
   expect(read(`<figure><div>${photo}</div><div>A rover <a href="/n">NASA</a></div></figure>`)).toBe(
     `<figure>${photo}<figcaption>A rover <a href="https://a.example/n">NASA</a></figcaption></figure>`,
   )
+  expect(read(`<figure>${photo}<div>A rover<br>NASA</div></figure>`)).toBe(
+    `<figure>${photo}<figcaption>A rover<br>NASA</figcaption></figure>`,
+  )
   const framed = `<figure>${photo}<span>Reuters</span><figcaption>A rover</figcaption></figure>`
   expect(read(framed)).toBe(`<figure>${photo}<figcaption>A rover Reuters</figcaption></figure>`)
   const share =
@@ -468,6 +473,13 @@ test('begins a teaser with the article, and not with what programs write around 
   const links = '<span><a href="https://b.example">[link]</a></span> &#32; <span>[comments]</span>'
   expect(teaserOf(`<p>I tried it.</p> &#32; ${by} ${links}`)?.excerpt).toBe('I tried it.')
   expect(teaserOf(`<table><tr><td>${by} ${links}</td></tr></table>`)?.excerpt).toBe('')
+  const own = '<table><tr><td>Ada</td><td>3</td></tr></table>'
+  const picture = `<a href="https://www.reddit.com/r/x/1"> <img src="https://a.example/1.jpg"> </a>`
+  const framed = `<table> <tr><td> ${picture} </td><td> <p>So far:</p>${own}${by}</td></tr></table>`
+  const { content = '', excerpt } = teaserOf(framed) ?? {}
+  expect(excerpt).toBe('So far:')
+  // The table of the post stays, and only that of Reddit goes.
+  expect(toHtml(parseContent(content))).toMatch(/^<p><a.*<p>So far:<\/p><table>.*<\/table><p>/)
   const counts = '<p>Article URL: https://b.example/1</p><p>Points: 3</p><p># Comments: 4</p>'
   expect(teaserOf(counts)?.excerpt).toBe('')
   const post =
@@ -482,6 +494,7 @@ test('begins a teaser with the article, and not with what programs write around 
   ).toBe('Winds reached 90mph. The storm began.')
   const small = '<a><img src="https://a.example/1.jpg" width="148" height="84"></a> Words.'
   expect(teaserOf(small)).toMatchObject({ imageUrl: 'https://a.example/1.jpg', isImageSmall: true })
+  expect(teaserOf(small.replace('148', '300'))).toMatchObject({ isImageSmall: false })
 })
 
 test('takes the best picture and a short name from a feed', () => {
@@ -650,19 +663,35 @@ test('begins a teaser with the first words of the article, also when they look l
   expect(read('<p>I made soup.</p><p>The post Soup appeared first on Alpha.</p>')).toBe(
     'I made soup.',
   )
+  const said = 'The post that led to his dismissal first appeared on Instagram.'
+  expect(read(`<p>${said}</p>${'<p>The club has not said a word yet.</p>'.repeat(9)}`)).toMatch(
+    said,
+  )
   expect(read('<p>Der Präsident der<br>Bundesrepublik sprach.</p>')).toBe(
     'Der Präsident der Bundesrepublik sprach.',
   )
   // Newsletters hold all of their text in a table.
   const letter = `<table><tr><td>The council voted. ${'It took a while. '.repeat(70)}</td></tr></table>`
   expect(read(`${letter}<p>Settings</p>`)).toMatch('The council voted.')
+  const part = (html: string) => `<table>\n<tbody><tr>\n<td>${html}</td></tr></tbody></table>`
+  const parts = part('<h1>The week</h1>') + part('<p>The council voted.</p>')
+  expect(read(`${parts}<p>Settings</p>`)).toBe('The week. The council voted. Settings')
+  const row = '<tr><td>The week</td><td>24 December</td></tr>'
+  const small = `<table>${row}<tr><td colspan="2"><p>The council voted.</p></td></tr></table>`
+  expect(read(`${small}<p>Settings</p>`)).toBe('The week 24 December The council voted. Settings')
+  expect(read(`${small}<p>${'It took a while. '.repeat(9)}</p>`)).toMatch(/^It took/)
 })
 
 test('keeps numbers in tables that do not count the lines of code', () => {
   const read = (html: string) => toHtml(parseContent(html))
-  const cells = (first: string) =>
-    read(`<table><tr><td><pre>${first}</pre></td><td><pre>let a = 1</pre></td></tr></table>`)
+  const cells = (first: string, second = 'let a = 1\nlet b = 2\n\n') =>
+    read(`<table><tr><td><pre>${first}</pre></td><td><pre>${second}</pre></td></tr></table>`)
   expect(cells('404')).toContain('404')
   expect(cells('5\n1 2 3')).toContain('1 2 3')
   expect(cells('7\n8\n9')).not.toContain('8')
+  expect(cells('7<br>8<br>')).not.toContain('8')
+  // What a program reads and writes.
+  expect(cells('1 2', 'sum: 3')).toContain('1 2')
+  expect(cells('1\n2\n3', '1\n4\n9')).toContain('2')
+  expect(cells('1\n2\n3\n4', 'sum: 10')).toContain('2')
 })

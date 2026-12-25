@@ -227,6 +227,8 @@ function SummaryView({ id }: { id: string }) {
           {canListen() && (
             <Button
               look="quiet"
+              data-listen
+              title={`${t('Read aloud')} (l)`}
               onClick={() =>
                 listenToMarkdown({ view: 'summaries', id }, summary.title, summary.content)
               }
@@ -236,6 +238,7 @@ function SummaryView({ id }: { id: string }) {
           )}
           <Menu
             label={t('More')}
+            shortcut="."
             trigger={<Ellipsis className="size-5" />}
             items={[
               canShare() && {

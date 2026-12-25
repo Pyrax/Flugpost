@@ -73,12 +73,14 @@ const readsFrom: Partial<Record<CommandName | 'head', Topic[]>> = {
   'ai.state': ['ai'],
   'ai.device': ['ai'],
   'accounts.me': ['accounts'],
+  'accounts.devices': ['accounts'],
   'accounts.list': ['accounts'],
   'groups.list': ['accounts', 'feeds'],
   'sync.state': ['settings', 'connections'],
   'markdown.state': ['settings', 'connections'],
   'plugins.list': ['settings'],
   'connections.list': ['connections'],
+  'connections.catalog': ['connections'],
   'mail.list': ['connections'],
   'discover.browse': ['feeds'],
   'stats.reading': ['articles', 'feeds', 'rules'],
@@ -480,8 +482,8 @@ function isTouched({ queryKey: [name, input], state }: Query, topics: Set<Topic>
     const known = new Set(rows?.map(({ id }) => id))
     if ([...saved[kind]].some((id) => !known.has(id))) return true
   }
-  // Nobody is reading in an empty list, so it fills on its own.
-  return topics.has('articles') && rows?.length === 0
+  // Nobody is reading in an empty list or in one that did not load, so it fills on its own.
+  return topics.has('articles') && (rows ? rows.length === 0 : state.status === 'error')
 }
 
 /** Whether these are the articles of Home or of a list. */

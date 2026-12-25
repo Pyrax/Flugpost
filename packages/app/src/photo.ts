@@ -1,4 +1,5 @@
 import { countWords, type Element, type Node, toText } from '@flugpost/core'
+import { showsMore } from '@flugpost/core/content/whole'
 
 /** What different sizes of one picture have in common: the file name without its size and ending. */
 const pictureName = (url: string) => {
@@ -39,14 +40,17 @@ const isBlank = (node: Node) => (typeof node === 'string' ? !node.trim() : node.
 export function withoutImage(nodes: Node[], url: string): Node[] {
   const name = pictureName(url)
   let isIt = (image: Element) => pictureName(image.src ?? '') === name
-  const isSame = (node: Node | undefined): boolean =>
+  const isSame = (node: Node | undefined, isFramed = false): boolean =>
     typeof node === 'object' &&
     ((node.tag === 'img' && Boolean(node.src) && isIt(node)) ||
-      (['figure', 'a'].includes(node.tag) && isAlone(node.children)))
-  /** The photo, and at most its caption. */
-  const isAlone = (children: Node[]) =>
-    children.filter((child) => !isBlank(child)).length <= 2 &&
-    isSame(children.find((child) => typeof child === 'object'))
+      (node.tag === 'figure' && isAlone(node.children, true)) ||
+      (node.tag === 'a' && isAlone(node.children, isFramed)))
+  /** The photo, and at most its caption. In a gallery, the next photo stands beside it. */
+  const isAlone = (children: Node[], isFramed: boolean) => {
+    const photo = children.find((child) => typeof child === 'object')
+    const [words, more] = children.filter((child) => child !== photo && !isBlank(child))
+    return isSame(photo, isFramed) && !more && (!words || (isFramed && !showsMore(words)))
+  }
   const photoIn = (node: Node) =>
     typeof node === 'object' && node.tag === 'p'
       ? node.children.find((child) => typeof child === 'object')
