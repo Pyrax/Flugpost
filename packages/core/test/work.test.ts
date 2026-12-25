@@ -51,6 +51,12 @@ test('calls nobody and marks no issue with a text from the web', async () => {
   expect(json.body).toContain(
     'Thanks @\u200bhubot, fixes #\u200b12. `@code #1` a@b.example https://redirect.github.com/acme/tool/pull/7 https://a.example/#5',
   )
+  // The headline that an AI replaced stands there as well.
+  const ai = 'AI title. Original title: By @bob, fixes #13'
+  const named = await github.send({ text, markdown: text, ai, originalTitle: 'By @bob, fixes #13' })
+  expect(named.json.body).toContain('By @\u200bbob, fixes #\u200b13')
+  const byAi = await github.send({ text, markdown: `${text} More.`, ai, originalTitle: '@bob' })
+  expect(byAi.json.body).toContain('Original title: @\u200bbob')
   const mastodon = connect('mastodon')
   await mastodon.prepare({ url: 'https://mastodon.example/@ada', key: 'k' })
   const post = await mastodon.send({ title: 'Interview with @bob' })

@@ -128,4 +128,13 @@ export const quiet = (text: string) =>
 
 /** The same for issues. What the person wrote themselves stays as it is. */
 export const issueText = (item: Item) =>
-  cut(asMarkdown({ ...item, text: quiet(item.text), markdown: quiet(item.markdown) }), 60_000)
+  cut(
+    asMarkdown({
+      ...item,
+      text: quiet(item.text),
+      markdown: quiet(item.markdown),
+      ai: item.ai && quiet(item.ai),
+      originalTitle: item.originalTitle && quiet(item.originalTitle),
+    }),
+    60_000,
+  )
