@@ -23,7 +23,7 @@ test('says when the next summary comes', () => {
 
 test('does not promise a second one for the same day', () => {
   const later = { ...digests, at: '20:00' }
-  expect(scheduleLine(later, 'every', at(9))).toBe('The next one comes today at 20:00.')
+  expect(scheduleLine(later, 'every', at(9))).toBe('The next one comes today at 08:00 PM.')
   const written = ['day-2026-12-24']
   expect(scheduleLine(later, 'every', at(9), written)).toContain('tomorrow')
   const withTopic = { ...later, topics: ['Linux'] }
