@@ -20,6 +20,8 @@
     --on-scene: #111 !important;
     --on-scene-muted: #555 !important;
     --alert: #111 !important;
+    /* Otherwise the Linux app prints the color of its window behind everything. */
+    background: #fff !important;
   }
   *,
   *::before,
@@ -28,6 +30,8 @@
     transition: none !important;
     box-shadow: none !important;
     clip-path: none !important;
+    /* The first story of Night Market has one below the mouse, and WebKitGTK prints it as a black box. */
+    filter: none !important;
     outline: none !important;
     text-shadow: none !important;
   }
@@ -91,6 +95,7 @@
   .lines,
   .airship-hero :is(.scene, .ship > img, .ship-glow, .ship-name),
   .fresh,
+  .reader-text > div:has(> iframe),
   .reader-text ~ *,
   .reader-end svg,
   summary svg,
@@ -133,6 +138,11 @@
     .airship-hero {
       display: none !important;
     }
+  }
+  /* The Linux app prints Home as it is in a wide window, where the sky of Altitude is as high as the window. */
+  .sky {
+    position: static;
+    height: auto !important;
   }
   /* On Home, the words of some stories lie on their photo. */
   .story,
