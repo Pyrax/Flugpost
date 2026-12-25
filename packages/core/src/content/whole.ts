@@ -44,7 +44,7 @@ export function withoutTitle(nodes: Node[], title: string): Node[] {
 const silent = new Set<Element['tag']>(['figure', 'img', 'video', 'audio', 'embed', 'hr', 'table'])
 const isSilent = (node: Node) => typeof node !== 'string' && silent.has(node.tag)
 /** Whether a picture, a player or a table is in it. */
-const showsMore = (node: Node): boolean =>
+export const showsMore = (node: Node): boolean =>
   typeof node !== 'string' && (silent.has(node.tag) || node.children.some(showsMore))
 
 const players = new Set<Element['tag']>(['video', 'audio', 'embed'])
