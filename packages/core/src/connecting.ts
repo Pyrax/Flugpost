@@ -10,6 +10,7 @@ import {
   type Place,
   readPlace,
   readProgress,
+  readStatus,
   type SyncState,
   syncState,
   writePlace,
@@ -41,7 +42,7 @@ export async function syncNow(context: Context, isAsked = true): Promise<SyncSta
     const before = (await readProgress(context)) ?? { at: 0 }
     // On Android, the background may have done a round of its own while the window slept in the middle of this one.
     const isWanted = async () =>
-      (await isCurrent(context, place)) && ((await readProgress(context))?.at ?? 0) === before.at
+      (await isCurrent(context, place)) && ((await readStatus(context))?.at ?? 0) === before.at
     const round = { context, place, before, isWanted, isAsked }
     await keepProgress(round, await exchange(round))
     // Not the settings, because then everything that is open would be loaded again every five minutes.
@@ -108,7 +109,7 @@ export async function syncIfDue(context: Context, pause = 5 * minute): Promise<v
   if (open?.code && context.now() < open.until)
     await finishCloud(context, open.kind, undefined, true).catch(() => {})
   if (!(await readPlace(context))) return
-  const { at = 0, signedOut } = (await readProgress(context)) ?? {}
+  const { at = 0, signedOut } = (await readStatus(context)) ?? {}
   // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
   const every = signedOut ? 24 * 60 * minute : pause
   // A time that lies ahead is from a clock that was wrong for a moment.

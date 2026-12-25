@@ -183,6 +183,44 @@ test('takes no title from another device that is from before an edit here', asyn
   expect(await title()).toBe('All are well')
 })
 
+test('finds the one feed whose titles it should write behind a hundred others', async () => {
+  const items = Array.from({ length: 100 }, (_, n) => ({ title: `Goal number ${n}` }))
+  const { client, engine, bodies, pages } = await withAi(({ messages }) => {
+    const list: { id: string; title: string }[] = JSON.parse(messages[1].content)
+    return JSON.stringify(list.map(({ id, title }) => ({ id, title: `AI: ${title}` })))
+  }, items)
+  const url = 'https://beta.example/feed'
+  pages[url] = rss('Beta', [{ title: 'You will not believe this', age: 5 }])
+  const beta = await client.call('feeds.add', { url })
+  await client.call('settings.update', { ai: { titles: 'never' }, digests: { daily: false } })
+  await client.call('feeds.update', { id: beta.id, options: { ai: { titles: 'always' } } })
+  await engine.tick()
+  const { articles } = await client.call('articles.list', { feedId: beta.id })
+  expect(articles.map(({ title }) => title)).toEqual(['AI: You will not believe this'])
+  expect(bodies).toHaveLength(1)
+})
+
+test('finds the one article to translate behind a hundred in the wanted language', async () => {
+  const { client, engine, bodies, pages } = await withAi(({ messages }) => {
+    const [{ id }] = JSON.parse(messages[1].content)
+    return JSON.stringify([{ id, title: 'The harbour is closed', summary: 'Until May.' }])
+  }, [])
+  const add = (name: string, items: Item[], language: string) => {
+    const url = `https://${name}.example/feed`
+    pages[url] = rss(name, items, `<language>${language}</language>`)
+    return client.call('feeds.add', { url })
+  }
+  const many = Array.from({ length: 100 }, (_, n) => ({ title: `Goal number ${n}` }))
+  await add('beta', many, 'en_GB')
+  const { id } = await add('gamma', [{ title: 'Der Hafen ist zu', age: 5 }], 'de')
+  const ai = { titles: 'never', language: 'English' } as const
+  await client.call('settings.update', { ai, digests: { daily: false } })
+  await engine.tick()
+  const { articles } = await client.call('articles.list', { feedId: id })
+  expect(articles.map(({ title }) => title)).toEqual(['The harbour is closed'])
+  expect(bodies).toHaveLength(1)
+})
+
 test('lets the screens rest when the AI keeps all titles', async () => {
   const { client, engine, bodies } = await withAi(() => '[]')
   await client.call('settings.update', { digests: { daily: false } })
@@ -490,6 +528,34 @@ test('an alert that was waiting for an AI stays silent when it is deleted or pau
     'Plain · Alpha',
     'Plain · Alpha',
   ])
+})
+
+test('what an AI calls an article leaves the open list or rings at once, as a rule wants it', async () => {
+  const { client, engine, pages, pass } = await withAi(({ messages }) => {
+    const list: { id: string; title: string }[] = JSON.parse(messages[1].content)
+    return JSON.stringify(
+      list.map(({ id, title }) => ({ id, title: title.replace('地震', 'Quake') })),
+    )
+  })
+  const rule = { name: 'Quakes', spec: { terms: ['Quake'] } }
+  await client.call('rules.save', { ...rule, kind: 'alert' })
+  const told: string[][] = []
+  engine.subscribe((event) => event.type === 'changed' && told.push(event.topics))
+  /** What the app hears when the news are there already and the AI reads them. */
+  const topicsFor = async (title: string) => {
+    pages[feed] = rss('Alpha', [{ title }])
+    pass(60)
+    await client.call('feeds.refresh', {})
+    told.length = 0
+    await engine.tick()
+    return told.flat()
+  }
+  const topics = await topicsFor('地震')
+  expect(topics).toContain('notices')
+  expect(topics).not.toContain('lists')
+  expect(await client.call('notices.list', {})).toMatchObject([{ body: 'Quakes · Alpha' }])
+  await client.call('rules.save', { ...rule, kind: 'mute' })
+  expect(await topicsFor('地震 again')).toContain('lists')
 })
 
 test('lets the assistant look things up but asks before it deletes', async () => {

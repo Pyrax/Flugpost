@@ -1,5 +1,13 @@
 import { expect, test } from 'vitest'
-import { createSession, createUser, login, readSession, setPassword } from '../src/accounts.ts'
+import {
+  createSession,
+  createUser,
+  login,
+  readSession,
+  removeUser,
+  setPassword,
+} from '../src/accounts.ts'
+import { readShared, writeConfig } from '../src/ai/connections.ts'
 import type { FileLog } from '../src/careful.ts'
 import { connectors } from '../src/connectors/index.ts'
 import { forUser, type Host } from '../src/context.ts'
@@ -344,6 +352,21 @@ test('gives each summary of a day a file of its own, once for all devices', asyn
   expect(await addSecond()).toEqual(names.slice(0, 1))
 })
 
+test('writes the bookmarks of a long time into a new folder at once', async () => {
+  const { disk, files } = sharedFiles()
+  const items = Array.from({ length: 45 }, (_, index) => ({ title: `Day ${index}` }))
+  const { client, engine } = await setup({ [feed]: rss('Alpha', items) }, { files })
+  await client.call('feeds.add', { url: feed })
+  const { articles } = await client.call('articles.list', { limit: 100 })
+  await client.call('articles.mark', { ids: articles.map(({ id }) => id), bookmarked: true })
+  await client.call('settings.update', {
+    markdown: { folder: 'vault', fullText: false },
+    digests: { daily: false },
+  })
+  await engine.tick()
+  expect(disk.size).toBe(45)
+})
+
 test('sends bookmarks and alerts to a connection and tries again after a failure', async () => {
   const app = await setup(pages())
   const { client, engine, pages: web, requests, pass } = app
@@ -645,6 +668,13 @@ test('nobody writes into the bookmarks of someone else through sync', async () =
     (await person?.call('articles.list', { view: 'bookmarks' }))?.articles.map(({ title }) => title)
   expect(await titles(ada)).toEqual(['Forged by Ada'])
   expect(await titles()).toEqual(['One'])
+  // The feed that holds it for one person cannot be given to others either.
+  const { system } = engine
+  const owner = engine.client(await createUser(system, { name: 'Cleo', role: 'owner' }), 'owner')
+  const own = await system.db.all<{ id: string }>("SELECT id FROM feeds WHERE url LIKE '%#only-%'")
+  expect(own).toHaveLength(2)
+  await owner.call('groups.save', { name: 'All', members: [], feeds: own.map(({ id }) => id) })
+  expect(await owner.call('groups.list', {})).toMatchObject([{ feeds: [] }])
   // Devices know the article by one name only.
   const back = await ben?.call('sync.exchange', { data: snapshots[1] })
   expect(back?.bookmarks.map(({ id }) => id)).toEqual(snapshots[1]?.bookmarks.map(({ id }) => id))
@@ -655,6 +685,42 @@ test('nobody writes into the bookmarks of someone else through sync', async () =
   expect(await titles(ada)).toEqual(['One'])
   expect(await titles()).toEqual(['One'])
   expect((await ben?.call('sync.exchange', { data: snapshots[1] }))?.bookmarks).toHaveLength(1)
+})
+
+test('nothing is left of a person who was removed while their phone was syncing', async () => {
+  const { engine } = await setup(pages())
+  const { system } = engine
+  const add = async (name: string) => {
+    const id = await createUser(system, { name, role: 'member' })
+    return { id, client: engine.client(id, 'member') }
+  }
+  const [ada, ben] = [await add('Ada'), await add('Ben')]
+  const phone = await setup(pages())
+  await phone.client.call('feeds.add', { url: feed })
+  await bookmark(phone, 'One')
+  const data = await phone.client.call('data.export', {})
+  await ada.client.call('sync.exchange', { data })
+  // The server let the phone in before the person was removed, and stores what it sent after that.
+  await removeUser(forUser(system, ada.id), ben.id)
+  await ben.client.call('sync.exchange', { data })
+  // What an administrator shares belongs to nobody in particular, but it has to stay.
+  await writeConfig(
+    forUser(system, ada.id, 'owner'),
+    { connections: [], roles: {}, monthlyTokens: 5 },
+    true,
+  )
+  await engine.prune()
+  expect(await readShared(system)).toMatchObject({ monthlyTokens: 5 })
+  const count = async (id: string) =>
+    (
+      await system.db.all<{ count: number }>(
+        `SELECT (SELECT count(*) FROM marks WHERE user_id = ?1) + (SELECT count(*) FROM subscriptions WHERE user_id = ?1)
+          + (SELECT count(*) FROM settings WHERE user_id = ?1) AS count`,
+        [id],
+      )
+    )[0]?.count
+  expect(await count(ben.id)).toBe(0)
+  expect(await count(ada.id)).toBeGreaterThan(1)
 })
 
 test('what was read on a phone is read in the browser, also with its longer text for only one of two people', async () => {

@@ -51,9 +51,14 @@ test('subscribes, merges the same story, searches and marks as read', async () =
   expect((await client.call('feeds.list', {})).unread).toBe(0)
   await client.call('articles.mark', { ids, read: false })
   expect((await client.call('home.get', {})).unread).toBe(3)
+  const [id = ''] = ids
+  await client.call('articles.note', { id, text: 'Later' })
+  await client.call('articles.note', { id, text: ' ' })
   expect(marks).toStrictEqual([
     { ids, read: true },
     { ids, read: false },
+    { ids: [id], note: true, noteText: 'Later' },
+    { ids: [id], note: false, noteText: '' },
   ])
 })
 
@@ -567,6 +572,8 @@ test('knows an article again when its website gives it a new id', async () => {
   const { client, engine, pass } = await setup(web)
   await client.call('feeds.add', { url: alpha })
   await client.call('articles.markAllRead', {})
+  // Older versions kept the places where a long word may break.
+  await engine.system.db.run("UPDATE articles SET title = 'O\u00adne' WHERE title = 'One'")
   web[alpha] = file('https://new.example', '#2')
   pass(60)
   await engine.tick()
@@ -1380,7 +1387,7 @@ test('keeps the whole text of an article when its feed changes and the website i
   await engine.tick()
   expect(await client.call('articles.get', { id })).toMatchObject({
     full: true,
-    excerpt: 'Points: 2',
+    teaser: '<p>Points: 2</p>',
   })
 
   pages[alpha] = rss('Alpha', [{ title: 'One', text: 'It has been corrected.' }])

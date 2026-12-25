@@ -131,6 +131,6 @@ export interface Sends {
 export interface Request extends Pick<HttpOptions, 'method' | 'headers' | 'body' | 'timeout'> {
   json?: unknown
   form?: Record<string, string>
-  /** A refusal that is an answer here, such as 404 for something that was deleted there. */
-  expects?: number
+  /** Refusals that are an answer here, such as 404 for something that was deleted there. */
+  expects?: number | number[]
 }

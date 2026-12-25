@@ -88,10 +88,10 @@ export function titleToLine(html: string): string {
   )
 }
 
-export function firstImage(nodes: Node[]): string | undefined {
+export function firstImage(nodes: Node[]): Element | undefined {
   for (const node of nodes) {
     if (typeof node === 'string') continue
-    if (node.tag === 'img' && !isIcon(node)) return node.src
+    if (node.tag === 'img' && !isIcon(node)) return node
     const nested = firstImage(node.children)
     if (nested) return nested
   }

@@ -187,7 +187,7 @@ export function ArticleMenu() {
             : undefined),
         site,
         {
-          label: feeds?.feeds.find((feed) => feed.id === feedId)?.title ?? t('Feed'),
+          label: feeds?.feeds.find((feed) => feed.id === feedId)?.title ?? article.feedTitle,
           icon: <Rss />,
           run: () => navigate({ view: 'feed', id: feedId }),
         },

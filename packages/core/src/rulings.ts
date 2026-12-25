@@ -9,7 +9,7 @@ import { matches, type RuleSpec, readSpec } from './rules.ts'
 const day = 86_400_000
 
 /** An article as rules see it. */
-interface Fresh {
+export interface Fresh {
   id: string
   title: string
   text: string
@@ -19,7 +19,14 @@ interface Fresh {
   storyId: string
 }
 
-type Judged = Fresh & { before?: Fresh }
+/** What an AI wrote for one person instead. */
+export interface Written {
+  userId: string
+  title: string | null
+  excerpt: string | null
+}
+
+export type Judged = Fresh & { before?: Fresh; written?: Written[] }
 
 interface Feed {
   id: string
@@ -109,14 +116,22 @@ async function notMuted(db: Db, rule: Rule, hits: Fresh[]): Promise<Fresh[]> {
 async function hitsOf(
   spec: RuleSpec,
   feed: Feed,
-  { folder_id: folderId }: Rule,
+  { folder_id: folderId, user_id: userId, kind }: Rule,
   fresh: Judged[],
 ): Promise<Judged[]> {
   const isHit = ({ excerpt, text, ...article }: Fresh) =>
     matches(spec, { ...article, text: `${excerpt}\n${text}`, feedId: feed.id, folderId })
   const hits: Judged[] = []
+  /** Filters count for both, as in `muting.ts`. */
+  const isHitAsWritten = ({ written, ...article }: Judged) => {
+    const mine = kind === 'mute' && written?.find((text) => text.userId === userId)
+    if (!mine) return false
+    const title = `${article.title}\n${mine.title ?? ''}`
+    return isHit({ ...article, title, excerpt: `${mine.excerpt ?? ''}\n${article.excerpt}` })
+  }
   for (const article of fresh) {
-    if (isHit(article) && !(article.before && isHit(article.before))) hits.push(article)
+    const isMeant = isHit(article) || isHitAsWritten(article)
+    if (isMeant && !(article.before && isHit(article.before))) hits.push(article)
     await breathe()
   }
   return hits
@@ -216,12 +231,12 @@ async function toldStories(db: Db, rule: Rule, hits: Fresh[]): Promise<Set<strin
 /**
  * Rules also count for what an AI wrote for one person, such as an English title for a Japanese article, and for a
  * teaser from the website.
- * Whatever the original matched was already handled when the article arrived.
+ * Whatever the original matched was already handled when the article arrived. Returns the articles that a rule found now.
  */
 export async function judgeRewritten(
   { db, userId, now }: Pick<Context, 'db' | 'userId' | 'now'>,
   texts: { id: string; title: string | null; summary: string | null }[],
-): Promise<void> {
+): Promise<string[]> {
   const rows = await db.all<{
     id: string
     feedId: string
@@ -239,6 +254,7 @@ export async function judgeRewritten(
     [userId, ...texts.map(({ id }) => id)],
   )
   const written = new Map(texts.map((text) => [text.id, text]))
+  const found: string[] = []
   for (const { feedId, isNews, content, ...row } of rows) {
     const before = { ...row, text: htmlToText(content), tags: JSON.parse(row.tags) }
     const { title, summary } = written.get(row.id) ?? {}
@@ -246,6 +262,9 @@ export async function judgeRewritten(
     const feed = { id: feedId, fetched_at: isNews || null }
     const rules = await rulesFor(db, feedId, userId)
     // One after the other, so that an alert counts for the next article: one for each story, and so many a day.
-    await runAll(db, await ruleStatements(db, feed, rules, [after], now()))
+    const rulings = await ruleStatements(db, feed, rules, [after], now())
+    await runAll(db, rulings)
+    if (rulings.length > 0) found.push(row.id)
   }
+  return found
 }

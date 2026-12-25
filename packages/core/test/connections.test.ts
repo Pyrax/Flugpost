@@ -202,6 +202,15 @@ test('sends a note that was written later', async () => {
   expect(first.markdown).not.toContain('Ada')
   expect(note.path).toContain('Note')
   expect(note.markdown).toContain('Ask Ada about this')
+
+  // The article must not come a second time, also when it is long ago.
+  app.pass(100 * 24 * 60)
+  await app.engine.prune()
+  await client.call('articles.note', { id: article, text: 'Ada has answered' })
+  await app.work()
+  const sent = app.got(place)
+  expect(sent).toHaveLength(3)
+  expect(sent[2].path).toContain('Note')
 })
 
 test('keeps what was connected and disconnected while a slow service still answered', async () => {

@@ -115,6 +115,26 @@ test('writes only what changed, and everything once a day', async () => {
   expect(await unread(phone)).toEqual([])
 })
 
+test('does not read each minute what a storage has seen, which is a megabyte for some', async () => {
+  const { laptop, pass, written } = await inStorage()
+  const { db } = laptop.engine.system
+  const { all } = db
+  let seen = ''
+  db.all = async (...query) => {
+    const rows = await all.call(db, ...query)
+    seen += JSON.stringify(rows)
+    return rows as never[]
+  }
+  pass(1)
+  await laptop.engine.tick()
+  expect(seen).toContain('told')
+  expect(seen).not.toContain('names')
+  // It is still known when something goes there.
+  pass(5)
+  await read(laptop, 'One')
+  expect(await written(laptop)).toEqual([{ name: 'flugpost small', has: { marks: 1 } }])
+})
+
 test('a new device gets everything from all files of the others', async () => {
   const { laptop, device, place, pass } = await inStorage()
   pass(5)
@@ -509,6 +529,32 @@ test('a copy of a database gets files of its own, also for the bookmarks', async
   for (const one of [laptop, copy, phone])
     expect((await bookmarks(one)).toSorted()).toEqual(['Four', 'Three', 'Two'])
   expect([...storage.files.keys()].filter((name) => name.endsWith('b202612.json'))).toHaveLength(3)
+})
+
+test('a device keeps its files when a new version of the app describes them in another way', async () => {
+  const { storage, laptop, phone, pass } = await inStorage()
+  await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Two')], bookmarked: true })
+  pass(day)
+  await sync(laptop)
+  const names = [...storage.files.keys()].toSorted()
+  // The answer to the last upload got lost, so the device reads its own files again.
+  const { db } = laptop.engine.system
+  const [row] = await db.all<{ value: string }>(
+    "SELECT value FROM settings WHERE key = 'device:sync'",
+  )
+  const state = JSON.parse(row?.value ?? '')
+  const months = Object.keys(state.prints).filter((name) => name.endsWith('b202612.json'))
+  expect(months).toHaveLength(1)
+  for (const name of months) state.prints[name] = ['another']
+  await db.run("UPDATE settings SET value = ? WHERE key = 'device:sync'", [
+    JSON.stringify({ ...state, seen: {} }),
+  ])
+  for (let days = 0; days < 2; days++) {
+    for (const one of [laptop, phone]) await sync(one)
+    pass(day)
+  }
+  expect([...storage.files.keys()].filter((name) => name.endsWith('b202612.json'))).toHaveLength(2)
+  expect([...storage.files.keys()]).toEqual(expect.arrayContaining(names))
 })
 
 test('a storage that refuses the large file is not asked every five minutes, and still gets the news', async () => {
