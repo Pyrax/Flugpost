@@ -394,8 +394,15 @@ test.describe('with a finger', () => {
       })
       const story = home.getByRole('link', { name: /Flamingos return/ }).first()
       const place = () => home.evaluate((box) => box.scrollTop)
+      /** Rows get their height when they are drawn, so the page moves for another moment after a jump. */
+      const placeAtRest = async () => {
+        const seen = [await place()]
+        const isStill = async () => seen.push(await place()) && seen.at(-1) === seen.at(-2)
+        await expect.poll(isStill, { intervals: [100] }).toBe(true)
+        return seen.at(-1)
+      }
       const goThereAndBack = async (link: Locator) => {
-        const before = await place()
+        const before = await placeAtRest()
         await link.dispatchEvent('click')
         await expect(page.locator('.reader-title')).toBeVisible()
         await expect(home).toBeHidden()
