@@ -1,3 +1,4 @@
+import { additions } from './additions.ts'
 import { forgetStatements } from './ai/forgotten.ts'
 import { breathe } from './breathe.ts'
 import { isOtherStart, isOtherText, isOtherTitle } from './content/edits.ts'
@@ -68,7 +69,7 @@ export interface Found {
   changed: Changed[]
   /** Articles whose whole text may be an old one, because the feed gave them a later date. */
   redated: string[]
-  /** The texts that go, as far as someone edited them. */
+  /** The texts that go, as far as someone edited them, and what is known now about articles that stay as they are. */
   versions: Statement[]
   /** The ids of all articles without a date. */
   undated: string[]
@@ -232,6 +233,7 @@ interface Known {
   wholeAt: number | null
   hasWhole: number
   storyId: string
+  discussion: string | null
   /** Another device brought it as a bookmark, and the feed sends it here for the first time. */
   isCopy: number
   /** Only of an article that came with a new id. */
@@ -239,7 +241,8 @@ interface Known {
 }
 
 const facts = `id, title, excerpt, content, feed_id AS feedId, words, CASE WHEN full_outdated = 0 THEN full_at END AS wholeAt,
-  full_content IS NOT NULL AS hasWhole, story_id AS storyId, terms = '' AS isCopy`
+  full_content IS NOT NULL AS hasWhole, story_id AS storyId, discussion,
+  terms = '' AS isCopy`
 
 /**
  * Websites give all articles new ids when they move, and some do so at every visit. Such an article keeps the id that it
@@ -272,20 +275,13 @@ async function recognize(db: Db, feed: Target, incoming: Incoming[], strange: In
   })
 }
 
-/** An update of the app may find a better teaser in the same text. */
-function newTeaser({ id, excerpt }: Incoming, known: Map<string, Known>): Statement[] {
-  const old = known.get(id)
-  if (!old || !excerpt || excerpt === old.excerpt) return []
-  return [{ sql: 'UPDATE articles SET excerpt = ? WHERE id = ?', params: [excerpt, id] }]
-}
-
 /** Tells apart what is new, what was edited and what needs no work. */
 async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, round: Round) {
   const lists = await Promise.all(
     chunk(incoming.map(({ id }) => id)).map((ids) =>
       db.all<Known & { isGone: number }>(
         `SELECT ${facts}, 0 AS isGone FROM articles WHERE id IN (${marks(ids.length)})
-          UNION ALL SELECT id, '', '', '', '', 0, NULL, 0, '', 0, 1 FROM gone WHERE id IN (${marks(ids.length)})`,
+          UNION ALL SELECT id, '', '', '', '', 0, NULL, 0, '', NULL, 0, 1 FROM gone WHERE id IN (${marks(ids.length)})`,
         [...ids, ...ids],
       ),
     ),
@@ -318,7 +314,7 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
       .filter((id) => !edited.includes(id)),
     versions: [
       ...(await keepVersions(db, edited)),
-      ...(feed.isParserNew ? incoming.flatMap((article) => newTeaser(article, known)) : []),
+      ...incoming.flatMap((article) => additions(article, known.get(article.id), feed.isParserNew)),
     ],
   }
 }
@@ -499,7 +495,7 @@ function insertion(
   return [
     {
       sql: `INSERT OR IGNORE INTO articles (id, feed_id, guid, url, title, excerpt, content, author, image_url, lang, tags,
-        words, published_at, fetched_at, story_id, terms, image_small) VALUES (${marks(17)})`,
+        words, published_at, fetched_at, story_id, terms, image_small, discussion) VALUES (${marks(18)})`,
       params: [
         article.id,
         article.feedId,
@@ -518,6 +514,7 @@ function insertion(
         article.storyId,
         writeTerms(article.terms),
         Number(article.isImageSmall ?? false),
+        article.discussion ?? null,
       ],
     },
     indexStatement(article.id, article.title, article.excerpt, article.text),
@@ -535,6 +532,7 @@ function correction(
       sql: `UPDATE articles SET url = ?, title = ?, excerpt = ?, content = ?, tags = ?,
         author = CASE WHEN feed_id = ? THEN coalesce(?, author) ELSE ? END,
         image_url = CASE WHEN feed_id = ? THEN coalesce(?, image_url) ELSE ? END,
+        discussion = CASE WHEN feed_id = ? THEN coalesce(?, discussion) ELSE ? END,
         full_content = CASE WHEN feed_id = ? THEN coalesce(full_content, CASE WHEN ? THEN content END) END,
         words = CASE WHEN ? OR (? AND (full_content IS NULL OR full_outdated = 1)) THEN ? ELSE words END,
         full_outdated = CASE WHEN ? THEN 1 WHEN ? THEN 2 ELSE full_outdated END,
@@ -548,7 +546,7 @@ function correction(
         article.excerpt,
         beginning(article.content, maxContent),
         JSON.stringify(article.tags),
-        ...[article.author, article.imageUrl].flatMap((value) => [
+        ...[article.author, article.imageUrl, article.discussion].flatMap((value) => [
           feedId,
           value ?? null,
           value ?? null,

@@ -16,6 +16,7 @@ import { inVersion } from './content/version.ts'
 import { shownText } from './content/whole.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
+import { placeOf } from './feed/parse.ts'
 import { hashId } from './id.ts'
 import { assertAllOpen, isMail, mayLeave, mayTell } from './mail/privacy.ts'
 import { readSettings, type Settings } from './settings.ts'
@@ -104,7 +105,7 @@ export async function articleItem(
   const isChoice = version && found.change?.content
   const article = isChoice ? inVersion(found, version === 'original') : found
   const byAi = isChoice && version === 'ai' ? article.change : null
-  const { title, url, author, feedTitle, publishedAt, noteText, change } = article
+  const { title, url, discussion, author, feedTitle, publishedAt, noteText, change } = article
   const text = byAi?.content
     ? withoutElements(withoutAddresses(byAi.content))
     : toMarkdown(parseContent(shownText(article), url))
@@ -115,6 +116,7 @@ export async function articleItem(
     title,
     original_title: change?.title && !change.hidden ? change.originalTitle : undefined,
     source: url,
+    discussion,
     author,
     publisher: feedTitle,
     published: day,
@@ -145,6 +147,7 @@ export async function articleItem(
         front,
         `# ${escapeSigns(title)}`,
         url ? `[${escapeText(feedTitle)}](${url})` : escapeText(feedTitle),
+        discussion && `[Discussion on ${escapeText(placeOf(discussion))}](${discussion})`,
         noteText && `## Note\n\n${noteText}`,
         noteText && '## Article',
         body,

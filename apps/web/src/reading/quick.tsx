@@ -1,5 +1,6 @@
 import { openChat } from '@flugpost/app/chat'
 import { knownArticle } from '@flugpost/app/data'
+import { discussionOf } from '@flugpost/app/discussion'
 import { t } from '@flugpost/app/language'
 import { parseRoute } from '@flugpost/app/route'
 import type { QuickAction } from '@flugpost/app/swipes'
@@ -38,6 +39,7 @@ export function useQuickActions() {
   const actions = useArticleActions()
   return (article: ArticleRow): Partial<Record<QuickAction, Quick>> => {
     const { id, read, bookmarked, url } = article
+    const discussion = discussionOf(article)
     return {
       read: {
         label: read ? t('Mark as unread') : t('Mark as read'),
@@ -73,7 +75,7 @@ export function useQuickActions() {
           },
         }),
         site: {
-          label: t('Open the website'),
+          label: discussion?.isItself ? discussion.label : t('Open the website'),
           short: t('Website'),
           icon: <ExternalLink />,
           run: () => actions.openOriginal(article),
