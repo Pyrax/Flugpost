@@ -62,7 +62,7 @@ function renderLink({ href, goal, id, lang }: Element, inside: ReactNode, option
 }
 
 function renderElement(element: Element, options: Options): ReactNode {
-  const { tag, children, src, alt, title, lang, start, width, height } = element
+  const { tag, children, src, alt, title, lang, width, height, linethickness } = element
   const inside = render(children, options)
   const common = {
     lang,
@@ -91,7 +91,7 @@ function renderElement(element: Element, options: Options): ReactNode {
       return <hr />
     case 'ol':
       return (
-        <ol {...common} start={start}>
+        <ol {...common} start={element.start} reversed={element.reversed}>
           {inside}
         </ol>
       )
@@ -108,7 +108,7 @@ function renderElement(element: Element, options: Options): ReactNode {
         </td>
       )
     default:
-      return createElement(tag, common, inside)
+      return createElement(tag, { ...common, linethickness }, inside)
   }
 }
 

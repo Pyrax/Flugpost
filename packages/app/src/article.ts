@@ -120,7 +120,8 @@ const isBare = (nodes: Node[]) => countWords(toText(nodes)) < 4
 function teaserOf(article: Article): Node[] {
   const nodes = read(article.teaser ?? article.content, article)
   // The summary may be made from those few words.
-  if (!isBare(nodes) || toText(nodes).includes(article.excerpt)) return nodes
+  const words = toText(nodes).replace(/\s+/g, ' ')
+  if (!isBare(nodes) || words.includes(article.excerpt)) return nodes
   return [...nodes, { tag: 'p', children: [article.excerpt] }]
 }
 

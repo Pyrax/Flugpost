@@ -1,5 +1,6 @@
 import { messageOf } from '@flugpost/app/data'
 import { number, t } from '@flugpost/app/language'
+import { store } from '@flugpost/app/store'
 import { toast } from '@flugpost/app/toast'
 import { ArrowLeft, ChevronDown, LoaderCircle, Search, X } from 'lucide-react'
 import {
@@ -402,7 +403,12 @@ export function Checkbox({
   children: ReactNode
 }) {
   return (
-    <label className={cx('flex items-center text-[0.9375rem] pointer-coarse:min-h-11', className)}>
+    <label
+      className={cx(
+        'flex items-center wrap-anywhere text-[0.9375rem] pointer-coarse:min-h-11',
+        className,
+      )}
+    >
       <input
         type="checkbox"
         className="size-4 flex-none accent-accent pointer-coarse:size-5"
@@ -459,27 +465,29 @@ export const SearchField = ({
 )
 
 /** The back button takes a field away while someone is still in it. What they typed is not lost. */
-function useOnLeave(finish: () => void) {
+function useOnLeave(finish: () => unknown) {
   const latest = useRef(finish)
   latest.current = finish
-  useEffect(() => () => latest.current(), [])
+  useEffect(() => () => void latest.current(), [])
 }
 
 /**
- * Keeps what someone types and saves it when they leave the field, so no "Save" button is needed. When `save` answers
- * with false, the text stays in the field, and leaving it once more tries again.
+ * Keeps what someone types and saves it when they leave the field, so no "Save" button is needed. Where `save` resolves
+ * with false, the text goes back into the field and can be corrected.
  */
 export function useDraft(value: string, save: (value: string) => unknown) {
   const [draft, setDraft] = useState<string>()
-  const finish = () => (draft !== undefined && draft !== value ? save(draft) : undefined)
+  const finish = async () => {
+    if (draft === undefined || draft === value) return
+    if ((await save(draft)) === false) setDraft((now) => now ?? draft)
+  }
   useOnLeave(finish)
   return {
     value: draft ?? value,
     onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
-    onBlur: async () => {
-      const saving = finish()
+    onBlur: () => {
+      void finish()
       setDraft(undefined)
-      if ((await saving) === false) setDraft((now) => now ?? draft)
     },
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
       if (event.key === 'Enter' && event.currentTarget instanceof HTMLInputElement)
@@ -510,6 +518,20 @@ export const soft = (address: string, eager?: boolean) =>
 /** Photos that do not exist. They take no room the next time, so nothing has to move up. */
 const missing = new Set<string>()
 
+/** How often the connection came back. */
+const returns = store(0)
+addEventListener('online', () => {
+  missing.clear()
+  returns.set((count) => count + 1)
+})
+
+/** Whether a picture could not be loaded. Once the connection is back, it gets another try. */
+export function useBroken(address: string | null | undefined): [boolean, () => void] {
+  const [broken, setBroken] = useState<string>()
+  const attempt = `${returns.use()} ${address}`
+  return [broken === attempt, () => setBroken(attempt)]
+}
+
 /** A photo from a feed. When it cannot be loaded it disappears instead of showing a broken picture. */
 export function Photo({
   src,
@@ -520,10 +542,8 @@ export function Photo({
   className?: string
   eager?: boolean
 }) {
-  const [broken, setBroken] = useState<string>()
-  // It may only have been the connection. Home stays as it is behind other pages, so it tries again when someone leaves it.
-  useEffect(() => () => void (navigator.onLine && setBroken(undefined)), [])
-  if (!src || broken === src || missing.has(src)) return null
+  const [isBroken, onBroken] = useBroken(src)
+  if (!src || isBroken || missing.has(src)) return null
   return (
     <img
       {...soft(photoFrom(src), eager)}
@@ -533,7 +553,7 @@ export function Photo({
       className={cx('photo', className)}
       onError={() => {
         if (navigator.onLine) missing.add(src)
-        setBroken(src)
+        onBroken()
       }}
     />
   )

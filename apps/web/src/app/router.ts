@@ -161,6 +161,8 @@ export function navigate(route: Route, { replace = false } = {}): void {
 
 /** Goes back when there is something to go back to, and otherwise to the given place. */
 export function goBack(fallback: Route): void {
+  // The menu with this action would be what it goes back from.
+  closeLayers()
   if (placeOf(entry) > 0) history.back()
   else navigate(fallback, { replace: true })
 }

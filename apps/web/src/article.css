@@ -89,6 +89,11 @@
 .prose :is(img, video) {
   border-radius: var(--radius);
 }
+.prose .icon {
+  display: inline-block;
+  vertical-align: middle;
+  border-radius: 0;
+}
 /* It takes the place of a picture that waits for Wi-Fi or for a tap. */
 .picture-button {
   display: flex;
@@ -141,6 +146,12 @@
   display: block;
   overflow-x: auto;
   font-size: 0.9em;
+}
+/* A long formula does not break into lines. */
+.prose math {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 /* What is wider than the screen goes on to its edge, so that it does not look complete. */
 @media (max-width: 820px) {

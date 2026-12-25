@@ -15,7 +15,7 @@ import { readOpml, writeOpml } from '../opml.ts'
 import { markOldRead } from '../readers.ts'
 import { type FeedRow, refreshDue, refreshFeed } from '../refresh.ts'
 import { movedFeeds, type NewFeed, startCalmly, subscribe, subscribeAll } from '../subscribing.ts'
-import { addFolder, type Folder, folderNamed, shared } from './folders.ts'
+import { addFolder, changeOptions, type Folder, folderNamed, shared } from './folders.ts'
 import { assertOwn, remove, restore, setAside, trace } from './leaving.ts'
 
 export interface Feed {
@@ -91,19 +91,17 @@ const list = command({
         [userId],
       ),
     ])
-    const known = new Set(folders.map((folder) => folder.id))
     const newest = Math.max(0, ...rows.map(({ fetchedAt }) => fetchedAt ?? 0))
-    const all = rows.map(({ failures, ...row }): Feed => {
-      const { aside: _, ...chosen } = JSON.parse(row.options)
-      return {
+    const all = rows.map(
+      ({ failures, ...row }): Feed => ({
         ...row,
         isGone: isGone({ ...row, failures }, newest),
         isAside: row.isAside === 1,
-        folderId: row.folderId && known.has(row.folderId) ? row.folderId : null,
-        options: chosen,
+        folderId: folders.some(({ id }) => id === row.folderId) ? row.folderId : null,
+        options: JSON.parse(row.options),
         mail: readChoice(row.mail),
-      }
-    })
+      }),
+    )
     // SQLite would put Ö behind Z.
     all.sort((a, b) => a.title.localeCompare(b.title))
     const feeds = all.filter(({ isAside }) => !isAside)
@@ -227,8 +225,7 @@ const update = command({
     const sets = [
       title !== undefined && `title = ${put(title || null)}, title_changed_at = ${put(time)}`,
       folderId !== undefined && `folder_id = ${put(folderId)}, folder_changed_at = ${put(time)}`,
-      options !== undefined &&
-        `options = json_patch(options, ${put(JSON.stringify(options))}), options_changed_at = ${put(time)}`,
+      options !== undefined && changeOptions(options, time, put),
     ].filter(Boolean)
     if (sets.length === 0) return
     await db.run(

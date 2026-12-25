@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { type Context, command, UserError } from '../context.ts'
-import { first, runAll, type Statement } from '../db.ts'
+import { first, type Put, parameters, runAll, type Statement } from '../db.ts'
 import { newId } from '../id.ts'
 import { applyMutes } from '../muting.ts'
 import { aiChoices } from '../settings.ts'
@@ -27,6 +27,10 @@ const folderOptions = shared.extend({
     .describe('True gives this folder a section of its own on the front page'),
 })
 type FolderOptions = z.infer<typeof folderOptions>
+
+/** Of a feed or a folder. */
+export const changeOptions = (options: object, time: number, put: Put) =>
+  `options = json_patch(options, ${put(JSON.stringify(options))}), options_changed_at = ${put(time)}`
 
 /** Two folders that differ only in this way would be a mistake. */
 export const isSameName = (one: string, other: string) => one.toLowerCase() === other.toLowerCase()
@@ -77,9 +81,16 @@ const updateFolder = command({
     const { db, userId, now, changed } = context
     const same = name && (await findFolder(context, name))
     if (same && same.id !== id) throw new UserError(nameIsTaken)
+    const time = now()
+    const { params, put } = parameters()
+    const sets = [
+      name !== undefined && `name = ${put(name)}, name_changed_at = ${put(time)}`,
+      options !== undefined && changeOptions(options, time, put),
+    ].filter(Boolean)
+    if (sets.length === 0) return
     await db.run(
-      `UPDATE folders SET name = coalesce(?, name), options = json_patch(options, ?), updated_at = ? WHERE user_id = ? AND id = ?`,
-      [name ?? null, JSON.stringify(options ?? {}), now(), userId, id],
+      `UPDATE folders SET ${sets.join(', ')}, updated_at = ? WHERE user_id = ? AND id = ?`,
+      [...params, time, userId, id],
     )
     changed('feeds')
   },
@@ -91,7 +102,7 @@ const sortFolders = command({
   input: z.object({ ids: z.array(z.string()).max(500) }),
   async run({ db, userId, now, changed }, { ids }) {
     const statements: Statement[] = ids.map((id, index) => ({
-      sql: 'UPDATE folders SET position = ?, updated_at = ? WHERE user_id = ? AND id = ?',
+      sql: 'UPDATE folders SET position = ?, position_changed_at = ? WHERE user_id = ? AND id = ?',
       params: [index, now(), userId, id],
     }))
     await runAll(db, statements)

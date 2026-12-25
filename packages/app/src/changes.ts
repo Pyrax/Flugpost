@@ -39,6 +39,8 @@ const lineOf = (text: string): Element[] => (text.trim() ? [{ tag: 'p', children
 const isList = (node: Node): node is Element =>
   typeof node === 'object' && (node.tag === 'ul' || node.tag === 'ol')
 
+const stepOf = (list?: Element) => (list?.reversed ? -1 : 1)
+
 /** What is compared: paragraphs, headings, and each item of a list. Pictures say nothing. */
 export const unitsOf = (nodes: Node[]): Element[] =>
   nodes
@@ -47,7 +49,11 @@ export const unitsOf = (nodes: Node[]): Element[] =>
         ? node.children
             // There are line breaks between them, too.
             .filter((item) => typeof item === 'object')
-            .map((item, at) => ({ ...node, children: [item], start: at + (node.start ?? 1) }))
+            .map((item, at) => ({
+              ...node,
+              children: [item],
+              start: (node.start ?? 1) + at * stepOf(node),
+            }))
         : [node],
     )
     .filter((node): node is Element => typeof node === 'object' && toText([node]) !== '')
@@ -59,7 +65,7 @@ export function joined(units: Element[]): Element[] {
   const result: Element[] = []
   for (const unit of units) {
     const last = result.at(-1)
-    const next = (last?.start ?? 1) + (last?.children.length ?? 0)
+    const next = (last?.start ?? 1) + (last?.children.length ?? 0) * stepOf(last)
     if (last && isList(unit) && last.tag === unit.tag && unit.start === next)
       result.splice(-1, 1, { ...last, children: [...last.children, ...unit.children] })
     else result.push(unit)

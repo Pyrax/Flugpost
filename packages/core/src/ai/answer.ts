@@ -104,7 +104,14 @@ const meanings: [status: number[], words: RegExp, text: string][] = [
 
 /** The connection is the problem and not the question, so the same one may work a moment later. */
 const ofConnection = (text: string) => new UserError(text, 503)
-export const brokenOff = () => ofConnection('The AI service broke off its answer. Try again.')
+const half = 'The AI service broke off its answer. Try again.'
+export const brokenOff = () => ofConnection(half)
+/** Whether a question did not even get there. Half an answer costs as much as a whole one. */
+export const isUnreached = (error: unknown) =>
+  error instanceof UserError && error.status === 503 && error.message !== half
+
+/** Nobody waits for this text right now. */
+export const stopped = () => new UserError('Flugpost stopped writing this text.', 409)
 
 /** Sends a question to a service, and tells in words when it does not get there. */
 export async function send({ host }: System, url: string, init: RequestInit): Promise<Response> {
@@ -114,6 +121,23 @@ export async function send({ host }: System, url: string, init: RequestInit): Pr
     if (error instanceof UserError) throw error
     throw ofConnection('The AI service could not be reached.')
   }
+}
+
+export const strange = (name = 'The AI service') =>
+  new UserError(`${name} answered, but not like an AI. Check the address.`)
+
+/** What a service sent. Behind a wrong address, or before someone has signed in to a network, it is a web page. */
+export function answerIn(text: string, name?: string): object {
+  const answer = parseJson(text)
+  if (typeof answer !== 'object' || answer === null) throw strange(name)
+  return answer
+}
+
+export async function readAnswer(response: Response, name?: string): Promise<object> {
+  const text = await response.text().catch(() => {
+    throw brokenOff()
+  })
+  return answerIn(text, name)
 }
 
 /** Tells in words what a refusal means. */
@@ -136,24 +160,38 @@ export const noAi = 'Connect an AI in the settings first.'
 export const noUse = 'The AI sent no usable answer. Another model may do better.'
 export const declined = 'Claude declined to answer this.'
 
-/** Nothing when the text is no JSON. */
-export function parseJson(text: string): unknown {
+function parse(json: string): unknown {
   try {
-    return JSON.parse(text)
+    return JSON.parse(json)
   } catch {
     return undefined
   }
 }
 
+/** Nothing when the text is no JSON. */
+export const parseJson = (text: string): unknown => parse(text) ?? parse(withoutBreaks(text))
+
+/** Many models begin a new line inside of a text, which JSON does not allow. The last text may have no end. */
+const withoutBreaks = (json: string) =>
+  json.replace(/"(?:[^"\\]|\\.?)*("|$)/gs, (text) =>
+    text.replace(/[\n\r\t]/g, (sign) => JSON.stringify(sign).slice(1, -1)),
+  )
+
 /** Reads JSON from an answer, also when the model wrapped it in a code block or added a sentence. */
 export function readJson(text: string): unknown {
   const start = text.search(/[[{]/)
   if (start < 0) return undefined
-  const close = text[start] === '[' ? ']' : '}'
-  for (let end = text.lastIndexOf(close); end > start; end = text.lastIndexOf(close, end - 1)) {
-    try {
-      return JSON.parse(text.slice(start, end + 1))
-    } catch {}
+  const json = text.slice(start)
+  // Once for the whole answer, because a long one about code has thousands of brackets to try.
+  return beginningOf(json) ?? beginningOf(withoutBreaks(json))
+}
+
+/** The JSON that a text begins with. */
+function beginningOf(text: string): unknown {
+  const close = text[0] === '[' ? ']' : '}'
+  for (let end = text.lastIndexOf(close); end > 0; end = text.lastIndexOf(close, end - 1)) {
+    const found = parse(text.slice(0, end + 1))
+    if (found !== undefined) return found
   }
   return undefined
 }

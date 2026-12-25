@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import type { ArticleRow, Client, Output, Topic } from '../../core/src/index.ts'
 import { openNodeDb } from '../../core/src/sqlite-node.ts'
 import { rss, setup, start } from '../../core/test/setup.ts'
-import { patchArticles, queries } from '../src/data.ts'
+import { knownArticle, patchArticles, queries } from '../src/data.ts'
 import { earlyClient, packFront, unpackFront } from '../src/front.ts'
 import {
   checkHome,
@@ -63,6 +63,19 @@ test('after a while, the greeting is the one of the next visit', async () => {
   vi.setSystemTime(start + 31 * 60_000)
   unpackFront(text)
   expect(greeting()?.since).toBe(start)
+})
+
+test('a list knows more about an article than Home behind it', async () => {
+  const { client } = await visited()
+  unpackFront((await packFront(client)).text)
+  const [row] = (await client.call('articles.list', {})).articles
+  const page = { articles: [{ ...row, bookmarked: true }] }
+  queries.setQueryData(
+    ['articles.list', { view: 'bookmarks' }],
+    { pages: [page] },
+    { updatedAt: start + 1000 },
+  )
+  expect(knownArticle(row?.id ?? '')?.bookmarked).toBe(true)
 })
 
 test('without articles there is nothing to show first', async () => {

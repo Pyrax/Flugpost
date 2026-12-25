@@ -1,14 +1,12 @@
 /**
- * A feed that was set aside counts as removed wherever feeds are visited or listed, and an option remembers that it can
- * come back. Options travel to other devices as they are, so a version of Flugpost that does not know this one still
- * hands it on.
+ * A feed that was set aside counts as removed wherever feeds are visited or listed, and `aside` remembers that it can
+ * come back. Between devices it travels as one of the options of the feed, see snapshot.ts.
  */
-const isAside = "options ->> 'aside'"
 export const asideChanges = {
-  true: "options = json_set(options, '$.aside', json('true')), options_changed_at = ?",
-  // Whoever never set it aside did not choose any options either, so those of another device stay the latest ones.
-  false: `options = json_remove(options, '$.aside'), options_changed_at = iif(${isAside}, ?, options_changed_at)`,
+  true: 'aside = 1, aside_changed_at = ?',
+  // Whoever never set it aside did not decide anything about that, so the word of another device stays the latest one.
+  false: 'aside = 0, aside_changed_at = iif(aside, ?, aside_changed_at)',
 }
 
 /** Followed or set aside, but not removed. */
-export const isKept = (table: string) => `(${table}.deleted = 0 OR ${table}.${isAside})`
+export const isKept = (table: string) => `(${table}.deleted = 0 OR ${table}.aside)`

@@ -1,6 +1,7 @@
 import { t } from '@flugpost/app/language'
 import { usePictures } from '@flugpost/app/pictures'
 import type { Element } from '@flugpost/core'
+import { isIcon } from '@flugpost/core/content/nodes'
 import { ImageDown } from 'lucide-react'
 import { createContext, type MouseEvent, type SyntheticEvent, use, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -39,10 +40,10 @@ function LoadedPicture({
   const [isLost, setLost] = useState(false)
   const mayLoad = when === 'now' || asked > 0
   // An icon between words is not worth a button.
-  const isIcon = Number(width) <= 48 && Number(height) <= 48
+  const isSmall = isIcon({ width, height })
   if (!when && !isHere) return null
   if (!mayLoad && !isHere) {
-    if (isIcon) return alt
+    if (isSmall) return alt
     if (!hasButton) setHasButton(true)
   }
 
@@ -94,6 +95,7 @@ function LoadedPicture({
         <img
           key={asked}
           {...picture}
+          className={isSmall ? 'icon' : undefined}
           alt={alt}
           title={title}
           // With its size known, a picture keeps its place free until it arrives.
@@ -107,7 +109,7 @@ function LoadedPicture({
             setBroken(true)
             setHere(false)
             setAsked(0)
-            if (hasButton || isIcon) return
+            if (hasButton || isSmall) return
             setHasButton(true)
             setLost(true)
           }}

@@ -315,8 +315,8 @@ test('also takes the one file that Flugpost used to write into a WebDAV storage'
 test('says what is wrong with a WebDAV address', async () => {
   const storage = createWebdav()
   const { client } = await device(storage)
-  // The keyboard of a phone adds the space.
-  const connect = (url: string, password = 'app password') =>
+  // The keyboard of a phone adds the space, and some pages a sign that nobody sees.
+  const connect = (url: string, password = 'app password\u200b ') =>
     client.call('sync.connect', { kind: 'webdav', user: 'ada ', password, url })
   await expect(connect('https://cloud.example')).rejects.toThrow('no WebDAV storage')
   await expect(connect('https://cloud.example/files')).rejects.toThrow('does not exist')

@@ -5,9 +5,9 @@ import { about, useSettings } from '@flugpost/app/settings'
 import { canListen } from '@flugpost/app/speech'
 import { during, toast } from '@flugpost/app/toast'
 import { FolderOpen, X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 import { saveToBrowserFolder, useBrowserFolder } from '../../app/folder.ts'
-import { askToNotify } from '../../app/notify.ts'
+import { askToNotify, useNoticeState } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
 import {
   Button,
@@ -37,12 +37,24 @@ function Words({
   hint?: ReactNode
   value: string[]
   placeholder?: string
-  onChange: (next: string[]) => unknown
+  /** Resolves with false when it could not be saved. */
+  onChange: (next: string[]) => Promise<boolean>
 }) {
-  const field = useDraft('', (text) => {
-    const words = new Set([...value, ...text.split(',').map((word) => word.trim())])
+  // A tap on an X first leaves the field, which adds what was typed there, and both have to count.
+  const latest = useRef(value)
+  useEffect(() => {
+    latest.current = value
+  }, [value])
+  const change = async (next: string[]) => {
+    latest.current = next
+    const isSaved = await onChange(next)
+    if (!isSaved) latest.current = value
+    return isSaved
+  }
+  const field = useDraft('', async (text) => {
+    const words = new Set([...latest.current, ...text.split(',').map((word) => word.trim())])
     words.delete('')
-    return onChange([...words])
+    return words.size === latest.current.length || change([...words])
   })
   return (
     <div className="field py-3">
@@ -58,7 +70,7 @@ function Words({
               type="button"
               aria-label={t('Remove {name}', { name: word })}
               className="grid size-8 place-items-center"
-              onClick={() => onChange(value.filter((entry) => entry !== word))}
+              onClick={() => void change(latest.current.filter((entry) => entry !== word))}
             >
               <X className="size-3.5" />
             </button>
@@ -84,6 +96,7 @@ function Words({
 
 export function SummarySettings() {
   const { settings, set } = useSettings()
+  const notices = useNoticeState()
   if (!settings) return null
   const { digests, notifications } = settings
   const tellsHere = notifications.channels.includes('app')
@@ -131,7 +144,7 @@ export function SummarySettings() {
           if (notify && tellsHere) void askToNotify()
         }}
       />
-      {digests.notify && tellsHere && platform().noticeState() !== 'yes' && <Permission />}
+      {digests.notify && tellsHere && notices !== 'yes' && <Permission />}
       <Switch
         label={t('Show the newest one on Home')}
         hint={t('Its beginning, until there is a newer one. Only for those written by an AI.')}
@@ -205,6 +218,7 @@ export function MarkdownSettings() {
                 )
               }
               spellCheck={false}
+              maxLength={500}
               {...folder}
             />
             {pickFolder && (
@@ -240,6 +254,7 @@ export function MarkdownSettings() {
           className="py-3"
           label={t('Name of your vault')}
           hint={t('Adds an "Open in Obsidian" button to every article and summary.')}
+          maxLength={200}
           {...vault}
         />
       </Section>
@@ -344,7 +359,7 @@ export function Data() {
           <Button
             onClick={async () => {
               const text = await pickFile('.json,application/json')
-              if (!text) return
+              if (text === undefined) return
               const data = readExport(text)
               // Says what is wrong with the file.
               if (!data) return void run('data.import', { data })

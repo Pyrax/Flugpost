@@ -15,11 +15,15 @@ export interface Element {
   alt?: string
   title?: string
   lang?: string
-  /** The number of the first item, where a list goes on. */
+  /** The number of the first item, where a list goes on after a picture or a paragraph. */
   start?: number
+  /** A list that counts down. It always has a `start`. */
+  reversed?: boolean
   /** The size of a picture, so that its place is kept free before it has loaded. */
   width?: string
   height?: string
+  /** Of a fraction. A binomial coefficient is one without a line. */
+  linethickness?: string
   /** The name of a place, such as a note at the end, if a link in the same text leads to it. */
   id?: string
   /** The name of the place in the same text to which this link leads. The text may not have it. */
@@ -56,6 +60,25 @@ const tags = [
   'video',
   'audio',
   'embed',
+  // Formulas, which every browser can draw.
+  'math',
+  'mrow',
+  'mi',
+  'mn',
+  'mo',
+  'mtext',
+  'mfrac',
+  'msqrt',
+  'mroot',
+  'msup',
+  'msub',
+  'msubsup',
+  'mover',
+  'munder',
+  'munderover',
+  'mtable',
+  'mtr',
+  'mtd',
 ] as const
 export type Tag = (typeof tags)[number]
 
@@ -75,6 +98,12 @@ const rename = new Map<string, Tag>([
   ['dt', 'li'],
   ['dd', 'li'],
   ['iframe', 'embed'],
+  // The number of parts decides what a fraction or a power looks like, so none may dissolve into several.
+  ['semantics', 'mrow'],
+  ['mstyle', 'mrow'],
+  ['mpadded', 'mrow'],
+  ['menclose', 'mrow'],
+  ['mfenced', 'mrow'],
 ])
 const blocks = new Set<string>([
   'p',
@@ -92,6 +121,7 @@ const blocks = new Set<string>([
   'audio',
   'embed',
 ])
+const isPlayer = ({ tag }: Element) => tag === 'video' || tag === 'audio'
 export const isBlock = (node: Node) => typeof node === 'object' && blocks.has(node.tag)
 /** Containers that end a paragraph but add nothing themselves. */
 const wrappers = new Set([
@@ -113,7 +143,10 @@ const dropped = new Set([
   'noscript',
   'template',
   'svg',
-  'math',
+  // The source code of a formula, and signs in it that only keep a place free.
+  'annotation',
+  'annotation-xml',
+  'mphantom',
   'form',
   'button',
   'input',
@@ -127,6 +160,11 @@ const dropped = new Set([
   'dialog',
   'nav',
 ])
+/** The same formula once more, drawn with letters or as a picture for old browsers. */
+const isCopyOfFormula = ({ class: name = '' }: Record<string, string>, { children }: Element) =>
+  /\b(katex-html|mwe-math-fallback-image)/.test(name) &&
+  // Some feeds send only this one.
+  children.some((node) => typeof node === 'object' && node.tag === 'math')
 /** No article nests this far. Every step down costs room on the stack of the functions that walk the tree. */
 const deepest = 60
 const voids = new Set<string>(['br', 'hr', 'img', 'embed'])
@@ -148,10 +186,24 @@ export function parseContent(
   const stack = [root]
   let skipping = 0
   const top = () => stack.at(-1) as Element
+  /** Many films and sounds name their file in a tag of its own, and often the same one in several formats. */
+  const addFile = (player: Element, address?: string) => {
+    if (!isPlayer(player) || player.src) return
+    const src = safeUrl(address, baseUrl)
+    if (src && mayShow(src)) player.src = src
+  }
+  /** Returns the element that takes what comes next. */
+  const add = (tag: Tag, attributes: Record<string, string>): Element => {
+    const built = build(tag, attributes, baseUrl)
+    const element = built?.src && !mayShow(built.src) ? undefined : built
+    if (element) top().children.push(element)
+    const isOpen = element && !voids.has(tag) && stack.length < deepest
+    return isOpen ? Object.assign(element, places.take()) : top()
+  }
 
   const parser = new Parser({
     onopentag(name, attributes) {
-      if (skipping > 0 || dropped.has(name)) {
+      if (skipping > 0 || dropped.has(name) || isCopyOfFormula(attributes, top())) {
         skipping++
         return
       }
@@ -159,21 +211,16 @@ export function parseContent(
       const tag = rename.get(name) ?? (known.has(name) ? (name as Tag) : undefined)
       if (!tag) {
         if (wrappers.has(name)) top().children.push('\n\n')
+        if (name === 'source') addFile(top(), attributes.src)
         stack.push(top())
         return
       }
-      // WordPress sends each emoji as a picture and keeps the sign itself in its description.
-      if (tag === 'img' && attributes.alt && /\bwp-smiley\b/.test(attributes.class ?? '')) {
-        top().children.push(attributes.alt)
+      if (isEmoji(tag, attributes)) {
+        top().children.push(attributes.alt ?? '')
         stack.push(top())
         return
       }
-      const built = build(tag, attributes, baseUrl)
-      const element = built?.src && !mayShow(built.src) ? undefined : built
-      if (element) top().children.push(element)
-      const isOpen = element && !voids.has(tag) && stack.length < deepest
-      if (isOpen) Object.assign(element, places.take())
-      stack.push(isOpen ? element : top())
+      stack.push(add(tag, attributes))
     },
     ontext(text) {
       if (skipping > 0) return
@@ -195,40 +242,59 @@ export function parseContent(
   return paragraphs(root.children)
 }
 
+/** WordPress sends each emoji as a picture and keeps the sign itself in its description. */
+const isEmoji = (tag: Tag, { alt, class: name = '' }: Record<string, string>) =>
+  tag === 'img' && Boolean(alt) && /\bwp-smiley\b/.test(name)
+
 function build(
   tag: Tag,
   attributes: Record<string, string>,
   baseUrl?: string | null,
 ): Element | undefined {
+  if (tag === 'img') return buildPicture(attributes, baseUrl)
   const element: Element = { tag, children: [], ...firstNumber(attributes) }
   if (tag === 'a') Object.assign(element, linkTo(attributes.href, baseUrl))
-  if (tag === 'img') {
-    if (attributes.width === '1' || attributes.height === '1') return undefined // tracking pixel
-    const address =
-      attributes['data-src'] ??
-      attributes['data-lazy-src'] ??
-      attributes['data-original'] ??
-      attributes.src
-    const src = safeUrl(address, baseUrl) ?? safeUrl(largest(attributes.srcset), baseUrl)
-    if (!src) return undefined
-    element.src = src
-    if (attributes.alt) element.alt = attributes.alt
-    if (attributes.title) element.title = attributes.title
-    const { width = '', height = '' } = attributes
-    if (isSize(width) && isSize(height)) Object.assign(element, { width, height })
-  }
-  if (tag === 'video' || tag === 'audio' || tag === 'embed') {
+  if (isPlayer(element) || tag === 'embed') {
     const src = safeUrl(attributes.src, baseUrl)
     if (src) element.src = src
     else if (tag === 'embed') return undefined
   }
+  if (tag === 'ol' && attributes.reversed !== undefined) element.reversed = true
+  if (tag === 'mfrac' && /^0/.test(attributes.linethickness ?? '')) element.linethickness = '0'
   if (attributes.lang) element.lang = attributes.lang
   return element
 }
 
+function buildPicture(
+  attributes: Record<string, string>,
+  baseUrl?: string | null,
+): Element | undefined {
+  const { width = '', height = '', alt, title } = attributes
+  if (width === '1' || height === '1') return undefined // tracking pixel
+  const address =
+    attributes['data-src'] ??
+    attributes['data-lazy-src'] ??
+    attributes['data-original'] ??
+    attributes.src
+  const src = safeUrl(address, baseUrl) ?? safeUrl(largest(attributes.srcset), baseUrl)
+  if (!src) return undefined
+  return {
+    tag: 'img',
+    children: [],
+    src,
+    ...(alt && { alt }),
+    ...(title && { title }),
+    ...(isSize(width) && isSize(height) && { width, height }),
+  }
+}
+
+/** A sign or a formula, which belongs into the line and is too small to stand for the article. */
+export const isIcon = ({ width, height }: Pick<Element, 'width' | 'height'>) =>
+  Number(width) <= 48 && Number(height) <= 48
+
 /** A list goes on counting below a picture that stands between its items. */
 const firstNumber = ({ start = '' }: Record<string, string>) =>
-  /^[1-9]\d{0,5}$/.test(start) ? { start: Number(start) } : {}
+  /^(0|[1-9]\d{0,5})$/.test(start) ? { start: Number(start) } : {}
 
 /** The name after the # of a link to another place on the same page. An email has places, but no address. */
 function goalOf(address: string | undefined, baseUrl?: string | null): string | undefined {
@@ -310,7 +376,9 @@ function paragraphs(nodes: Node[]): Node[] {
       flush()
     } else if (
       blocks.has(node.tag) ||
-      (node.tag === 'img' && inline.every((n) => typeof n === 'string' && !n.trim()))
+      (node.tag === 'img' &&
+        !isIcon(node) &&
+        inline.every((n) => typeof n === 'string' && !n.trim()))
     ) {
       flush()
       const block = clean(node)
@@ -334,6 +402,9 @@ function clean(node: Element): Element | undefined {
     const isLine = children.length === 1 && typeof only === 'object' && only.tag === 'p'
     node.children = isLine ? only.children : children
     if (isLine && only.id) node.id ??= only.id
+  } else if (isPlayer(node)) {
+    // What it holds is only for browsers that cannot play it, such as "Your browser does not support this".
+    node.children = []
   } else if (node.tag !== 'pre') {
     const children = node.children.map((child) =>
       typeof child === 'object' &&
@@ -342,6 +413,8 @@ function clean(node: Element): Element | undefined {
         : child,
     )
     node.children = trim(children.filter((child) => child !== undefined))
+    if (node.reversed)
+      node.start ??= node.children.filter((child) => typeof child === 'object').length
   }
   const empty = node.children.length === 0 && !node.src && node.tag !== 'hr'
   return empty ? undefined : node

@@ -284,14 +284,20 @@ test('what one device sets aside, brings back or removes, the other one does too
     [1, 0],
     [1, 0],
   ])
-  // Both decide before they hear of each other. Then the feed is kept.
+  // Both decide before they hear of each other. Then the feed is kept, and with it what was chosen for it.
+  await phone.client.call('feeds.update', { id, options: { notify: false } })
+  laptop.pass(5)
   await laptop.client.call('feeds.setAside', { id })
-  phone.pass(5)
+  phone.pass(10)
   await phone.client.call('feeds.remove', { id })
   expect(await sync()).toEqual([
     [0, 1],
     [0, 1],
   ])
+  for (const { client } of [laptop, phone])
+    expect((await client.call('feeds.list', {})).aside).toMatchObject([
+      { options: { notify: false } },
+    ])
   await phone.client.call('feeds.remove', { id })
   expect(await sync()).toEqual([
     [0, 0],

@@ -1,6 +1,6 @@
 import { countWords } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
-import { inSettings, noAi, noUse, type Question, readJson } from './answer.ts'
+import { inSettings, noAi, noUse, type Question, readJson, stopped } from './answer.ts'
 import { askFor } from './ask.ts'
 import { modelFor } from './connections.ts'
 import { isAboutText, isSmall, problemOfDevice } from './device.ts'
@@ -39,12 +39,9 @@ interface Follower {
   onTitle(title: Omit<Rewritten, 'content'>): Promise<unknown>
   /** All paragraphs that are finished. */
   onText(text: string): void
-  /** Asked before each part of a long text. The answer may take a while when something else comes first. */
+  /** Asked before each part of a long text. What is there of it stays for the next time. The answer may take a while when something else comes first. */
   isWanted(): Promise<boolean>
 }
-
-/** Nobody waits for this text right now. What is there of it stays for the next time. */
-const stopped = () => new UserError('Flugpost stopped writing this text.', 409)
 
 export interface Rewritten {
   /** Only a translation has a new one. */
@@ -146,8 +143,10 @@ async function rewriteWhole(
       })
       by = model
       if (!isCut) {
+        if (!before && isRefusal(text, part, wish)) throw new UserError(noUse)
         setTitle(titleIn(text))
-        return contentOf(text, before)
+        // An article without a text only has a title to translate.
+        return part && contentOf(text, before)
       }
       const more = finishedIn(text)
       if (round === mostRounds) {
@@ -177,6 +176,13 @@ async function rewriteWhole(
     prompt,
   }
 }
+
+/**
+ * Some models say in plain words that they will not do this, and others write all they do without JSON. A translation is
+ * about as long as its article, unless the person wants less, so there the length tells them apart.
+ */
+const isRefusal = (answer: string, article: string, { style, wishes }: Wish) =>
+  style === 'translate' && !wishes && !isJson(answer) && answer.length < article.length / 10
 
 function titleIn(text: string): string {
   const title = (readJson(text) as { title?: unknown } | undefined)?.title

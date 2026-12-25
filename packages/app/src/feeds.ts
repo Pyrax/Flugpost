@@ -69,21 +69,19 @@ function useFinder(
   const [finding, setFinding] = useState(false)
   const [found, setFound] = useState<Candidate[]>()
   const [problem, setProblem] = useState('')
-  /** Goes up with everything that somebody types. An answer that took longer belongs to other words. */
-  const turn = useRef(0)
-  const add = async (feed: FeedCandidate) => {
-    const mine = turn.current
+  // One that was started earlier and ends later leaves alone what was typed or found since.
+  const latest = useRef({ words: '' })
+  const add = async (feed: FeedCandidate, search = latest.current) => {
     if (!(await follow(feed))) return false
-    if (mine === turn.current) {
-      setWords('')
-      setFound(undefined)
-    }
+    setWords((now) => (now === search.words ? '' : now))
+    if (search === latest.current) setFound(undefined)
     return true
   }
   return {
     text,
     setText(next: string) {
-      turn.current++
+      // What is found for other words from now on is not shown any more.
+      latest.current = { words: '' }
       setWords(next)
       setFinding(false)
       setProblem('')
@@ -96,21 +94,23 @@ function useFinder(
     add,
     /** Returns true when a feed was added. */
     async find(words = text): Promise<boolean> {
-      if (!words.trim()) return false
+      // Whoever presses Enter twice means the same search.
+      if (!words.trim() || (finding && words === latest.current.words)) return false
+      const search = { words }
+      latest.current = search
       setProblem('')
       setFound(undefined)
       setFinding(true)
-      const mine = ++turn.current
       try {
         const feeds = await look(words.trim())
-        if (mine !== turn.current) return false
         const [first] = feeds
-        if (first && feeds.length === 1 && !first.isPage && !first.isAbout) return await add(first)
-        setFound(feeds)
+        if (first && feeds.length === 1 && !first.isPage && !first.isAbout)
+          return await add(first, search)
+        if (search === latest.current) setFound(feeds)
       } catch (error) {
-        if (mine === turn.current) setProblem(messageOf(error))
+        if (search === latest.current) setProblem(messageOf(error))
       } finally {
-        if (mine === turn.current) setFinding(false)
+        if (search === latest.current) setFinding(false)
       }
       return false
     },
@@ -362,7 +362,7 @@ export function usePackages(pick: () => Promise<string | undefined>) {
     busy,
     async load() {
       const text = await pick()
-      if (!text) return
+      if (text === undefined) return
       const result = await run('packages.find', { text }, t('Reading the file'))
       if (!result) return
       setFound(result)

@@ -8,8 +8,10 @@ const attributes = [
   'title',
   'lang',
   'start',
+  'reversed',
   'width',
   'height',
+  'linethickness',
   'id',
 ] as const
 const empty = new Set(['br', 'hr', 'img'])
@@ -24,7 +26,7 @@ export const toHtml = (nodes: Node[]): string =>
         name,
         !node.href && node.goal && `href="#${escapeHtml(encodeURIComponent(node.goal))}"`,
         ...attributes.flatMap((key) =>
-          node[key] ? `${key}="${escapeHtml(String(node[key]))}"` : [],
+          node[key] === undefined ? [] : `${key}="${escapeHtml(String(node[key]))}"`,
         ),
       ]
         .filter(Boolean)

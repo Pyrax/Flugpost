@@ -220,3 +220,10 @@ test('a feed is loaded once to follow it, and nobody waits for its icon', async 
   expect(loaded()).toBe(2)
   expect((await client.call('articles.list', {})).articles).toHaveLength(2)
 })
+
+test('two engines can open a database that is still to be set up', async () => {
+  const db = openNodeDb(':memory:')
+  const engines = await Promise.all([setup({}, {}, undefined, db), setup({}, {}, undefined, db)])
+  for (const { client } of engines)
+    expect((await client.call('feeds.list', {})).feeds).toHaveLength(0)
+})

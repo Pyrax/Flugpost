@@ -385,6 +385,7 @@ function Wishes({ hasChat }: { hasChat: boolean }) {
         label={t('Translate titles and summaries into')}
         hint={t('Leave it empty to keep them as they are.')}
         placeholder={t('For example English')}
+        maxLength={40}
         {...language}
       />
       <Switch
@@ -403,6 +404,7 @@ function Wishes({ hasChat }: { hasChat: boolean }) {
         className="py-3"
         label={t('Your instructions')}
         placeholder={t('For example: Keep it dry. Never use exclamation marks.')}
+        maxLength={2000}
         {...instructions}
       />
     </Section>
