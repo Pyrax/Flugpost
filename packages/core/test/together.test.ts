@@ -612,6 +612,35 @@ test('nobody opens an article of someone else by naming it in a file', async () 
   expect(kept?.articles.map(({ title }) => title)).toEqual(['Kept by Ben'])
 })
 
+test('a note from a device and one from the browser about the same article both stay', async () => {
+  const whole = `<p>${'The harbour is closed until the storm is over. '.repeat(40)}</p>`
+  const laptop = await setup({ [feed]: rss('Alpha', [{ title: 'One', text: whole }]) })
+  await laptop.client.call('feeds.add', { url: feed })
+  const id = await bookmark(laptop, 'One')
+  await laptop.client.call('articles.note', { id, text: 'From the laptop' })
+
+  const { engine, pages: web, pass } = await setup(pages())
+  const [ada] = await Promise.all(
+    ['Ada', 'Ben'].map(async (name) =>
+      engine.client(await createUser(engine.system, { name, role: 'member' }), 'member'),
+    ),
+  )
+  await ada?.call('data.import', { data: await laptop.client.call('data.export', {}) })
+  // The feed sends less than the laptop has, so its text stays beside the article until the whole one is here.
+  await engine.tick()
+  await ada?.call('articles.note', { id, text: 'From the browser' })
+  await laptop.client.call('data.import', { data: await ada?.call('data.export', {}) })
+  await engine.system.db.run('UPDATE articles SET full_content = ? WHERE id = ?', [whole, id])
+  web[feed] = rss('Alpha', [{ title: 'New' }, { title: 'One' }])
+  pass(24 * 60)
+  await engine.tick()
+  await laptop.client.call('data.import', { data: await ada?.call('data.export', {}) })
+  for (const client of [ada, laptop.client])
+    expect((await client?.call('articles.get', { id }))?.noteText).toBe(
+      'From the browser\n\nFrom the laptop',
+    )
+})
+
 test('a feed of two groups gets the folder of one of them', async () => {
   const { engine } = await setup(pages())
   const owner = engine.client(
