@@ -496,6 +496,8 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
           )}
           <Button
             look="quiet"
+            // On a phone only the sign is seen. "Remove the bookmark" would be heard as if that was switched on.
+            aria-label={t(article.bookmarked ? 'Bookmarked' : 'Bookmark')}
             aria-pressed={article.bookmarked}
             className={cx(article.bookmarked && 'text-accent')}
             title={`${t(article.bookmarked ? 'Remove the bookmark' : 'Bookmark')} (s)`}
