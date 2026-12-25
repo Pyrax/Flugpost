@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { queries } from '../src/data.ts'
-import { offlineLine } from '../src/lists.ts'
+import { networkLine, offlineLine } from '../src/lists.ts'
 import { onWifi, setConnection, waitsForWifi, whenPictures } from '../src/pictures.ts'
 
 test('pictures in articles wait for Wi-Fi, and load where nobody knows the network', () => {
@@ -26,6 +26,9 @@ test('news wait for Wi-Fi only if someone wants that, and only where the network
   vi.stubGlobal('navigator', { onLine: false })
   now(true, 'none')
   expect(offlineLine()).toContain('as soon as it is on Wi-Fi')
+  // The check itself does not know of that choice. But when a website has answered, the network is there.
+  expect(networkLine({ trouble: 'This device is offline.' })).toBe(offlineLine())
+  expect(networkLine({ trouble: null })).toBeNull()
   now(false, 'none')
   expect(offlineLine()).toContain('as soon as it is back online')
   vi.unstubAllGlobals()

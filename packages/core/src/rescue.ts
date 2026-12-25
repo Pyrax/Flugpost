@@ -5,7 +5,7 @@ import { hashId } from './id.ts'
 import { isNoMail } from './mail/privacy.ts'
 import { placeKey, stateKey } from './places.ts'
 import { readAgain } from './prune.ts'
-import { migrate } from './schema.ts'
+import { migrate, migrations } from './schema.ts'
 import { indexAgainStatement } from './search.ts'
 
 export interface Rescued {
@@ -49,9 +49,14 @@ export async function rescue(db: Db, file: string): Promise<Rescued> {
       `SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
         AND name NOT GLOB '*_fts*' AND name NOT IN ('schema_version', 'read_counts')`,
     )
+    // An interrupted rescue may have made tables already that the file is too old for.
+    const steps = migrations.slice(0, version?.version || undefined).flat()
+    const known = tables.filter(({ name }) =>
+      steps.some((sql) => sql.startsWith(`CREATE TABLE ${name} (`)),
+    )
     const lost = await inFile(async () => {
       let lost = 0
-      for (const { name } of tables) lost += await copy(db, name)
+      for (const { name } of known) lost += await copy(db, name)
       if (lost > 0) await copyAddresses(db)
       return lost
     })
@@ -171,6 +176,8 @@ async function tidy(db: Db, tables: string[], isWhole: boolean): Promise<void> {
       sql: `DELETE FROM ${name} WHERE rowid IN (SELECT "rowid" FROM pragma_foreign_key_check(?))`,
       params: [name],
     })),
+    // Pictures of emails do not name their article as one that has to be there, see prune.ts.
+    { sql: 'DELETE FROM mail_pictures WHERE article_id NOT IN (SELECT id FROM articles)' },
     // The place to sync seems to know everything that this device has. It has to tell all of it once more.
     { sql: "UPDATE settings SET value = 'null' WHERE key = ?", params: [stateKey] },
     ...countAll.map((sql) => ({ sql })),

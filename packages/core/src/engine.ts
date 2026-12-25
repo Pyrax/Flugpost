@@ -301,7 +301,8 @@ const thinkFor = (context: Context): Promise<boolean> =>
   inOwnTurn(context, async (turn) => {
     const asked = await quietly(context, 'ai', () => readForPerson(context, turn))
     const wrote = await quietly(context, 'summaries', () => writeDueSummaries(context, turn))
-    return Boolean(asked || wrote)
+    // An alert may look for a word in the titles that the turn brought along.
+    return Boolean(asked || wrote || turn.hasNews)
   })
 
 const minute = 60_000

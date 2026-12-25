@@ -462,7 +462,8 @@ export async function bringIn(
   restores = false,
 ): Promise<void> {
   const { db, userId, changed } = context
-  if (!restores) await noteThinker(context, snapshot.thinker)
+  // Where nothing more can be stored, the device still gets what is new here.
+  if (!restores) await noteThinker(context, snapshot.thinker).catch(() => {})
   if (isEmpty(snapshot)) return
   // A feed that starts anew has not been visited, but may still have its articles.
   const filled = async () =>
@@ -543,7 +544,7 @@ export async function receive(
   const problem = 'This device uses another version of Flugpost. Update both.'
   const sent = checkSnapshot(data, problem)
   await bringIn(context, sent)
-  await tellExtras(context)
+  await tellExtras(context).catch(() => {})
   const answer = await answerTo(context, sent, how)
   // Last, so that a backup with this moment in it also has all that came by then.
   const named = await nextMoment(context, moment, !isEmpty(sent) || !isEmpty(answer))
