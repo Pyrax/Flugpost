@@ -6,7 +6,7 @@ export const media = inGroup('Video and audio', [
     name: 'YouTube',
     isPopular: true,
     about: 'New videos of a channel or a playlist, without an account',
-    label: 'Channel or link',
+    label: '@name of the channel, or link',
     example: '@veritasium',
     host: /(^|\.)youtube\.com$|^youtu\.be$/,
     // Without this cookie people in Europe get a question about cookies instead of the page.
