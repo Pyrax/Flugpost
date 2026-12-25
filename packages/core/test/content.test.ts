@@ -283,6 +283,8 @@ test('reads what was made to keep the app busy at once', () => {
   const line = '<p>The council met on Monday and agreed on a plan for the harbour.</p>'
   const dots = parseContent(`<p>${'.'.repeat(200_000)}so</p>${line}`)
   expect(continueTeaser(parseContent(line), dots).rest).toEqual([])
+  const accents = parseContent(`<h2>1 a${'\u0301\u0323'.repeat(100_000)}</h2>${line}`)
+  expect(continueTeaser(parseContent(line), accents).rest).toHaveLength(1)
   // An AI that gets stuck repeats itself until its answer is full.
   expect(toText(fromMarkdown(`${'- '.repeat(5000)}so`))).toMatch(/^- .* so$/)
   for (const signs of ['- ', '1. ', '**a **a x', '：-'])
@@ -452,6 +454,51 @@ test('goes on where a teaser stopped, or keeps a summary above the article', () 
   const points = '<ul><li>No ships</li><li>No new mayor</li></ul>'
   for (const lead of ['<p>It rained.</p>', '<pre>npm install cranes</pre>', points, note])
     expect(goOn(lead)).toEqual([true, true, `${lead}<p>So.</p>`])
+})
+
+test('keeps a short subheading and key points above the first line, but no date or topic', () => {
+  const read = (html: string) => parseContent(html, 'https://a.example/1')
+  const line = '<p>The council met on Monday and agreed on a plan for the old harbour.</p>'
+  const restBelow = (lead: string) => {
+    const { start, rest } = continueTeaser(read(line), read(`${lead}${line}<p>So.</p>`))
+    expect(toHtml(start)).toBe(line)
+    return toHtml(rest).replace(/<p>So\.<\/p>$/, '')
+  }
+  const points = '<ul><li>No ships</li><li>No mayor</li></ul>'
+  for (const lead of [
+    '<h2>What happened</h2>',
+    '<h3>Monday</h3>',
+    '<h2>2026</h2>',
+    '<h2>Top 10</h2>',
+    '<h2>港の計画</h2>',
+    '<h2>Q4 2026</h2>',
+    '<h2><a href="https://a.example/1#plan">The plan</a></h2>',
+    '<h2><a>The plan</a></h2>',
+    '<p><strong>What happened</strong></p>',
+    '<p>🔑 <strong>What happened</strong>:</p>',
+    '<p>何が起きた？</p>',
+    '<p>ماذا حدث؟</p>',
+    points,
+    '<ol><li>No ships</li></ol>',
+    `<h2>Key points</h2>${points}`,
+    `<p>Key points</p>${points}`,
+  ])
+    expect(restBelow(lead)).toBe(lead)
+  for (const lead of [
+    '<p>Politics</p>',
+    '<p>What happened</p>',
+    '<p><strong>LONDON —</strong></p>',
+    '<h2>Thursday, December 24, 2026</h2>',
+    '<h3>24.12.2026</h3>',
+    '<p><strong>10:14pm</strong></p>',
+    '<p><strong>By</strong> Ada Example</p>',
+    '<h3><a href="https://a.example/politics">Politics</a></h3>',
+    '<ul><li><a href="https://a.example/politics">Politics</a></li><li><a href="https://a.example/ports">Ports</a></li></ul>',
+    '<ul><li>24 December 2026</li></ul>',
+  ])
+    expect(restBelow(lead)).toBe('')
+  // A date names no list.
+  expect(restBelow(`<p>24 December 2026</p>${points}`)).toBe(points)
 })
 
 test('shows a corrected teaser above the old text, also when both begin alike', () => {

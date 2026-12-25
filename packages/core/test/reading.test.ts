@@ -57,8 +57,8 @@ test('subscribes, merges the same story, searches and marks as read', async () =
   expect(marks).toStrictEqual([
     { ids, read: true },
     { ids, read: false },
-    { ids: [id], note: true, noteText: 'Later' },
-    { ids: [id], note: false, noteText: '' },
+    { ids: [id], note: true, noteText: 'Later', noteLine: 'Later', isNoteJoined: false },
+    { ids: [id], note: false, noteText: '', noteLine: '', isNoteJoined: false },
   ])
 })
 

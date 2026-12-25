@@ -43,15 +43,22 @@ export const nameOf = (entry: unknown) => hashId(JSON.stringify(entry)).slice(0,
 
 /** All entries with their names, list by list. */
 function named(snapshot: Snapshot): [list: (typeof lists)[number], entries: [string, unknown][]][] {
-  // A mark says little without the text that was read, and a version little without the others of its article. So they
-  // share a name, and travel together.
+  // A mark says little without the text that was read and what its note has replaced, and a version little without the
+  // others of its article. So they share a name, and travel together.
   const texts = new Map(snapshot.readTexts)
+  const notes = new Map(snapshot.notes)
   const versions = new Map(
     [...Map.groupBy(snapshot.versions ?? [], ({ id }) => id)].map(([id, all]) => [id, nameOf(all)]),
   )
   return lists.map((list) => {
     if (list === 'marks')
-      return [list, snapshot.marks.map((mark) => [nameOf([mark, texts.get(mark[0])]), mark])]
+      return [
+        list,
+        snapshot.marks.map((mark) => {
+          const note = notes.get(mark[0])
+          return [nameOf([mark, texts.get(mark[0]), ...(note ? [note] : [])]), mark]
+        }),
+      ]
     // What an AI wrote about a bookmark has a name of its own among its texts, and is not always with the bookmark.
     if (list === 'bookmarks')
       return [list, snapshot.bookmarks.map((one) => [nameOf({ ...one, ai: undefined }), one])]
@@ -85,6 +92,7 @@ export function without(snapshot: Snapshot, names: Iterable<string>): Snapshot {
     ...rest,
     feeds: snapshot.feeds.filter(({ url }) => feeds.has(url)),
     readTexts: snapshot.readTexts?.filter(([id]) => marks.has(id)),
+    notes: snapshot.notes?.filter(([id]) => marks.has(id)),
   }
 }
 

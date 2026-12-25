@@ -4,7 +4,7 @@ import { readSpec } from '../rules.ts'
 import { isoDay } from '../saving.ts'
 import { readSettings } from '../settings.ts'
 import { hereAt, readsEdit, rememberKnown, sameTextAt } from '../versions.ts'
-import { assertKnown } from './articles.ts'
+import { assertKnown } from './marking.ts'
 
 const day = 86_400_000
 
