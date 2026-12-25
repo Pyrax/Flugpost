@@ -20,13 +20,6 @@ import { LineComparison, TextComparison, Versions } from '../app/parts.tsx'
 import { cx, Segments } from '../ui/index.tsx'
 import { AiText } from './Content.tsx'
 
-const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
-  <div className="grid gap-0.5">
-    <dt className="font-semibold text-muted text-xs">{name}</dt>
-    <dd>{children}</dd>
-  </div>
-)
-
 const Prompt = ({ text }: { text: string }) => (
   <details className="group">
     <summary className="flex cursor-pointer items-center gap-1 font-semibold text-muted text-xs">
@@ -51,28 +44,28 @@ function useTitles(id: string) {
 
 type AiChange = NonNullable<Article['change']>
 
-/** What the AI changed, why, and what it was told to do. */
+/** What the AI changed, why, and what it was told to do. All of it is part of the page, right where the text changed. */
 function Changes({ article, change }: { article: Article; change: AiChange }) {
-  const { title, excerpt, originalTitle, originalExcerpt } = change
+  const { title, excerpt, originalTitle, originalExcerpt, reason, hidden } = change
   const lang = article.lang ?? undefined
+  const facts = [
+    title && `${t('Title')}: ${lengthChange(originalTitle, title)}`,
+    excerpt && `${t('Summary')}: ${lengthChange(originalExcerpt, excerpt)}`,
+    reason,
+    `${change.model}, ${longTime(change.createdAt)}`,
+  ]
   return (
-    <dl className="mt-3 grid grid-cols-1 gap-4.5 rounded-ui border border-line bg-raised p-4 text-[0.9375rem] leading-relaxed">
-      {title && (
-        <Fact name={`${t('Title')}: ${lengthChange(originalTitle, title)}`}>
-          <LineComparison before={originalTitle} after={title} lang={lang} />
-        </Fact>
-      )}
-      {excerpt && (
-        <Fact name={`${t('Summary')}: ${lengthChange(originalExcerpt, excerpt)}`}>
-          <LineComparison before={originalExcerpt} after={excerpt} lang={lang} />
-        </Fact>
-      )}
-      {change.reason && <Fact name={t('Reason')}>{change.reason}</Fact>}
-      <Fact name={t('Written by')}>
-        {change.model}, {longTime(change.createdAt)}
-      </Fact>
+    <div className="changes">
+      {/* Otherwise both titles are there already. */}
+      {title && hidden && <LineComparison before={originalTitle} after={title} lang={lang} />}
+      {excerpt && <LineComparison before={originalExcerpt} after={excerpt} lang={lang} />}
+      <ul className="about">
+        {facts.filter(Boolean).map((fact) => (
+          <li key={fact}>{fact}</li>
+        ))}
+      </ul>
       <Prompt text={change.prompt} />
-    </dl>
+    </div>
   )
 }
 

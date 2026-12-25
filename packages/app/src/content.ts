@@ -37,7 +37,7 @@ export function langOf(article: ArticleRow, part?: 'title' | 'excerpt'): string 
   return guessLanguage(text) || (isByAi ? undefined : lang) || undefined
 }
 
-const hasSpaces = (text: string) => !/[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/.test(text)
+export const hasSpaces = (text: string) => !/[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/.test(text)
 
 /** 420 to 130 words, 69% shorter. */
 export function lengthChange(before: string, after: string): string {

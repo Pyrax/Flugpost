@@ -1,4 +1,5 @@
 import { type Change, diffWords, type Element, type Node, toText } from '@flugpost/core'
+import { hasSpaces } from './content.ts'
 import { type Match, matchTexts } from './matching.ts'
 
 /** Some paragraphs of a text beside the ones of its other version. One side is empty where that has nothing like it. */
@@ -6,8 +7,9 @@ export interface Part {
   before: Node[]
   after: Node[]
   /**
-   * How much differs. With `words`, the words that only one side has are inside of `mark` elements, on both sides. A
-   * text that was written anew has no marks, because nearly every word would have one.
+   * How much differs. With `words`, `after` shows both versions in one: new words are in `mark` elements, and those that
+   * went are where they were, in an `s` within a `mark`. A text that was written anew has no marks, because nearly every
+   * word would have one.
    */
   differs: 'not' | 'words' | 'all'
 }
@@ -146,29 +148,28 @@ const bare = (text: string) =>
     .replaceAll('…', '...')
     .replace(/\s/g, '')
 
-/** Whether there is code or a table somewhere in it, where the spaces count. */
-const hasSpaces = (nodes: Node[]): boolean =>
+/** Whether there is code or a table somewhere in it, where the spaces count, or a formula, which can hold no words. */
+const isFixed = (nodes: Node[]): boolean =>
   nodes.some(
     (node) =>
       typeof node === 'object' &&
-      (node.tag === 'pre' || node.tag === 'table' || hasSpaces(node.children)),
+      (['pre', 'table', 'math'].includes(node.tag) || isFixed(node.children)),
   )
 
 export function partOf(before: Element[], after: Element[]): Part {
   const part = { before: joined(before), after: joined(after) }
-  const [a, b] = [part.before.map(plain).join(''), part.after.map(plain).join('')]
+  const [a, b] = [
+    part.before.map(plain).join('').trimEnd(),
+    part.after.map(plain).join('').trimEnd(),
+  ]
   if (bare(a) === bare(b)) return { ...part, differs: 'not' }
-  if (!a || !b || hasSpaces([...before, ...after])) return { ...part, differs: 'all' }
+  if (!a || !b || isFixed([...before, ...after])) return { ...part, differs: 'all' }
   const changes = withoutCrumbs(diffWords(a, b))
   const kept = changes.reduce((sum, it) => sum + (it.type === 'same' ? lettersIn(it.text) : 0), 0)
   const [short, long] = [lettersIn(a), lettersIn(b)].sort((x, y) => x - y) as [number, number]
-  // Where most is different, marks would only be in the way. Where something was just cut out, they show what.
-  if (kept <= long * (kept === short ? 0.3 : 0.6)) return { ...part, differs: 'all' }
-  return {
-    before: withMarks(part.before, piecesOf(changes, 'removed')),
-    after: withMarks(part.after, piecesOf(changes, 'added')),
-    differs: 'words',
-  }
+  // Where much is different, one version in the other would be hard to read. Something that was just cut out is not.
+  if (kept < short * 0.7 || kept < long * 0.3) return { ...part, differs: 'all' }
+  return { before: part.before, after: inOne(part.after, piecesOf(changes)), differs: 'words' }
 }
 
 /** A small word that happens to be the same between two changes is no common ground. It only makes them harder to read. */
@@ -186,54 +187,68 @@ function withoutCrumbs(changes: Change[]): Change[] {
 
 interface Piece {
   text: string
-  isMarked: boolean
+  type: Change['type']
 }
 
-/** One side of a comparison, in pieces that are only here or also in the other text. */
-function piecesOf(changes: Change[], own: 'added' | 'removed'): Piece[] {
+/** The pieces of both texts in the order of the newer one. What went stands before what came in its place. */
+function piecesOf(changes: Change[]): Piece[] {
   const pieces: Piece[] = []
-  for (const { type, text } of changes) {
-    if (type !== 'same' && type !== own) continue
-    const isMarked = type === own
-    const last = pieces.at(-1)
-    if (last?.isMarked === isMarked) last.text += text
-    else pieces.push({ text, isMarked })
+  let [removed, added] = ['', '']
+  const flush = () => {
+    if (removed) pieces.push({ text: removed, type: 'removed' })
+    if (added) pieces.push({ text: added, type: 'added' })
+    ;[removed, added] = ['', '']
   }
+  for (const { type, text } of changes) {
+    if (type === 'removed') removed += text
+    else if (type === 'added') added += text
+    else {
+      flush()
+      pieces.push({ text, type })
+    }
+  }
+  flush()
   return pieces
 }
 
-/** Puts the changed words into `mark` elements. The pieces together are the whole text of the nodes. */
-function withMarks(nodes: Node[], pieces: Piece[]): Node[] {
+/** Marks what is new, and puts what went where it was. The other pieces together are the whole text of the nodes. */
+function inOne(nodes: Node[], pieces: Piece[]): Node[] {
   let [at, used] = [0, 0]
-  const marks = replaceText(nodes, (text) => {
-    const result: Node[] = []
+  const gone = (): Node[] => {
+    const piece = pieces[at]
+    if (piece?.type !== 'removed') return []
+    const next = pieces[++at]
+    return struck(piece.text, next?.type === 'added' ? next.text : '')
+  }
+  // Between two paragraphs, there is no place for words. They begin the second one.
+  let late: Node[] = []
+  return replaceText(nodes, (text) => {
+    const result = [...late, ...(late.length > 0 ? [' '] : []), ...gone()]
     for (let rest = text; rest; ) {
-      const piece = pieces[at] ?? { text: rest, isMarked: false }
+      const piece = pieces[at] ?? { text: rest, type: 'same' }
       const words = rest.slice(0, piece.text.length - used)
       rest = rest.slice(words.length)
       used += words.length
-      if (used === piece.text.length) [at, used] = [at + 1, 0]
-      result.push(...(piece.isMarked ? marked(words) : [words]))
+      result.push(...(piece.type === 'added' ? marked(words) : [words]))
+      if (used < piece.text.length) continue
+      ;[at, used] = [at + 1, 0]
+      result.push(...gone())
     }
-    return result
+    late = text === ' ' ? result.filter((node) => node !== ' ') : []
+    return late.length > 0 ? [' '] : result
   })
-  return marks.map(aroundFormula)
 }
 
-/** Within a formula, a browser would show neither a mark nor its words. So the whole formula gets it. */
-function aroundFormula(node: Node): Node {
-  if (typeof node === 'string') return node
-  if (node.tag !== 'math') return { ...node, children: node.children.map(aroundFormula) }
-  let isMarked = false
-  const bare = (nodes: Node[]): Node[] =>
-    nodes.flatMap((node) => {
-      if (typeof node === 'string') return node
-      if (node.tag !== 'mark') return { ...node, children: bare(node.children) }
-      isMarked = true
-      return node.children
-    })
-  const formula = { ...node, children: bare(node.children) }
-  return isMarked ? { tag: 'mark', children: [formula] } : formula
+/** Words that went. Other signs alone are not worth a look. */
+function struck(text: string, next: string): Node[] {
+  if (!/[\p{L}\p{N}\p{Sc}%]/u.test(text)) return []
+  const [, before = '', words = '', after = ''] = /^(\s*)(.*?)(\s*)$/su.exec(text) ?? []
+  // Two signs in a row would look like a mistake.
+  const shown = /^[^\p{L}\p{N}\p{Sc}\s]/u.test(next) ? words.replace(/[.,;:!?。、]+$/u, '') : words
+  const mark: Element = { tag: 'mark', children: [{ tag: 's', children: [shown] }] }
+  // What came in their place may have its space behind it.
+  const space = after || (/^[\p{L}\p{N}\p{Sc}]/u.test(next) && hasSpaces(next) ? ' ' : '')
+  return [before, mark, space].filter((piece) => piece !== '')
 }
 
 /** The spaces around marked words and the signs before them stay without a mark, except for a currency. */

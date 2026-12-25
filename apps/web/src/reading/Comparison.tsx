@@ -19,8 +19,9 @@ interface Sides {
 }
 
 /**
- * Two versions of a text. The newer one is there to be read as always. What each of its paragraphs was before stands
- * small below it, or beside it where there is room.
+ * Two versions of a text in one. The newer one is there to be read as always. Where only some words of a paragraph
+ * changed, the older ones stand among them. Where it was written anew, the older text stands small below it, or beside
+ * it where there is room.
  */
 export function Comparison({ parts, sides }: { parts: Part[]; sides: Sides }) {
   return (
@@ -41,7 +42,7 @@ function Pair({ part: { before, after, differs }, sides }: { part: Part; sides: 
       <Words nodes={after} lang={sides.after.lang} />
       {/* What did not change needs no word about it. */}
       {before.length > 0
-        ? differs !== 'not' && (
+        ? differs === 'all' && (
             // biome-ignore lint/a11y/useSemanticElements: a fieldset is for the fields of a form
             <div className="origin" role="group" aria-label={sides.before.name}>
               <Words nodes={before} lang={sides.before.lang} />
@@ -86,13 +87,13 @@ interface Texts<Original> {
   lang?: string
 }
 
-/** The title or summary by AI, and small below it the original. */
+/** The title or summary by AI, with the original in it or below it. */
 export function LineComparison({ before, after, lang }: Texts<string>) {
   const part = useMemo(() => compareLines(before, after), [before, after])
   return <Pair part={part} sides={byAi(guessLanguage(before) ?? lang, guessLanguage(after))} />
 }
 
-/** An article by AI, as Markdown, and below each paragraph what it was made from. */
+/** An article by AI, as Markdown, and at each paragraph what it was made from. */
 export function TextComparison({ before, after, lang }: Texts<Node[]>) {
   const parts = useMemo(() => compareTexts(before, fromMarkdown(after)), [before, after])
   return <Comparison parts={parts} sides={byAi(lang, guessLanguage(after))} />

@@ -43,7 +43,7 @@ export function Versions({
   const about = {
     now: isBehind && t('Fetched {time} on another device', { time: longTime(now.at) }),
     older: t('Fetched {time}', { time: nameOf(before) }),
-    changes: t('Edited between {before} and {now}. The older text is small.', {
+    changes: t('Edited between {before} and {now}. Older words are struck through or small.', {
       before: longTime(before.at),
       now: longTime(now.at),
     }),
