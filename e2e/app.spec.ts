@@ -105,15 +105,18 @@ test('the assistant changes settings and folders only after a yes', async ({ pag
   const yes = page.getByRole('button', { name: 'Yes, do it' })
   await expect(yes).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'light')
+  // Someone who does not see it hears the question, and later the whole answer.
+  await expect(page.locator('#said')).toContainText('May I do this?')
   await yes.click()
-  await expect(page.getByText('Done, the appearance is changed.')).toBeVisible()
+  await expect(page.locator('.talk').getByText('Done, the appearance is changed.')).toBeVisible()
+  await expect(page.locator('#said')).toContainText('Done, the appearance is changed.')
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark')
 
   await page.getByRole('textbox').fill('Sort my feeds into folders by topic.')
   await page.keyboard.press('Enter')
   await expect(page.getByText(/^Put into the new folder “Computers”: .*Night Desk/)).toBeVisible()
   await yes.click()
-  await expect(page.getByText('has the four feeds about software')).toBeVisible()
+  await expect(page.locator('.talk').getByText('has the four feeds about software')).toBeVisible()
   await page.getByRole('link', { name: 'Feeds' }).first().click()
   await expect(page.getByRole('heading', { name: 'Computers' })).toBeVisible()
 })
@@ -258,7 +261,10 @@ test('a screen reader goes on in the page that was opened', async ({ page }) => 
   await expect(page.getByRole('main')).toBeFocused()
   // It reads a link as a whole, so the link has to tell the language of its title.
   await page.goto('/#/home')
-  const german = page.locator('.home').getByRole('link', { name: /Straßenlampen/ }).first()
+  const german = page
+    .locator('.home')
+    .getByRole('link', { name: /Straßenlampen/ })
+    .first()
   await expect(german).toHaveAttribute('lang', 'de')
 })
 

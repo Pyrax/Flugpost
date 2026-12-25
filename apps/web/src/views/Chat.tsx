@@ -9,18 +9,18 @@ import {
   useChat,
   useSend,
 } from '@flugpost/app/chat'
-import { langOf } from '@flugpost/app/content'
+import { guessLanguage, langOf } from '@flugpost/app/content'
 import { useData, useRun } from '@flugpost/app/data'
 import { language, shortTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import { useWriting } from '@flugpost/app/writing'
-import type { Article } from '@flugpost/core'
+import { type Article, fromMarkdown, toText } from '@flugpost/core'
 import { ArrowUp, Check, History, Maximize2, Plus, Square, Trash2, X } from 'lucide-react'
 import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Careful, Confirm } from '../app/parts.tsx'
 import { isTouch, smooth, useNarrow, useSingle } from '../app/platform.ts'
 import { navigate, pathOf, readRoute, useLayer, useRoute } from '../app/router.ts'
-import { drawn } from '../app/wait.ts'
+import { drawn, say } from '../app/wait.ts'
 import { AiText } from '../reading/Content.tsx'
 import { isPrivate, PrivateEmail } from '../reading/Email.tsx'
 import { Button, cx, IconButton, Spinner, useConfirm } from '../ui/index.tsx'
@@ -51,6 +51,11 @@ function Talk({ page }: { page?: boolean }) {
   const talk = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const ready = Boolean(ai?.ready.chat)
+  /** The chat that has got an answer since it was opened. A new one has no name at first. */
+  const busyIn = useRef<string>(undefined)
+  if (isBusy) busyIn.current = chatId ?? 'new'
+  else if (busyIn.current !== chatId) busyIn.current = undefined
+  const hasNews = busyIn.current !== undefined
 
   const submit = async (value: string) => {
     const question = value.trim()
@@ -98,11 +103,7 @@ function Talk({ page }: { page?: boolean }) {
   if (isOff && turns.length === 0) return <WithoutAi />
   return (
     <div className={cx('flex min-h-0 flex-1 flex-col', page && 'mx-auto w-full max-w-3xl')}>
-      <div
-        ref={talk}
-        className="talk min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4"
-        aria-live="polite"
-      >
+      <div ref={talk} className="talk min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
         {article && <About article={article} />}
         {turns.length === 0 && article && isPrivate(article) && <PrivateEmail article={article} />}
         {turns.length === 0 && !isLoading && !isPrivate(article) && (
@@ -124,7 +125,7 @@ function Talk({ page }: { page?: boolean }) {
         )}
         {turns.map((turn, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: turns are only ever added
-          <TurnView key={index} turn={turn}>
+          <TurnView key={index} turn={turn} isNew={hasNews && index === turns.length - 1}>
             {unanswered && index === turns.length - 1 && (
               <p className="text-[0.9375rem] text-muted" role="status">
                 {t('This question has no answer.')}{' '}
@@ -244,9 +245,11 @@ const WithoutAi = () => (
 
 const TurnView = ({
   turn: { question, answers },
+  isNew,
   children,
 }: {
   turn: Turn
+  isNew: boolean
   children?: ReactNode
 }) => (
   <section className="turn">
@@ -254,19 +257,42 @@ const TurnView = ({
       {question}
     </p>
     {answers.map((answer) => (
-      <Answer key={answer.id} {...answer} />
+      <Answer key={answer.id} {...answer} isNew={isNew} />
     ))}
     {children}
   </section>
 )
 
-function Answer({ text, steps, pending, isCut, isWriting = false }: Turn['answers'][number]) {
+/**
+ * Reads an answer aloud once, when all of it is there. A region that is live would do that with every word: browsers only
+ * ask whether the whole region is busy, and not a part of it.
+ */
+function useSaying({ id, text, steps, isCut, ...now }: Turn['answers'][number], isNew: boolean) {
+  const [isMine] = useState(isNew)
+  const isWriting = Boolean(now.isWriting)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what was read aloud is not read again
+  useEffect(() => {
+    if (!isMine) return
+    if (!isWriting) say(toText(fromMarkdown(text)), guessLanguage(text))
+    else if (!id) say(t('Thinking'))
+  }, [isMine, isWriting])
+  // They come with the stored answer, a moment later.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the same as above
+  useEffect(() => {
+    if (!isMine || isWriting) return
+    if (isCut) say(t('This answer is not complete.'))
+    if (steps.length) say(steps.map(stepText).join('\n'))
+  }, [isMine, isWriting, isCut, steps.length])
+}
+
+function Answer({ isNew, ...answer }: Turn['answers'][number] & { isNew: boolean }) {
+  const { text, steps, pending, isCut, isWriting = false } = answer
   const { chatId } = chatPanel.use()
   const shown = useWriting(text, isWriting)
   const isWhole = shown === text
+  useSaying(answer, isNew)
   return (
-    // Read aloud once when all of it is there, and not again with every word.
-    <div className="grid grid-cols-1 gap-3" aria-busy={isWriting || !isWhole}>
+    <div className="grid grid-cols-1 gap-3">
       {shown ? (
         <AiText text={shown} small />
       ) : (

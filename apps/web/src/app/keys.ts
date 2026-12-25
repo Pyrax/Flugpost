@@ -14,6 +14,7 @@ import { useCheck } from '../reading/trouble.tsx'
 import { askAssistant } from './asking.ts'
 import { platform, smooth } from './platform.ts'
 import { goBack, isList, navigate, pageBox, type Route, rowsInSight, useRoute } from './router.ts'
+import { say } from './wait.ts'
 
 /** Whether a field takes this key itself. A switch only takes those that change it. */
 const needsKey = (field: HTMLElement, key: string) =>
@@ -168,12 +169,6 @@ const press = (button: string) => {
   const found = document.querySelector<HTMLButtonElement>(`${button}:enabled`)
   found?.click()
   return Boolean(found)
-}
-
-/** For whoever does not see the change. */
-function say(text: string): void {
-  const place = document.querySelector('#said')
-  if (place) place.textContent = text
 }
 
 /** One page down in the article, and at its end the next one. With Shift it goes up. */
