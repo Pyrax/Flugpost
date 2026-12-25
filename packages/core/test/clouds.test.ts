@@ -509,6 +509,17 @@ test('an upload whose answer got lost does not leave another file behind', async
   expect(storage.log).toHaveLength(1)
 })
 
+test('an upload that only reached the login page of a hotel is sent again', async () => {
+  const { laptop, phone, storage } = await pair()
+  await laptop.client.call('settings.update', { theme: 'station' })
+  storage.trouble = { status: 200, text: '<!doctype html><title>Login</title>', method: 'PUT' }
+  expect((await laptop.client.call('sync.now', {})).error).toMatch(/could not be reached/)
+  storage.trouble = undefined
+  for (const { client } of [laptop, phone])
+    expect((await client.call('sync.now', {})).error).toBeUndefined()
+  expect((await phone.client.call('settings.get', {})).theme).toBe('station')
+})
+
 test('a file from a newer version does not keep this device from sending its own', async () => {
   const { laptop, phone, storage } = await pair()
   storage.files.set('flugpost-new.json', {

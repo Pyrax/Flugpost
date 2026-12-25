@@ -101,7 +101,7 @@ async function lookAt(http: Http, { url, fetch_url }: Witness): Promise<Sign> {
   }
 }
 
-const isWebPage = (text: string) => /^\s*(<!--.*?-->\s*)*<(!doctype )?html/is.test(text)
+export const isWebPage = (text: string) => /^\s*(<!--.*?-->\s*)*<(!doctype )?html/is.test(text)
 
 /**
  * After a round without a network, the feeds wait for some minutes, and so does what needs an AI or another service.
