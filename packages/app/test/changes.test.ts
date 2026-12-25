@@ -178,3 +178,15 @@ test('compares two lines, whatever they say', () => {
   const japanese = compareLines('京都の寺院で入場を制限', '京都の寺院で入場を大幅に制限')
   expect(marked(japanese.after)).toBe('京都の寺院で入場を[大幅に]制限')
 })
+
+test('marks a formula as a whole, because browsers show no marks within one', () => {
+  const energy = (part: number) =>
+    parseContent(
+      `<p>The energy of a body is <math><mfrac><mn>1</mn><mn>${part}</mn></mfrac><mi>m</mi></math> times the square of its speed, says the book.</p>`,
+    )
+  const [part] = compareTexts(energy(2), energy(3))
+  expect(part?.differs).toBe('words')
+  const book = 'times the square of its speed, says the book.'
+  expect(marked(part?.after ?? [])).toBe(`The energy of a body is [13m] ${book}`)
+  expect(marked(part?.before ?? [])).toBe(`The energy of a body is [12m] ${book}`)
+})
