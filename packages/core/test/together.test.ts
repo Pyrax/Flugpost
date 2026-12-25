@@ -583,6 +583,43 @@ test('nobody writes into the bookmarks of someone else through sync', async () =
   expect((await ben?.call('sync.exchange', { data: snapshots[1] }))?.bookmarks).toHaveLength(1)
 })
 
+test('what was read on a phone is read in the browser, also with its longer text for only one of two people', async () => {
+  const { engine, pass } = await setup(pages())
+  const [ada, ben] = await Promise.all(
+    ['Ada', 'Ben'].map(async (name) =>
+      engine.client(await createUser(engine.system, { name, role: 'member' }), 'member'),
+    ),
+  )
+  const phone = await setup(pages())
+  await phone.client.call('feeds.add', { url: feed })
+  // The phone has loaded the whole article, and the server hears of it before it visits the feed.
+  const id = await bookmark(phone, 'One')
+  const { db } = phone.engine.system
+  const long = `<p>${'The harbour is closed until the storm is over. '.repeat(40)}</p>`
+  await db.run('UPDATE articles SET full_content = ?, words = 360 WHERE id = ?', [long, id])
+  await phone.client.call('articles.mark', { ids: [id], read: true })
+  const sync = async () =>
+    ada?.call('sync.exchange', { data: await phone.client.call('data.export', {}) })
+  await sync()
+  for (const person of [ada, ben]) await person?.call('feeds.add', { url: feed })
+  const unread = async (person = ada) =>
+    (await person?.call('articles.list', { view: 'unread' }))?.articles
+      .map(({ title }) => title)
+      .toSorted()
+  for (const isRead of [true, false, true]) {
+    pass(1)
+    phone.pass(1)
+    await phone.client.call('articles.mark', { ids: [id], read: isRead })
+    await sync()
+    expect(await unread()).toEqual(isRead ? ['Two'] : ['One', 'Two'])
+  }
+  expect(await unread(ben)).toEqual(['One', 'Two'])
+  // Nobody else gets the text.
+  const { articles = [] } = (await ben?.call('articles.list', { query: 'storm' })) ?? {}
+  expect(articles).toEqual([])
+  expect((await sync())?.bookmarks.map(({ content }) => content)).toEqual([long])
+})
+
 test('nobody opens an article of someone else by naming it in a file', async () => {
   const { engine } = await setup({ [feed]: rss('Alpha', [{ title: 'Narwhal' }]) })
   const [ada, ben] = await Promise.all(

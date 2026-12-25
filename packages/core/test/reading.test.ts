@@ -1214,6 +1214,28 @@ test('lists the articles before and after a point in time', async () => {
   expect((await list({ since: time })).map(({ title }) => title)).toEqual(['New'])
 })
 
+test('a story that was reported again later is still there when someone goes back in time', async () => {
+  const beta = 'https://beta.example/feed'
+  const { client } = await setup({
+    [alpha]: rss('Alpha', [
+      { title: 'Harbour bridge collapses after the storm', age: 30 },
+      { title: 'Quiet day at the zoo', age: 29 },
+    ]),
+    [beta]: rss('Beta', [{ title: 'After the storm the harbour bridge collapses', age: 3 }]),
+  })
+  for (const url of [alpha, beta]) await client.call('feeds.add', { url })
+  const titles = async (input: object) =>
+    (await client.call('articles.list', input)).articles.map(({ title }) => title)
+  expect(await titles({})).toEqual([
+    'After the storm the harbour bridge collapses',
+    'Quiet day at the zoo',
+  ])
+  expect(await titles({ until: start - 24 * 3_600_000 })).toEqual([
+    'Quiet day at the zoo',
+    'Harbour bridge collapses after the storm',
+  ])
+})
+
 test('lists what was saved lately, and understands words in a search', async () => {
   const url = 'https://alpha.example/feed'
   const { client, engine, pass } = await setup({
