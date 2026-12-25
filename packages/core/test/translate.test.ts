@@ -561,3 +561,34 @@ test('reads a text in JSON that is still being written', () => {
   expect(fieldIn('{"text": "Eins\\u00', 'text')).toBeUndefined()
   expect(fieldIn('Eins', 'text')).toBeUndefined()
 })
+
+test('writes only what someone asked for last, and asks once for the same wish', async () => {
+  const slow = Promise.withResolvers<void>()
+  const { fetch, asked } = slowAi(async (system) => {
+    if (!system.includes('main points')) return JSON.stringify({ text: 'Kurz.' })
+    await slow.promise
+    return JSON.stringify({ text: '- Ein Punkt' })
+  })
+  const { client, read, idOf } = await withArticles({ fetch })
+  await client.call('settings.update', { ai: { titles: 'never' } })
+  await client.call('ai.connect', connect)
+  const id = idOf('Pool closes')
+  const rewrite = async (style: 'points' | 'shorten') =>
+    (await client.call('articles.rewrite', { id, style })).change?.content
+
+  const points = [rewrite('points'), rewrite('points')]
+  await vi.waitFor(() => expect(asked).toHaveLength(1))
+  expect(await rewrite('shorten')).toBe('Kurz.')
+  // They do not have to wait for the main points.
+  expect(await Promise.all(points)).toEqual(['Kurz.', 'Kurz.'])
+  expect(asked).toHaveLength(2)
+
+  const again = rewrite('points')
+  await vi.waitFor(() => expect(asked).toHaveLength(3))
+  await client.call('articles.stopRewrite', { id })
+  expect(await again).toBe('Kurz.')
+  slow.resolve()
+  await new Promise((done) => setTimeout(done, 20))
+  expect((await read('Pool closes')).change?.content).toBe('Kurz.')
+  expect(await rewrite('points')).toBe('- Ein Punkt')
+})

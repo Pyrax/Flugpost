@@ -31,6 +31,8 @@ interface Wish {
   wishes?: string
   /** Someone sees another title already, and it should not change under their eyes. */
   keepsTitle?: boolean
+  /** Ends the work when they want something else. */
+  signal?: AbortSignal
 }
 
 /** Follows a text while it is written. */
@@ -145,6 +147,7 @@ async function rewriteWhole(
         system: prompt,
         messages: [{ role: 'user', text: `${wish.title}\n\n${part}` }, ...restAfter(before)],
         maxTokens: 8000,
+        signal: wish.signal,
         onText: follower && read,
       }).catch((error) => {
         // Its last words may have ended a paragraph.
@@ -277,6 +280,7 @@ async function rewriteInParts(
       system,
       messages: [{ role: 'user', text }],
       maxTokens: 1800,
+      signal: wish.signal,
     })
     const content = withoutFence(answer.text)
     if (!content) throw new UserError(noUse)
