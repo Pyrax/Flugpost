@@ -313,7 +313,19 @@ test('tells the assistant times as the person sees them, and what undoes a chang
   ] satisfies Run[]) {
     replies.push([[command, input]], 'It came at eight.')
     await ask()
-    expect(JSON.stringify(JSON.parse(heard()))).toContain('"publishedAt":"2026-12-23T20:00"')
+    expect(JSON.stringify(JSON.parse(heard()))).toContain('"publishedAt":"2026-12-23T20:00+09:00"')
+  }
+  // The search may run on a server in another zone.
+  for (const timeZone of ['Asia/Tokyo', 'America/New_York', 'Asia/Kathmandu', 'UTC']) {
+    await client.call('settings.update', { timeZone })
+    replies.push([['articles.list', {}]], 'One.')
+    await ask()
+    const [{ publishedAt }] = JSON.parse(heard()).articles
+    const find = async (query: string) =>
+      (await client.call('articles.list', { query })).articles.length
+    expect([await find(`after:${publishedAt}`), await find(`before:${publishedAt}`)]).toEqual([
+      1, 0,
+    ])
   }
 
   const saved = { ids: [id], bookmarkedAt: Date.UTC(2026, 11, 1), bookmarked: true }
