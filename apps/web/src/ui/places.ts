@@ -1,3 +1,5 @@
+import { drawn } from '../app/wait.ts'
+
 /** Whoever uses keys or a screen reader. Both press without a place on the screen. */
 let isByKey = false
 
@@ -32,8 +34,8 @@ new MutationObserver(() => {
   if (!last || last.isConnected) return
   const lost = last
   last = undefined
-  // Another page says by itself what gets the focus, and most windows give it back.
-  setTimeout(() => {
+  // Another page says by itself what gets the focus, and most windows and the assistant give it back.
+  void drawn().then(() => {
     if (!isByKey || location.hash !== page || document.activeElement !== document.body) return
     const main = lost.closest('dialog') && document.querySelector<HTMLElement>('#main')
     const place = placeFor(lost) ?? main
@@ -52,7 +54,7 @@ addEventListener(
     around = []
     page = location.hash
     for (let box: Element | null = last ?? null; box; box = box.parentElement) {
-      if (box.matches('#main, dialog, .talk')) break
+      if (box.matches('#main, dialog, .chat-panel, .talk')) break
       around.push([box.nextElementSibling, box.previousElementSibling])
     }
   },
