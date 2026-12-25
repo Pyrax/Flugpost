@@ -1,5 +1,6 @@
 import { knownArticle, queries } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
+import { shown } from '@flugpost/app/shown'
 import { Ellipsis } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { held } from '../reading/ArticleMenu.tsx'
@@ -54,13 +55,23 @@ export function Pointed() {
       const id = row && articleAt(row)?.id
       setPlace((now) => (id ? (now?.id === id ? now : placeOf(box, row, id)) : undefined))
     }
+    // When a list is loaded again, its articles move, and the buttons stay with theirs.
+    const follow = () =>
+      setPlace((now) => {
+        const row = now && box.querySelector(`:is(.row, .story)[data-id="${CSS.escape(now.id)}"]`)
+        return row ? placeOf(box, row, now.id) : undefined
+      })
     const clear = () => setPlace(undefined)
     const listeners = new AbortController()
     const { signal } = listeners
     box.addEventListener('pointerover', onOver, { signal })
     box.addEventListener('pointerleave', clear, { signal })
     addEventListener('resize', clear, { signal })
-    return () => listeners.abort()
+    const leave = shown.subscribe(follow)
+    return () => {
+      listeners.abort()
+      leave()
+    }
   }, [])
 
   const actions = article ? actionsOf(article) : {}

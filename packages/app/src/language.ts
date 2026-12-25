@@ -62,6 +62,12 @@ const daysAgo = (time: number) =>
 
 export const clock = (time: number) => write('clock', time)
 
+/** A time of day the way it is stored, such as 22:00. */
+export function clockAt(at: string): string {
+  const [hours = 0, minutes = 0] = at.split(':').map(Number)
+  return clock(new Date(2026, 0, 1, hours, minutes).getTime())
+}
+
 const halfDay = 12 * 3_600_000
 
 /** Short enough for a row: 14:32, Yesterday, 12 Dec, 12 Dec 2024. Last night still counts as today. */
