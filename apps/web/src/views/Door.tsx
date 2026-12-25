@@ -2,7 +2,7 @@ import { t } from '@flugpost/app/language'
 import { type FormEvent, useEffect, useState } from 'react'
 import { isTouch } from '../app/platform.ts'
 import { navigate, useRoute } from '../app/router.ts'
-import { Button, Field } from '../ui/index.tsx'
+import { Button, Field, WebLink } from '../ui/index.tsx'
 import { Front } from './Front.tsx'
 
 export interface DoorState {
@@ -232,7 +232,17 @@ function Form({
         hint={
           newPassword
             ? t('At least 10 characters')
-            : !about && t('Forgotten? Ask your administrator for a link.')
+            : !about && (
+                <>
+                  {t('Forgotten? Ask your administrator for a link.')}{' '}
+                  <WebLink
+                    className="whitespace-nowrap"
+                    href="https://github.com/Pyrax/Flugpost/blob/main/docs/self-hosting.md#locked-out"
+                  >
+                    {t('I am the administrator')}
+                  </WebLink>
+                </>
+              )
         }
         minLength={newPassword ? 10 : undefined}
         required
