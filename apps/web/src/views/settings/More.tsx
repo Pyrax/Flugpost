@@ -83,7 +83,8 @@ function Words({
           placeholder={placeholder}
           {...field}
           onKeyDown={(event) => {
-            if (event.key !== 'Enter' && event.key !== ',') return
+            if ((event.key !== 'Enter' && event.key !== ',') || event.nativeEvent.isComposing)
+              return
             event.preventDefault()
             // The keyboard stays open for the next one.
             field.onBlur()

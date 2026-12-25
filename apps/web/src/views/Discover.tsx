@@ -50,7 +50,8 @@ export function Discover() {
             setTopic(undefined)
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && isWebsite) void finder.find()
+            if (event.key === 'Enter' && isWebsite && !event.nativeEvent.isComposing)
+              void finder.find()
           }}
         />
         <Select

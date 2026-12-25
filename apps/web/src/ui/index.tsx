@@ -487,8 +487,9 @@ export function useDraft(value: string, save: (value: string) => unknown) {
       setDraft(undefined)
     },
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
-      if (event.key === 'Enter' && event.currentTarget instanceof HTMLInputElement)
-        event.currentTarget.blur()
+      // The Enter that ends a Japanese or Chinese word stays in the field.
+      if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+      if (event.currentTarget instanceof HTMLInputElement) event.currentTarget.blur()
     },
   }
 }
