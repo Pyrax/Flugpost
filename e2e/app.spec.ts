@@ -531,6 +531,23 @@ test.describe('with a finger', () => {
     await page.setViewportSize({ width: 412, height: 915 })
     await page.goBack()
     await expect(row).toBeInViewport({ ratio: 1 })
+    // And behind another page, also when it is turned back afterwards.
+    await remembered(page)
+    await page.goto('/#/settings')
+    await expect(row).toBeHidden()
+    await page.setViewportSize({ width: 915, height: 412 })
+    await page.goBack()
+    await expect(row).toBeInViewport({ ratio: 1 })
+    await remembered(page)
+    await page.setViewportSize({ width: 412, height: 915 })
+    await expect(row).toBeInViewport({ ratio: 1 })
+    // But a new visit begins at the top.
+    await page.goto('/#/settings')
+    await expect(row).toBeHidden()
+    await page.setViewportSize({ width: 915, height: 412 })
+    await page.goto('/#/home')
+    await remembered(page)
+    expect(await page.locator('.main > .home').evaluate((it) => it.scrollTop)).toBe(0)
   })
 
   /** A finger on the middle of something, which can move from there. */
