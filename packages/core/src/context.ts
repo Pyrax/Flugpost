@@ -34,6 +34,11 @@ export interface Host {
    * puts it to sleep, so a website that gave no answer is not to blame.
    */
   wasAway?(since: number): Promise<boolean>
+  /**
+   * Whether loading costs no mobile data right now. Only the apps on a phone tell it. While they do not know it, they say
+   * yes, because nothing may wait for a Wi-Fi that nobody would notice.
+   */
+  isOnWifi?(): Promise<boolean>
   /** Pictures from here are shown although the address is on this computer. The demo brings its own. */
   pictures?: string
   /** The address under which people open this server. */
@@ -75,6 +80,8 @@ export interface System {
   host: Host
   now(): number
   emit(event: EngineEvent): void
+  /** Set while the app works by itself instead of for someone who waits, see wifi.ts. */
+  isUnasked?: boolean
 }
 
 export interface Context extends System {

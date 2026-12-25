@@ -117,6 +117,8 @@ const host: Host = {
   clouds: __CLOUDS__,
   wakesRarely: place === 'background' || isIphone,
   wasAway: place === 'phone' ? wasAway : undefined,
+  // The page answers this one, see engine.ts.
+  isOnWifi: place === 'desktop' ? undefined : () => invoke('is_free'),
 }
 
 // A page that was loaded anew waits for nothing yet, but the app may still think so.

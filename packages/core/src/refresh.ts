@@ -21,6 +21,7 @@ import { askedToWait, cachedFor, type Hearing, habit, isTold, pauseAfter } from 
 import { failureStatement, isCutOff, judge, parallel, type Silence } from './silence.ts'
 import { compareArticles, type Found, type Round, storeArticles } from './storing.ts'
 import { inTurn } from './turns.ts'
+import { untilWifiEnds, waitsForWifi } from './wifi.ts'
 
 export interface FeedRow extends Hearing {
   id: string
@@ -66,6 +67,8 @@ interface Desk extends Silence {
   wanted: Set<string>
   done: Set<string>
   users: number
+  /** How many of them somebody waits for. Several work on the same visits, so these have to say what went wrong. */
+  askers: number
 }
 
 const desks = new WeakMap<Db, Desk>()
@@ -86,15 +89,19 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
     wanted: new Set(),
     done: new Set(),
     users: 0,
+    askers: 0,
   }
+  const asks = system.isUnasked ? 0 : 1
   desks.set(db, desk)
   desk.users++
+  desk.askers += asks
   try {
     const result = await work(desk)
     if (desk.unanswered.size > 0 || desk.missing.size > 0) await judge(system, desk)
     await sideBySide(desk.later, parallel)
     return result
   } finally {
+    desk.askers -= asks
     if (--desk.users === 0) {
       desks.delete(db)
       desk.post.close()
@@ -127,12 +134,18 @@ export async function refreshDue(
     [time, time + day + hour, time + 5 * minute, time - 5 * minute, time, limit],
   )
   if (due.length === 0) return 0
+  const waits = untilWifiEnds(system)
+  if (await waits()) {
+    await acquit(system, due)
+    return 0
+  }
   return atDesk(system, async (desk) => {
     let added = 0
     const visitAll = (feeds: FeedRow[], workers: number, rest = 0) => {
       const visits = feeds.map((feed) => {
         const visit = visitOf(system, desk, feed)
         return async () => {
+          if (await waits()) return
           // Several work side by side, so the sum is read only after the visit.
           const found = await visit()
           added += found
@@ -149,6 +162,18 @@ export async function refreshDue(
     await Promise.all([visitAll(others, parallel), visitAll(shy, 1, 2000)])
     return added
   })
+}
+
+/**
+ * Someone checked these feeds without a network. The next visit would say that nothing is wrong with them, but now it
+ * waits for Wi-Fi, and until then nobody should read that their websites cannot be reached.
+ */
+async function acquit({ db, emit }: System, due: FeedRow[]): Promise<void> {
+  // While someone waits for their feeds, nobody knows yet which of them are to blame, see `judge`.
+  const isCleared = !desks.has(db) && due.some((feed) => feed.error === noAnswer && !feed.failures)
+  if (!isCleared) return
+  await db.run('UPDATE feeds SET error = NULL WHERE error = ? AND failures = 0', [noAnswer])
+  emit({ type: 'changed', topics: ['feeds'] })
 }
 
 /**
@@ -292,8 +317,10 @@ async function visitWebsite(
     // The website did nothing wrong. The feed stays due, and the whole round fails, see `withPauses` in engine.ts.
     if (storageTrouble(error)) throw error
     const isSilent = feed.mail ? error instanceof NoServer : !answer.isThere && !isAtHome(feed.url)
+    const isOver = async () =>
+      (await host.wasAway?.(answer.begin)) || (desk.askers === 0 && (await waitsForWifi(system)))
     // Nothing is noted, so the feed is still due, and the next round asks again.
-    if (isSilent && (await host.wasAway?.(answer.begin))) return 0
+    if (isSilent && (await isOver())) return 0
     await noteFailure(system, desk, feed, error, isSilent ? undefined : answer.rest, answer.isOther)
     return 0
   }
@@ -468,8 +495,10 @@ async function take(
   return added
 }
 
-async function saveIcon({ db, http, emit }: System, feed: FeedRow, parsed: ParsedFeed) {
-  const { siteUrl, logoUrl } = parsed
+async function saveIcon(system: System, feed: FeedRow, { siteUrl, logoUrl }: ParsedFeed) {
+  // Without an icon, the next visit looks for it again.
+  if (await waitsForWifi(system)) return
+  const { db, http, emit } = system
   const isOpen = siteUrl && mayOpen(siteUrl, feed.url)
   const icon = isOpen ? await findIcon(http, siteUrl, logoUrl) : logoUrl
   if (!icon) return

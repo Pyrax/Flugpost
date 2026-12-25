@@ -1,6 +1,6 @@
 import { messageOf, storageProblem } from '@flugpost/app/data'
 import { earlyClient } from '@flugpost/app/front'
-import { isFree } from '@flugpost/app/pictures'
+import { isFree, onWifi, waitsForWifi } from '@flugpost/app/pictures'
 import { sayInParts, setVoice } from '@flugpost/app/speech'
 import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
@@ -109,11 +109,14 @@ async function startEngine(): Promise<Client> {
   })
   // A new connection may need a moment, and nobody should wait a minute for the news after a tunnel.
   addEventListener('online', () => setTimeout(onTick, 1000))
+  // The same goes for a Wi-Fi after mobile data, for which the news may have waited.
+  onWifi(() => setTimeout(onTick, 1000))
   await listen('refresh', () => void client.call('feeds.refresh', {}).catch(() => {}))
   // What happened before this page was there is in what it loads anyway.
   takeChanges()
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return void keep(navigator.onLine)
+    // Some people want nothing ahead of time over mobile data, also not at this moment.
+    if (document.hidden) return void keep(navigator.onLine && !waitsForWifi())
     hearBackground()
     // The clock may need another minute.
     if (isPhone) setTimeout(() => void (isAsleep() || work()), 1000)

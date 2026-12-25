@@ -1,3 +1,4 @@
+import { isFree } from '@flugpost/app/pictures'
 import { type DistantEngine, engineOver, type Reply } from '@flugpost/core/apart'
 import type { Errand, ToWorker } from './desktop-engine.ts'
 
@@ -17,7 +18,9 @@ export async function startWorker(
   const engine = engineOver(send)
   const run = async ({ errand, command, args, options }: Errand) => {
     try {
-      send({ answer: errand, result: await invoke(command, args, options) })
+      // On an iPhone, only the page hears about the network, and not the worker.
+      const result = command === 'is_free' ? isFree() : await invoke(command, args, options)
+      send({ answer: errand, result })
     } catch (problem) {
       send({ answer: errand, problem })
     }
