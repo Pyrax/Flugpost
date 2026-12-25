@@ -1,17 +1,31 @@
+import { holdsRows, queries, useClient } from '@flugpost/app/data'
+import { renewHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { newerLabel, refreshing, useRefresh } from '@flugpost/app/lists'
 import { ArrowUp, RefreshCw } from 'lucide-react'
 import { type CSSProperties, Suspense } from 'react'
 import { FindFeed } from '../app/parts.tsx'
-import { navigate, useRoute } from '../app/router.ts'
+import { isAtTop, navigate, readRoute, useRoute } from '../app/router.ts'
 import { Button, cx, Empty, IconButton, Spinner } from '../ui/index.tsx'
 
-export const openFeeds = () => navigate({ view: 'feeds' })
+/**
+ * Checks the feeds of the page that someone looks at. It takes in what came as long as they wait at its top. Whoever has
+ * gone on reading keeps the page, and is offered the new articles.
+ */
+export function useRefreshHere() {
+  const client = useClient()
+  const showBroken = () => navigate({ view: 'feeds' })
+  return useRefresh(showBroken, async () => {
+    if (!isAtTop()) return
+    if (readRoute().view === 'home') return renewHome(client).catch(() => {})
+    await queries.refetchQueries({ type: 'active', predicate: holdsRows })
+  })
+}
 
 /** Checks the feed that is open, or all of them. */
 export function useCheck() {
   const { view, id } = useRoute()
-  const refresh = useRefresh(openFeeds)
+  const refresh = useRefreshHere()
   return () => void refresh(view === 'feed' ? id : undefined)
 }
 
@@ -63,7 +77,7 @@ export function Fetching() {
 
 /** Says that nothing could be loaded and why, instead of pretending that there is no news. */
 export function Broken({ broken }: { broken: { id: string; title: string; error: string }[] }) {
-  const refresh = useRefresh(openFeeds)
+  const refresh = useRefreshHere()
   const { view } = useRoute()
   const [first, ...others] = broken
   if (!first) return null
@@ -85,7 +99,7 @@ export function Broken({ broken }: { broken: { id: string; title: string; error:
               <FindFeed id={first.id} />
             </Suspense>
           ) : (
-            <Button onClick={openFeeds}>{t('Show your feeds')}</Button>
+            <Button onClick={() => navigate({ view: 'feeds' })}>{t('Show your feeds')}</Button>
           )}
         </>
       }

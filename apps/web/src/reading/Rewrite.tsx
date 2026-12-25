@@ -1,6 +1,6 @@
 import { queries, useData, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
-import { inVersion, preferOriginal } from '@flugpost/app/original'
+import { inVersion, preferOriginal, showVersion } from '@flugpost/app/original'
 import { store } from '@flugpost/app/store'
 import { toast } from '@flugpost/app/toast'
 import type { Article, Input } from '@flugpost/core'
@@ -43,6 +43,7 @@ export function Rewrite({ article }: { article: Article }) {
     )
     if (done) {
       queries.setQueryData(['articles.get', { id }], done)
+      showVersion(done, false)
       preferOriginal(id, false)
       hideEdits(id)
       if (readRoute().article !== id) tellAbout(done)

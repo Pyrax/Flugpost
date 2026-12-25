@@ -201,8 +201,8 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
   }, [hasMore, articles.length])
   if (articles.length === 0) return null
   let day = dayName(Date.now())
-  // The new ones stand first. A list that begins with the oldest articles has no such place.
-  const count = settings?.order === 'oldest' ? 0 : articles.findIndex((it) => !home.isNew(it))
+  // The new ones stand first.
+  const count = articles.findIndex((it) => !home.isNew(it))
   return (
     <section className="latest">
       <div className="latest-title">

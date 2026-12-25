@@ -1,19 +1,15 @@
-import { InfiniteQueryObserver } from '@tanstack/react-query'
 import { beforeEach, expect, test, vi } from 'vitest'
-import type { ArticleRow, Client, Output, Topic } from '../../core/src/index.ts'
+import type { ArticleRow, Client, Output } from '../../core/src/index.ts'
 import { openNodeDb } from '../../core/src/sqlite-node.ts'
 import { rss, setup, start } from '../../core/test/setup.ts'
-import { knownArticle, patchArticles, queries } from '../src/data.ts'
+import { follow, knownArticle, patchArticles, prepareArticles, queries } from '../src/data.ts'
 import { earlyClient, packFront, unpackFront } from '../src/front.ts'
 import {
   checkHome,
-  checkLists,
   dropTeaser,
   type HomeModel,
   homeInput,
-  isOnHome,
   keepStill,
-  listStays,
   markSummary,
   newFirst,
   places,
@@ -22,16 +18,25 @@ import {
 } from '../src/home.ts'
 
 const feed = 'https://alpha.example/feed'
-const titles = () =>
+const rowsIn = (input: object = homeInput) =>
   queries
-    .getQueryData<{ pages: { articles: { title: string }[] }[] }>(['articles.list', homeInput])
-    ?.pages.flatMap(({ articles }) => articles.map(({ title }) => title))
+    .getQueryData<{ pages: { articles: ArticleRow[] }[] }>(['articles.list', input])
+    ?.pages.flatMap(({ articles }) => articles)
+const titles = (input?: object) => rowsIn(input)?.map(({ title }) => title)
+const topTitles = () =>
+  queries.getQueryData<{ title: string }[]>(['articles.top', {}])?.map(({ title }) => title)
+/** The screens follow a change after 150 milliseconds, and nothing tells when nothing had to be loaded. */
+const settled = () => new Promise((resolve) => setTimeout(resolve, 300))
 
 beforeEach(() => {
   // Only the clock: the engine rests between two articles, which would never end otherwise.
   vi.useFakeTimers({ now: start, toFake: ['Date'] })
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }))
   queries.clear()
-  return () => vi.useRealTimers()
+  return () => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
 })
 
 async function visited(db = openNodeDb(':memory:')) {
@@ -85,35 +90,84 @@ test('without articles there is nothing to show first', async () => {
   expect(titles()).toBeUndefined()
 })
 
-test('the stories stay while someone reads them', async () => {
+test('what arrives never moves Home, and a visit begins with it', async () => {
   const { client, pages, pass } = await visited()
-  const isKept = () =>
-    queries
-      .getQueryCache()
-      .findAll({ predicate: isOnHome })
-      .map(({ queryKey: [name] }) => name)
-  expect(isKept()).toEqual([])
-  vi.setSystemTime(start + 40 * 60_000)
+  await prepareHome(client, true)
+  await renewHome(client)
+  const stop = follow(client, checkHome)
+  const shown = () => [titles(), topTitles()?.length]
+  const three = { title: 'Three', age: 0 }
+  pages[feed] = rss('Alpha', [three, { title: 'One' }, { title: 'Two', age: 2 }])
   pass(40)
-  unpackFront((await packFront(client)).text)
-  expect(isKept().toSorted()).toEqual([
-    'articles.list',
-    'articles.sections',
-    'articles.top',
-    'summaries.teaser',
+  await client.call('feeds.refresh', {})
+  await settled()
+  expect(shown()).toEqual([['One', 'Two'], 2])
+
+  const briefing = ['summaries.visit', {}]
+  const since = () => queries.getQueryData<{ since?: number }>(['home.get', {}])?.since
+  queries.setQueryData(briefing, { id: 'visit-before', content: 'Old news.' })
+  await renewHome(client)
+  expect(shown()).toEqual([['Three', 'One', 'Two'], 3])
+  // The line where the new ones end and the briefing belong to the same visit as the stories.
+  expect(queries.getQueryData(['home.get', {}])).toMatchObject({ since: start, arrived: 1 })
+  expect(queries.getQueryData(briefing)).toBeUndefined()
+
+  pass(5)
+  queries.setQueryData(briefing, { id: `visit-${start}`, content: 'New news.' })
+  await renewHome(client)
+  expect(since()).toBe(start)
+  expect(queries.getQueryData(briefing)).toBeDefined()
+  pass(40)
+  await renewHome(client)
+  expect(since()).toBe(start + 45 * 60_000)
+  stop()
+})
+
+test('Home and the lists behind another page hold what the person chose there', async () => {
+  const { client } = await visited()
+  const unread = { view: 'unread' } as const
+  await Promise.all([prepareHome(client, true), prepareArticles(client, unread, false)])
+  const stop = follow(client, checkHome)
+  const lists = () => [titles(), titles(unread), topTitles()?.toSorted()]
+  const [first] = (await client.call('articles.list', homeInput)).articles
+  patchArticles([first?.id ?? ''], { read: true })
+  await client.call('articles.mark', { ids: [first?.id ?? ''], read: true })
+  await client.call('settings.update', { textSize: 'large' })
+  await settled()
+  expect(lists()).toEqual([
+    ['One', 'Two'],
+    ['One', 'Two'],
+    ['One', 'Two'],
   ])
 
-  pages[feed] = rss('Alpha', [
-    { title: 'Three', age: 0 },
-    { title: 'One' },
-    { title: 'Two', age: 2 },
-  ])
-  await client.call('feeds.refresh', {})
+  await client.call('articles.mark', { ids: [first?.id ?? ''], read: false })
+  await client.call('settings.update', { order: 'oldest' })
+  await vi.waitFor(() => expect(titles(unread)).toEqual(['Two', 'One']))
+  // The front page is about what is new.
   expect(titles()).toEqual(['One', 'Two'])
-  await renewHome(client)
-  expect(titles()).toEqual(['Three', 'One', 'Two'])
-  // The line where the new ones end belongs to the same visit as the stories.
-  expect(queries.getQueryData(['home.get', {}])).toMatchObject({ since: start, arrived: 1 })
+
+  const { id } = await client.call('rules.save', {
+    kind: 'mute',
+    name: 'Two',
+    spec: { terms: ['two'] },
+  })
+  await vi.waitFor(() => expect(lists()).toEqual([['One'], ['One'], ['One']]))
+  await client.call('rules.remove', { id })
+  await vi.waitFor(() =>
+    expect(lists()).toEqual([
+      ['One', 'Two'],
+      ['Two', 'One'],
+      ['One', 'Two'],
+    ]),
+  )
+
+  const [{ id: gone } = { id: '' }] = (await client.call('feeds.list', {})).feeds
+  await client.call('feeds.remove', { id: gone })
+  await vi.waitFor(() => expect(lists()).toEqual([[], [], []]))
+  // An empty page fills on its own.
+  await client.call('feeds.add', { url: feed })
+  await vi.waitFor(() => expect(titles()).toEqual(['One', 'Two']))
+  stop()
 })
 
 test('whoever has scrolled far down keeps the list, unless something new has come', async () => {
@@ -142,6 +196,8 @@ test('whoever has scrolled far down keeps the list, unless something new has com
 test('Home takes over what was read elsewhere, but never undoes a tap that came in between', async () => {
   const { client } = await visited()
   unpackFront((await packFront(client)).text)
+  const unread = { view: 'unread' } as const
+  await prepareArticles(client, unread, false)
   const { articles } = await client.call('articles.list', homeInput)
   const [one = '', two = ''] = articles.map(({ id }) => id)
   const read = () =>
@@ -155,6 +211,60 @@ test('Home takes over what was read elsewhere, but never undoes a tap that came 
   await check
   expect(read()?.toSorted()).toEqual([one, two].toSorted())
   expect(titles()).toEqual(['One', 'Two'])
+  // A list of unread articles keeps them, too.
+  expect(rowsIn(unread)?.map(({ title, read }) => [title, read])).toEqual([
+    ['One', true],
+    ['Two', true],
+  ])
+})
+
+test('Home keeps a bookmark that was set while it was renewed', async () => {
+  const { client } = await visited()
+  await prepareHome(client, true)
+  const [one] = (await client.call('articles.list', homeInput)).articles
+  const renewed = renewHome(client)
+  patchArticles([one?.id ?? ''], { bookmarked: true, read: true })
+  await renewed
+  const marks = rowsIn()?.map(({ title, bookmarked, read }) => [title, bookmarked, read])
+  expect(marks).toEqual([
+    ['One', true, true],
+    ['Two', false, false],
+  ])
+  // The engine never heard of it here, and the next time it knows better.
+  await renewHome(client)
+  expect(rowsIn()?.[0]).toMatchObject({ bookmarked: false })
+})
+
+test('the lists follow another device in what it chose, and not in what it read', async () => {
+  const here = await visited()
+  const there = await visited()
+  const unread = { view: 'unread' } as const
+  await Promise.all([prepareHome(here.client, true), prepareArticles(here.client, unread, false)])
+  const stop = follow(here.client, checkHome)
+  const sync = async () => {
+    there.pass(1)
+    await here.client.call('sync.exchange', { data: await there.client.call('data.export', {}) })
+  }
+  const [one, two] = (await there.client.call('articles.list', {})).articles
+  await there.client.call('articles.mark', { ids: [one?.id ?? ''], read: true })
+  await sync()
+  await vi.waitFor(() => expect(rowsIn(unread)?.map(({ read }) => read)).toEqual([true, false]))
+
+  const saved = { view: 'bookmarks' } as const
+  await here.client.call('articles.mark', { ids: [one?.id ?? ''], bookmarked: true })
+  await prepareArticles(here.client, saved, false)
+  await there.client.call('articles.mark', { ids: [two?.id ?? ''], bookmarked: true })
+  await sync()
+  await vi.waitFor(() => expect(titles(saved)?.toSorted()).toEqual(['One', 'Two']))
+
+  await there.client.call('settings.update', { order: 'oldest' })
+  await sync()
+  await vi.waitFor(() => expect(titles(unread)).toEqual(['Two']))
+  const [{ id } = { id: '' }] = (await there.client.call('feeds.list', {})).feeds
+  await there.client.call('feeds.remove', { id })
+  await sync()
+  await vi.waitFor(() => expect([titles(), titles(unread)]).toEqual([[], []]))
+  stop()
 })
 
 test('the newest summary is there from the start, and stays until there is another one', async () => {
@@ -318,40 +428,6 @@ test('new articles stand first, also when they came late, and nothing is put abo
     'old 2',
   ])
   expect(ids(page('new 1'), page('new 2'))).toEqual(['new 1', 'new 2'])
-})
-
-test('an open list keeps its articles when settings change or another device was used', async () => {
-  const { client } = await visited()
-  const queryKey = ['articles.list', { view: 'unread' }]
-  const leave = new InfiniteQueryObserver<Output<'articles.list'>>(queries, {
-    queryKey,
-    queryFn: () => client.call('articles.list', { view: 'unread' }),
-    initialPageParam: undefined,
-    getNextPageParam: () => undefined,
-  }).subscribe(() => {})
-  const rows = () =>
-    queries
-      .getQueryData<{ pages: { articles: ArticleRow[] }[] }>(queryKey)
-      ?.pages.flatMap(({ articles }) => articles.map(({ title, read }) => [title, read]))
-  await vi.waitFor(() => expect(rows()).toHaveLength(2))
-  const [one] = (await client.call('articles.list', {})).articles
-  await client.call('articles.mark', { ids: [one?.id ?? ''], read: true })
-  await checkLists(client)
-  expect(rows()).toEqual([
-    ['One', true],
-    ['Two', false],
-  ])
-
-  const stays = (...topics: Topic[]) => {
-    const query = queries.getQueryCache().find({ queryKey })
-    return query && listStays(query, new Set(topics))
-  }
-  expect(stays('settings', 'articles')).toBe(true)
-  expect(stays('rules')).toBe(true)
-  // A rule has hidden something.
-  expect(stays('rules', 'articles')).toBe(false)
-  leave()
-  expect(stays('settings')).toBe(false)
 })
 
 test('questions wait for the engine, and whoever left before hears nothing', async () => {

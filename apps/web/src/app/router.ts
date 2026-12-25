@@ -221,6 +221,8 @@ const parts = { page: '.page, .home', list: '.list > .pane-scroll', reader: '.re
 const isOpen = (box: HTMLElement) => box.checkVisibility() && !box.closest('.leaving')
 const boxOf = (part: string) =>
   [...document.querySelectorAll<HTMLElement>(parts[part as keyof typeof parts])].find(isOpen)
+/** Whether someone is at the top of a list or of Home, where new articles may come in by themselves. */
+export const isAtTop = () => (boxOf('list') ?? boxOf('page'))?.scrollTop === 0
 /** What the keys scroll. What someone has opened stands last, after the feeds and the list. */
 export const pageBox = () =>
   [...document.querySelectorAll<HTMLElement>('#main :is(.home, .page, .pane-scroll)')].findLast(

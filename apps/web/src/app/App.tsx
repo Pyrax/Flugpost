@@ -1,15 +1,14 @@
 import { useChatEvents } from '@flugpost/app/chat'
 import { queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
 import { editedFolder } from '@flugpost/app/folders'
-import { checkHome, checkLists, isOnHome, listStays } from '@flugpost/app/home'
+import { checkHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { mailWindow } from '@flugpost/app/mail'
 import { ruleAbout } from '@flugpost/app/rule-about'
 import { prepareToListen } from '@flugpost/app/speech'
 import { useSyncStopped } from '@flugpost/app/sync-stopped'
 import { toast } from '@flugpost/app/toast'
-import type { Client, Topic } from '@flugpost/core'
-import type { Query } from '@tanstack/react-query'
+import type { Client } from '@flugpost/core'
 import { Activity, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { AtWindow } from '../mouse/late.tsx'
 import { useNewArticleHooks } from '../plugins/news.ts'
@@ -113,15 +112,9 @@ function useTheme(): ThemeModule | undefined {
   return theme
 }
 
-const isAtHome = () => readRoute().view === 'home'
-/** Home and the lists keep still while someone looks at them. */
-const keepsStill = (query: Query, topics: Set<Topic>) =>
-  isOnHome(query) ? isAtHome() : listStays(query, topics)
-const check = (client: Client) => (isAtHome() ? checkHome(client) : checkLists(client))
-
 export function App() {
   const client = useClient()
-  useLiveUpdates(client, keepsStill, check)
+  useLiveUpdates(client, checkHome)
   useChatEvents()
   const theme = useTheme()
   const { data: feeds, error } = useData('feeds.list')

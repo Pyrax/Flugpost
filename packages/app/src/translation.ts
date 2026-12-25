@@ -2,7 +2,7 @@ import { type Article, type Client, UserError } from '@flugpost/core'
 import { useEffect, useState } from 'react'
 import { messageOf, queries, useClient } from './data.ts'
 import { t } from './language.ts'
-import { isOriginal } from './original.ts'
+import { isOriginal, showVersion } from './original.ts'
 import { stopWaiting } from './speech.ts'
 import { store } from './store.ts'
 import { during } from './toast.ts'
@@ -86,8 +86,11 @@ async function translate(client: Client, id: string): Promise<void> {
     queries.setQueryData(['articles.get', { id }], article)
     // The title in the lists belongs to the version that was chosen before there was a title to choose.
     const original = isOriginal(id)
-    if (article.change?.title && article.change.hidden !== original)
-      void client.call('articles.showOriginal', { id, original }).catch(() => {})
+    if (article.change?.title) {
+      if (article.change.hidden !== original)
+        void client.call('articles.showOriginal', { id, original }).catch(() => {})
+      showVersion(article, original)
+    }
     // The screen shows the article a moment later, and until then nothing may be missing.
     const text = article.change?.content ?? ''
     // The whole text may have come in the meantime. Then its rest is next, unless the website has edited the article.

@@ -10,6 +10,7 @@ import { useEffect, useRef } from 'react'
 import { isTouch, platform } from '../app/platform.ts'
 import { isList, navigate, readRoute } from '../app/router.ts'
 import { ActionList } from '../ui/menu.tsx'
+import { keepTaps } from '../ui/taps.ts'
 import { useArticleActions } from './actions.ts'
 import { articleAt, useQuickActions } from './quick.tsx'
 
@@ -72,6 +73,10 @@ function useHold(): void {
     const onHeld = (event: Event) => {
       if (wasHeld) event.stopPropagation()
     }
+    // When it has slid, the browser would not count the first tap in the menu.
+    const onLetGo = () => {
+      if (wasHeld) keepTaps()
+    }
     // Letting go is not a tap on the article.
     const onClick = (event: MouseEvent) => {
       if (!wasHeld) return
@@ -96,6 +101,7 @@ function useHold(): void {
       document.addEventListener(move, onHeld, { signal, capture: true, passive: true })
     document.addEventListener('pointerup', onUp, { signal })
     document.addEventListener('pointercancel', stop, { signal })
+    document.addEventListener('touchend', onLetGo, { signal, passive: true })
     document.addEventListener('click', onClick, { signal, capture: true })
     document.addEventListener('contextmenu', onMenu, { signal })
     return () => {
