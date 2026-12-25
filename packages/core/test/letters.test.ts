@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { toHtml } from '../src/content/html.ts'
 import { parseContent } from '../src/content/nodes.ts'
+import { escapeHtml } from '../src/content/text.ts'
 import type { Host } from '../src/index.ts'
 import { fits } from '../src/mail/choice.ts'
 import { readDesign, readPlain, unfold } from '../src/mail/letter.ts'
@@ -58,6 +59,40 @@ describe('reading emails', () => {
     expect(html).toBe(
       '<h2>Storks</h2><p>They <strong>fly</strong>.</p><img src="https://cdn.example/stork.jpg" alt="A stork">',
     )
+  })
+
+  test('keeps what a style says about titles and old prices, and nothing else of it', () => {
+    const read = (source: string) => readDesign(source).html
+    expect(
+      read(`<table><tr><td><div style="font-size:20px;font-weight:700;color:red">New hours</div>
+        <div style="background:url(https://t.example/x)">It costs <span style='text-decoration: line-through"x'>24 €</span> <span style="FONT-WEIGHT: BOLD !important">12 €</span>.</div></td></tr></table>`),
+    ).toBe('<p><strong>New hours</strong></p><p>It costs <s>24 €</s> <strong>12 €</strong>.</p>')
+    // Around paragraphs, rows and pictures, or a second time, a sign would only break the page.
+    const bold = 'style="font: bold 14px Arial"'
+    expect(read(`<div ${bold}><p>One</p><p>Two</p></div>`)).toBe('<p>One</p><p>Two</p>')
+    expect(read(`<h2 ${bold}>One</h2><p ${bold}>Two <i ${bold}>three</i></p>`)).toBe(
+      '<h2>One</h2><p><strong>Two <em>three</em></strong></p>',
+    )
+    const rows = `<tr ${bold}><td>A</td><td>B</td></tr><tr><td>1</td><td>2</td></tr>`
+    expect(read(`<table ${bold}>${rows}</table>`)).toBe(read(`<table>${rows}</table>`))
+    expect(read(`<table>${rows}</table>`)).not.toContain('strong')
+    expect(read('<p style="mso-bidi-font-weight:bold;font-weight:400">One</p>')).toBe('<p>One</p>')
+  })
+
+  test('keeps the spaces of code and tables, but not those of a paragraph', () => {
+    const patch = '@@ -1 +1 @@\n \tint tries;\n+\tif (tries++ > 5) {\n+\t\tstop(<b>);\n+\t}'
+    const table = '  Name          Price     Change\n  Flour 1kg      1.20       +20%'
+    expect(readPlain(`Hello\n\n${patch}\n \t\n${table}\n\nBye`)).toBe(
+      `<p>Hello</p><pre>${escapeHtml(patch)}</pre><pre>${table}</pre><p>Bye</p>`,
+    )
+    expect(readPlain('    One day a stork\ncame home.')).toBe(
+      '<p>One day a stork<br>came home.</p>',
+    )
+    expect(readPlain('    A quote\n    of two lines')).toBe('<p>A quote<br>    of two lines</p>')
+    expect(readPlain(' 1. One\n     and more')).toBe('<p>1. One<br>     and more</p>')
+    // A phone would show a line of this length in a box to push sideways.
+    const long = 'word '.repeat(30)
+    expect(readPlain(`One\n    ${long}\nTwo`)).toMatch(/^<p>/)
   })
 
   test('describes the pictures that came along, because only the text is loaded', () => {

@@ -48,6 +48,30 @@ const keep = (element: Element) =>
     })
     .join('')
 
+const isBold = /(?:^|[;\s])font(?:-weight)?\s*:[^;]*\b(?:bold(?:er)?|[6-9]00)\b/i
+const isStruck = /(?:^|[;\s])text-decoration(?:-line)?\s*:[^;]*line-through/i
+/** Many programs write titles and old prices only with a style. All else that it says is for the looks. */
+function signsOf(element: Element): string[] {
+  const style = element.getAttribute('style') ?? ''
+  return [
+    ...(isBold.test(style) && !element.closest('h1, h2, h3, h4, h5, h6, th, b, strong')
+      ? ['strong']
+      : []),
+    ...(isStruck.test(style) && !element.closest('s, del, strike') ? ['s'] : []),
+  ]
+}
+
+/** All that hold more than a line of text. A sign around them would break the page. */
+function holdersIn(document: Document): Set<Element> {
+  const holders = new Set<Element>()
+  const blocks =
+    'table, tr, td, th, div, p, ul, ol, li, h1, h2, h3, h4, h5, h6, blockquote, pre, img, hr'
+  for (const block of document.querySelectorAll(blocks))
+    for (let up = block.parentElement; up && !holders.has(up); up = up.parentElement)
+      holders.add(up)
+  return holders
+}
+
 interface Reading {
   html: string
   /** The line that mail programs show below the subject. */
@@ -67,12 +91,24 @@ export function readDesign(source: string): Reading {
   let preview = ''
   let hasPictures = false
   let html = ''
+  const holders = holdersIn(document)
+  /** The signs around the place that is written now. */
+  const around = new Set<string>()
   const inside = (element: Element) => {
     for (const child of element.childNodes) write(child as unknown as Node)
   }
   const wrap = (element: Element, name: string, attributes = '') => {
+    const signs = holders.has(element) ? [] : signsOf(element).filter((sign) => !around.has(sign))
     html += `<${name}${attributes}>`
+    for (const sign of signs) {
+      html += `<${sign}>`
+      around.add(sign)
+    }
     inside(element)
+    for (const sign of signs.reverse()) {
+      html += `</${sign}>`
+      around.delete(sign)
+    }
     html += `</${name}>`
   }
   const writeImage = (image: Element) => {
@@ -170,18 +206,35 @@ export function unfold(text: string, isGlued: boolean): string {
 /** Only at the end, because a digest has many emails with a signature each. */
 const signature = /\n-- \n(?:(?![-_=*]{5})[^\n]*\n){0,10}[^\n]*$/
 
+/** How far a line is set in. In a patch, a sign stands before that. */
+const insetOf = (line: string) =>
+  /^[+-]?([ \t]*)/.exec(line)?.[1]?.replaceAll('\t', '    ').length ?? 0
+
+/** Code and tables say something with their spaces. A paragraph that is set in as a whole or at its beginning does not. */
+function needsSpaces(part: string): boolean {
+  const lines = part.split('\n')
+  // Long lines are text, which a phone would show in a box to push sideways.
+  if (lines.some((line) => line.length > 120)) return false
+  if (lines.filter((line) => /\S(?: {3,}|\t+)\S/.test(line)).length > 1) return true
+  const isList = /^\s*(?:[*•]|\d+[.)])\s/.test(part)
+  const insets = lines.map(insetOf)
+  const least = Math.min(...insets)
+  return !isList && insets.slice(1).some((inset) => inset >= least + 4)
+}
+
 /** Plain text with links that work and paragraphs. */
 export function readPlain(text: string): string {
   return text
     .replace(/\r\n?/g, '\n')
     .replace(signature, '')
-    .split(/\n[ \t]*(?:\n[ \t]*)+/)
-    .map((part) => part.trim())
+    .split(/\n(?:[ \t]*\n)+/)
+    .map((part) => part.replace(/^\s*\n|\s+$/g, ''))
     .filter((part) => part && !/^[-=_*~#\s]+$/.test(part))
-    .map((part) => {
-      const html = withLinks(part).replace(/\n/g, '<br>')
-      return `<p>${html}</p>`
-    })
+    .map((part) =>
+      needsSpaces(part)
+        ? `<pre>${withLinks(part)}</pre>`
+        : `<p>${withLinks(part.trim()).replace(/\n/g, '<br>')}</p>`,
+    )
     .join('')
 }
 
