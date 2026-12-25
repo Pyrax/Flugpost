@@ -170,6 +170,13 @@ function startWindow(): void {
       void root.offsetWidth
       root.dataset.theme = theme
     })
+  // WebKitGTK draws sixty times a second, for as long as Home is open, when something that moves with the scrolling is
+  // there while the app starts.
+  root.toggleAttribute('data-starting', true)
+  addEventListener('scroll', () => root.removeAttribute('data-starting'), {
+    capture: true,
+    once: true,
+  })
   addEventListener('pointerdown', () => root.toggleAttribute('data-pointer', true), true)
   addEventListener('keydown', () => root.removeAttribute('data-pointer'), true)
 
