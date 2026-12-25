@@ -74,7 +74,9 @@ export function SettingsView({ id }: { id?: string }) {
     <div className="split settings" data-open={Boolean(open)}>
       <section className="pane list" aria-label={t('Settings')}>
         <header className="pane-head">
-          <h1 className="head text-lg">{t('Settings')}</h1>
+          <h1 tabIndex={open ? undefined : -1} className="head text-lg outline-none">
+            {t('Settings')}
+          </h1>
         </header>
         <nav className="pane-scroll p-2.5" aria-label={t('Settings')}>
           {sections.map(([name, label]) => (

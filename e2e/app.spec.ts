@@ -283,6 +283,7 @@ test('a screen reader goes on in the page that was opened', async ({ page }) => 
   await page.getByRole('menuitem', { name: 'Unsubscribe' }).press('Enter')
   await expect(page.getByRole('button', { name: 'Options for Tech' })).toBeFocused()
   await page.goto('/#/settings')
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeFocused()
   const link = page.getByRole('link', { name: 'Muting and filters' })
   // It leaves with its page, and the focus with it.
   await link.focus()
