@@ -17,10 +17,13 @@ const added = [
 ]
 const all = new RegExp(added.map(({ source }) => source).join('|'), 'gimu')
 
+/** On one line, the short text that the Guardian writes above an article would run into its first sentence. */
+export const inSentences = (text: string) => text.replace(/(?<=[\p{L}\p{N}])\n+(?=\p{Lu})/gu, '. ')
+
 /** Looks only at the beginning, because a text made for it could keep these patterns busy for minutes. */
 const clean = (nodes: Node[]) => {
   const start = beginning(toText(nodes), 5000).replace(/ {2,}/g, ' ')
-  return excerpt(start.replace(all, '')).replace(/ ?\[(?:…|\.\.\.)\]$/, '…')
+  return excerpt(inSentences(start.replace(all, '').trim())).replace(/ ?\[(?:…|\.\.\.)\]$/, '…')
 }
 
 const aside = new Set<string>(['h2', 'h3', 'h4', 'pre', 'figure', 'table'])

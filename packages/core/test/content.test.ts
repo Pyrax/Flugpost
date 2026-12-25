@@ -455,6 +455,10 @@ test('begins a teaser with the article, and not with what programs write around 
   expect(teaserOf('<h3>One</h3><pre>a = 1</pre><p>Words. Read more »</p>')?.excerpt).toBe('Words.')
   expect(teaserOf('<p>We can read more books.</p>')?.excerpt).toBe('We can read more books.')
   expect(teaserOf('<h2>Only this</h2>')?.excerpt).toBe('Only this')
+  expect(
+    teaserOf('<p>Winds reached 90mph</p><p>Get our daily email</p><p>The storm began.</p>')
+      ?.excerpt,
+  ).toBe('Winds reached 90mph. The storm began.')
   const small = '<a><img src="https://a.example/1.jpg" width="148" height="84"></a> Words.'
   expect(teaserOf(small)).toMatchObject({ imageUrl: 'https://a.example/1.jpg', isImageSmall: true })
 })

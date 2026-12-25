@@ -13,7 +13,7 @@ import {
 import { playersOnlyIn } from '../content/whole.ts'
 import { hashId } from '../id.ts'
 import type { HubLinks } from './hub.ts'
-import { teaserFrom } from './teaser.ts'
+import { inSentences, teaserFrom } from './teaser.ts'
 
 /**
  * To be raised when the same file gives another title or text than before. Then the first visit after the update takes
@@ -248,7 +248,8 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
   const body = withoutFrame(item.content || item.summary || '')
   const nodes = parseContent(body, url ?? base)
   const text = toText(nodes)
-  const title = titleToLine(item.title ?? '') || excerpt(text, 90) || (url ? hostOf(url) : guid)
+  const title =
+    titleToLine(item.title ?? '') || excerpt(inSentences(text), 90) || (url ? hostOf(url) : guid)
   const summary = item.summary && item.content ? parseContent(item.summary, url ?? base) : []
   const width = Number(item.image?.width)
   const photo = isIcon(item.image?.url, width) ? undefined : safeUrl(item.image?.url, base)
