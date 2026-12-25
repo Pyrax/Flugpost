@@ -9,9 +9,10 @@ const feed = 'https://alpha.example/feed'
 async function withAi(
   reply: Parameters<typeof fakeAi>[0],
   items = [{ title: 'You will not believe this phone' }, { title: 'Parliament passes budget' }],
+  host: Partial<Host> = {},
 ) {
   const ai = fakeAi(reply)
-  const world = await setup({ [feed]: rss('Alpha', items) }, { fetch: ai.fetch })
+  const world = await setup({ [feed]: rss('Alpha', items) }, { fetch: ai.fetch, ...host })
   await world.client.call('feeds.add', { url: feed })
   await world.client.call('ai.connect', {
     provider: 'custom',
@@ -617,6 +618,40 @@ test('writes the first summary on the same day when its time is still to come', 
     'Wednesday 23 December',
     '予算案',
   ])
+})
+
+test('writes a summary itself that another device put together without an AI', async () => {
+  const disk = new Map<string, string>()
+  const files: Host['files'] = {
+    list: async () => [...disk.keys()],
+    read: async (_, path) => disk.get(path),
+    write: async (_, path, text) => void disk.set(path, text),
+  }
+  const { client, engine, pass, bodies } = await withAi(() => 'Written well [1].', undefined, {
+    files,
+  })
+  const markdown = { folder: 'vault' }
+  await client.call('settings.update', {
+    ai: { titles: 'never' },
+    digests: { at: '20:00' },
+    markdown,
+  })
+  await engine.tick()
+  const id = 'day-2026-12-23'
+  await engine.system.db.run(
+    `INSERT INTO summaries (id, user_id, kind, title, content, sources, articles, starts_at, ends_at, created_at)
+      VALUES (?, 'local', 'day', 'Today', 'A list', '[]', 1, 0, 1, ?)`,
+    [id, engine.system.now()],
+  )
+  await engine.tick()
+  expect([...disk.values()].join()).toContain('A list')
+  pass(9 * 60)
+  for (let round = 0; round < 3; round++) await engine.tick()
+  expect(await client.call('summaries.get', { id })).toMatchObject({ content: 'Written well [1].' })
+  expect([...disk.values()]).toEqual([expect.stringContaining('Written well')])
+  expect(bodies).toHaveLength(1)
+  // Whoever put it together has told about it.
+  expect(await client.call('notices.list', {})).toEqual([])
 })
 
 test('makes up for the week and the month when the phone was off on their day', async () => {

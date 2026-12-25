@@ -5,6 +5,7 @@ import { UserError } from './context.ts'
 import type { Db } from './db.ts'
 import { realId } from './id.ts'
 import { isNoMail } from './mail/privacy.ts'
+import { rulesToSend } from './mail/rules.ts'
 import { pluginsKey } from './plugins.ts'
 import { changedVersions, sentVersions } from './versions.ts'
 
@@ -44,6 +45,8 @@ const snapshotSchema = z.object({
   feeds: z.array(
     z.object({
       url: z.url({ protocol: /^https?$/ }),
+      /** Where the website has sent it for good, as long as that works. */
+      movedTo: z.string().optional(),
       siteUrl: z.string().nullish(),
       feedTitle: z.string(),
       folderId: z.string().nullable(),
@@ -226,12 +229,13 @@ function readAll(db: Db, userId: string, now: number, span: Span) {
   return Promise.all([
     db.all<Row>('SELECT * FROM folders WHERE user_id = ?', [userId]),
     db.all<Row>(
-      `SELECT s.*, f.url, f.site_url, f.title AS feed_title FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
-        WHERE s.user_id = ? AND ${isNoMail('s.feed_id')}`,
-      [userId],
+      `SELECT s.*, f.url, f.site_url, f.title AS feed_title,
+        CASE WHEN f.fetch_url <> f.url AND f.error IS NULL AND f.fetched_at > ? THEN f.fetch_url END AS moved_to
+        FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ? AND ${isNoMail('s.feed_id')}`,
+      [today - 7 * 86_400_000, userId],
     ),
     db.all<Row>('SELECT * FROM settings WHERE user_id = ?', [userId]),
-    db.all<Row>('SELECT * FROM rules WHERE user_id = ?', [userId]),
+    rulesToSend(db, userId),
     // There are tens of thousands of them. In one row for a thousand, they are there much sooner. A note can be long, so
     // it gets a row of its own.
     db.all<{ marks: string; texts: string }>(
@@ -300,6 +304,7 @@ export async function takeSnapshot(
     })),
     feeds: feeds.map((row) => ({
       url: row.url,
+      ...(row.moved_to && { movedTo: row.moved_to }),
       siteUrl: row.site_url,
       feedTitle: row.feed_title,
       folderId: row.folder_id,
@@ -321,15 +326,7 @@ export async function takeSnapshot(
         value: JSON.parse(row.value),
         updatedAt: row.updated_at,
       })),
-    rules: rules.map((row) => ({
-      id: row.id,
-      kind: row.kind,
-      name: row.name,
-      spec: JSON.parse(row.spec),
-      enabled: row.enabled === 1,
-      updatedAt: row.updated_at,
-      deleted: row.deleted === 1,
-    })),
+    rules,
     marks: states
       .flatMap(({ marks }) => JSON.parse(marks) as Snapshot['marks'])
       .map(([id, ...mark]) => [idOf(id), ...mark]),
