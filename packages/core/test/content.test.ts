@@ -274,9 +274,10 @@ test('shows a corrected teaser above the old text, also when both begin alike', 
   const more = '<p>It was built in 1910.</p>'
   const article = { content: wall('twelve people') + more, editedAt: 1, url: null }
   const shown = (teaser: string, full = false) => shownText({ ...article, teaser, full })
-  expect(shown(wall('nobody'))).toBe(`${wall('nobody')}<hr>${wall('twelve people')}${more}`)
+  const line = '<hr><p>The whole article, from before the edit:</p>'
+  expect(shown(wall('nobody'))).toBe(`${wall('nobody')}${line}${wall('twelve people')}${more}`)
   // Only the title was corrected.
-  expect(shown(wall('twelve people'))).toBe(`${wall('twelve people')}<hr>${more}`)
+  expect(shown(wall('twelve people'))).toBe(`${wall('twelve people')}${line}${more}`)
   expect(shown(wall('nobody'), true)).toBe(article.content)
 })
 

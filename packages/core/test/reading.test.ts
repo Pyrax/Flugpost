@@ -1193,7 +1193,7 @@ test('keeps the whole text of an article when its feed changes and the website i
   expect(later.content).toContain('First version')
   // The correction also stands in what leaves the page, such as a file or a question to an AI.
   const { content } = await client.call('markdown.get', { articleId: id })
-  expect(content).toMatch(/It has been corrected\.\n+---\n+First version/)
+  expect(content).toMatch(/It has been corrected\.\n+---\n+The whole .* edit:\n+First version/)
   expect(await found('first version')).toHaveLength(1)
 
   // The website is asked again and wins as soon as it answers.
@@ -1225,7 +1225,7 @@ test('notices a teaser that was corrected at its end, although the whole article
   delete pages[link]
   expect(await visit(wall('nobody'))).toMatchObject({ full: false, editedAt: expect.any(Number) })
   const { content } = await client.call('markdown.get', { articleId: id })
-  expect(content).toMatch(/killed nobody\.\n+---\n+The old wall .* killed 12 people\./)
+  expect(content).toMatch(/killed nobody\.\n+---\n+.*edit:\n+The old wall .* 12 people\./)
 })
 
 test('learns which feeds send whole articles already', async () => {

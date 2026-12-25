@@ -142,6 +142,7 @@ export function shownText(article: Shown): string {
   const { content, teaser = '', url } = article
   if (!isFromBefore(article)) return content
   const { start, rest } = partsOf(article, parseContent(teaser, url), parseContent(content, url))
-  // On the page, a line between them says that the rest is older.
-  return toHtml([...start, { tag: 'hr', children: [] }, ...rest])
+  // As on the page. An AI or a voice would else say both one after the other, as if both were true.
+  const hint: Node = { tag: 'p', children: ['The whole article, from before the edit:'] }
+  return toHtml([...start, { tag: 'hr', children: [] }, hint, ...rest])
 }
