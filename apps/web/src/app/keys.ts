@@ -13,7 +13,16 @@ import { feedsInOrder } from '../reading/Tree.tsx'
 import { useCheck } from '../reading/trouble.tsx'
 import { askAssistant } from './asking.ts'
 import { platform, smooth } from './platform.ts'
-import { goBack, isList, navigate, pageBox, type Route, rowsInSight, useRoute } from './router.ts'
+import {
+  goBack,
+  isList,
+  navigate,
+  pageBox,
+  type Route,
+  readRoute,
+  rowsInSight,
+  useRoute,
+} from './router.ts'
 
 /** Whether a field takes this key itself. A switch only takes those that change it. */
 const needsKey = (field: HTMLElement, key: string) =>
@@ -170,6 +179,15 @@ const press = (button: string) => {
   return Boolean(found)
 }
 
+/** The first menu above an article. A summary only has the other one. */
+const openRewrite = () => press('article .reader-tools [aria-haspopup]')
+
+/** A summary and the briefing have a button for it. Home keeps its own while it is hidden behind another page. */
+function listenToPage(): void {
+  const buttons = [...document.querySelectorAll<HTMLElement>('[data-listen]')]
+  buttons.find((button) => button.checkVisibility())?.click()
+}
+
 /** For whoever does not see the change. */
 function say(text: string): void {
   const place = document.querySelector('#said')
@@ -203,6 +221,24 @@ function openMenu(): void {
   held.set({ article, x: left + 24, y: Math.min(bottom - 12, innerHeight) })
 }
 
+/** The summary above or below the open one. */
+function openSummary(step: 1 | -1): void {
+  const rows = [...document.querySelectorAll<HTMLElement>('.list .row')]
+  const next = rows[rows.findIndex((row) => row.ariaCurrent) + step]
+  if (!next) return
+  // The keys that scroll belong to the summary, wherever the focus was.
+  document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true })
+  next.scrollIntoView({ block: 'nearest' })
+  next.click()
+}
+
+/** Pages without a list have no next article. */
+function openNext(step: 1 | -1): void {
+  const { view, article } = readRoute()
+  if (article || view === 'home' || isList(view)) openNeighbor(step)
+  else if (view === 'summaries') openSummary(step)
+}
+
 /** The next feed with something to read, in the order of the feed list. */
 function feedAround(route: Route, data: Parameters<typeof feedsInOrder>[0], step: 1 | -1) {
   const all = feedsInOrder(data)
@@ -230,10 +266,6 @@ export function useShortcuts(help: () => void) {
   }
   /** For most keys, what its list knows is enough, and that is here without a connection too. */
   const article = async () => knownArticle(here() ?? '') ?? whole()
-  /** Pages without a list have no next article. */
-  const openNext = (step: 1 | -1) => {
-    if (route.article || route.view === 'home' || isList(route.view)) openNeighbor(step)
-  }
   /** The next key belongs to the page that opens, and not to what had the focus on the one before. */
   const goTo = (next: Route) => {
     document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true })
@@ -294,6 +326,7 @@ export function useShortcuts(help: () => void) {
       const reading = speech.get()
       if (reading && (!route.article || reading.place.article === route.article))
         return pause(!reading.isPaused)
+      if (!here()) return listenToPage()
       const now = await whole()
       if (!now || !canListen()) return
       const { readAloud } = await import('@flugpost/app/article')
@@ -315,6 +348,7 @@ export function useShortcuts(help: () => void) {
     e: () => {
       if (!press('[data-edits]') && route.article) toast(t('The website has not changed this'))
     },
+    w: openRewrite,
     '.': openMenu,
     '+': () => textSize.more?.(),
     '-': () => textSize.less?.(),
