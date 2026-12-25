@@ -267,6 +267,29 @@ test('the lists follow another device in what it chose, and not in what it read'
   stop()
 })
 
+test('bookmarks and notes from another window come into an open list, and what is removed here stays', async () => {
+  const { client } = await visited()
+  const [one, two] = rowsIn() ?? (await client.call('articles.list', homeInput)).articles
+  const saved = { view: 'bookmarks' } as const
+  const noted = { query: 'has:note' }
+  // As in the hand of someone else, because every window with a server hears of all marks.
+  const mark = (id = '', bookmarked = true) =>
+    client.call('articles.mark', { ids: [id], bookmarked })
+  await mark(one?.id)
+  await client.call('articles.note', { id: one?.id ?? '', text: 'Milk' })
+  for (const input of [saved, noted]) await prepareArticles(client, input, false)
+  const stop = follow(client, checkHome)
+  await mark(one?.id, false)
+  await settled()
+  expect(titles(saved)).toEqual(['One'])
+  await mark(two?.id)
+  await vi.waitFor(() => expect(titles(saved)).toEqual(['Two']))
+  expect(titles(noted)).toEqual(['One'])
+  await client.call('articles.note', { id: two?.id ?? '', text: 'Eggs' })
+  await vi.waitFor(() => expect(titles(noted)).toEqual(['One', 'Two']))
+  stop()
+})
+
 test('an article that changed elsewhere is loaded again, also when another one was marked since', async () => {
   const get = (id: string) => ['articles.get', { id }]
   for (const id of ['one', 'two']) queries.setQueryData(get(id), { id, noteText: '' })
