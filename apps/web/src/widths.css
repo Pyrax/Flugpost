@@ -192,8 +192,8 @@
   }
 }
 
-/* The last entry of a list can be reached above the bar of the voice, and so can the field of the assistant. */
-.app:has(> .speech) :is(.list > .pane-scroll, .page-fill) {
+/* The end of a list or page can be reached above the bar of the voice, and so can the field of the assistant. */
+.app:has(> .speech) :is(.list > .pane-scroll, .page-inner, .page-fill) {
   padding-bottom: 5rem;
 }
 
