@@ -7,6 +7,7 @@ import {
   removeUser,
   setPassword,
 } from '../src/accounts.ts'
+import { readShared, writeConfig } from '../src/ai/connections.ts'
 import type { FileLog } from '../src/careful.ts'
 import { connectors } from '../src/connectors/index.ts'
 import { forUser, type Host } from '../src/context.ts'
@@ -678,7 +679,14 @@ test('nothing is left of a person who was removed while their phone was syncing'
   // The server let the phone in before the person was removed, and stores what it sent after that.
   await removeUser(forUser(system, ada.id), ben.id)
   await ben.client.call('sync.exchange', { data })
+  // What an administrator shares belongs to nobody in particular, but it has to stay.
+  await writeConfig(
+    forUser(system, ada.id, 'owner'),
+    { connections: [], roles: {}, monthlyTokens: 5 },
+    true,
+  )
   await engine.prune()
+  expect(await readShared(system)).toMatchObject({ monthlyTokens: 5 })
   const count = async (id: string) =>
     (
       await system.db.all<{ count: number }>(

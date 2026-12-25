@@ -341,8 +341,8 @@ export async function removeUser(context: Context, id: string): Promise<void> {
 
 /** A phone may sync, or an AI may write, while its person is removed. What they store after that belongs to nobody. */
 export const forgetRemoved: Statement[] = personal.map((table) => ({
-  // The versions that a feed brought belong to everyone, and some settings to the server.
-  sql: `DELETE FROM ${table} WHERE user_id NOT IN ('', 'server') AND user_id NOT IN (SELECT id FROM users)`,
+  // What belongs to the server or to everyone has a short name in place of a person, such as "server" or "*".
+  sql: `DELETE FROM ${table} WHERE length(user_id) > 10 AND user_id NOT IN (SELECT id FROM users)`,
 }))
 
 export async function saveGroup(
