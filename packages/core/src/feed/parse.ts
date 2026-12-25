@@ -269,8 +269,8 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
     text: text.toWellFormed(),
     author: toLine(item.author ?? '') || undefined,
     imageUrl: photo ?? inside?.src,
-    // Several German outlets begin their teasers with a tiny photo.
-    isImageSmall: photo ? width < 400 : Number(inside?.width) < 400,
+    // Several German outlets begin their teasers with a tiny photo. Many blogs have photos of 300 pixels in their text.
+    isImageSmall: photo ? width < 400 : Number(inside?.width) < 200,
     tags: [
       ...new Set((item.tags ?? []).flatMap((tag) => (tag?.trim() ? [titleToLine(tag)] : []))),
     ].slice(0, 12),

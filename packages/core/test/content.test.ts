@@ -334,7 +334,9 @@ test('goes on where a teaser stopped, or keeps a summary above the article', () 
     return [toHtml(start) === line, goesOn, toHtml(rest)]
   }
   expect(goOn('<p>New York CNN —</p><p>Updated 10:14</p>')).toEqual([true, true, '<p>So.</p>'])
-  expect(goOn('<p>It rained.</p>')).toEqual([true, true, '<p>It rained.</p><p>So.</p>'])
+  const note = '<p>Correction: an earlier version had a wrong date</p>'
+  for (const lead of ['<p>It rained.</p>', '<ul><li>No ships</li><li>No new mayor</li></ul>', note])
+    expect(goOn(lead)).toEqual([true, true, `${lead}<p>So.</p>`])
 })
 
 test('shows a corrected teaser above the old text, also when both begin alike', () => {
@@ -434,6 +436,9 @@ test('leaves out what blogs put around headings and code, and finds captions', (
   expect(read(`<figure><div>${photo}</div><div>A rover <a href="/n">NASA</a></div></figure>`)).toBe(
     `<figure>${photo}<figcaption>A rover <a href="https://a.example/n">NASA</a></figcaption></figure>`,
   )
+  expect(read(`<figure>${photo}<div>A rover<br>NASA</div></figure>`)).toBe(
+    `<figure>${photo}<figcaption>A rover<br>NASA</figcaption></figure>`,
+  )
   const framed = `<figure>${photo}<span>Reuters</span><figcaption>A rover</figcaption></figure>`
   expect(read(framed)).toBe(`<figure>${photo}<figcaption>A rover Reuters</figcaption></figure>`)
   const share =
@@ -482,6 +487,7 @@ test('begins a teaser with the article, and not with what programs write around 
   ).toBe('Winds reached 90mph. The storm began.')
   const small = '<a><img src="https://a.example/1.jpg" width="148" height="84"></a> Words.'
   expect(teaserOf(small)).toMatchObject({ imageUrl: 'https://a.example/1.jpg', isImageSmall: true })
+  expect(teaserOf(small.replace('148', '300'))).toMatchObject({ isImageSmall: false })
 })
 
 test('takes the best picture and a short name from a feed', () => {
