@@ -95,6 +95,18 @@ describe('a feed of emails', () => {
     expect((await client.call('feeds.list', {})).feeds[0]?.error).toBeNull()
   })
 
+  test('reads letters that only the page of the email names', async () => {
+    const { client } = await withFeed([
+      letter('One', 1, {
+        html: '<meta charset="koi8-r"><p>ä</p>',
+        structure: '("TEXT" "HTML" ("CHARSET" "US-ASCII") NIL NIL "8BIT" 9 1)',
+      }),
+    ])
+    const { articles } = await client.call('articles.list', {})
+    // The invented server sends UTF-8, and this is how KOI8-R reads its two bytes.
+    expect(articles[0]?.excerpt).toBe('ц╓')
+  })
+
   test('loses no email to a strange one', async () => {
     const same = { messageId: '<always@same.example>' }
     const { post, client, id, titles, pass } = await withFeed([letter('One', 2, same)])
@@ -118,6 +130,55 @@ describe('a feed of emails', () => {
     ])
     const { articles } = await client.call('articles.list', { query: 'Broken' })
     expect(articles[0]?.excerpt).toMatch(/cannot read/)
+  })
+
+  test('goes on without an email that the server refuses, and gets it once it comes', async () => {
+    const [head, structure, text] = ['ENVELOPE', 'BODYSTRUCTURE', 'BODY.PEEK'].map((refuses) =>
+      letter(`Without ${refuses}`, 0, { refuses }),
+    ) as [Letter, Letter, Letter]
+    const { post, client, id, titles, pass } = await withFeed([letter('One', 3), head, text])
+    const visit = async (days = 0) => {
+      pass(days * 24 * 60 + 60)
+      await client.call('feeds.refresh', { id })
+    }
+    expect(await titles()).toEqual(['One'])
+    post.folders.INBOX?.push(letter('Two', 2), structure, letter('Three', 1))
+    await visit()
+    expect(await titles()).toEqual(['Three', 'Two', 'One'])
+    head.refuses = undefined
+    await visit()
+    expect(await titles()).toHaveLength(4)
+    // After a few days, the others are shown as far as they are known.
+    await visit(3)
+    expect(await titles()).toHaveLength(6)
+    const { articles } = await client.call('articles.list', { query: 'Without' })
+    expect(articles.filter(({ excerpt }) => /cannot read/.test(excerpt))).toHaveLength(2)
+  })
+
+  test('goes on when the server hangs up over an email', async () => {
+    const bad = letter('Bad', 2, { refuses: 'BODY.PEEK', hangsUp: true })
+    const { post, client, id, titles, pass } = await withFeed([letter('One', 3), bad])
+    expect(await titles()).toEqual(['One'])
+    post.folders.INBOX?.push(letter('Two', 1))
+    pass(4 * 24 * 60)
+    await client.call('feeds.refresh', { id })
+    expect(await titles()).toEqual(['Two', 'Bad', 'One'])
+  })
+
+  test('loses no email while the server refuses all of them', async () => {
+    const { post, client, id, titles, pass } = await withFeed([letter('One', 3)])
+    const more = [letter('Two', 2), letter('Three', 1)]
+    post.folders.INBOX?.push(...more)
+    for (const refuses of ['ENVELOPE', 'BODY.PEEK']) {
+      for (const one of more) one.refuses = refuses
+      pass(5 * 24 * 60)
+      await client.call('feeds.refresh', { id }).catch(() => {})
+      expect((await client.call('feeds.list', {})).feeds[0]?.error).toMatch(/could not be fetched/)
+    }
+    for (const one of more) one.refuses = undefined
+    pass(24 * 60)
+    await client.call('feeds.refresh', { id })
+    expect(await titles()).toEqual(['Three', 'Two', 'One'])
   })
 
   test('never changes anything in the mailbox', async () => {
@@ -156,6 +217,12 @@ describe('a feed of emails', () => {
     ])
     expect(emails.map(({ subject }) => subject)).toEqual(['Second', 'First'])
     expect(found).toBe(2)
+    const from = ['friend.example', 'friend', 'jo']
+    expect((await client.call('mail.look', { mailbox, from })).unknown).toEqual(['friend'])
+    const many = await withFeed(Array.from({ length: 60 }, (_, index) => letter(`${index}`, index)))
+    const all = await many.client.call('mail.look', { mailbox: many.mailbox })
+    expect(all.found).toBe(60)
+    expect(await many.titles()).toHaveLength(all.atFirst)
   })
 
   test('asks once when a password no longer works, and goes on with the new one', async () => {
@@ -172,11 +239,12 @@ describe('a feed of emails', () => {
     expect(await errorOf()).not.toContain(password)
 
     const again = await client.call('mail.connect', {
-      address,
+      address: 'Me@Mail.example',
       password: 'changed',
       server: 'imap.mail.example',
     })
     expect(again.id).toBe(mailbox)
+    expect((await client.call('mail.list', {})).mailboxes).toHaveLength(1)
     expect(await errorOf()).toBeNull()
   })
 

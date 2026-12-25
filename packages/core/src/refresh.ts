@@ -182,19 +182,20 @@ export async function refreshDue(
   limit: number,
   onVisit?: (done: number, total: number) => void,
 ): Promise<number> {
-  // No pause is much longer than a day. A later time is from a clock that was ahead for a while. New feeds go first, and
-  // those with news according to their hub, unless it says so all the time. When there are too many for the host, all
-  // other pauses grow by the same factor. The time since the last good visit is no pause when a website is down. Only
-  // for the first in this line, the database looks whether someone still follows them, because Cloudflare counts every
-  // row that it reads.
+  // No pause is much longer than a day. A later time is from a clock that was ahead for a while, and so is a last visit
+  // in the future. A rest that came after that visit still counts. New feeds go first, and those with news according to
+  // their hub, unless it says so all the time. When there are too many for the host, all other pauses grow by the same
+  // factor. The time since the last good visit is no pause when a website is down. Only for the first in this line, the
+  // database looks whether someone still follows them, because Cloudflare counts every row that it reads.
   const time = system.now()
   const due = await system.db.all<FeedRow>(
     `SELECT * FROM (SELECT * FROM feeds WHERE next_fetch_at <= ? OR next_fetch_at > ?
+          OR (fetched_at > ? AND rest_until IS NULL)
         ORDER BY next_fetch_at > ifnull(fetched_at, next_fetch_at)
           AND (ifnull(told_at, 0) <= fetched_at OR fetched_at > ?),
           abs((? - next_fetch_at) * 1.0 / min(next_fetch_at - fetched_at, ${day})) DESC NULLS FIRST LIMIT -1) f
       WHERE EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = f.id AND s.deleted = 0) LIMIT ?`,
-    [time, time + day + hour, time - 5 * minute, time, limit],
+    [time, time + day + hour, time + 5 * minute, time - 5 * minute, time, limit],
   )
   if (due.length === 0) return 0
   return atDesk(system, async (desk) => {
@@ -261,6 +262,8 @@ function visitOf(system: System, desk: Desk, feed: FeedRow): () => Promise<numbe
     running ??= visitNow(system, desk, feed).finally(() => {
       desk.visits.delete(feed.id)
       desk.done.add(feed.id)
+      // It has been asked since, and has to wait like any other.
+      cutOff.get(system.db)?.delete(feed.id)
     })
     return running
   }
@@ -308,6 +311,14 @@ function restOf({ now }: System, { resting }: Desk, website: string): number {
   return until > now() ? until : 0
 }
 
+/**
+ * Whether the address that a feed moved to is gone, and not only away for a while. Its own address may show an old copy
+ * by then, or belong to someone else, and going back there is for good. Failures alone say little, because someone may
+ * check again and again, and days alone neither, because this device may have been off.
+ */
+const isGone = ({ failures, fetched_at }: FeedRow, time: number) =>
+  failures >= 5 && time - (fetched_at ?? 0) > 3 * day
+
 interface Attempt {
   /** When it was asked the last time. */
   begin: number
@@ -327,8 +338,9 @@ async function visitWebsite(
   try {
     if (isMail(feed.id)) return await takeMail(system, desk, feed.id)
     return await askWebsite(system, desk, feed, website, answer).catch((error) => {
-      if (feed.fetch_url === feed.url || restOf(system, desk, website)) throw error
-      // The address it moved to may be gone, while its own works again.
+      if (feed.fetch_url === feed.url || !isGone(feed, now()) || restOf(system, desk, website))
+        throw error
+      // Its own address may work again.
       const own = { ...feed, fetch_url: feed.url, etag: null, last_modified: null, print: null }
       return askWebsite(system, desk, own, originOf(own), answer).catch(() => {
         throw error

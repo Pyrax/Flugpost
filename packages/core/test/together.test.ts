@@ -4,7 +4,7 @@ import type { FileLog } from '../src/careful.ts'
 import { connectors } from '../src/connectors/index.ts'
 import { forUser, type Host } from '../src/context.ts'
 import type { Http } from '../src/http.ts'
-import { hasTimes, rss, setup } from './setup.ts'
+import { hasTimes, rss, setup, start } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
 const pages = () => ({
@@ -583,6 +583,35 @@ test('nobody writes into the bookmarks of someone else through sync', async () =
   expect((await ben?.call('sync.exchange', { data: snapshots[1] }))?.bookmarks).toHaveLength(1)
 })
 
+test('nobody opens an article of someone else by naming it in a file', async () => {
+  const { engine } = await setup({ [feed]: rss('Alpha', [{ title: 'Narwhal' }]) })
+  const [ada, ben] = await Promise.all(
+    ['Ada', 'Ben'].map(async (name) =>
+      engine.client(await createUser(engine.system, { name, role: 'member' }), 'member'),
+    ),
+  )
+  await ada?.call('feeds.add', { url: feed })
+  const id = (await ada?.call('articles.list', { view: 'all' }))?.articles[0]?.id ?? ''
+  // The email has not arrived yet.
+  const email = 'mail-abcdefghijklmnopqrstuvwx-1'
+  const data = await ben?.call('data.export', {})
+  const file = {
+    ...data,
+    marks: [id, email].map((id) => [id, 0, start, null, 0, start, null, start, 0]),
+  }
+  await ben?.call('data.import', { data: file })
+  expect((await ben?.call('data.export', {}))?.marks).toEqual([])
+  await expect(ben?.call('articles.mark', { ids: [id], read: true })).rejects.toThrow()
+
+  // A bookmark from another device brings its own text, and Ben sees no other.
+  await ada?.call('articles.mark', { ids: [id], bookmarked: true })
+  const { bookmarks = [] } = (await ada?.call('data.export', {})) ?? {}
+  const own = bookmarks.map((entry) => ({ ...entry, title: 'Kept by Ben' }))
+  await ben?.call('sync.exchange', { data: { ...file, bookmarks: own } })
+  const kept = await ben?.call('articles.list', { view: 'bookmarks' })
+  expect(kept?.articles.map(({ title }) => title)).toEqual(['Kept by Ben'])
+})
+
 test('a feed of two groups gets the folder of one of them', async () => {
   const { engine } = await setup(pages())
   const owner = engine.client(
@@ -630,13 +659,24 @@ test('gives a group its feeds and takes them back', async () => {
   await expect(member.call('feeds.remove', { id: feedId })).rejects.toThrow(
     'comes from the group Press',
   )
+  // A phone does not know about groups and removes it. The answer of the server has to win there.
+  const data = await member.call('data.export', {})
+  const feeds = data.feeds.map((entry) => ({ ...entry, deleted: true, updatedAt: start + 1000 }))
+  const answer = await member.call('sync.exchange', { data: { ...data, feeds } })
+  expect(answer.feeds).toMatchObject([{ deleted: false, updatedAt: start + 1001 }])
   await expect(member.call('accounts.list', {})).rejects.toThrow('Only an administrator')
   await owner.call('groups.save', { id: groupId, name: 'Media', members: [id], feeds: [feedId] })
   expect((await member.call('feeds.list', {})).folders.map(({ name }) => name)).toEqual(['Media'])
+  const reloaded: (string | undefined)[] = []
+  engine.subscribe(
+    (event) =>
+      event.type === 'changed' && event.topics.includes('lists') && reloaded.push(event.userId),
+  )
   await owner.call('groups.save', { id: groupId, name: 'Media', members: [], feeds: [feedId] })
   expect(await member.call('feeds.list', {})).toMatchObject({ feeds: [], folders: [] })
+  expect(reloaded).toEqual([id])
   // Someone who is invited into a group has its feeds from the first day.
   const { id: newcomer } = await owner.call('accounts.invite', { name: 'Cleo', groups: [groupId] })
-  const { feeds, folders } = await engine.client(newcomer, 'member').call('feeds.list', {})
-  expect([feeds.length, folders[0]?.name]).toEqual([1, 'Media'])
+  const seen = await engine.client(newcomer, 'member').call('feeds.list', {})
+  expect([seen.feeds.length, seen.folders[0]?.name]).toEqual([1, 'Media'])
 })

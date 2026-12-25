@@ -20,6 +20,8 @@ const longestLine = 4_000_000
 const mostAtOnce = 60_000_000
 const patience = 30_000
 
+export const ended = 'The mail server ended the connection.'
+
 /** One letter for each byte, so that nothing is lost before it is clear how the text was written. */
 export function lettersOf(bytes: Uint8Array): string {
   let text = ''
@@ -94,7 +96,7 @@ export class Lines {
 
   private async more(): Promise<Uint8Array<ArrayBuffer>> {
     const part = await inTime(this.wire.receive())
-    if (part.length === 0) throw new NoServer('The mail server ended the connection.')
+    if (part.length === 0) throw new NoServer(ended)
     return new Uint8Array(part)
   }
 }

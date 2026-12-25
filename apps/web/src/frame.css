@@ -48,6 +48,10 @@
       animation: deep linear both;
       animation-timeline: --page;
       animation-range: 0px var(--reach, 100vh);
+      /* Where nobody has scrolled yet, it looks the same without, see startWindow in desktop.ts. */
+      [data-starting] & {
+        animation: none;
+      }
     }
   }
 }

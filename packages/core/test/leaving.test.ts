@@ -228,13 +228,17 @@ test('knows a feed that moved by both addresses, and goes back when the new one 
 
   delete pages[moved]
   isMoved = false
-  pass(60)
-  await client.call('feeds.refresh', {})
-  const state = async () => (await client.call('feeds.list', {})).feeds[0]?.error
-  expect(await state()).toBe('The website cannot find this feed.')
   pages[alpha] = rss('Alpha', [{ title: 'Two' }])
-  await client.call('feeds.refresh', {})
-  expect(await state()).toBe(null)
+  pass(60)
+  const check = async () => {
+    await client.call('feeds.refresh', {})
+    return (await client.call('feeds.list', {})).feeds[0]?.error
+  }
+  // It may only be away for a moment, and someone else may have the old address by now.
+  for (let i = 0; i < 9; i++) expect(await check()).toBe('The website cannot find this feed.')
+  expect((await client.call('feeds.export', {})).opml).toContain(moved)
+  pass(3 * 24 * 60)
+  expect(await check()).toBe(null)
   expect((await client.call('feeds.export', {})).opml).toContain(alpha)
 })
 

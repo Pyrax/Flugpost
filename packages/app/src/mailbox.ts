@@ -107,6 +107,9 @@ const withTyped = (list: string[], typed: string) => {
   return text.length < 2 || list.includes(text) ? list : [...list, text]
 }
 
+/** People also paste a whole sender, such as The Paper <news@paper.example>. */
+const senderIn = (typed: string) => (/<([^<>\s]+@[^<>\s]+)>\s*$/.exec(typed)?.[1] ?? typed).trim()
+
 /** A name that tells feeds apart, also when several of them come from the same sender. */
 export function nameOf({ from, subject }: MailChoice, senders: Sender[], folder?: string): string {
   const known = senders.find(({ address }) => address === from[0])
@@ -122,7 +125,8 @@ export function useMailChoice(mailbox: string, feed?: Feed) {
   const [choice, setChoice] = useState<MailChoice>(
     feed?.mail ?? { mailbox, folder: 'INBOX', from: [], subject: [] },
   )
-  const [sender, setSender] = useState('')
+  const [typedSender, setSender] = useState('')
+  const sender = senderIn(typedSender)
   const [words, setWords] = useState('')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -134,25 +138,41 @@ export function useMailChoice(mailbox: string, feed?: Feed) {
   }
   const settled = useSettled(whole, 400)
   const folders = useData('mail.folders', { id: choice.mailbox })
-  const { data: found, error, isPlaceholderData } = useData('mail.look', settled, { keep: true })
+  const look = useData('mail.look', settled, { keep: true })
+  const { data: found, error, isPlaceholderData } = look
   const isSettled = JSON.stringify(settled) === JSON.stringify(whole)
   const folder = folders.data?.find(({ id }) => id === choice.folder)
-  const typed = sender.trim().toLowerCase()
+  /** Who sent something to this folder and is not chosen yet. */
+  const sendersWith = (text: string) =>
+    (found?.senders ?? []).filter(
+      ({ address, name }) =>
+        !choice.from.includes(address) &&
+        `${name} ${address}`.toLowerCase().includes(text.toLowerCase()),
+    )
+  /** The list finds this part of an address, but no email fits before the address is whole. */
+  const part = found?.unknown.find(
+    // What was added with Enter only matters as long as nothing fits.
+    (text) => (text === sender || found.found === 0) && sendersWith(text).length > 0,
+  )
   return {
-    ...{ choice, sender, setSender, words, setWords, name, setName, busy, problem },
+    ...{ choice, sender: typedSender, setSender, words, setWords, name, setName, busy, problem },
     folders: folders.data,
     found,
-    error: folders.error ?? error,
+    error,
+    /** Without the list of folders, the inbox can still be followed. */
+    folderError: error ? null : folders.error,
+    retry() {
+      if (error) void look.refetch()
+      if (folders.error) void folders.refetch()
+    },
     /** What is shown belongs to an earlier choice. */
     isLooking: !isSettled || isPlaceholderData || (!found && !error),
     /** A feed that is here already gets other emails than before. */
     isChanged: Boolean(feed?.mail) && JSON.stringify(whole) !== JSON.stringify(feed?.mail),
     usualName: nameOf(whole, found?.senders ?? [], folder?.name),
-    /** Who sent something to this folder and is not chosen yet. */
-    senders: (found?.senders ?? []).filter(
-      ({ address, name }) =>
-        !choice.from.includes(address) && `${name} ${address}`.toLowerCase().includes(typed),
-    ),
+    senders: sendersWith(sender || part || ''),
+    /** Only a part of an address was typed. */
+    isPart: Boolean(part),
     change: (patch: Partial<MailChoice>) => setChoice((now) => ({ ...now, ...patch })),
     addSender(address = sender) {
       setSender('')

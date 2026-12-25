@@ -82,6 +82,11 @@ test.each(cloudKinds)('two devices meet in the cloud: %s', async (kind) => {
   // Settings would load again whatever is open.
   expect(told).toEqual(['connections', 'connections'])
   expect(service.log.filter((line) => !/list_folder|children|v3\/files$/.test(line))).toEqual([])
+  // The open list of a folder has to hear that a feed left it.
+  const [{ id } = { id: '' }] = (await laptop.client.call('feeds.list', {})).feeds
+  await laptop.client.call('feeds.move', { ids: [id], folder: 'Elsewhere' })
+  for (const { client } of [laptop, phone]) await client.call('sync.now', {})
+  expect(told).toContain('lists')
 
   // Tokens end after an hour, and sooner when the provider wants it.
   for (let round = 0; round < 3; round++) {

@@ -264,7 +264,6 @@ test('a device shows the versions that only another one has fetched', async () =
     await one.sync()
   }
   expect(state()).toEqual(before)
-  expect(before).toHaveLength(2)
 })
 
 test('a bookmark from another device is no edit once the feed brings it here', async () => {

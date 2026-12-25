@@ -56,7 +56,7 @@
 [data-keys] .article:has(> .reader:focus-visible) {
   position: relative;
 }
-[data-keys] .article:has(> .reader:focus-visible)::before {
+[data-keys] .article:has(> .reader:focus-visible)::after {
   content: "";
   position: absolute;
   z-index: 3;
@@ -98,6 +98,10 @@
 .phone-only,
 .back-phone {
   display: none;
+}
+/* Otherwise WebKit leaves an empty place above an article with a table or code when its photo has flown in. */
+.reader-body .photo {
+  position: relative;
 }
 .hero {
   width: 100%;

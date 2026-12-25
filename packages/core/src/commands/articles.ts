@@ -9,6 +9,7 @@ import { type Context, command, UserError } from '../context.ts'
 import { type Db, first, type Put, parameters } from '../db.ts'
 import { mayShow } from '../http.ts'
 import { allowedBy, isMail, isNoMail, mayLeave } from '../mail/privacy.ts'
+import { isReachable } from '../readers.ts'
 import { findsOnlyKept, searchHelp, searchSql } from '../search.ts'
 import { readSettings, type Settings } from '../settings.ts'
 import { editedAt, hereAt, readTextAt, sameTextAt } from '../versions.ts'
@@ -158,7 +159,8 @@ function where(input: Scope, userId: string, put: Put, a = 'a', m = 'm'): string
     findsKept(input) &&
       `(s_${a}.feed_id IS NOT NULL OR ${m}.bookmarked_at IS NOT NULL OR ${m}.note IS NOT NULL)`,
     view === 'unread' && `ifnull(${m}.read, 0) = 0`,
-    view === 'bookmarks' && `${m}.bookmarked_at IS NOT NULL`,
+    // The same as IS NOT NULL, but with that SQLite would go through all articles, because of the LEFT JOIN.
+    view === 'bookmarks' && `${m}.bookmarked_at >= 0`,
     view === 'alerts' &&
       `${a}.id IN (SELECT article_id FROM notices WHERE user_id = ${put(userId)} AND kind = 'alert' AND status IN ('new', 'seen', 'held', 'unsure'))`,
     feedId && `${a}.feed_id = ${put(feedId)}`,
@@ -452,10 +454,6 @@ async function changeOf(
   }
   return { change, isStart: isStart === 1 && change.isTranslation }
 }
-
-/** Someone can only mark what one of their feeds brought, or what they kept. It takes the person twice. */
-const isReachable = `(EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = ? AND s.feed_id = a.feed_id)
-  OR EXISTS (SELECT 1 FROM marks k WHERE k.user_id = ? AND k.article_id = a.id))`
 
 /** Returns since when it is a bookmark. */
 export async function assertKnown({ db, userId }: Pick<Context, 'db' | 'userId'>, id = '') {

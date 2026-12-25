@@ -3,17 +3,22 @@ package io.github.pyrax.flugpost
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.drawable.Icon
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.Bundle
 import android.os.IBinder
+import androidx.core.content.ContextCompat
 
 /**
- * Keeps the app at work while it reads aloud and something else is on the screen. Shows what is read, with buttons to
- * pause and to skip, which headphones and the lock screen have too.
+ * Keeps the app at work while it reads aloud or plays a podcast and something else is on the screen. Shows what is heard,
+ * with buttons to pause and to skip, which headphones and the lock screen have too.
  */
 class ReadingService : Service() {
     private lateinit var session: MediaSession
@@ -28,35 +33,55 @@ class ReadingService : Service() {
             override fun onPause() = act(PAUSE)
             override fun onSkipToNext() = act(NEXT)
             override fun onSkipToPrevious() = act(PREVIOUS)
+            override fun onFastForward() = act(NEXT)
+            override fun onRewind() = act(PREVIOUS)
+            override fun onCustomAction(action: String, extras: Bundle?) = act(action)
+            override fun onSeekTo(at: Long) {
+                playing?.go(at)
+            }
             override fun onStop() = act(STOP)
         })
         session.setSessionActivity(openApp())
         session.isActive = true
         current = this
+        ContextCompat.registerReceiver(
+            this,
+            headphones,
+            IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         show()
     }
 
-    /** Android asks for a notification each time that it starts a service, also when nothing is left to read by then. */
+    /** They were pulled out, and nobody wants to hear the rest from the loudspeaker. */
+    private val headphones = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (playing?.isPaused == false) act(PAUSE)
+        }
+    }
+
+    /** Android asks for a notification each time that it starts a service, also when nothing is left to hear by then. */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         show()
         intent?.action?.let(::act)
-        if (Voice.reading == null) finish()
+        if (playing == null) finish()
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
         if (current === this) current = null
+        unregisterReceiver(headphones)
         session.release()
         super.onDestroy()
     }
 
     private fun act(action: String) {
         when (action) {
-            PLAY -> Voice.goOn()
-            PAUSE -> Voice.rest()
-            NEXT -> Voice.skip(1)
-            PREVIOUS -> Voice.skip(-1)
-            STOP -> Voice.leave()
+            PLAY -> playing?.goOn()
+            PAUSE -> playing?.rest()
+            NEXT -> playing?.skip(1)
+            PREVIOUS -> playing?.skip(-1)
+            STOP -> playing?.leave()
         }
     }
 
@@ -67,32 +92,41 @@ class ReadingService : Service() {
     }
 
     private fun show() {
-        val reading = Voice.reading
-        val isPaused = reading?.isPaused == true
-        session.setMetadata(
-            MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, reading?.title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, getString(R.string.app_name))
-                .build(),
-        )
-        session.setPlaybackState(
-            PlaybackState.Builder()
-                .setActions(
-                    PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
-                        PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP,
-                )
-                .setState(
-                    if (isPaused) PlaybackState.STATE_PAUSED else PlaybackState.STATE_PLAYING,
-                    PlaybackState.PLAYBACK_POSITION_UNKNOWN,
-                    if (isPaused) 0f else 1f,
-                )
-                .build(),
-        )
-        startForeground(NOTE, note(reading?.title.orEmpty(), isPaused))
+        val now = playing
+        val title = now?.title.orEmpty()
+        val isPaused = now?.isPaused == true
+        val place = now?.place
+        val about = MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, getString(R.string.app_name))
+        if (place != null && place.length > 0) about.putLong(MediaMetadata.METADATA_KEY_DURATION, place.length)
+        session.setMetadata(about.build())
+        session.setPlaybackState(state(isPaused, place))
+        startForeground(NOTE, note(title, isPaused, place))
+    }
+
+    private fun state(isPaused: Boolean, place: Place?): PlaybackState {
+        val basics = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
+            PlaybackState.ACTION_STOP
+        val state = if (isPaused) PlaybackState.STATE_PAUSED else PlaybackState.STATE_PLAYING
+        val next = PlaybackState.Builder()
+        if (place == null) return next
+            .setActions(basics or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+            .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, if (isPaused) 0f else 1f)
+            .build()
+        // Android only draws arrows for some seconds on and back when they are buttons of the app itself.
+        return next
+            .setActions(
+                basics or PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_REWIND,
+            )
+            .addCustomAction(PREVIOUS, BACK, android.R.drawable.ic_media_rew)
+            .addCustomAction(NEXT, ON, android.R.drawable.ic_media_ff)
+            .setState(state, place.at, if (isPaused) 0f else place.rate, place.since)
+            .build()
     }
 
     /** Since Android 13 the buttons come from the session above, and before that from here. */
-    private fun note(title: String, isPaused: Boolean): Notification =
+    private fun note(title: String, isPaused: Boolean, place: Place?): Notification =
         Notification.Builder(this, Notes.READING)
             .setSmallIcon(R.drawable.ic_note)
             .setColor(getColor(R.color.start))
@@ -101,16 +135,22 @@ class ReadingService : Service() {
             .setDeleteIntent(button(STOP))
             .setOngoing(!isPaused)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(button(android.R.drawable.ic_media_previous, PREVIOUS))
+            .addAction(
+                if (place == null) button(android.R.drawable.ic_media_previous, PREVIOUS)
+                else button(android.R.drawable.ic_media_rew, PREVIOUS, BACK),
+            )
             .addAction(
                 if (isPaused) button(android.R.drawable.ic_media_play, PLAY) else button(android.R.drawable.ic_media_pause, PAUSE),
             )
-            .addAction(button(android.R.drawable.ic_media_next, NEXT))
+            .addAction(
+                if (place == null) button(android.R.drawable.ic_media_next, NEXT)
+                else button(android.R.drawable.ic_media_ff, NEXT, ON),
+            )
             .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
 
-    private fun button(icon: Int, action: String) =
-        Notification.Action.Builder(Icon.createWithResource(this, icon), action, button(action)).build()
+    private fun button(icon: Int, action: String, name: String = action) =
+        Notification.Action.Builder(Icon.createWithResource(this, icon), name, button(action)).build()
 
     private fun button(action: String): PendingIntent =
         PendingIntent.getService(this, 0, Intent(this, ReadingService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
@@ -129,14 +169,21 @@ class ReadingService : Service() {
         private const val NEXT = "Next"
         private const val PREVIOUS = "Previous"
         private const val STOP = "Stop"
+        private const val ON = "30 seconds on"
+        private const val BACK = "15 seconds back"
 
         private var current: ReadingService? = null
 
-        /** Shows what is read now. The person has just touched the app, so Android lets it start. */
-        fun show(context: Context) {
+        /** What began last. */
+        private var playing: Playing? = null
+
+        /** Shows what is heard now. The person has just touched the app, so Android lets it start. */
+        fun show(context: Context, next: Playing) {
+            // A voice that stops because of a podcast says so after the podcast has begun.
+            if (next.isPaused && playing !== next) return
+            playing = next
             val service = current
             if (service != null) return service.show()
-            if (Voice.reading == null) return
             try {
                 context.startForegroundService(Intent(context, ReadingService::class.java))
             } catch (_: IllegalStateException) {
@@ -144,7 +191,9 @@ class ReadingService : Service() {
             }
         }
 
-        fun end() {
+        fun end(last: Playing) {
+            if (playing !== last) return
+            playing = null
             current?.finish()
         }
     }

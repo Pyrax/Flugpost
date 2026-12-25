@@ -9,5 +9,8 @@
     <string name="old">Android System WebView is too old</string>
     <string name="old_about">Android shows Flugpost with it. Update it in the store of your phone, then open Flugpost again.</string>
     <string name="old_store">Open the store</string>
-    <string name="reading">Reading aloud</string>
+    <string name="reading">Listening</string>
+    <string name="shortcut_add">Add a feed</string>
+    <string name="shortcut_bookmarks">Bookmarks</string>
+    <string name="shortcut_search">Search</string>
 </resources>

@@ -6,6 +6,7 @@ import { messageOf, queryOf, useClient, useData, useRun } from './data.ts'
 import { play } from './feedback.ts'
 import { number, plural, t } from './language.ts'
 import { useVisit } from './lists.ts'
+import { isMailAddress } from './mail.ts'
 import { store } from './store.ts'
 import { toast, toasts } from './toast.ts'
 
@@ -119,6 +120,7 @@ function useFinder(
 
 /** An address, also of a computer at home such as nas:8080, or a short form such as @name@server. */
 export const isAddress = (text: string) =>
+  !isMailAddress(text) &&
   /^(https?:\/\/)?[^\s/.]+\.[^\s]{2,}$|^https?:\/\/\S+$|^[\w-]+:\d{2,5}(\/\S*)?$|^\/?[ru]\/\w+\/?$/i.test(
     text.trim(),
   )

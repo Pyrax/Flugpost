@@ -1,9 +1,6 @@
 package io.github.pyrax.flugpost
 
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
@@ -13,7 +10,6 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import androidx.core.content.ContextCompat
 import java.util.Locale
 import kotlin.time.Duration.Companion.minutes
 import org.json.JSONObject
@@ -38,7 +34,7 @@ class Reading(val id: Int, val title: String, val parts: List<String>, val lang:
  * Reads texts aloud with the voices of Android. The page sleeps soon after someone leaves the app, so everything that
  * reading needs is here, and the page only hears how far it is. Everything runs on the main thread.
  */
-object Voice {
+object Voice : Playing {
     private val main = Handler(Looper.getMainLooper())
     private val sound = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -48,6 +44,8 @@ object Voice {
 
     var reading: Reading? = null
         private set
+    override val title get() = reading?.title.orEmpty()
+    override val isPaused get() = reading?.isPaused != false
 
     /** Where the text began that the voice was given last. */
     private var spokenBefore = 0
@@ -62,23 +60,25 @@ object Voice {
         app = context
         // While something else has the sound, the new text has to ask for it anew.
         if (reading?.isInterrupted == true) leaveOthers()
+        // After a pause it goes on at the same word.
+        reading?.let { if (it.isPaused && it.at == next.at && it.parts == next.parts) next.spoken = it.spoken }
         reading = next
         brokenAt = -1
         begin(next)
     }
 
-    fun goOn() = main.post {
-        val now = reading ?: return@post
+    override fun goOn() = later {
+        val now = reading ?: return@later
         // Someone wants to hear it although the sound belongs to a call, so it has to be asked for anew.
         if (now.isInterrupted) leaveOthers()
         begin(now)
     }
 
     /** Stays ready to go on. After some minutes it is over for Android, but the page still knows the place. */
-    fun rest() = main.post { pause() }
+    override fun rest() = later { pause() }
 
-    fun skip(step: Int) = main.post {
-        val now = reading ?: return@post
+    override fun skip(step: Int) = later {
+        val now = reading ?: return@later
         now.at = (now.at + step).coerceAtLeast(0)
         if (now.isPaused) tell(now, "paused") else speak()
     }
@@ -89,9 +89,13 @@ object Voice {
     fun stop() = main.post { end() }
 
     /** The page keeps the place, in case it was a mistake. */
-    fun leave() = main.post {
+    override fun leave() = later {
         reading?.let { tell(it, "paused") }
         end()
+    }
+
+    private fun later(work: () -> Unit) {
+        main.post(work)
     }
 
     private fun begin(now: Reading) {
@@ -101,7 +105,7 @@ object Voice {
         now.isInterrupted = false
         playSilence()
         speak()
-        ReadingService.show(app)
+        ReadingService.show(app, this)
     }
 
     private fun pause(isInterrupted: Boolean = false) {
@@ -115,7 +119,7 @@ object Voice {
         if (!isInterrupted) leaveOthers()
         main.removeCallbacks(forgotten)
         main.postDelayed(forgotten, 10.minutes.inWholeMilliseconds)
-        ReadingService.show(app)
+        ReadingService.show(app, this)
         tell(now, "paused")
     }
 
@@ -129,7 +133,7 @@ object Voice {
         main.removeCallbacks(forgotten)
         main.removeCallbacks(look)
         leaveOthers()
-        ReadingService.end()
+        ReadingService.end(this)
     }
 
     /** Speaks the portion whose turn it is, and the next one after it. */
@@ -255,12 +259,6 @@ object Voice {
         if (app.getSystemService(AudioManager::class.java).requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_FAILED)
             return false
         focus = request
-        ContextCompat.registerReceiver(
-            app,
-            headphones,
-            IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
         return true
     }
 
@@ -268,7 +266,6 @@ object Voice {
         val request = focus ?: return
         focus = null
         app.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(request)
-        app.unregisterReceiver(headphones)
     }
 
     private fun onOthers(change: Int) {
@@ -279,11 +276,6 @@ object Voice {
                 if (!now.isPaused) pause(isInterrupted = true)
             AudioManager.AUDIOFOCUS_GAIN -> if (now.isInterrupted) begin(now)
         }
-    }
-
-    /** They were pulled out, and nobody wants to hear the rest from the loudspeaker. */
-    private val headphones = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = pause()
     }
 
     private fun tell(now: Reading, state: String) {

@@ -33,7 +33,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { siteOffer } from '../app/arrivals.ts'
 import { cameBack, leavePage, navigate, pathOf } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
@@ -65,8 +65,14 @@ type Tab = 'yours' | 'discover' | 'statistics'
 
 export function Feeds({ tab = 'yours' }: { tab?: string }) {
   const now: Tab = tab === 'discover' || tab === 'statistics' ? tab : 'yours'
+  const page = useRef<HTMLDivElement>(null)
+  // Whoever goes back is brought to their old place after this.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the tabs share one page, and each starts at its top
+  useLayoutEffect(() => {
+    page.current?.scrollTo(0, 0)
+  }, [now])
   return (
-    <div className="page">
+    <div ref={page} className="page">
       <div className="page-inner panel page-panel">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h1 className="head text-3xl">{t('Feeds')}</h1>
@@ -107,19 +113,16 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
     setText(offer)
     void find(offer)
   }, [offer])
-  /** Such as name@example.org, which can also be someone on Mastodon. So it is looked for first. */
-  const isMail = Boolean(problem) && !stay && isMailAddress(text)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once for every address that was looked for in vain
-  useEffect(() => {
-    if (isMail) mailWindow.set({ address: text.trim(), isConnecting: true })
-  }, [isMail])
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <form
         className="flex gap-2"
         onSubmit={(event) => {
           event.preventDefault()
-          void find()
+          // The first screen has no window for a mailbox yet.
+          if (isMailAddress(text) && !stay)
+            mailWindow.set({ address: text.trim(), isConnecting: true })
+          else void find()
         }}
       >
         <input

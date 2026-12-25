@@ -32,6 +32,9 @@ type Place = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
 
 const buttons = 'button:not(:disabled)'
 
+/** Whether it comes from the bottom edge, see touch.css. A phone with a pen or a mouse still has a thumb. */
+const isAtThumb = () => isNarrow() && matchMedia('(any-pointer: coarse)').matches
+
 function put(menu: HTMLElement, from: Place, align: 'start' | 'end'): void {
   const { offsetWidth: width, offsetHeight: height } = menu
   const left = align === 'end' ? from.right - width : from.left
@@ -56,8 +59,8 @@ function nextOf(all: HTMLElement[], key: string): HTMLElement | undefined {
 }
 
 /**
- * A list of actions. It opens beside what it belongs to, and on narrow screens from the bottom edge, where the thumb
- * is. Arrow keys move. Escape, the back button, a tap beside it and pulling it down close it.
+ * A list of actions. It opens beside what it belongs to, and on a phone from the bottom edge, where the thumb is.
+ * Arrow keys move. Escape, the back button, a tap beside it and pulling it down close it.
  */
 export function ActionList({
   label,
@@ -93,7 +96,7 @@ export function ActionList({
     element.removeAttribute('style')
     element.showModal()
     const from = latest.current()
-    if (!from || isNarrow()) return
+    if (!from || isAtThumb()) return
     element.querySelector<HTMLElement>(buttons)?.focus()
     // It grows with the size of the text, which can be changed in a menu.
     const watch = new ResizeObserver(() => {
@@ -110,7 +113,7 @@ export function ActionList({
     const putAgain = () => {
       menu.current?.removeAttribute('style')
       const from = latest.current()
-      if (menu.current && from && !isNarrow()) put(menu.current, from, align)
+      if (menu.current && from && !isAtThumb()) put(menu.current, from, align)
     }
     addEventListener('resize', putAgain)
     return () => removeEventListener('resize', putAgain)
@@ -124,7 +127,7 @@ export function ActionList({
     sign: menu,
     box: () => menu.current,
     edge: 'top',
-    run: open && isNarrow() ? onClose : undefined,
+    run: open && isAtThumb() ? onClose : undefined,
     weight: 1,
   })
 

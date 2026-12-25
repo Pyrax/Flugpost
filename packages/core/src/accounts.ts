@@ -1,4 +1,4 @@
-import { type Context, type Role, type System, UserError } from './context.ts'
+import { type Context, forUser, type Role, type System, UserError } from './context.ts'
 import { chunk, first, marks } from './db.ts'
 import { newId } from './id.ts'
 import { isMail } from './mail/privacy.ts'
@@ -117,12 +117,21 @@ export async function readSession(system: System, token: string): Promise<Sessio
   const { usedAt, ...session } = row
   const time = system.now()
   // Browsers stay signed in as long as they are used. An invitation ends on its day.
-  const isLonger = time - usedAt > day / 24
-  if (isLonger)
-    await system.db.run(
-      "UPDATE sessions SET used_at = ?, expires_at = iif(kind = 'web', ?, expires_at) WHERE id = ?",
-      [time, time + lifetimes.web, id],
-    )
+  const isLonger =
+    time - usedAt > day / 24 &&
+    (await system.db
+      .run(
+        "UPDATE sessions SET used_at = ?, expires_at = iif(kind = 'web', ?, expires_at) WHERE id = ?",
+        [time, time + lifetimes.web, id],
+      )
+      .then(
+        () => true,
+        (error) => {
+          // When nothing more can be stored, people can still read.
+          console.error('Flugpost: a session was not extended.', error)
+          return false
+        },
+      ))
   return { ...session, isLonger }
 }
 
@@ -148,25 +157,27 @@ const checkRules = (password: string) => {
   if (password.length > 200) throw new UserError('This password is too long.')
 }
 
+/** For whoever comes second to a new server. */
+export const isOccupied = () => new UserError('This server already has an account.', 403)
+
+/** `isFirst` is for the account that a new server begins with. */
 export async function createUser(
   system: System,
-  user: { name: string; password?: string; role: Role },
+  user: { name: string; password?: string; role: Role; isFirst?: boolean },
 ): Promise<string> {
   const name = user.name.trim()
   if (!name || name.length > 60) throw new UserError('Enter a name.')
   if (user.password !== undefined) checkRules(user.password)
   if (await findUser(system, name)) throw new UserError('This name is taken.')
   const id = newId(system.now())
-  await system.db.run(
-    'INSERT INTO users (id, name, password, role, created_at) VALUES (?, ?, ?, ?, ?)',
-    [
-      id,
-      name,
-      user.password === undefined ? null : await hashPassword(user.password),
-      user.role,
-      system.now(),
-    ],
+  const password = user.password === undefined ? null : await hashPassword(user.password)
+  // Of two people at the same moment, one gets the row.
+  const added = await system.db.all(
+    `INSERT OR IGNORE INTO users (id, name, password, role, created_at) SELECT ?, ?, ?, ?, ?
+      ${user.isFirst ? 'WHERE NOT EXISTS (SELECT 1 FROM users)' : ''} RETURNING id`,
+    [id, name, password, user.role, system.now()],
   )
+  if (added.length === 0) throw user.isFirst ? isOccupied() : new UserError('This name is taken.')
   return id
 }
 
@@ -225,10 +236,10 @@ export async function setPassword(
 export async function applyGroups(context: Context): Promise<void> {
   const { db, now } = context
   // First, because another group may assign the same feed and bring it back.
-  await db.run(
+  const lost = await db.all<{ userId: string }>(
     `UPDATE subscriptions SET deleted = 1, group_id = NULL, updated_at = ? WHERE group_id IS NOT NULL AND NOT EXISTS
       (SELECT 1 FROM group_members gm JOIN group_feeds gf ON gf.group_id = gm.group_id
-        WHERE gm.group_id = subscriptions.group_id AND gm.user_id = subscriptions.user_id AND gf.feed_id = subscriptions.feed_id)`,
+        WHERE gm.group_id = subscriptions.group_id AND gm.user_id = subscriptions.user_id AND gf.feed_id = subscriptions.feed_id) RETURNING user_id AS userId`,
     [now()],
   )
   const missing = await db.all<{
@@ -283,7 +294,7 @@ export async function applyGroups(context: Context): Promise<void> {
     for (const { userId, feedId } of part) await markOldRead(context, feedId, userId)
   }
   for (const userId of new Set(missing.map(({ userId }) => userId)))
-    await applyMutes({ ...context, userId })
+    await applyMutes(forUser(context, userId))
   // A folder that a group brought goes when nothing is left in it.
   await db.run(
     `UPDATE folders SET deleted = 1, updated_at = ? WHERE group_id IS NOT NULL AND deleted = 0 AND NOT EXISTS
@@ -291,6 +302,9 @@ export async function applyGroups(context: Context): Promise<void> {
     [now()],
   )
   context.emit({ type: 'changed', topics: ['feeds', 'articles', 'accounts'] })
+  // Only for them, because the open lists of everyone else stay as they are.
+  for (const userId of new Set(lost.map(({ userId }) => userId)))
+    context.emit({ type: 'changed', topics: ['lists'], userId })
 }
 
 export async function removeUser(context: Context, id: string): Promise<void> {

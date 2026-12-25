@@ -6,7 +6,14 @@ import { type Context, command, UserError } from '../context.ts'
 import { joinReadCounts, unreadCount } from '../counts.ts'
 import { first, parameters, runAll, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
-import { completeUrl, discover, type FeedCandidate, findAt, nothingAt } from '../feed/discover.ts'
+import {
+  completeUrl,
+  discover,
+  type FeedCandidate,
+  findAt,
+  isEmail,
+  nothingAt,
+} from '../feed/discover.ts'
 import { isGone, tooFast } from '../feed/health.ts'
 import { sourceOfShort } from '../feed/sources.ts'
 import { type Choice, readChoice } from '../mail/choice.ts'
@@ -74,7 +81,8 @@ const list = command({
       db.all<FeedAnswer>(
         `SELECT f.id, f.url, f.site_url AS siteUrl, f.icon_url AS iconUrl, coalesce(s.title, f.title) AS title,
           s.folder_id AS folderId, s.group_id AS groupId, f.error, f.fetched_at AS fetchedAt,
-          f.last_article_at AS lastArticleAt, s.options, f.mail, s.deleted AS isAside, f.failures, s.added_at AS addedAt,
+          f.last_article_at AS lastArticleAt, s.options, f.mail, s.deleted AS isAside, f.failures,
+          max(s.added_at, ifnull(f.first_at, 0)) AS addedAt,
           iif(s.deleted = 0, ${unreadCount}, 0) AS unread
           FROM subscriptions s JOIN feeds f ON f.id = s.feed_id ${joinReadCounts} WHERE s.user_id = ? AND ${isKept('s')}`,
         [userId],
@@ -145,7 +153,9 @@ const find = command({
         )
         if (feeds.length > 0)
           return { feeds: feeds.slice(0, 8).map((feed) => ({ ...feed, description: feed.about })) }
-        throw new UserError(`No outlet of this name is in the list. ${howToAdd}`)
+        throw new UserError(
+          isEmail(url) ? nothingAt(url) : `No outlet of this name is in the list. ${howToAdd}`,
+        )
       }
       const feeds = await (source ? findAt(source, url, http) : discover(url, http))
       if (feeds.length > 0) return { feeds }
@@ -230,7 +240,10 @@ const update = command({
       `UPDATE subscriptions SET ${sets.join(', ')}, updated_at = ? WHERE user_id = ? AND feed_id = ?`,
       [...params, time, userId, id],
     )
-    if (folderId !== undefined) await applyMutes(context)
+    if (folderId !== undefined) {
+      await applyMutes(context)
+      changed('lists')
+    }
     changed('feeds')
     // An open email shows at once what is allowed now.
     if (options?.outside !== undefined || options?.pictures !== undefined) changed('articles')
@@ -254,7 +267,7 @@ const move = command({
       [folderId, now(), now(), userId, JSON.stringify(ids)],
     )
     await applyMutes(context)
-    changed('feeds')
+    changed('feeds', 'lists')
     return { folderId }
   },
 })

@@ -11,6 +11,7 @@ import {
   endSession,
   hasPassword,
   hasUsers,
+  isOccupied,
   login,
   pairDevice,
   readSession,
@@ -22,7 +23,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { streamSSE } from 'hono/streaming'
 import type { Hubs } from './hubs.ts'
-import { createLimit } from './limit.ts'
+import { createLimit, visitorOf } from './limit.ts'
 import { answerMcp } from './mcp.ts'
 
 export interface AppOptions {
@@ -102,7 +103,8 @@ function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: A
 
   /** Only wrong answers count. The limit for the name comes with the address, so nobody locks out someone else. */
   const guard = (c: Context, name: string) => {
-    const visitor = addressOf(c)
+    const address = addressOf(c)
+    const visitor = visitorOf(address)
     const both = `${visitor} ${name.trim().toLowerCase()}`
     const isFree = visitors.take(visitor)
     if (!isFree || !guesses.take(both)) {
@@ -115,15 +117,21 @@ function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: A
         guesses.giveBack(both)
       },
       /** For tools such as fail2ban, and for whoever wonders why a sign-in fails. */
-      failed: () => console.warn(`Flugpost: Failed sign-in from ${visitor}`),
+      failed: () => console.warn(`Flugpost: Failed sign-in from ${address}`),
     }
   }
 
   app.get('/api/door', async (c) => {
     const token = getCookie(c, cookie)
-    const signedIn = Boolean(token && (await readSession(system, token)))
+    const name = token && (await readSession(system, token))?.name
+    const signedIn = Boolean(name)
+    // Every start of the app comes by here first. The session may have become longer while a window was open, which had
+    // no way to tell the browser.
+    if (token && signedIn) giveCookie(c, token)
+    // Nobody in between may keep an answer with a cookie.
+    c.header('Cache-Control', 'no-store')
     const fresh = !signedIn && !(await hasUsers(system))
-    return c.json({ fresh, needsCode: Boolean(setupCode), signedIn })
+    return c.json({ fresh, needsCode: Boolean(setupCode), signedIn, name })
   })
 
   const door = ['setup', 'login', 'invite', 'invited', 'logout'].map((name) => `/api/${name}`)
@@ -134,11 +142,11 @@ function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: A
   app.post('/api/setup', async (c) => {
     const { passed } = guard(c, 'setup')
     const { name, password, code } = await fields(c)
-    if (await hasUsers(system)) throw new UserError('This server already has an account.', 403)
+    if (await hasUsers(system)) throw isOccupied()
     if (setupCode && code.trim().toUpperCase() !== setupCode.toUpperCase())
       throw new UserError('This is not the code from the log of the server.', 403)
     passed()
-    return signIn(c, await createUser(system, { name, password, role: 'owner' }))
+    return signIn(c, await createUser(system, { name, password, role: 'owner', isFirst: true }))
   })
   app.post('/api/login', async (c) => {
     const { name, password } = await fields(c)
@@ -254,10 +262,14 @@ export function createApp(options: AppOptions) {
 
   /** Browsers come with a cookie, apps and scripts with a key. Links and codes open nothing else. */
   const signedIn = async (c: Context<Env>, next: () => Promise<void>) => {
-    const key = c.req.header('authorization')?.replace(/^Bearer\s+/i, '')
+    // A name and a password in this header are for a web server in front of this one, and open nothing here.
+    const key = /^(?:Bearer\s+)?(\S+)$/i.exec(c.req.header('authorization') ?? '')?.[1]
     const token = key ?? getCookie(c, cookie)
     const session = token ? await readSession(system, token) : undefined
-    if (!session || session.kind === 'invite' || session.kind === 'pair')
+    // Someone else may have signed in in this browser while an older window is still open for the person before.
+    const person = c.req.header('x-flugpost-person')
+    const isOther = person !== undefined && person !== encodeURIComponent(session?.name ?? '')
+    if (!session || session.kind === 'invite' || session.kind === 'pair' || isOther)
       return c.json({ error: 'Please sign in.' }, 401, {
         'WWW-Authenticate': 'Bearer realm="Flugpost"',
       })

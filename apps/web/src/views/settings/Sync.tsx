@@ -10,6 +10,7 @@ import {
   type PlaceKind,
   placeNames,
   placeTitle,
+  serverIn,
   storageAddress,
   storageCalled,
   storageOf,
@@ -120,6 +121,19 @@ export function SyncPlace() {
   )
 }
 
+const StorageField = ({ value, onChange }: { value: string; onChange: (id: string) => void }) => (
+  <div className="field">
+    <label htmlFor="storage">{t('Storage')}</label>
+    <Select id="storage" value={value} onChange={(event) => onChange(event.target.value)}>
+      {storages.map(({ id, name }) => (
+        <option key={id} value={id}>
+          {t(name)}
+        </option>
+      ))}
+    </Select>
+  </div>
+)
+
 /** For a `ref`: brings the keyboard to what appeared in the place of something else. */
 const takeFocus = (element: HTMLElement | null) => element?.focus()
 
@@ -160,10 +174,11 @@ function ConnectPlace({
     required: true,
     onChange: (event: { target: { value: string } }) => change({ [name]: event.target.value }),
   })
+  const server = kind === 'server' ? serverIn(fields.url) : undefined
   const connect = () => {
     const { folder, url, user, password, token } = fields
     if (kind === 'folder') return client.call('sync.connect', { kind, folder })
-    if (kind === 'server') return client.call('sync.connect', { kind, url, token })
+    if (kind === 'server') return client.call('sync.connect', { kind, url, token, ...server })
     const address = storageAddress(storage, url, user)
     return client.call('sync.connect', { kind, url: address, user, password })
   }
@@ -184,20 +199,7 @@ function ConnectPlace({
         }}
       >
         {kind === 'webdav' && (
-          <div className="field">
-            <label htmlFor="storage">{t('Storage')}</label>
-            <Select
-              id="storage"
-              value={storage.id}
-              onChange={(event) => change({ storage: event.target.value })}
-            >
-              {storages.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {t(name)}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <StorageField value={storage.id} onChange={(storage) => change({ storage })} />
         )}
         {kind === 'folder' ? (
           <div className="flex items-end gap-2">
@@ -221,11 +223,18 @@ function ConnectPlace({
               autoCapitalize="none"
               spellCheck={false}
               placeholder="https://"
+              hint={
+                kind === 'server' &&
+                !offer &&
+                t(
+                  'In the browser on your server, open Settings, Devices and account, Connect a phone, and copy the address there. It is all you need.',
+                )
+              }
               {...field('url')}
             />
           )
         )}
-        {kind === 'server' && (
+        {kind === 'server' && !server && (
           <Field
             label={t(offer ? 'Code' : 'Device key')}
             type="password"
@@ -233,7 +242,7 @@ function ConnectPlace({
             hint={t(
               offer
                 ? 'Is this your server? Your feeds, bookmarks and notes go there.'
-                : 'Create one in the browser on your server, under Settings, Devices and account.',
+                : 'Only if you type the address yourself. You can create one on the same page.',
             )}
             data-first={isAgain}
             {...field('token')}

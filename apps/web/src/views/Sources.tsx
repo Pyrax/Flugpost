@@ -50,6 +50,7 @@ export function Sources({ query, language }: { query: string; language: Language
       <Services
         sources={isAll ? sources : sources.filter(({ isPopular }) => isPopular)}
         hasMail={hasMail}
+        address={isMailAddress(query) ? query.trim() : undefined}
         language={language}
         open={openFeed}
       />
