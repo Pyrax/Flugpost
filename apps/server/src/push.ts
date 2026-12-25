@@ -39,7 +39,9 @@ export async function createPush(
         headers: headers as Record<string, string>,
         body: body as BodyInit | null,
       })
-      return response.status !== 404 && response.status !== 410
+      if (response.status === 404 || response.status === 410) return false
+      if (!response.ok) throw new Error(`The push service answered with error ${response.status}.`)
+      return true
     },
   }
 }

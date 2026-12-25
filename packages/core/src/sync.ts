@@ -5,7 +5,9 @@ import type { Context } from './context.ts'
 import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
 import { feedId } from './feed/parse.ts'
 import { copyId, realId } from './id.ts'
+import { isMail } from './mail/privacy.ts'
 import { namesOf, without } from './parts.ts'
+import { isReachable } from './readers.ts'
 import { ruleSpec } from './rules.ts'
 import { indexAgainStatement, indexMissingStatement } from './search.ts'
 import { settingRows } from './settings.ts'
@@ -79,8 +81,9 @@ function mergeParts(table: string, times: Record<string, string>, restores: bool
     return { wins, set }
   })
   return `DO UPDATE SET ${parts.map(({ set }) => set).join(', ')},
-    updated_at = CASE WHEN ${isWanted} THEN max(excluded.updated_at, ${table}.updated_at + 1)
-      ELSE ${table}.updated_at END,
+    -- Whoever removed what stays here only believes that from a later time than their own.
+    updated_at = CASE WHEN ${isWanted} THEN max(${table}.updated_at + 1,
+      excluded.updated_at + (excluded.deleted = 1 AND ${stays})) ELSE ${table}.updated_at END,
     deleted = CASE WHEN ${stays} THEN 0 WHEN ${isWanted} THEN excluded.deleted ELSE ${table}.deleted END
     WHERE ${[isWanted, ...parts.map(({ wins }) => wins)].join(' OR ')}`
 }
@@ -511,14 +514,18 @@ async function withoutKnown(db: Db, userId: string, sent: Snapshot, now: number)
  * copy of their own, so nobody writes into the bookmarks of others.
  */
 async function withCopies(db: Db, userId: string, snapshot: Snapshot): Promise<Snapshot> {
+  // Naming an article opens nothing: no copy of someone else, and no email, because those never travel.
+  const isForeign = (id: string) => id !== realId(id) || isMail(id)
+  const bookmarks = snapshot.bookmarks.filter(({ id }) => !isForeign(id))
+  const closed = await closedTo(db, userId, snapshot)
   const known = new Set<string>()
-  for (const ids of chunk(snapshot.bookmarks.map(({ id }) => id))) {
+  for (const ids of chunk(bookmarks.map(({ id }) => id))) {
     const rows = await db.all<{ id: string }>(
       `SELECT a.id FROM articles a JOIN feeds f ON f.id = a.feed_id WHERE a.id IN (${marks(ids.length)})
         AND f.url NOT LIKE '%#only-%'`,
       ids,
     )
-    for (const { id } of rows) known.add(id)
+    for (const { id } of rows) if (!closed.has(id)) known.add(id)
   }
   const own = await Promise.all(
     articlesOf(snapshot).map((articles) =>
@@ -529,7 +536,7 @@ async function withCopies(db: Db, userId: string, snapshot: Snapshot): Promise<S
     ),
   )
   const copies = new Map(own.flat().map(({ id }) => [realId(id), id]))
-  const fresh = snapshot.bookmarks.filter(({ id }) => !known.has(id) && !copies.has(id))
+  const fresh = bookmarks.filter(({ id }) => !known.has(id) && !copies.has(id))
   for (const { id } of fresh) copies.set(id, copyId(id, userId))
   // What came before the bookmark belongs to the copy as well.
   await runAll(
@@ -541,21 +548,35 @@ async function withCopies(db: Db, userId: string, snapshot: Snapshot): Promise<S
       })),
     ),
   )
-  // Nobody gets at the copies of others by naming them.
-  const isForeign = (id: string) => id !== realId(id)
+  const isOpen = (id: string) => !isForeign(id) && (copies.has(id) || !closed.has(id))
   const idHere = (id: string) => copies.get(id) ?? id
   const translate = <Entry extends { id: string }>(entries: Entry[]) =>
-    entries.filter(({ id }) => !isForeign(id)).map((entry) => ({ ...entry, id: idHere(entry.id) }))
+    entries.filter(({ id }) => isOpen(id)).map((entry) => ({ ...entry, id: idHere(entry.id) }))
   return {
     ...snapshot,
     marks: snapshot.marks
-      .filter(([id]) => !isForeign(id))
+      .filter(([id]) => isOpen(id))
       .map(([id, ...rest]) => [idHere(id), ...rest]),
-    bookmarks: translate(snapshot.bookmarks),
+    bookmarks: translate(bookmarks),
     versions: translate(snapshot.versions ?? []),
     readTexts: snapshot.readTexts?.map(([id, at]) => [idHere(id), at]),
     aiTexts: translate(snapshot.aiTexts),
   }
+}
+
+/** Which articles of a snapshot are here only for others, because the person follows their feed neither here nor there. */
+async function closedTo(db: Db, userId: string, snapshot: Snapshot): Promise<Set<string>> {
+  const feeds = JSON.stringify(snapshot.feeds.map(({ url }) => feedId(url)))
+  const found = await Promise.all(
+    articlesOf(snapshot).map((articles) =>
+      db.all<{ id: string }>(
+        `SELECT a.id FROM articles a WHERE a.id IN (SELECT value FROM json_each(?))
+          AND a.feed_id NOT IN (SELECT value FROM json_each(?)) AND NOT ${isReachable}`,
+        [articles, feeds, userId, userId],
+      ),
+    ),
+  )
+  return new Set(found.flat().map(({ id }) => id))
 }
 
 /** A feed nobody can subscribe to, because no command takes such an address. It holds one person's bookmarks until the real feed brings those articles. */

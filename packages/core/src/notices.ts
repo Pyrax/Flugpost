@@ -163,7 +163,9 @@ export async function pushOut(context: Context, id: string): Promise<void> {
   const gone = new Set<string>()
   const results = await Promise.allSettled(
     subscriptions.map(async (subscription) => {
-      if (!(await host.sendPush?.(subscription, payload))) gone.add(subscription.endpoint)
+      const isThere = await host.sendPush?.(subscription, payload)
+      if (!isThere) gone.add(subscription.endpoint)
+      return isThere
     }),
   )
   if (gone.size > 0)
@@ -172,6 +174,7 @@ export async function pushOut(context: Context, id: string): Promise<void> {
       (await readPushSubscriptions(context)).filter(({ endpoint }) => !gone.has(endpoint)),
     )
   // One browser that got it is enough. Trying again would show it twice there.
-  if (results.every(({ status }) => status === 'rejected'))
+  const hasArrived = results.some((result) => result.status === 'fulfilled' && result.value)
+  if (!hasArrived && results.some(({ status }) => status === 'rejected'))
     throw new UserError('No browser could be reached for a notification.')
 }
