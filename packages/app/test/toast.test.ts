@@ -102,5 +102,10 @@ it('says in the time of the person when a server on Cloudflare goes on', () => {
   expect(stopText({ kind: 'full' }, false)).toContain('you free some space')
   expect(stopText({ kind: 'full' }, true)).toContain('your server')
   expect(tidyText({ deleted: 12, isFull: false })).toContain('room')
-  for (const deleted of [0, 12]) expect(tidyText({ deleted, isFull: true })).toContain('Free some')
+  // The full disk may be that of a server, where the device in the hand has nothing to do with it.
+  for (const deleted of [0, 12]) {
+    const text = tidyText({ deleted, isFull: true })
+    expect(text).toContain('Something else has to go')
+    expect(text).not.toContain('device')
+  }
 })

@@ -37,7 +37,9 @@ export function Stopped({ stop }: { stop: Stop }) {
     const isSure = await confirm({
       title: t('Delete old read articles?'),
       text: t(
-        'Everything that was read more than a week ago goes. Bookmarks, notes and the newest articles of each feed stay.',
+        isServer
+          ? 'What everybody on this server read more than a week ago goes, whatever they chose under Reading. Bookmarks, notes and the newest articles of each feed stay.'
+          : 'Everything that was read more than a week ago goes. Bookmarks, notes and the newest articles of each feed stay.',
       ),
       action: t('Delete'),
     })

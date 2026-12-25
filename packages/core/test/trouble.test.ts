@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { type Db, UserError, type Value } from '../src/index.ts'
 import { placeKey, stateKey } from '../src/places.ts'
 import { rescue } from '../src/rescue.ts'
@@ -228,6 +228,23 @@ async function bringBack(file: string) {
   const search = await client.call('articles.list', { query: 'lighthouse', limit: 200 })
   return { rescued, client, found: search.articles.length, db }
 }
+
+test('lets a backup read along again after it was alone with its database on a full disk', async () => {
+  const file = join(folder, 'alone.db')
+  // There is no place for what several programs share.
+  vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementationOnce(() => {
+    throw new Error('disk I/O error')
+  })
+  const db = openNodeDb(file)
+  expect(await db.all('PRAGMA locking_mode')).toEqual([{ locking_mode: 'exclusive' }])
+  expect(() => openNodeDb(file)).toThrow('locked')
+  await db.batch([{ sql: 'CREATE TABLE a (n INTEGER)' }, { sql: 'INSERT INTO a VALUES (1)' }])
+  const backup = openNodeDb(file)
+  expect(await backup.all('SELECT n FROM a')).toEqual([{ n: 1 }])
+  backup.close()
+  expect(await db.all('SELECT n FROM a')).toEqual([{ n: 1 }])
+  db.close()
+})
 
 test('brings everything back when only an index is damaged', async () => {
   const file = await broken(['articles_by_date', 'marks_by_article'])

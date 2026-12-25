@@ -27,10 +27,10 @@ export const limitText = ({ until = 0 }: Stop) =>
     time: clock(until),
   })
 
-/** What came of deleting old articles for more room. */
+/** What came of deleting old articles for more room, on this device or on the server. */
 export function tidyText({ deleted, isFull }: { deleted: number; isFull: boolean }): string {
   if (!isFull) return t('There is room for new articles again.')
   return deleted > 0
-    ? t('That was not enough. Free some space on the device too.')
-    : t('There was nothing to delete, or not even room for that. Free some space on the device.')
+    ? t('That was not enough. Something else has to go as well.')
+    : t('There was nothing to delete, or not even room for that. Something else has to go first.')
 }
