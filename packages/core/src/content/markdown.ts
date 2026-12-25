@@ -1,6 +1,6 @@
 import { marked } from 'marked'
 import { type Element, isBlock, type Node, parseContent } from './nodes.ts'
-import { excerpt } from './text.ts'
+import { excerpt, inLine } from './text.ts'
 
 /** Turns the safe node tree of an article into Markdown. */
 export const toMarkdown = (nodes: Node[]): string =>
@@ -21,7 +21,7 @@ function block(node: Node): string {
     case 'h2':
     case 'h3':
     case 'h4':
-      return `${'#'.repeat(Number(tag[1]))} ${line(children)}`
+      return `${'#'.repeat(Number(tag[1]))} ${oneLine(children)}`
     case 'ul':
     case 'ol':
       return list(node, 0)
@@ -53,24 +53,32 @@ function block(node: Node): string {
 /** Quotes and list items hold either text or whole paragraphs. */
 const mixed = (nodes: Node[]) => (nodes.some(isBlock) ? paragraphs(nodes) : line(nodes))
 
-const line = (nodes: Node[]) =>
+const line = (nodes: Node[]) => escapeStart(words(nodes))
+
+const words = (nodes: Node[]) =>
   nodes
     .map(inline)
     .join('')
-    .replace(/[ \t]+/g, ' ')
+    // Two spaces before the end of a line are its break.
+    .replace(/[ \t]+(?!\n)/g, ' ')
+    .replace(/\n /g, '\n')
     .trim()
 
+/** A heading or a cell is one line, whatever is in it. No list can begin in there. */
+const oneLine = (nodes: Node[]) => words(nodes).replace(/\s+/g, ' ')
+
 function inline(node: Node): string {
-  if (typeof node === 'string') return escapeText(node.replace(/\s+/g, ' '))
+  if (typeof node === 'string') return escapeSigns(node.replace(/\s+/g, ' '))
   const { tag, children } = node
   if (tag === 'br') return '  \n'
-  if (tag === 'img') return node.src ? `![${escapeText(node.alt ?? '')}](${address(node.src)})` : ''
+  if (tag === 'img')
+    return node.src ? `![${escapeSigns(node.alt ?? '')}](${address(node.src)})` : ''
   // Obsidian with Dataview runs code that begins with these signs.
   if (tag === 'code')
     return `\`${plain(children)
       .replace(/`/g, "'")
       .replace(/^(?=\$?=)/, ' ')}\``
-  const text = children.map(inline).join('')
+  const text = (tag === 'mfrac' ? inLine(node) : children).map(inline).join('')
   if (!text.trim()) return text
   if (tag === 'a') return node.href ? `[${text.trim()}](${address(node.href)})` : text
   const mark = { strong: '**', em: '*', s: '~~', mark: '==' }[tag as string]
@@ -80,11 +88,12 @@ function inline(node: Node): string {
 }
 
 function list(node: Element, depth: number): string {
-  let number = (node.start ?? 1) - 1
+  let number = node.start ?? 1
   return node.children
     .flatMap((item) => {
       if (typeof item === 'string') return []
-      const mark = node.tag === 'ol' ? `${++number}.` : '-'
+      const mark = node.tag === 'ol' ? `${number}.` : '-'
+      number += node.reversed ? -1 : 1
       const nested = item.children.filter(
         (child): child is Element =>
           typeof child === 'object' && (child.tag === 'ul' || child.tag === 'ol'),
@@ -112,8 +121,7 @@ function table(node: Element): string {
   return [show(head), `|${' --- |'.repeat(width)}`, ...body.map(show)].join('\n')
 }
 
-/** A cell is one line, whatever is in it. */
-const inCell = (nodes: Node[]) => line(apart(nodes)).replace(/\s+/g, ' ').replace(/\|/g, '\\|')
+const inCell = (nodes: Node[]) => oneLine(apart(nodes)).replace(/\|/g, '\\|')
 
 /** Keeps the words of two paragraphs or items apart where both have to stand in one line. */
 const apart = (nodes: Node[]): Node[] =>
@@ -139,7 +147,7 @@ function fence(text: string): string {
 const prefix = (text: string, mark: string) =>
   text
     .split('\n')
-    .map((part) => (mark + part).trimEnd())
+    .map((part) => (part ? mark + part : mark.trimEnd()))
     .join('\n')
 const address = (url: string) => (/[\s()<>]/.test(url) ? `<${url.replace(/[<>\n]/g, '')}>` : url)
 
@@ -161,9 +169,15 @@ export function firstLine(markdown: string): string {
 }
 
 /** Escapes only what would change the look, so the files stay pleasant to read. */
-export const escapeText = (text: string) =>
+export const escapeText = (text: string) => escapeStart(escapeSigns(text))
+
+/** The same for a text that does not begin a line, such as a title behind its #. */
+export const escapeSigns = (text: string) =>
   text
     .replace(/([\\`*_[\]])/g, '\\$1')
     .replace(/(\w)\\_(\w)/g, '$1_$2')
     .replace(/</g, '&lt;')
-    .replace(/^(\s*)(#{1,6}|[-+]|\d+\.)(\s)/, '$1\\$2$3')
+
+/** What would make a heading or a list out of a line. A backslash only works before a sign, and not before a number. */
+const escapeStart = (text: string) =>
+  text.replace(/^( *)(#{1,6}|[-+])(?=\s)/gm, '$1\\$2').replace(/^( *\d+)([.)])(?=\s)/gm, '$1\\$2')

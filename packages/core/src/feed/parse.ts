@@ -10,6 +10,7 @@ import {
   toText,
   withLinks,
 } from '../content/text.ts'
+import { playersOnlyIn } from '../content/whole.ts'
 import { hashId } from '../id.ts'
 import type { HubLinks } from './hub.ts'
 
@@ -238,6 +239,8 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
   const title = titleToLine(item.title ?? '') || excerpt(text, 90) || (url ? hostOf(url) : guid)
   const width = Number(item.image?.width)
   const photo = isIcon(item.image?.url, width) ? undefined : safeUrl(item.image?.url, base)
+  // The text of many podcasts has the player already.
+  const hasPlayer = playersOnlyIn(parseContent(item.player ?? '', url ?? base), nodes).length === 0
   return {
     guid,
     url,
@@ -245,7 +248,7 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
     title: title.toWellFormed(),
     // Some feeds send only a link that says "Comments".
     excerpt: isOnlyLink(nodes) ? '' : excerpt(teaser).toWellFormed(),
-    content: `${item.player ?? ''}${body}`.toWellFormed(),
+    content: (hasPlayer ? body : `${item.player}${body}`).toWellFormed(),
     text: text.toWellFormed(),
     author: toLine(item.author ?? '') || undefined,
     imageUrl: photo ?? firstImage(nodes),

@@ -1,5 +1,6 @@
 import { messageOf } from '@flugpost/app/data'
 import { number, t } from '@flugpost/app/language'
+import { store } from '@flugpost/app/store'
 import { toast } from '@flugpost/app/toast'
 import { ArrowLeft, ChevronDown, LoaderCircle, Search, X } from 'lucide-react'
 import {
@@ -505,6 +506,20 @@ export const soft = (address: string, eager?: boolean) =>
 /** Photos that do not exist. They take no room the next time, so nothing has to move up. */
 const missing = new Set<string>()
 
+/** How often the connection came back. */
+const returns = store(0)
+addEventListener('online', () => {
+  missing.clear()
+  returns.set((count) => count + 1)
+})
+
+/** Whether a picture could not be loaded. Once the connection is back, it gets another try. */
+export function useBroken(address: string | null | undefined): [boolean, () => void] {
+  const [broken, setBroken] = useState<string>()
+  const attempt = `${returns.use()} ${address}`
+  return [broken === attempt, () => setBroken(attempt)]
+}
+
 /** A photo from a feed. When it cannot be loaded it disappears instead of showing a broken picture. */
 export function Photo({
   src,
@@ -515,10 +530,8 @@ export function Photo({
   className?: string
   eager?: boolean
 }) {
-  const [broken, setBroken] = useState<string>()
-  // It may only have been the connection. Home stays as it is behind other pages, so it tries again when someone leaves it.
-  useEffect(() => () => void (navigator.onLine && setBroken(undefined)), [])
-  if (!src || broken === src || missing.has(src)) return null
+  const [isBroken, onBroken] = useBroken(src)
+  if (!src || isBroken || missing.has(src)) return null
   return (
     <img
       {...soft(photoFrom(src), eager)}
@@ -528,7 +541,7 @@ export function Photo({
       className={cx('photo', className)}
       onError={() => {
         if (navigator.onLine) missing.add(src)
-        setBroken(src)
+        onBroken()
       }}
     />
   )

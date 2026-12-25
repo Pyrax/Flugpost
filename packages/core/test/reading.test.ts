@@ -887,6 +887,12 @@ test('shows what was bookmarked last at the top, on every page of the list', asy
   const first = await list()
   expect(first.articles.map(({ title }) => title)).toEqual(['Oldest', 'New'])
   expect((await list(first.cursor)).articles.map(({ title }) => title)).toEqual(['Older'])
+
+  // Undoing puts a bookmark back where it was.
+  const id = first.articles[1]?.id ?? ''
+  const removed = await client.call('articles.mark', { ids: [id], bookmarked: false })
+  await client.call('articles.mark', { ids: [id], bookmarked: true, ...removed })
+  expect(await list()).toEqual(first)
 })
 
 test('no two folders have the same name, also after an import', async () => {

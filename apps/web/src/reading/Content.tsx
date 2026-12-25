@@ -26,7 +26,7 @@ const render = (nodes: Node[], options: Options): ReactNode =>
 const roomFor = (cell: Node[]) => (toText(cell).length > 30 ? 'sentence' : undefined)
 
 function renderElement(element: Element, options: Options): ReactNode {
-  const { tag, children, href, src, alt, title, lang, start, width, height } = element
+  const { tag, children, href, src, alt, title, lang, width, height, linethickness } = element
   const inside = render(children, options)
   switch (tag) {
     case 'a': {
@@ -63,7 +63,7 @@ function renderElement(element: Element, options: Options): ReactNode {
       return <hr />
     case 'ol':
       return (
-        <ol lang={lang} start={start}>
+        <ol lang={lang} start={element.start} reversed={element.reversed}>
           {inside}
         </ol>
       )
@@ -80,7 +80,7 @@ function renderElement(element: Element, options: Options): ReactNode {
         </td>
       )
     default:
-      return createElement(tag, lang ? { lang } : null, inside)
+      return createElement(tag, { lang, linethickness }, inside)
   }
 }
 
