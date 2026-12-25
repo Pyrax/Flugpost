@@ -82,11 +82,11 @@ export function useRules(kind: RuleKind) {
   }
   const describe = ({ name, spec, enabled }: Rule) => {
     const where = placesOf(spec)
+    // Most rules are named after their words. Saying them twice helps nobody.
+    const words = spec.terms.join(spec.match === 'all' ? ` ${t('and')} ` : ', ')
     const parts = [
       !enabled && t('Paused'),
-      // Most rules are named after their words. Saying them twice helps nobody.
-      spec.terms.join(', ') !== name &&
-        spec.terms.join(spec.match === 'all' ? ` ${t('and')} ` : ', '),
+      words !== name && words,
       where !== name && where,
       spec.question !== name && spec.question,
       kind === 'alert' && t('At most {n} a day', { n: spec.maxPerDay }),
