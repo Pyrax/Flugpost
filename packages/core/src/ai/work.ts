@@ -13,6 +13,7 @@ import { decide, decideOneByOne, unsure } from './decide.ts'
 import { isAboutText, isAsleep, isFromPhone, isResting, isSmall } from './device.ts'
 import { isForgotten } from './forgotten.ts'
 import { languageOf, speaks } from './language.ts'
+import { codeOfName } from './names.ts'
 import { hasBudget, nameOf } from './usage.ts'
 
 const day = 86_400_000
@@ -176,7 +177,9 @@ async function improveTexts(context: Context): Promise<void> {
   if (!model || (await isResting(context, model))) return
   const { ai } = await readSettings(db, userId)
   // Where nothing is wanted, nothing is noted either. Without the choices in here, the latest articles of such feeds
-  // would be read again every minute and stand before all others.
+  // would be read again every minute and stand before all others. The same goes for those that only have to be in the
+  // general language and say themselves that they are. A small model does not believe that, see below.
+  const code = isSmall(model) ? undefined : codeOfName(ai.language)
   const rows = await db.all<Omit<Job, 'choices'> & { feed: string; folder: string | null }>(
     `SELECT a.id, a.title, a.excerpt, substr(a.content, 1, 12000) AS content, coalesce(a.lang, f.lang) AS lang, a.edited_at AS editedAt, s.options AS feed,
       d.options AS folder, CASE WHEN EXISTS (SELECT 1 FROM subscriptions o WHERE o.feed_id = a.feed_id AND o.user_id <> s.user_id
@@ -185,7 +188,8 @@ async function improveTexts(context: Context): Promise<void> {
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN ai_texts t ON t.user_id = s.user_id AND t.article_id = a.id
       WHERE (t.article_id IS NULL OR (${isForgotten('t')} AND t.hidden = 0 AND ${isSettling})) AND ${mayLeave('a', 's.user_id')} AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0 AND a.fetched_at > ? AND a.published_at > ?
-        AND (${chosen('titles')} <> 'never' OR ${chosen('summaries')} OR ${chosen('language')} <> '')
+        AND (${chosen('titles')} <> 'never' OR ${chosen('summaries')} OR ${chosen('language')} NOT IN ('',
+          iif(substr(replace(lower(coalesce(a.lang, f.lang)), '_', '-') || '-', 1, 3) = ? || '-', ?, '')))
       ORDER BY a.published_at DESC LIMIT ?`,
     [
       userId,
@@ -193,6 +197,8 @@ async function improveTexts(context: Context): Promise<void> {
       now() - 3 * day,
       ai.titles,
       Number(ai.summaries),
+      ai.language,
+      code ?? null,
       ai.language,
       portion * 4,
     ],

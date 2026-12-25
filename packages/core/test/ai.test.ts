@@ -171,6 +171,27 @@ test('finds the one feed whose titles it should write behind a hundred others', 
   expect(bodies).toHaveLength(1)
 })
 
+test('finds the one article to translate behind a hundred in the wanted language', async () => {
+  const { client, engine, bodies, pages } = await withAi(({ messages }) => {
+    const [{ id }] = JSON.parse(messages[1].content)
+    return JSON.stringify([{ id, title: 'The harbour is closed', summary: 'Until May.' }])
+  }, [])
+  const add = (name: string, items: Item[], language: string) => {
+    const url = `https://${name}.example/feed`
+    pages[url] = rss(name, items, `<language>${language}</language>`)
+    return client.call('feeds.add', { url })
+  }
+  const many = Array.from({ length: 100 }, (_, n) => ({ title: `Goal number ${n}` }))
+  await add('beta', many, 'en_GB')
+  const { id } = await add('gamma', [{ title: 'Der Hafen ist zu', age: 5 }], 'de')
+  const ai = { titles: 'never', language: 'English' } as const
+  await client.call('settings.update', { ai, digests: { daily: false } })
+  await engine.tick()
+  const { articles } = await client.call('articles.list', { feedId: id })
+  expect(articles.map(({ title }) => title)).toEqual(['The harbour is closed'])
+  expect(bodies).toHaveLength(1)
+})
+
 test('lets the screens rest when the AI keeps all titles', async () => {
   const { client, engine, bodies } = await withAi(() => '[]')
   await client.call('settings.update', { digests: { daily: false } })
