@@ -19,7 +19,7 @@ The packages for Android and Linux take minutes to build. GitHub builds and meas
 | Files that import each other    | none                                             | [biome.json](../biome.json)                 |
 | Unused files, exports, packages | none                                             | [knip.json](../knip.json)                   |
 | Duplicated lines                | 0.5 %                                            | [.jscpd.json](../.jscpd.json)               |
-| Size of each app                | about a tenth above its size on 25 December 2026 | [scripts/measure.ts](../scripts/measure.ts) |
+| Size of each app                | up to a tenth above its size on 25 December 2026 | [scripts/measure.ts](../scripts/measure.ts) |
 
 Complexity is [cognitive complexity](https://redirect.sonarsource.com/doc/cognitive-complexity.html): every branch and loop counts, and counts more the deeper it is nested. Lines are lines of code: Biome leaves out text between tags, comments and long strings, so a file or a screen can look longer than its number. Tests may be as long and complex as they like. No other file has an exception, and a `biome-ignore` comment for one of these limits fails too. Rust and Kotlin are few lines so far and only checked for copies.
 

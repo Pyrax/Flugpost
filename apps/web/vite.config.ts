@@ -100,8 +100,8 @@ const demo = (): Plugin => ({
 })
 
 /**
- * The pictures of the themes are AVIF, which takes half the space of WebP. The app for Linux runs in the WebKit of
- * Ubuntu, which is built without it and would show nothing. So it gets the same pictures as WebP.
+ * The backgrounds of the themes are AVIF, which takes half the space of WebP. The app for Linux runs in the WebKit of
+ * Ubuntu, which is built without it and would show nothing. So it gets the WebP files beside them.
  */
 const pictures =
   process.env.TAURI_ENV_PLATFORM === 'linux'

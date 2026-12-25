@@ -12,7 +12,7 @@ import { gzipSync } from 'node:zlib'
 const sizes = {
   webStart: 180,
   webAll: 3_200,
-  apk: 28_000,
+  apk: 17_300,
   deb: 9_500,
   appImage: 95_000,
 }

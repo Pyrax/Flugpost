@@ -43,7 +43,7 @@ apps/desktop      Tauri around the web app, for Linux, Android and iPhones
 
 **Themes are layouts.** A theme in `apps/web/src/themes` decides how Home looks, not only its colors. The rest of the app is built from shared parts.
 
-**Pictures of the themes are there twice.** AVIF takes half the space of WebP for the same look, and all common browsers show it. The WebKit of Ubuntu does not, and the Linux app runs in it, so only this app gets WebP. [`vite.config.ts`](../apps/web/vite.config.ts) chooses, and a test fails when one of the two is missing. In GNOME Web on Ubuntu, which has the same WebKit, the web app is without these pictures.
+**Backgrounds of the themes are there twice.** AVIF takes half the space of WebP for the same look, and all common browsers show it. The WebKit of Ubuntu does not, and the Linux app runs in it, so only this app gets them as WebP. [`vite.config.ts`](../apps/web/vite.config.ts) chooses, and a test fails when one of the two is missing. In GNOME Web on Ubuntu, which has the same WebKit, the web app is without these pictures.
 
 ## Online demo
 
@@ -69,11 +69,11 @@ Both apps offer Google Drive, Dropbox and OneDrive only when they were built wit
 You need [Rust, the Android SDK, its NDK](https://tauri.app/start/prerequisites/#android) and Java 21, or start the workflow "Android" on GitHub and download the result.
 
 ```sh
-rustup target add aarch64-linux-android armv7-linux-androideabi
+rustup target add aarch64-linux-android
 pnpm --filter @flugpost/desktop android     # .apk, in src-tauri/gen/android/app/build/outputs
 ```
 
-It is the web app in a window of its own, with the engine and a database on the phone. What Android adds is in [a few Kotlin files](../apps/desktop/src-tauri/gen/android/app/src/main/java/io/github/pyrax/flugpost):
+The app runs on phones with a 64-bit system, from Android 8 on. It is the web app in a window of its own, with the engine and a database on the phone. What Android adds is in [a few Kotlin files](../apps/desktop/src-tauri/gen/android/app/src/main/java/io/github/pyrax/flugpost):
 
 - `MainActivity.kt` is the window. It tells the page how much the bars of Android cover, and shows the start picture until there is something to read.
 - `Phone.kt` answers the page: notifications, voices, folders and files, and passing something on to other apps. The other side of it is [`phone.ts`](../apps/web/src/client/phone.ts). A new command also needs its name in [`build.rs`](../apps/desktop/src-tauri/build.rs).
