@@ -16,6 +16,7 @@
   "bundle": {
     "active": true,
     "targets": ["deb", "rpm", "appimage"],
+    "publisher": "Flugpost",
     "category": "News",
     "shortDescription": "Your news by airmail",
     "longDescription": "An open-source RSS reader with summaries, alerts and an AI of your choice.",
