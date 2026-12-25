@@ -1,7 +1,7 @@
-import type { System } from './context.ts'
+import { type System, UserError } from './context.ts'
 import { chunk, type Db, first, marks } from './db.ts'
 import { isPage, pageMark } from './feed/page.ts'
-import { type Http, type HttpOptions, isAtHome, wantsFeed } from './http.ts'
+import { type Http, type HttpOptions, isAtHome, isUntrusted, wantsFeed } from './http.ts'
 import { troubleKey } from './settings.ts'
 
 const day = 86_400_000
@@ -9,6 +9,11 @@ const glance: HttpOptions = { method: 'HEAD', onlyStart: true, maxBytes: 1000, t
 
 /** The feeds that got no answer because there was no network, until it is back. */
 export const cutOff = new WeakMap<Db, Set<string>>()
+
+/** How many answers have come from the internet. Whoever still waits for one sees that there is a network. */
+const answers = new WeakMap<Db, number>()
+const countAnswers = (db: Db) => answers.get(db) ?? 0
+export const noteAnswer = (db: Db) => void answers.set(db, countAnswers(db) + 1)
 
 /**
  * Whether the network is still there after some websites, or a mail server, gave no answer. They may be gone, or this
@@ -20,6 +25,7 @@ export async function isOnline(
   silent: Set<string | undefined>,
 ): Promise<boolean | undefined> {
   const sign = await askLast(system, silent)
+  if (sign === 'feed') noteAnswer(system.db)
   return sign && sign === 'feed'
 }
 
@@ -35,6 +41,80 @@ export async function isHeldUp(system: System, url: string): Promise<boolean> {
 
 export const signInFirst =
   'This network wants you to sign in first. Open any website in the browser to do so.'
+
+const offline = {
+  device: 'This device is offline. Your feeds load again as soon as it is back online.',
+  server:
+    'Your server has no connection to the internet. Your feeds load again as soon as it is back online.',
+}
+
+/** The part of an address that belongs to one website, or less, such as "co.uk". */
+const siteIn = (url: string) => hostIn(url)?.split('.').slice(-2).join('.')
+
+/**
+ * What to tell someone who waits for `visits` when the network is to blame, and null when it is not. Each website can
+ * take 20 seconds until it counts as silent, so after a moment without any answer some others are asked. Undefined when
+ * nobody can say it, such as when nothing was asked and so nothing has failed.
+ */
+export async function troubleDuring(
+  system: System,
+  visits: Promise<unknown>,
+  hasFailed: () => Promise<boolean>,
+): Promise<string | null | undefined> {
+  const { db, http, host } = system
+  const before = countAnswers(db)
+  const isDone = await Promise.race([
+    visits.then(
+      () => true,
+      () => true,
+    ),
+    new Promise<false>((done) => setTimeout(done, 3000, false)),
+  ])
+  if (countAnswers(db) > before) return null
+  if (isDone && !(await hasFailed())) return undefined
+  const others = await latestOf(system)
+  const [first] = others
+  // One alone may be gone itself.
+  if (!first || others.length < 2) return undefined
+  const [sign, ...signs] = await Promise.all([
+    askInTheOpen(http, new URL(first.fetch_url).hostname),
+    ...others.map((row) => lookAt(http, row, 6000)),
+  ])
+  if (countAnswers(db) > before || signs.includes('feed')) return null
+  if (signs.includes('page') || sign === 'page') return signInFirst
+  return sign && offline[host.kind === 'server' ? 'server' : 'device']
+}
+
+/** Three websites that have answered last. A feed that had failed for days by then says nothing about the network. */
+async function latestOf({ db, now }: System): Promise<Witness[]> {
+  const rows = await db.all<Witness & { fetched_at: number }>(
+    `SELECT url, fetch_url, fetched_at FROM feeds WHERE mail IS NULL AND fetched_at <= ? AND url NOT LIKE '%${pageMark}'
+      ORDER BY fetched_at DESC LIMIT 200`,
+    [now()],
+  )
+  const known = rows.filter((row) => !isAtHome(row.fetch_url))
+  const recent = known.filter((row) => row.fetched_at > (known[0]?.fetched_at ?? 0) - 2 * day)
+  const sites = Map.groupBy(recent, (row) => siteIn(row.fetch_url))
+  return [...sites.values()].flatMap(([row]) => row ?? []).slice(0, 3)
+}
+
+/**
+ * No network can put its page in the place of an encrypted website, so in a hotel most of them just give no answer. But
+ * its page comes when one of them is asked without encryption. Undefined when something else is wrong, such as the clock.
+ */
+async function askInTheOpen(http: Http, host: string): Promise<Sign | undefined> {
+  try {
+    const { url } = await http(`http://${host}/`, { ...glance, timeout: 6000 })
+    // The website itself leads to its encrypted page.
+    return url.startsWith('https:') && siteIn(url) === siteIn(`https://${host}`)
+      ? undefined
+      : 'page'
+  } catch (error) {
+    // Many networks lead to an address of their own.
+    if (error instanceof UserError) return 'page'
+    return isUntrusted(error) ? undefined : 'silent'
+  }
+}
 
 async function askLast(
   { db, http, now }: System,
@@ -93,9 +173,13 @@ interface Witness {
 /** What comes where a feed was the last time. A web page in its place belongs to the network, see `isHeldUp`. */
 type Sign = 'feed' | 'page' | 'silent'
 
-async function lookAt(http: Http, { url, fetch_url }: Witness): Promise<Sign> {
+async function lookAt(
+  http: Http,
+  { url, fetch_url }: Witness,
+  timeout = glance.timeout,
+): Promise<Sign> {
   // Asked like at any other visit. Open RSS has a page for everyone else.
-  const look = { ...glance, headers: wantsFeed(fetch_url) }
+  const look = { ...glance, timeout, headers: wantsFeed(fetch_url) }
   try {
     const { ok, headers } = await http(fetch_url, look)
     if (!ok || isPage(url) || !headers.get('content-type')?.includes('html')) return 'feed'

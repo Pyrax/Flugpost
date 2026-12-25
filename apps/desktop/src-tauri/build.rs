@@ -23,6 +23,7 @@ fn main() {
             "read_file",
             "write_file",
             "pick_files",
+            "take_file",
             "save_file",
             "ai_look",
             "ai_load",

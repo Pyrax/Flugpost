@@ -156,8 +156,8 @@ test('whoever checks their feeds while such a round breaks off hears that nothin
   await new Promise((resolve) => setTimeout(resolve, 20))
   lost.reject(new Error('ENOTFOUND'))
   expect((await checking).broken).toHaveLength(names.length)
-  // After some without an answer, the others are not asked any more.
-  expect(requests.length).toBeLessThan(25)
+  // After some without an answer, the others are not asked any more. A few are asked twice, to see if there is a network.
+  expect(requests.length).toBeLessThan(names.length)
   await round
 })
 
