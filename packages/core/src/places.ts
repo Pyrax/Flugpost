@@ -144,14 +144,15 @@ export async function syncState(context: Context): Promise<SyncState> {
 
 /**
  * Who is at the address of a place, asked without the password. In a strange network, that can be another device or the
- * network itself, and then its no says nothing about the password. Undefined when nobody there wants a password.
+ * network itself, and then its no says nothing about the password. Undefined without a clear answer, such as when nobody
+ * is there or it is busy.
  */
 export async function whoAnswers({ http }: System, place: Place): Promise<string | undefined> {
   if (!('url' in place)) return undefined
-  const [method, path] =
+  const [method, path, clear] =
     place.kind === 'server'
-      ? (['POST', '/api/call/sync.exchange'] as const)
-      : (['PROPFIND', '/'] as const)
+      ? (['POST', '/api/call/sync.exchange', [401]] as const)
+      : (['PROPFIND', '/', [207, 401, 403]] as const)
   const glance = { own: true, onlyStart: true, maxBytes: 1000, timeout: 10_000 }
   try {
     const { status, headers } = await http(place.url.replace(/\/+$/, '') + path, {
@@ -159,7 +160,7 @@ export async function whoAnswers({ http }: System, place: Place): Promise<string
       method,
       headers: { Depth: '0' },
     })
-    if (![207, 401, 403].includes(status)) return undefined
+    if (!clear.some((one) => one === status)) return undefined
     const realm = /realm="?([^",]*)/i.exec(headers.get('www-authenticate') ?? '')?.[1] ?? ''
     return `${status} ${realm}`
   } catch {

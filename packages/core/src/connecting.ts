@@ -133,16 +133,19 @@ export async function syncIfDue(context: Context, pause = 5 * minute): Promise<v
   const open = await readOpen(context)
   if (open?.code && context.now() < open.until)
     await finishCloud(context, open.kind, undefined, true).catch(() => {})
-  const place = await readPlace(context)
-  if (!place) return
-  const { at = 0, signedOut, refusals } = (await readStatus(context)) ?? {}
-  const isRefused = signedOut || refusals
-  // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
-  const every = isRefused ? day : pause
-  // A time that lies ahead is from a clock that was wrong for a moment.
-  if (Math.abs(context.now() - at) >= every) return void (await syncNow(context, false))
-  const met = isRefused && (await meet(context, place, pause, refusals))
-  if (met) await syncNow(context, true, met)
+  // In turn, so that a pull to refresh does not send a password again that is being refused at this moment.
+  await inTurn(context, 'due', async () => {
+    const place = await readPlace(context)
+    if (!place) return
+    const { at = 0, signedOut, refusals } = (await readStatus(context)) ?? {}
+    const isRefused = signedOut || refusals
+    // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
+    const every = isRefused ? day : pause
+    // A time that lies ahead is from a clock that was wrong for a moment.
+    if (Math.abs(context.now() - at) >= every) return syncNow(context, false)
+    const met = isRefused && (await meet(context, place, pause, refusals))
+    if (met) return syncNow(context, true, met)
+  })
 }
 
 /** A sign-in that is not finished yet. */

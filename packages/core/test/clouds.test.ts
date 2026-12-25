@@ -463,7 +463,7 @@ async function away() {
     return got
   }
   const state = () => client.call('sync.state', {})
-  return { storage, world, client, wait, state, looks: () => looks }
+  return { storage, world, client, engine, pass, wait, state, looks: () => looks, got: () => got }
 }
 interface Stranger {
   status: number
@@ -514,6 +514,20 @@ test('syncs again soon after a strange network came in the middle of a round', a
   expect(await state()).toMatchObject({ signedOut: undefined, error: undefined })
 })
 
+test('syncs again soon when the network changes in the round that began at home', async () => {
+  const { world, client, wait, state } = await away()
+  await wait(6)
+  world.stranger = printer
+  await wait(60)
+  await client.call('settings.update', { theme: 'station' })
+  world.stranger = { ...printer, since: 'PUT' }
+  expect(await wait(5)).toEqual(['storage', 'stranger'])
+  expect(await state()).toMatchObject({ signedOut: true })
+  world.stranger = undefined
+  await wait(5)
+  expect(await state()).toMatchObject({ signedOut: undefined, error: undefined })
+})
+
 test('sends a wrong password to its own storage once a day, wherever the phone was meanwhile', async () => {
   const { storage, world, wait, state, looks } = await away()
   storage.password = 'another one'
@@ -522,17 +536,43 @@ test('sends a wrong password to its own storage once a day, wherever the phone w
   // It only looks who is there, and not more often than it would sync.
   expect(await wait(3 * 60)).toEqual([])
   expect(looks()).toBeLessThanOrEqual(36)
-  const others = [printer, { status: 403 }, { status: 404 }, { status: 429 }, { status: 503 }]
+  const others: Stranger[] = [
+    printer,
+    ...[403, 404, 429, 503].map((status) => ({ status })),
+    { status: 404, unasked: 401 },
+    { status: 500, unasked: 403 },
+  ]
   for (const stranger of [...others, ...others]) {
     world.stranger = stranger
     await wait(20)
     world.stranger = undefined
     expect(await wait(20)).toEqual([])
   }
-  // 9 hours and 46 minutes have passed since the first time.
-  expect(await wait(14 * 60)).toEqual([])
+  // 12 hours and 26 minutes have passed since the first time.
+  expect(await wait(11 * 60 + 20)).toEqual([])
   expect((await wait(20)).length).toBe(1)
   expect(await wait(day - 60)).toEqual([])
+})
+
+test('a pull to refresh does not send a wrong password again while the storage takes its time', async () => {
+  const { storage, client, engine, pass, wait, got } = await away()
+  expect(await wait(1)).toEqual([])
+  storage.password = 'another one'
+  let goOn = () => {}
+  storage.pause = new Promise((resolve) => {
+    goOn = resolve
+  })
+  pass(6)
+  const work = engine.tick()
+  await expect.poll(() => got()).toEqual(['storage'])
+  for (let pull = 0; pull < 3; pull++) {
+    pass(1)
+    await client.call('feeds.refresh', {})
+  }
+  goOn()
+  await work
+  await client.call('sync.now', { isAsked: false })
+  expect(got()).toEqual(['storage'])
 })
 
 test('a storage that is busy after a wrong password does not get it again soon', async () => {
@@ -545,11 +585,14 @@ test('a storage that is busy after a wrong password does not get it again soon',
 })
 
 test('sends a wrong password once a day also while the internet is gone', async () => {
-  const { storage, world, wait } = await away()
+  const { storage, world, client, wait, got } = await away()
   await wait(6)
   world.isInternetGone = true
   storage.password = 'another one'
   expect(await wait(3 * 60)).toEqual(['storage'])
+  // The app on a computer also does this when someone turns to another window.
+  await client.call('sync.now', { isAsked: false })
+  expect(got()).toEqual(['storage'])
 })
 
 /** Two devices that share a storage, and a round on each of them that sees what the other one did. */

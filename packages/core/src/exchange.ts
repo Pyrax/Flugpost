@@ -36,7 +36,7 @@ export interface Round<Kind extends Place = Place> {
   isWanted: () => Promise<boolean>
   /** Whether it also tries again what has failed before, such as when a person waits for it. */
   isAsked?: boolean
-  /** Who was there just before it, see `whoAnswers`. */
+  /** Who was there just before it, see `whoAnswers`, until it lets the device in. */
   met?: string
 }
 
@@ -58,18 +58,19 @@ export async function keepProgress({ context, place, before }: Round, progress: 
  * Gives what is new here and takes what is new elsewhere. Returns what the next time has to know. What went wrong is a
  * part of that, because the rest of the round still counts.
  */
-export async function exchange({ place, ...round }: Round): Promise<Progress> {
-  const at = round.context.now()
+export async function exchange(round: Round): Promise<Progress> {
+  const { context, place } = round
+  const at = context.now()
   try {
     return {
       at,
       ...(place.kind === 'server'
-        ? await exchangeWithServer({ place, ...round })
-        : await exchangeFiles({ place, ...round })),
+        ? await exchangeWithServer(Object.assign(round, { place }))
+        : await exchangeFiles(Object.assign(round, { place }))),
     }
   } catch (error) {
     const { told, prints, seen, failed } = round.before
-    return { at, told, prints, seen, failed, ...(await troubleOf({ place, ...round }, error)) }
+    return { at, told, prints, seen, failed, ...(await troubleOf(round, error)) }
   }
 }
 
@@ -96,8 +97,10 @@ type FilePlace = Exclude<Place, { kind: 'server' }>
 
 async function troubleOf(round: Round, error: unknown): Promise<Problem> {
   const { context, place, before, met } = round
-  if (!(error instanceof UserError && 'url' in place)) return problemOf(place, error)
-  let refusals: Problem['refusals']
+  // When someone new gave no clear answer after all, the others have still refused.
+  let refusals = met ? before.refusals : undefined
+  if (!(error instanceof UserError && 'url' in place))
+    return { ...problemOf(place, error), refusals }
   if (error instanceof SignedOutError) {
     refusals = { ...before.refusals }
     // At once, because the device may be in another network soon.
@@ -131,6 +134,7 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
     const names = new Set([...(told?.names ?? []), ...namesOf(recent)])
     const ask = async (input: Sent) => {
       const text = read(await askServer(context, place, input))
+      round.met = undefined
       const answer: Answer = check(text)
       const { wanted, more = [], names: known = [] } = text as Partial<Answer>
       if (await isWanted()) await bringIn(context, answer)
@@ -201,6 +205,7 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   const files = (await folder.list()).filter(({ name }) =>
     /^flugpost(-[a-z0-9]+)?\.json$/.test(name),
   )
+  round.met = undefined
   const arrived = await readFiles(round, folder, files)
   if (!arrived) return {}
   const { own, names, state } = arrived

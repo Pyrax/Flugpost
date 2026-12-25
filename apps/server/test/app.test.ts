@@ -223,7 +223,7 @@ it.each([
 })
 
 it('is found again soon after another device had its address, but not by a phone without a key', async () => {
-  let [now, isAway] = [Date.now(), false]
+  let [now, away] = [Date.now(), 0]
   const { app, post, cookieOf } = await open(undefined, () => now)
   const owner = cookieOf(await post('/api/setup', { name: 'Ada', password }))
   const { code } = await (await post('/api/call/accounts.pairPhone', {}, owner)).json()
@@ -234,7 +234,7 @@ it('is found again soon after another device had its address, but not by a phone
     http: httpOver(async (url, init) => {
       keys.push(new Headers(init.headers).get('authorization'))
       const headers = { 'WWW-Authenticate': 'Basic realm="Printer"' }
-      return isAway ? new Response('', { status: 401, headers }) : app.request(url, init)
+      return away ? new Response('', { status: away, headers }) : app.request(url, init)
     }),
     host: { kind: 'phone', fetch },
   })
@@ -249,15 +249,19 @@ it('is found again soon after another device had its address, but not by a phone
     const { signedOut = false } = await client.call('sync.state', {})
     return { signedOut, tries: keys.filter(Boolean).length }
   }
-  isAway = true
+  away = 401
   expect(await wait(60)).toEqual({ signedOut: true, tries: 1 })
-  isAway = false
+  away = 0
   expect(await wait(5)).toMatchObject({ signedOut: false })
 
   const devices = await (await post('/api/call/accounts.devices', {}, owner)).json()
   const { id } = devices.find(({ kind }: { kind: string }) => kind === 'device')
   expect((await post('/api/call/accounts.removeDevice', { id }, owner)).status).toBe(200)
   expect(await wait(3 * 60)).toEqual({ signedOut: true, tries: 1 })
+  away = 403
+  expect(await wait(60)).toEqual({ signedOut: true, tries: 0 })
+  away = 0
+  expect(await wait(60)).toEqual({ signedOut: true, tries: 0 })
 })
 
 describe('keys and MCP', () => {
