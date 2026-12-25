@@ -192,8 +192,8 @@
   }
 }
 
-/* The last entry of a list can be reached above the bar of the voice. */
-.app:has(> .speech) .list > .pane-scroll {
+/* The last entry of a list can be reached above the bar of the voice, and so can the field of the assistant. */
+.app:has(> .speech) :is(.list > .pane-scroll, .page-fill) {
   padding-bottom: 5rem;
 }
 
@@ -344,6 +344,8 @@ body:has([data-kind="welcome"]) .toasts {
   :root[data-buttons] .app[data-alone="text"] .reader {
     border-bottom: var(--inset-bottom) solid var(--bg);
   }
+  /* No tabs are below it there. */
+  :root[data-keyboard] .speech,
   .app[data-alone="text"] > .speech {
     inset-block-end: calc(0.75rem + var(--inset-bottom));
   }
