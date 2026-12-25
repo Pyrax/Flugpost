@@ -287,6 +287,10 @@ test('reads what was made to keep the app busy at once', () => {
   expect(continueTeaser(parseContent(line), accents).rest).toHaveLength(1)
   // An AI that gets stuck repeats itself until its answer is full.
   expect(toText(fromMarkdown(`${'- '.repeat(5000)}so`))).toMatch(/^- .* so$/)
+  // Each list looked through all those in it to find out where the line below belongs.
+  for (const signs of ['- ', '* - ', '> - ', '12. '])
+    expect(toText(fromMarkdown(`${signs.repeat(5000)}so\nThe end.`))).toMatch(/ so The end\.$/)
+  expect(toHtml(fromMarkdown('- '.repeat(5000)))).toBe('<hr>')
   for (const signs of ['- ', '1. ', '**a **a x', '：-'])
     expect(toText(fromMarkdown(withoutEndless(`- ${signs.repeat(100_000)}\n\nThe end.`)))).toMatch(
       /The end\.$/,
