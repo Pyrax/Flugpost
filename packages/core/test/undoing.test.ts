@@ -312,6 +312,40 @@ test('undoes several changes one by one or all at once', async () => {
   expect(await state(client)).toEqual(before)
 })
 
+test('tells apart what was marked in one answer', async () => {
+  const { client, ids, change } = await withAssistant()
+  const { Alpha, Gamma, 'Alpha One': one = '', 'Alpha Two': two = '' } = ids
+  const before = await state(client)
+  const unread = async () => (await client.call('feeds.list', {})).feeds.map(({ unread }) => unread)
+  expect(await unread()).toEqual([2, 1, 2])
+  const { chatId, all } = await change(
+    ['articles.markAllRead', { feedId: Alpha }],
+    ['articles.markAllRead', { feedId: Gamma }],
+  )
+  expect(await unread()).toEqual([0, 1, 0])
+  await client.call('chat.undo', { chatId, steps: all.slice(0, 1) })
+  expect(await unread()).toEqual([2, 1, 0])
+  await client.call('chat.undo', { chatId, steps: all.slice(1) })
+  expect(await state(client)).toEqual(before)
+
+  // All but one of them, and one that is unread again after it was read.
+  for (const runs of [
+    [
+      ['articles.markAllRead', { feedId: Alpha }],
+      ['articles.mark', { ids: [one], read: false }],
+    ],
+    [
+      ['articles.mark', { ids: [one, two], read: true }],
+      ['articles.mark', { ids: [one], read: false }],
+      ['articles.mark', { ids: [one], read: true }],
+    ],
+  ] satisfies Run[][]) {
+    const { chatId, all } = await change(...runs)
+    expect(await client.call('chat.undo', { chatId, steps: all })).toEqual({ isWhole: true })
+    expect(await state(client)).toEqual(before)
+  }
+})
+
 test('offers no way back where there is none, and only to the person whose chat it is', async () => {
   const { client, engine, ids, change } = await withAssistant()
   const nothing = await change(

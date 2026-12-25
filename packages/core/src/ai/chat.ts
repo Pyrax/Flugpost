@@ -22,7 +22,7 @@ import {
   readOnce,
 } from './permission.ts'
 import { clockOf, shorten } from './results.ts'
-import { bringBack, type Change, type Undone, watch } from './undoing.ts'
+import { bringBack, type Change, type Marked, type Undone, watch } from './undoing.ts'
 
 type Stored = Message & {
   pending?: Pending[]
@@ -337,6 +337,7 @@ export async function undo(
   const stored = await readStored(context, chatId)
   if (stored.length === 0) throw new UserError(noChat, 404)
   const chosen = stored.filter(({ id }) => steps.includes(id))
+  const marked: Marked = new Map()
   let count = 0
   let isWhole = true
   let problem: UserError | undefined
@@ -344,7 +345,7 @@ export async function undo(
   for (const { id, createdAt, changes, ...message } of chosen.reverse()) {
     if (!changes) continue
     try {
-      const undone = await bringBack(context, registry, changes)
+      const undone = await bringBack(context, registry, changes, marked)
       if (!undone) throw new UserError('This has changed again since then, so it stays as it is.')
       await context.db.run('UPDATE chat_messages SET content = ? WHERE id = ?', [
         JSON.stringify({ ...message, undone }),
@@ -379,12 +380,14 @@ async function settle(
     id,
   ])
   const typed = typedIn(stored)
-  for (const call of message.calls ?? []) {
+  for (const [index, call] of (message.calls ?? []).entries()) {
     const isAsked = pending.some(({ callId }) => callId === call.id)
+    // Two lists that were marked as read are told apart by their time, and a fast computer does both in the same moment.
+    const later = { ...context, now: () => context.now() + index }
     const answer =
       isAsked && !allowed.includes(call.id)
         ? refuse(call, saidNo)
-        : await execute(context, registry, call, typed, isAsked)
+        : await execute(later, registry, call, typed, isAsked)
     await append(context, chatId, answer)
   }
   context.changed('chats')

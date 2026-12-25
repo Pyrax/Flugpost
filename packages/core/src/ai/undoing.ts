@@ -232,7 +232,7 @@ function moving(id: string, folderId: unknown, folders: Things): Step {
 function changing({ kind, id }: Change, fields: Fields, folders: Things): Step[] {
   const { aside, folderId, read, bookmarkedAt, note, original, ...others } = fields
   const steps: (Step | false)[] = [
-    read !== undefined && ['articles.mark', { ids: [id], read: JSON.parse(`${read}`)[0] === 1 }],
+    read !== undefined && ['articles.mark', { ids: [id], read: markOf(read)[0] === 1 }],
     bookmarkedAt !== undefined && [
       'articles.mark',
       { ids: [id], bookmarked: bookmarkedAt !== null, bookmarkedAt: bookmarkedAt ?? undefined },
@@ -265,11 +265,20 @@ const joined = (steps: Step[]): Step[] =>
 const turnOf = ({ kind, before, after }: Change) =>
   kind !== 'folders' || (before && after) ? 1 : after ? 2 : 0
 
+/**
+ * How articles were marked before the steps that are undone already, by their ids. They have a new time since then, and
+ * the step before those must not take that for a choice of the person: an article that was left out of "all read" would
+ * end up as the only one that is read.
+ */
+export type Marked = Map<string, unknown>
+const markOf = (read: unknown): number[] => JSON.parse(`${read}`)
+
 /** Says how much of it is as it was before. Nothing, when all of it has changed again. */
 export async function bringBack(
   context: Context,
   registry: Registry,
   changes: Change[],
+  marked: Marked,
 ): Promise<Undone | undefined> {
   const run = async (name: string, input: Fields) => registry[name]?.run(context, input)
   let back = 0
@@ -279,12 +288,14 @@ export async function bringBack(
     const { ids } = (await run('articles.markAllRead', { undo: Number(only.id) })) as {
       ids: string[]
     }
-    back = ids.length
+    const others = [...marked].flatMap(([id, read]) => (`${markOf(read)[1]}` === only.id ? id : []))
+    if (others.length > 0) await run('articles.mark', { ids: others, read: false })
+    back = ids.length + others.length
     left = Number(only.after?.count) - back
   } else
     for (const turn of [0, 1, 2]) {
       const some = changes.filter((change) => turnOf(change) === turn)
-      const counted = await inTurn(context, registry, some)
+      const counted = await inTurn(context, registry, some, marked)
       back += counted.back
       left += counted.left
       for (const step of joined(counted.steps)) await run(...step)
@@ -312,7 +323,7 @@ function unchangedSince(
   return { fields: Object.fromEntries(mine), left: others.length - mine.length }
 }
 
-async function inTurn(context: Context, registry: Registry, some: Change[]) {
+async function inTurn(context: Context, registry: Registry, some: Change[], marked: Marked) {
   const counted = { back: 0, left: 0, steps: [] as Step[] }
   if (some.length === 0) return counted
   const ids = some.map(({ id }) => id)
@@ -320,6 +331,7 @@ async function inTurn(context: Context, registry: Registry, some: Change[]) {
   for (const kind of new Set<Kind>([...some.map(({ kind }) => kind), 'folders']))
     now.set(kind, await look(context, registry, kind, ids))
   const folders = now.get('folders') as Things
+  for (const [id, read] of marked) Object.assign(now.get('articles')?.get(id) ?? {}, { read })
   for (const change of some) {
     const { kind, id, before, after } = change
     const is = now.get(kind)?.get(id)
@@ -328,6 +340,7 @@ async function inTurn(context: Context, registry: Registry, some: Change[]) {
       counted.left += left
       counted.back += Object.keys(before).length - left
       counted.steps.push(...changing(change, fields, folders))
+      if (fields.read) marked.set(id, fields.read)
       continue
     }
     // It is back or gone already, by hand.
