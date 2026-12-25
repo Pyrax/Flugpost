@@ -1,4 +1,4 @@
-import { chatPanel, closeChat, openChat } from '@flugpost/app/chat'
+import { chatPanel, closeChat } from '@flugpost/app/chat'
 import { knownArticle, messageOf, queries, queryOf, useClient } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { canListen, pause, speech } from '@flugpost/app/speech'
@@ -11,6 +11,7 @@ import { noteEditor, sendTo, useTextSize } from '../reading/open.tsx'
 import { focused, openNeighbor } from '../reading/shown.ts'
 import { feedsInOrder } from '../reading/Tree.tsx'
 import { useCheck } from '../reading/trouble.tsx'
+import { askAssistant } from './asking.ts'
 import { platform, smooth } from './platform.ts'
 import { goBack, isList, navigate, pageBox, type Route, useRoute } from './router.ts'
 
@@ -295,7 +296,7 @@ export function useShortcuts(help: () => void) {
     },
     a: (event) => {
       event.preventDefault()
-      openChat({ articleId: here() })
+      askAssistant(here())
     },
     c: () => {
       if (!press('[data-compare]') && route.article) toast(t('There is no other version of this'))

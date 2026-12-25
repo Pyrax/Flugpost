@@ -263,7 +263,7 @@ test('follows something by its name on a phone', async ({ page }) => {
   await page.goto('/#/feeds/discover')
   await page.getByRole('button', { name: 'YouTube' }).click()
   // An open window that nobody sees would block the whole page.
-  await expect(page.getByRole('dialog').getByLabel('Channel or link')).toBeVisible()
+  await expect(page.getByRole('dialog').getByLabel('@name of the channel, or link')).toBeVisible()
   await page.goBack()
   await expect(page.getByRole('dialog')).toBeHidden()
 })
@@ -374,6 +374,13 @@ test.describe('with a finger', () => {
     await page.goBack()
     await expect(assistant).toBeHidden()
     await expect(page).toHaveURL(/unread$/)
+    // On the page of the assistant, its key and its button leave the chat about an article there.
+    await page.locator('.list a[href*="unread/"]').first().tap()
+    await page.getByRole('button', { name: 'Ask', exact: true }).tap()
+    await assistant.getByRole('button', { name: 'Open as a page' }).tap()
+    await expect(assistant).toHaveCount(0)
+    await page.keyboard.press('a')
+    await expect(page.getByText('Ask about this article')).toBeVisible()
   })
 
   test('the assistant stays beside the next article, and closes first after the phone was turned', async ({
