@@ -30,8 +30,11 @@ const TRAY: &str = "tray";
 /// Set from the moment someone quits until the app is gone.
 static LEAVING: AtomicBool = AtomicBool::new(false);
 
-/// Whether the window has been there since the start.
+/// Set as soon as the page has been there once.
 static STARTED: AtomicBool = AtomicBool::new(false);
+
+/// Whether the window was there and is hidden now. One that was never there has no place yet.
+static HIDDEN: AtomicBool = AtomicBool::new(false);
 
 /// Where someone wants to go who clicked a notification or a link: a place in the app, "add:" and the address of a
 /// feed, or "flugpost://connect" with a server. It waits here until the page takes it, which may still be loading.
@@ -72,7 +75,7 @@ fn show(app: &AppHandle) {
     // Its events lock its place in the main thread. Beside them, both could wait for each other forever.
     let _ = app.run_on_main_thread(move || {
         if let Some(window) = handle.get_webview_window(WINDOW) {
-            if !window.is_visible().unwrap_or(true) {
+            if HIDDEN.swap(false, Relaxed) {
                 let _ = window.restore_state(StateFlags::POSITION);
             }
             let _ = window.show();
@@ -82,13 +85,15 @@ fn show(app: &AppHandle) {
     });
 }
 
-/// A hidden window says that it is not maximised, so this is kept before.
+/// A hidden window says that it is not maximised, so this is kept before. Full screen is kept too, because the computer
+/// may be switched off while Flugpost is in the tray.
 fn hide(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(WINDOW)
         && window.is_visible().unwrap_or(false)
     {
-        let _ = app.save_window_state(StateFlags::MAXIMIZED);
+        let _ = app.save_window_state(StateFlags::MAXIMIZED | StateFlags::FULLSCREEN);
         let _ = window.hide();
+        HIDDEN.store(true, Relaxed);
     }
 }
 
@@ -314,8 +319,8 @@ fn revive(window: &WebviewWindow) -> tauri::Result<()> {
     window.with_webview(move |view| {
         let last = Cell::new(None::<(Instant, u64)>);
         view.inner().connect_web_process_terminated(move |_, _| {
-            // It may be the open article that crashes WebKit. So a page that lived for less than a minute begins again on
-            // Home, and later each time.
+            // It may be the open article that crashes WebKit. So a page that lived for less than a minute begins again
+            // on Home, and later each time.
             let wait = match last.get() {
                 Some((began, wait)) if began.elapsed().as_secs() < 60 => (wait * 2).clamp(5, 60),
                 _ => 0,
@@ -323,7 +328,8 @@ fn revive(window: &WebviewWindow) -> tauri::Result<()> {
             last.set(Some((Instant::now() + Duration::from_secs(wait), wait)));
             let (page, home) = (page.clone(), home.clone());
             thread::spawn(move || {
-                if wait == 0 {
+                // What was never there cannot be loaded again.
+                if wait == 0 && STARTED.load(Relaxed) {
                     return page.reload();
                 }
                 thread::sleep(Duration::from_secs(wait));
