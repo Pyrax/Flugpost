@@ -653,9 +653,14 @@ test('begins a teaser with the first words of the article, also when they look l
 
 test('keeps numbers in tables that do not count the lines of code', () => {
   const read = (html: string) => toHtml(parseContent(html))
-  const cells = (first: string) =>
-    read(`<table><tr><td><pre>${first}</pre></td><td><pre>let a = 1</pre></td></tr></table>`)
+  const cells = (first: string, second = 'let a = 1\nlet b = 2\n\n') =>
+    read(`<table><tr><td><pre>${first}</pre></td><td><pre>${second}</pre></td></tr></table>`)
   expect(cells('404')).toContain('404')
   expect(cells('5\n1 2 3')).toContain('1 2 3')
   expect(cells('7\n8\n9')).not.toContain('8')
+  expect(cells('7<br>8<br>')).not.toContain('8')
+  // What a program reads and writes.
+  expect(cells('1 2', 'sum: 3')).toContain('1 2')
+  expect(cells('1\n2\n3', '1\n4\n9')).toContain('2')
+  expect(cells('1\n2\n3\n4', 'sum: 10')).toContain('2')
 })

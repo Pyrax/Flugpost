@@ -450,7 +450,10 @@ const wordsIn = (node: Node): string =>
 /** Many blogs have a sign such as # behind each heading, which leads only to the heading itself. */
 function dropAnchor(heading: Element) {
   const isAnchor = (node: Node) =>
-    typeof node === 'object' && node.goal && !/[\p{L}\p{N}]/u.test(wordsIn(node))
+    typeof node === 'object' &&
+    node.goal &&
+    !/[\p{L}\p{N}]/u.test(wordsIn(node)) &&
+    !holdsPicture(node)
   const anchor = heading.children.find(isAnchor)
   if (typeof anchor !== 'object') return
   heading.children = heading.children.filter((node) => node !== anchor)
@@ -477,20 +480,31 @@ function withCaption(children: Node[]): Node[] {
 const holdsPicture = (node: Node): boolean =>
   typeof node === 'object' && (node.tag === 'img' || node.children.some(holdsPicture))
 
-const isCount = (text: string) => {
-  const numbers = text.trim().split(/\s+/).map(Number)
-  return numbers.length > 1 && numbers.every((number, at) => number === (numbers[0] ?? 0) + at)
+const codeOf = (cell: Node): Node | undefined =>
+  typeof cell === 'object'
+    ? cell.children.find((node) => typeof node === 'object' && node.tag === 'pre')
+    : undefined
+const linesIn = (node: Node): string =>
+  typeof node === 'string' ? node : node.tag === 'br' ? '\n' : node.children.map(linesIn).join('')
+
+/** Numbers without code beside them, or fewer or more than it has lines, are what a program reads or writes. */
+function countsLines(numbers: string, code: string): boolean {
+  const all = numbers.trim().split('\n').map(Number)
+  const lengthOf = (text: string) => text.split('\n').length
+  return (
+    all.length > 1 &&
+    all.every((number, at) => number === (all[0] ?? 0) + at) &&
+    /[^\d\s]/.test(code) &&
+    all.length >= lengthOf(code.trim()) &&
+    all.length <= lengthOf(code.replace(/\n$/, ''))
+  )
 }
 
 /** Beside code, some blogs have a second cell that only counts its lines. */
 function withoutLineNumbers(cells: Node[]): Node[] {
-  const others = cells.filter(
-    (cell) =>
-      typeof cell === 'string' ||
-      !cell.children.some((node) => typeof node === 'object' && node.tag === 'pre') ||
-      !isCount(wordsIn(cell)),
-  )
-  return others.some((cell) => typeof cell === 'object') ? others : cells
+  const [numbers, code, more] = cells.flatMap((cell) => codeOf(cell) ?? [])
+  if (!numbers || !code || more || !countsLines(linesIn(numbers), linesIn(code))) return cells
+  return cells.filter((cell) => codeOf(cell) !== numbers)
 }
 
 /** Then all that is left of the table is the code. */
