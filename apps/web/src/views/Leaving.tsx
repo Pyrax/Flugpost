@@ -1,5 +1,5 @@
 import { useData, useRun } from '@flugpost/app/data'
-import { useNewAddress, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
+import { useBringBack, useNewAddress, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
 import { plural, shortTime, t } from '@flugpost/app/language'
 import { useRefresh, useVisit } from '@flugpost/app/lists'
 import type { Feed } from '@flugpost/core'
@@ -48,8 +48,11 @@ export function BrokenFeeds({ feeds }: { feeds: Feed[] }) {
         }
       >
         {gone > 0 && plural(gone, '{n} feed no longer exists.', '{n} feeds no longer exist.')}{' '}
+        {/* Without a network the feeds are not to blame. */}
         {others > 0 &&
-          plural(others, '{n} feed could not be loaded.', '{n} feeds could not be loaded.')}
+          (navigator.onLine
+            ? plural(others, '{n} feed could not be loaded.', '{n} feeds could not be loaded.')
+            : t('This device is offline. Your feeds load again as soon as it is back online.'))}
       </Notice>
       {isOpen && <CleanUp feeds={feeds} onClose={() => setOpen(false)} />}
     </>
@@ -200,9 +203,10 @@ function CleanUp({ feeds, onClose }: { feeds: Feed[]; onClose: () => void }) {
   )
 }
 
-/** The feeds that wait for a new address. */
+/** The feeds that have a pause or wait for a new address. */
 export function AsideFeeds({ feeds, onLook }: { feeds: Feed[]; onLook: (feed: Feed) => void }) {
   const remove = useUnsubscribe()
+  const bringBack = useBringBack()
   if (feeds.length === 0) return null
   return (
     <section>
@@ -217,7 +221,8 @@ export function AsideFeeds({ feeds, onLook }: { feeds: Feed[]; onLook: (feed: Fe
             <div className="truncate font-medium">{feed.title}</div>
             <div className="truncate text-muted text-sm">{feed.error ?? lastArticle(feed)}</div>
           </div>
-          <Button small onClick={() => onLook(feed)}>
+          {/* One that worked until its pause needs no new address. */}
+          <Button small onClick={() => (feed.error ? onLook(feed) : void bringBack(feed))}>
             {t('Bring back')}
           </Button>
           <Menu
