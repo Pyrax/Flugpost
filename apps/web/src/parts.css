@@ -119,6 +119,24 @@
   margin-top: 1rem;
   font-size: 0.9375rem;
 }
+.change > :is(.summary, .changes) {
+  margin-top: 0.6rem;
+}
+.change > .summary {
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+.changes > .by-ai:not(:first-child) {
+  margin-top: 1rem;
+}
+.changes > .about {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1.25rem;
+  margin-block: 0.9rem 0.4rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
 .note {
   margin-top: 2.5rem;
   padding: 1rem 1.15rem 1.15rem;

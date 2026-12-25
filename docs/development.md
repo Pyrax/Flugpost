@@ -43,6 +43,8 @@ apps/desktop      Tauri around the web app, for Linux, Android and iPhones
 
 **Themes are layouts.** A theme in `apps/web/src/themes` decides how Home looks, not only its colors. The rest of the app is built from shared parts.
 
+**Backgrounds of the themes are there twice.** AVIF takes half the space of WebP for the same look, and all common browsers show it. The WebKit of Ubuntu does not, and the Linux app runs in it, so only this app gets them as WebP. [`vite.config.ts`](../apps/web/vite.config.ts) chooses, and a test fails when one of the two is missing. In GNOME Web on Ubuntu, which has the same WebKit, the web app is without these pictures.
+
 ## Online demo
 
 The [demo](https://pyrax.github.io/Flugpost/) is the web app with the engine and two weeks of [invented news](../apps/web/src/client/demo) in the browser. At the end of its [check](../.github/workflows/check.yml), every push to main that changes more than texts puts it on GitHub Pages. In a copy of the repository, "GitHub Actions" has to be chosen once as the source under Settings, Pages. Until then, nothing goes online there.

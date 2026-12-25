@@ -126,13 +126,14 @@ export const isComic = ({ content, teaser, url }: Article) =>
   comicOf(parseContent(teaser ?? content, url)) !== undefined
 const isBare = (nodes: Node[]) => countWords(toText(nodes)) < 4
 
-/** What the feed sent, or the summary in its place when that is only a title. */
+/** What the feed sent, or its summary in its place when that is only a title. One by an AI stands above the text. */
 function teaserOf(article: Article): Node[] {
   const nodes = read(article.teaser ?? article.content, article)
+  const excerpt = article.change?.originalExcerpt ?? article.excerpt
   // The summary may be made from those few words.
   const words = toText(nodes).replace(/\s+/g, ' ')
-  if (!isBare(nodes) || words.includes(article.excerpt)) return nodes
-  return [...nodes, { tag: 'p', children: [article.excerpt] }]
+  if (!isBare(nodes) || words.includes(excerpt)) return nodes
+  return [...nodes, { tag: 'p', children: [excerpt] }]
 }
 
 interface Parts {

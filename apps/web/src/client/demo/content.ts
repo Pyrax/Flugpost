@@ -473,6 +473,11 @@ The developers plan a list of devices on which the setting stays on. It should b
           'An attack locked the computers. Printed plans kept the emergency room running.',
           'The hospital practises the case twice a year, with the network cable pulled for real.',
         ],
+        ai: {
+          excerpt:
+            'Printed plans and a drill twice a year kept the emergency room open while the computers were locked.',
+          reason: 'The teaser told only half of it',
+        },
       },
     ],
   },

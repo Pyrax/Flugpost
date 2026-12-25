@@ -382,6 +382,7 @@ pub fn run() {
             db::db_aside,
             db::db_back,
             db::db_done,
+            db::db_is_half,
             db::db_clear,
             files::pick_folder,
             files::save_file,

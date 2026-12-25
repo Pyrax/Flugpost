@@ -166,7 +166,10 @@ impl Db {
         let mut kept = self.kept();
         *kept = None;
         let goal = self.rescued();
-        if !goal.exists() {
+        if goal.exists() {
+            // The app may have ended inside of finish(), which moves these first.
+            move_beside(&self.place(self.places() + 1), &goal)?;
+        } else {
             fs::rename(&self.path, &goal)?;
             MOVES.fetch_add(1, Relaxed);
         }
@@ -183,6 +186,12 @@ impl Db {
         let from = self.rescued();
         let size = |end| fs::metadata(named(&from, end)).map(|file| file.len());
         let all = size("")? + size("-wal").unwrap_or(0);
+        // On a full disk, the new one is only whole together with the file beside it. SQLite begins anew with an empty one.
+        let new = fs::File::options()
+            .write(true)
+            .truncate(true)
+            .open(&self.path);
+        is_missing_or(new.map(drop))?;
         for end in ["-wal", "-shm", ""] {
             is_missing_or(fs::remove_file(named(&self.path, end)))?;
         }
@@ -353,6 +362,12 @@ pub fn db_back(db: State<'_, Db>) -> Answer<u64> {
     db.move_back().map_err(|error| error.to_string())
 }
 
+/// Whether a rescue is not over yet, also when the page remembers it in another way.
+#[tauri::command(async)]
+pub fn db_is_half(db: State<'_, Db>) -> bool {
+    db.rescued().exists()
+}
+
 /// Ends the rescue, so that the app opens the new database.
 #[tauri::command(async)]
 pub fn db_done(db: State<'_, Db>) -> Answer<()> {
@@ -457,37 +472,45 @@ mod tests {
             folder.join("flugpost.db"),
             folder.join("flugpost-rescue.db"),
         );
+        let last = folder.join("flugpost-damaged-1.db");
         let run = |sql: &str| {
             vec![Statement {
                 sql: sql.into(),
                 params: vec![],
             }]
         };
-        // On the way there the database goes first, and on the way back it goes last. So both leave this behind.
-        for is_over in [false, true] {
-            fs::create_dir_all(&folder).unwrap();
-            let source = folder.join("source.db");
-            let db = Db::new(&source);
-            db.batch(run("CREATE TABLE a (n INTEGER)")).unwrap();
-            db.batch(run("INSERT INTO a VALUES (1)")).unwrap();
-            // While it is open, the row is only in the file beside it.
-            fs::copy(&source, &goal).unwrap();
-            fs::copy(named(&source, "-wal"), named(&path, "-wal")).unwrap();
-            drop(db);
+        // On the way there the database goes first, and on the way back it goes last. So both leave the file beside it at
+        // the place of the new one, which is not there. At the end of a rescue, it goes last too.
+        for (left, has_new) in [(&path, false), (&last, true)] {
+            for is_over in [false, true] {
+                fs::create_dir_all(&folder).unwrap();
+                let source = folder.join("source.db");
+                let db = Db::new(&source);
+                db.batch(run("CREATE TABLE a (n INTEGER)")).unwrap();
+                db.batch(run("INSERT INTO a VALUES (1)")).unwrap();
+                // While it is open, the row is only in the file beside it.
+                fs::copy(&source, &goal).unwrap();
+                fs::copy(named(&source, "-wal"), named(left, "-wal")).unwrap();
+                drop(db);
+                if has_new {
+                    fs::write(&path, "").unwrap();
+                }
 
-            let next = Db::new(&path);
-            assert!(next.all("SELECT * FROM a", vec![]).is_err());
-            let last = if is_over {
-                next.finish().unwrap();
-                folder.join("flugpost-damaged-1.db")
-            } else {
-                next.move_aside().unwrap()
-            };
-            let found = Connection::open(last).unwrap();
-            let count = found.query_row("SELECT count(*) FROM a", [], |row| row.get(0));
-            assert_eq!(count, Ok(1));
-            drop((next, found));
-            fs::remove_dir_all(&folder).unwrap();
+                let next = Db::new(&path);
+                assert!(next.all("SELECT * FROM a", vec![]).is_err());
+                let place = if is_over {
+                    next.finish().unwrap();
+                    last.clone()
+                } else {
+                    next.move_aside().unwrap()
+                };
+                next.batch(run("CREATE TABLE new (n INTEGER)")).unwrap();
+                let found = Connection::open(place).unwrap();
+                let count = found.query_row("SELECT count(*) FROM a", [], |row| row.get(0));
+                assert_eq!(count, Ok(1));
+                drop((next, found));
+                fs::remove_dir_all(&folder).unwrap();
+            }
         }
     }
 
