@@ -595,11 +595,12 @@ function visitStatement(
   })
   return {
     // What the hub tells during the visit may be too new for it.
-    sql: `UPDATE feeds SET failures = 0, error = NULL, rest_until = NULL, fetched_at = ?, next_fetch_at = iif(told_at IS NOT ?, ?, ?),
+    sql: `UPDATE feeds SET failures = 0, error = NULL, rest_until = NULL, first_at = iif(fetched_at IS NULL, ?, first_at), fetched_at = ?, next_fetch_at = iif(told_at IS NOT ?, ?, ?),
       found_at = ?, etag = ?, last_modified = ?, print = ?, listed = ?, ttl = ?,
       last_article_at = ?, fetch_url = ?, title = ?, site_url = ?, description = coalesce(?, description),
       icon_url = coalesce(icon_url, ?), lang = coalesce(?, lang) WHERE id = ?`,
     params: [
+      time,
       time,
       feed.told_at,
       time + minute,

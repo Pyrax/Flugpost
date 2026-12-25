@@ -6,7 +6,7 @@ import { type Context, command, UserError } from '../context.ts'
 import { joinReadCounts, unreadCount } from '../counts.ts'
 import { first, parameters, runAll, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
-import { completeUrl, discover, type FeedCandidate, findAt } from '../feed/discover.ts'
+import { completeUrl, discover, type FeedCandidate, findAt, nothingAt } from '../feed/discover.ts'
 import { isGone, tooFast } from '../feed/health.ts'
 import { sourceOfShort } from '../feed/sources.ts'
 import { type Choice, readChoice } from '../mail/choice.ts'
@@ -149,9 +149,7 @@ const find = command({
       }
       const feeds = await (source ? findAt(source, url, http) : discover(url, http))
       if (feeds.length > 0) return { feeds }
-      throw new UserError(
-        `No articles were found at ${url}. Check the spelling, or try the name of the website.`,
-      )
+      throw new UserError(nothingAt(url))
     } catch (error) {
       if (error instanceof UserError) throw error
       throw new UserError(

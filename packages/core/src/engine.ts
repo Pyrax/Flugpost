@@ -165,10 +165,16 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
       return quietly(context, 'sync', () => syncIfDue(context))
     })
 
+  /**
+   * The first may be one that an iPhone had stopped hours ago and that breaks off now. After one that worked, the second
+   * has nothing to do.
+   */
+  const syncWell = (userId: string) => syncFor(userId).then(() => syncFor(userId))
+
   async function sendTo(userId: string, patience = 30_000): Promise<void> {
     const context = forUser(system, userId)
     // What was read on another device is no news here. But a slow storage does not hold up messages.
-    await isDoneIn(syncFor(userId), patience)
+    await isDoneIn(syncWell(userId), patience)
     // Messages can take long, and an iPhone may have stood still in the middle of it. News never wait for that.
     await once(`news ${userId}`, () => quietly(context, 'news', () => announceNews(context)))
     await once(`send ${userId}`, () => quietly(context, 'messages', () => deliver(context)))
@@ -218,8 +224,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   async function workShortly(): Promise<number> {
     const begin = system.now()
     let added = 0
-    // The first may be one that stood still and breaks off now. After one that worked, the second has nothing to do.
-    forEveryone((userId) => syncFor(userId).then(() => syncFor(userId))).catch(() => {})
+    forEveryone(syncWell).catch(() => {})
     const visits = refreshDue(system, limit).then((count) => {
       added = count
     })
