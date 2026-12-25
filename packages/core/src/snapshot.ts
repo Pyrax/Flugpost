@@ -5,6 +5,7 @@ import { UserError } from './context.ts'
 import type { Db } from './db.ts'
 import { realId } from './id.ts'
 import { isNoMail } from './mail/privacy.ts'
+import { rulesToSend } from './mail/rules.ts'
 import { pluginsKey } from './plugins.ts'
 import { changedVersions, sentVersions } from './versions.ts'
 
@@ -231,7 +232,7 @@ function readAll(db: Db, userId: string, now: number, span: Span) {
       [userId],
     ),
     db.all<Row>('SELECT * FROM settings WHERE user_id = ?', [userId]),
-    db.all<Row>('SELECT * FROM rules WHERE user_id = ?', [userId]),
+    rulesToSend(db, userId),
     // There are tens of thousands of them. In one row for a thousand, they are there much sooner. A note can be long, so
     // it gets a row of its own.
     db.all<{ marks: string; texts: string }>(
@@ -321,15 +322,7 @@ export async function takeSnapshot(
         value: JSON.parse(row.value),
         updatedAt: row.updated_at,
       })),
-    rules: rules.map((row) => ({
-      id: row.id,
-      kind: row.kind,
-      name: row.name,
-      spec: JSON.parse(row.spec),
-      enabled: row.enabled === 1,
-      updatedAt: row.updated_at,
-      deleted: row.deleted === 1,
-    })),
+    rules,
     marks: states
       .flatMap(({ marks }) => JSON.parse(marks) as Snapshot['marks'])
       .map(([id, ...mark]) => [idOf(id), ...mark]),

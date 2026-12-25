@@ -6,6 +6,7 @@ import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
 import { feedId } from './feed/parse.ts'
 import { copyId, realId } from './id.ts'
 import { isMail } from './mail/privacy.ts'
+import { rulesToTake } from './mail/rules.ts'
 import { namesOf, without } from './parts.ts'
 import { isReachable } from './readers.ts'
 import { ruleSpec } from './rules.ts'
@@ -44,7 +45,7 @@ export async function mergeSnapshot(
   }
   await runAll(db, [
     // Late, because a rule that is here already is not applied again when the app was closed in between.
-    ...ruleStatements(userId, news.rules, restores),
+    ...ruleStatements(userId, await rulesToTake(db, userId, news.rules, restores), restores),
     ...(await bookmarkStatements(db, userId, news, isShared)),
     ...versions,
     ...(await aiTextStatements(db, userId, news.aiTexts)),

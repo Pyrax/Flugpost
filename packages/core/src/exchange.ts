@@ -127,6 +127,9 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
     if (!told || !isThere || isLongAgo(told, now)) {
       await write(own.large, await takeSnapshot(db, userId, now))
       state.told = { at: now, names: namesOf(recent) }
+      // All of it is in the large one. An update that wants something gone from the storage must not leave it here.
+      if (!told && files.some(({ name }) => name === own.small))
+        await write(own.small, without(recent, state.told.names))
     } else if (!isEmpty(news)) {
       await write(own.small, news)
       told.own = namesOf(news)
