@@ -181,16 +181,18 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
   const words = filter.trim().toLowerCase()
   const isMatch = (text: string) => text.toLowerCase().includes(words)
   const matching = (feeds: Feed[]) => feeds.filter(({ title, url }) => isMatch(`${title} ${url}`))
-  const inside = (id: string | null) => data.feeds.filter(({ folderId }) => folderId === id)
+  // Asked once and not again for each folder, because there can be thousands.
+  const inside = Map.groupBy(data.feeds, ({ folderId }) => folderId)
+  const ids = data.folders.map(({ id }) => id)
   const folders = data.folders
-    .map((folder) => {
-      const feeds = inside(folder.id)
+    .map((folder, at) => {
+      const feeds = inside.get(folder.id) ?? []
       // The name of a folder finds everything in it.
       const isFound = isMatch(folder.name)
-      return { folder, isFound, feeds: isFound ? feeds : matching(feeds) }
+      return { folder, at, isFound, feeds: isFound ? feeds : matching(feeds) }
     })
     .filter(({ feeds, isFound }) => isFound || feeds.length > 0)
-  const rest = matching(inside(null))
+  const rest = matching(inside.get(null) ?? [])
   // What the app kept from the time before there was such a list does not have it.
   const aside = matching(data.aside ?? [])
   const row = (feed: Feed) => (
@@ -267,9 +269,9 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
           )}
         </Empty>
       )}
-      {folders.map(({ folder, feeds }) => (
+      {folders.map(({ folder, at, feeds }) => (
         <section key={folder.id}>
-          <FolderHead folder={folder} folders={data.folders} />
+          <FolderHead folder={folder} at={at} ids={ids} />
           {feeds.length > 0 ? (
             feeds.map(row)
           ) : (
@@ -426,11 +428,10 @@ function FeedRow(props: FeedActions) {
   )
 }
 
-function FolderHead({ folder, folders }: { folder: Folder; folders: Folder[] }) {
+/** `at` is its place in `ids`, which has all folders, also those that the filter hides. */
+function FolderHead({ folder, at, ids }: { folder: Folder; at: number; ids: string[] }) {
   const run = useRun()
   const { id, name } = folder
-  const ids = folders.map((folder) => folder.id)
-  const at = ids.indexOf(id)
   const move = (to: number) =>
     run('folders.sort', { ids: ids.toSpliced(at, 1).toSpliced(to, 0, id) })
   const lift = async () => {
