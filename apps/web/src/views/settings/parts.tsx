@@ -31,6 +31,9 @@ export function Section({
 /** For the `ref` of a mistake. It may be above or below what a small window shows. */
 export const inSight = (element: Element | null) => element?.scrollIntoView({ block: 'nearest' })
 
+/** For a `ref`: brings the keyboard and a screen reader to what appeared in the place of something else. */
+export const takeFocus = (element: HTMLElement | null) => element?.focus()
+
 /**
  * What went wrong, above the button that someone has just used. With `retry`, it went wrong by itself, and nothing moves
  * away under the finger.
@@ -51,9 +54,6 @@ export const Mistake = ({ children, retry }: { children: ReactNode; retry?: () =
   </div>
 )
 
-/** Something to pass on, such as a key or a link. */
-export const ToCopy = ({ text, action, done }: { text: string; action: string; done: string }) => (
-  <>
 /**
  * A time of day. With its first digit 11:30 is 01:00 for a moment, and a field that gets this back from the settings would
  * take the next digit for a new hour. So it is saved like a text, once someone leaves the field. The field that WebKit has
@@ -85,6 +85,9 @@ export function TimeField({
   )
 }
 
+/** Something to pass on, such as a key or a link. */
+export const ToCopy = ({ text, action, done }: { text: string; action: string; done: string }) => (
+  <>
     <code className="select-all break-all rounded-ui bg-raised p-3">{text}</code>
     <Button
       look="solid"

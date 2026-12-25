@@ -25,7 +25,7 @@ import { serverOffer } from '../../app/arrivals.ts'
 import { platform } from '../../app/platform.ts'
 import { Button, Dialog, Field, Loading, Select, Spinner, WebLink } from '../../ui/index.tsx'
 import { Waiting } from '../../ui/Waiting.tsx'
-import { Mistake, Section } from './parts.tsx'
+import { Mistake, Section, takeFocus } from './parts.tsx'
 
 /** Where a device or a server syncs, and the ways to choose such a place. */
 export function SyncPlace() {
@@ -133,9 +133,6 @@ const StorageField = ({ value, onChange }: { value: string; onChange: (id: strin
     </Select>
   </div>
 )
-
-/** For a `ref`: brings the keyboard to what appeared in the place of something else. */
-const takeFocus = (element: HTMLElement | null) => element?.focus()
 
 function ConnectPlace({
   kind,
