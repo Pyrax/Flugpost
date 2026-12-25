@@ -619,7 +619,9 @@ const markAllRead = command({
     if (olderThan) sql += ` AND a.published_at <= ${put(time - olderThan * 86_400_000)}`
     const rows = await db.all<{ id: string }>(sql, params)
     const ids = rows.map(({ id }) => id)
-    if (ids.length === 0) return { ids, at: time }
+    // Other programs may cut a long answer, and the ids of thousands are one. So the time comes first.
+    const done = { at: time, ids }
+    if (ids.length === 0) return done
     const read = !undo
     await db.run(
       `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT ?, value, ?, ? FROM json_each(?) WHERE true
@@ -627,7 +629,7 @@ const markAllRead = command({
       [userId, Number(read), time, JSON.stringify(ids)],
     )
     emit({ type: 'changed', topics: ['articles'], userId, marks: { ids, read } })
-    return { ids, at: time }
+    return done
   },
 })
 
