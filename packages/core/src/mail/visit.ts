@@ -163,6 +163,7 @@ async function readAll(mailbox: Mailbox, heads: Head[]): Promise<ParsedArticle[]
 }
 
 const locked = 'This email is encrypted. Only the mail program that has its key can show it.'
+const inside = 'Only your mail program shows the pictures that came with this email.'
 const strange =
   'This email is built in a way that Flugpost cannot read. Your mail program may show it.'
 
@@ -182,6 +183,7 @@ function read(
       content: [
         ...parts.map(({ html }) => html),
         isLocked && `<p>${locked}</p>`,
+        parts.some(({ hasPictures }) => hasPictures) && `<p>${inside}</p>`,
         files.length > 0 && `<p>📎 ${escapeHtml(files.join(', '))}</p>`,
       ]
         .filter(Boolean)
@@ -223,11 +225,11 @@ export const stillFits = (
 function readPart(part: Part, bytes?: Uint8Array) {
   const { type, encoding, charset, isFlowed, isGlued, subject } = part
   const title = subject ? `<h2>${escapeHtml(subject)}</h2>` : ''
-  if (!bytes) return { html: title, preview: '' }
+  const nothing = { html: title, preview: '', hasPictures: false }
+  if (!bytes) return nothing
   const text = decode(unpack(bytes, encoding), charset)
-  const { html, preview } =
-    type === 'text/html'
-      ? readDesign(text)
-      : { html: readPlain(isFlowed ? unfold(text, isGlued) : text), preview: '' }
-  return { html: title + html, preview }
+  if (type !== 'text/html')
+    return { ...nothing, html: title + readPlain(isFlowed ? unfold(text, isGlued) : text) }
+  const { html, ...more } = readDesign(text)
+  return { html: title + html, ...more }
 }

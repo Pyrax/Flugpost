@@ -43,6 +43,17 @@ describe('reading emails', () => {
     )
   })
 
+  test('describes the pictures that came along, because only the text is loaded', () => {
+    const { html, hasPictures } = readDesign(
+      '<p>Look:</p><img src="cid:one" alt="The winner"><img src="data:image/png;base64,AA=="><p>Bye</p>',
+    )
+    expect(html.replace(/\s+/g, ' ')).toBe('<p>Look:</p><p> The winner </p><p>Bye</p>')
+    expect(hasPictures).toBe(true)
+    const logo =
+      '<img src="cid:logo" width="32" height="32" alt="Logo"><img src="https://a.example/">'
+    expect(readDesign(logo).hasPictures).toBe(false)
+  })
+
   test('prefers the design to the plain text and names the files', () => {
     const [token] = readTokens([
       '((("TEXT" "PLAIN" NIL NIL NIL "7BIT" 9 1)("TEXT" "HTML" ("CHARSET" "UTF-8") NIL NIL "BASE64" 99 1) "ALTERNATIVE")("APPLICATION" "PDF" ("NAME" "bill.pdf") NIL NIL "BASE64" 5000 NIL ("ATTACHMENT" ("FILENAME" "bill.pdf"))) "MIXED")',

@@ -52,17 +52,20 @@ interface Reading {
   html: string
   /** The line that mail programs show below the subject. */
   preview: string
+  /** Pictures came along with the email. They are not loaded, so only their descriptions are here. */
+  hasPictures: boolean
 }
 
 /** Emails are built from tables. Only those that hold a table stay one, such as the items of an order. */
 export function readDesign(source: string): Reading {
   if (!isSensible(source, deepest, mostTags))
-    return { html: readPlain(htmlToText(source)), preview: '' }
+    return { html: readPlain(htmlToText(source)), preview: '', hasPictures: false }
   // Mail servers and programs put things before and behind the page, and a page has only one beginning.
   const { document } = parseHTML(
     `<html>${source.replace(/<!doctype[^<>]*>|<\/?html(\s[^<>]*)?>/gi, '')}</html>`,
   )
   let preview = ''
+  let hasPictures = false
   let html = ''
   const inside = (element: Element) => {
     for (const child of element.childNodes) write(child as unknown as Node)
@@ -74,7 +77,14 @@ export function readDesign(source: string): Reading {
   }
   const writeImage = (image: Element) => {
     if (isTiny(image)) return
-    html += isIcon(image) ? escapeHtml(image.getAttribute('alt') ?? '') : `<img${keep(image)}>`
+    const about = escapeHtml(image.getAttribute('alt') ?? '')
+    const source = image.getAttribute('src')?.trim() ?? ''
+    if (isIcon(image)) html += about
+    else if (/^https?:/i.test(source)) html += `<img${keep(image)}>`
+    else {
+      html += ` ${about} `
+      hasPictures ||= /^(cid|data):/i.test(source)
+    }
   }
   function write(node: Node) {
     if (node.nodeType === 3) html += escapeHtml(node.textContent ?? '')
@@ -101,7 +111,7 @@ export function readDesign(source: string): Reading {
     return known
   }
   inside(document.documentElement as unknown as Element)
-  return { html: safe(html), preview }
+  return { html: safe(html), preview, hasPictures }
 }
 
 /** Rows that all have the same columns, and nothing in them but text. */

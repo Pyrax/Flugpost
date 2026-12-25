@@ -24,6 +24,7 @@ A newsletter has no feed, but it has your address. Under Feeds, Discover, choose
 
 - **Only reading.** Flugpost opens the mailbox read-only and has no command that deletes, moves, answers or marks an email. What you read here stays unread there.
 - **Where it works:** in the apps for Linux and Android and on your own server. A page in the browser cannot open a mailbox by itself, so the demo cannot either. Each device connects on its own, because neither the password nor the emails are synced.
+- **Text first.** Flugpost loads the text of an email, not what came with it. It names attachments, describes the pictures inside as the sender did and says that your mail program shows them.
 - **Private at first.** No AI, plugin or connected service gets these emails, and pictures wait for a tap. [Privacy](privacy.md#emails) has the details.
 
 | Mailbox                                      | What it needs                                                                                                                                                  |
