@@ -150,7 +150,11 @@ export async function createHubs({ db, http, url, now = Date.now, wake }: Option
       if (isKnown || !isPublic(origin)) return
       isKnown = true
       // People may use two addresses in turn, and hubs can reach both. So nothing is asked again.
-      if (origin !== address) await moveTo(origin)
+      if (origin === address) return
+      await moveTo(origin).catch((error) =>
+        // When nothing more can be stored, the page still opens.
+        console.error('Flugpost: the address of the server was not kept.', error),
+      )
     },
   }
 }
