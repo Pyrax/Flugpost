@@ -150,8 +150,12 @@
     }
   }
   @container top (max-width: 32rem) {
-    .nav .count,
     .tools > :is(.check-all, .bell-off) {
+      display: none;
+    }
+  }
+  @container top (max-width: 29.5rem) {
+    .nav .count {
       display: none;
     }
   }
