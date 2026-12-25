@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { type Style, styleOf } from '../ai/rewrite.ts'
+import { type AiChange, changeOf } from '../ai/change.ts'
 import { restOf, translationFor } from '../ai/translate.ts'
 import { toHtml } from '../content/html.ts'
 import { parseContent } from '../content/nodes.ts'
@@ -7,6 +7,7 @@ import { readingMinutes } from '../content/text.ts'
 import { teaserWords, textOf } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { type Db, first, type Put, parameters } from '../db.ts'
+import { communityOf, withoutWays } from '../feed/discussion.ts'
 import { mayShow } from '../http.ts'
 import { allowedBy, isMail, isNoMail, mayLeave } from '../mail/privacy.ts'
 import { isReachable } from '../readers.ts'
@@ -20,6 +21,8 @@ export interface ArticleRow {
   /** Also of a feed that is gone, because what a person kept stays. */
   feedTitle: string
   url: string | null
+  /** Where people discuss it, when that is another page. Maybe only another feed with the same story knows it. */
+  discussion: string | null
   title: string
   excerpt: string
   author: string | null
@@ -41,7 +44,7 @@ export interface ArticleRow {
   /** This person has last read an older text of it. */
   editedSinceRead: boolean
   /** The same story from other feeds, newest first. */
-  others: { id: string; feedId: string; title: string; publishedAt: number }[]
+  others: Pick<ArticleRow, 'id' | 'feedId' | 'title' | 'publishedAt' | 'discussion'>[]
 }
 
 export interface Article extends ArticleRow {
@@ -68,31 +71,7 @@ export interface Article extends ArticleRow {
   translateInto?: string
 }
 
-export interface AiChange {
-  title: string | null
-  excerpt: string | null
-  /** The article rewritten by AI, as Markdown. */
-  content: string | null
-  originalTitle: string
-  originalExcerpt: string
-  reason: string | null
-  model: string
-  prompt: string
-  contentModel: string | null
-  contentPrompt: string | null
-  /** What was asked for. */
-  style?: Style
-  /** It says the same as the article in another language. */
-  isTranslation: boolean
-  /** The whole article came after its beginning was translated. */
-  lacksRest: boolean
-  /** The website has edited the article after its content was written. */
-  isOutdated: boolean
-  hidden: boolean
-  createdAt: number
-}
-
-const columnsFor = (user: string) => `a.id, a.feed_id AS feedId, a.url,
+const columnsFor = (user: string) => `a.id, a.feed_id AS feedId, a.url, a.discussion,
   (SELECT coalesce(x.title, f.title) FROM feeds f LEFT JOIN subscriptions x ON x.feed_id = f.id AND x.user_id = ${user} WHERE f.id = a.feed_id) AS feedTitle, coalesce(t.title, a.title) AS title, coalesce(t.excerpt, a.excerpt) AS excerpt,
   a.author, a.image_url AS imageUrl, a.lang, a.words, a.published_at AS publishedAt, a.fetched_at AS fetchedAt,
   a.story_id AS storyId, ifnull(m.read, 0) AS read, m.bookmarked_at IS NOT NULL AS bookmarked, m.note IS NOT NULL AS note,
@@ -131,7 +110,7 @@ const withOthers = (
   page: () => string,
   order: 'ASC' | 'DESC' = 'DESC',
 ) => `SELECT p.*,
-  (SELECT json_group_array(json_object('id', o.id, 'feedId', o.feed_id, 'title', coalesce(w.title, o.title), 'publishedAt', o.published_at))
+  (SELECT json_group_array(json_object('id', o.id, 'feedId', o.feed_id, 'title', coalesce(w.title, o.title), 'publishedAt', o.published_at, 'discussion', o.discussion))
     FROM articles o CROSS JOIN subscriptions x ON x.user_id = ${put(userId)} AND x.feed_id = o.feed_id AND x.deleted = 0
     LEFT JOIN marks k ON k.user_id = ${put(userId)} AND k.article_id = o.id
     LEFT JOIN ai_texts w ON w.user_id = ${put(userId)} AND w.article_id = o.id AND w.hidden = 0
@@ -321,21 +300,26 @@ const toRow = ({
   readAt,
   wholeWords,
   place: _,
-  others = '[]',
+  others: story = '[]',
   ...row
-}: RawRow): ArticleRow => ({
-  ...row,
-  minutes: wholeWords ? readingMinutes(wholeWords) : null,
-  read: Boolean(row.read),
-  bookmarked: Boolean(row.bookmarked),
-  note: Boolean(row.note),
-  ai: { title: Boolean(aiTitle), excerpt: Boolean(aiExcerpt) },
-  editedSinceRead: readAt !== null && (row.editedAt ?? 0) > readAt,
+}: RawRow): ArticleRow => {
   // They come in the order of their arrival, and articles of the same time stay in it.
-  others: (JSON.parse(others) as ArticleRow['others']).sort(
+  const others = (JSON.parse(story) as ArticleRow['others']).sort(
     (a, b) => b.publishedAt - a.publishedAt,
-  ),
-})
+  )
+  const known = others.map(({ discussion }) => discussion)
+  return {
+    ...row,
+    discussion: row.discussion ?? known.find((page) => page && page !== row.url) ?? null,
+    minutes: wholeWords ? readingMinutes(wholeWords) : null,
+    read: Boolean(row.read),
+    bookmarked: Boolean(row.bookmarked),
+    note: Boolean(row.note),
+    ai: { title: Boolean(aiTitle), excerpt: Boolean(aiExcerpt) },
+    editedSinceRead: readAt !== null && (row.editedAt ?? 0) > readAt,
+    others,
+  }
+}
 
 /** After this many articles in a row without more text on the website, the next one most likely has no more either. */
 const enoughWithoutMore = 3
@@ -396,9 +380,15 @@ const get = command({
       isOutdated: isOutdated === 1,
       words: rest.words,
     })
+    const article = toRow(rest)
     // Plugins and scripts get this too, and may put it into a page.
     const clean = (html: string) =>
-      toHtml(parseContent(html, rest.url, (url) => mayShow(url, feedUrl, host)))
+      toHtml(
+        withoutWays(
+          parseContent(html, rest.url, (url) => mayShow(url, feedUrl, host)),
+          [article.url, article.discussion],
+        ),
+      )
     const isFull = fullContent !== null && isOutdated !== 1
     const texts = { content: clean(text), teaser: text === content ? undefined : clean(content) }
     const change = made && {
@@ -411,13 +401,14 @@ const get = command({
     }
     const isDone = change?.content && !change.lacksRest && !change.isOutdated
     return {
-      ...toRow(rest),
+      ...article,
       ...texts,
       full: isFull,
       stale: isFull && isOutdated === 2,
       textAt,
+      // Beside a question on Hacker News, its page only has what others say about it.
       more:
-        isFull || isWhole === 1 || !rest.url
+        isFull || isWhole === 1 || !rest.url || communityOf(rest.url)
           ? 'no'
           : withoutMore >= enoughWithoutMore
             ? 'unlikely'
@@ -432,35 +423,6 @@ const get = command({
     }
   },
 })
-
-/** What AI made of an article, and whether that may cover only what its feed sent. */
-async function changeOf(
-  db: Db,
-  userId: string,
-  id: string,
-): Promise<{ change: Omit<AiChange, 'lacksRest' | 'isOutdated'>; isStart: boolean } | undefined> {
-  type Row = Omit<AiChange, 'hidden' | 'style' | 'isTranslation' | 'lacksRest' | 'isOutdated'> & {
-    hidden: number
-    isStart: number
-  }
-  const row = await first<Row>(
-    db,
-    `SELECT t.title, t.excerpt, t.content, a.title AS originalTitle, a.excerpt AS originalExcerpt, t.reason, t.model, t.prompt,
-      t.content_model AS contentModel, t.content_prompt AS contentPrompt, t.hidden, t.content_is_start AS isStart, t.created_at AS createdAt
-      FROM ai_texts t JOIN articles a ON a.id = t.article_id WHERE t.user_id = ? AND t.article_id = ?`,
-    [userId, id],
-  )
-  if (!row || (row.title === null && row.excerpt === null && row.content === null)) return undefined
-  const { isStart, ...rest } = row
-  const style = styleOf(row.contentPrompt)
-  const change = {
-    ...rest,
-    hidden: row.hidden === 1,
-    style,
-    isTranslation: style === 'translate',
-  }
-  return { change, isStart: isStart === 1 && change.isTranslation }
-}
 
 /** Returns the note, and since when it is a bookmark. */
 export async function assertKnown({ db, userId }: Pick<Context, 'db' | 'userId'>, id = '') {

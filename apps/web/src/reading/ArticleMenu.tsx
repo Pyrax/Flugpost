@@ -1,17 +1,18 @@
 import { langOf } from '@flugpost/app/content'
 import { useData } from '@flugpost/app/data'
+import { discussionOf } from '@flugpost/app/discussion'
 import { t } from '@flugpost/app/language'
 import { useMarkAbove } from '@flugpost/app/lists'
 import { store } from '@flugpost/app/store'
 import { toast } from '@flugpost/app/toast'
 import type { ArticleRow } from '@flugpost/core'
-import { BookOpen, Link, ListChecks, Rss } from 'lucide-react'
+import { BookOpen, Link, ListChecks, MessagesSquare, Rss } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { isTouch, platform } from '../app/platform.ts'
 import { isList, navigate, readRoute } from '../app/router.ts'
 import { ActionList } from '../ui/menu.tsx'
 import { keepTaps } from '../ui/taps.ts'
-import { useArticleActions } from './actions.ts'
+import { openPage, useArticleActions } from './actions.ts'
 import { articleAt, useQuickActions } from './quick.tsx'
 
 interface Held {
@@ -164,6 +165,7 @@ export function ArticleMenu() {
   if (!article) return null
   const { feedId } = article
   const { read, bookmark, ask, send, share, site } = actionsOf(article)
+  const discussion = discussionOf(article)
   const above = !isTouch() && isList(readRoute().view) ? markAbove(article.id) : undefined
   return (
     <ActionList
@@ -196,6 +198,12 @@ export function ArticleMenu() {
             ? { label: t('Copy the link'), icon: <Link />, run: () => void copyLink(article) }
             : undefined),
         site,
+        discussion &&
+          !discussion.isItself && {
+            label: discussion.label,
+            icon: <MessagesSquare />,
+            run: () => openPage(discussion.url),
+          },
         {
           label: feeds?.feeds.find((feed) => feed.id === feedId)?.title ?? article.feedTitle,
           icon: <Rss />,
