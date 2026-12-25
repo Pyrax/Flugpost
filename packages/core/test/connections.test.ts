@@ -80,9 +80,17 @@ test('sends what an AI wrote without the pictures and links that it made up', as
       VALUES ('s1', 'local', 'daily', 'Today', ?, '[]', 'some', 2, ?, ?, ?)`,
     [content, now() - 1000, now(), now()],
   )
+  // A website would complete the address of the picture.
+  await db.run(
+    `INSERT INTO summaries (id, user_id, kind, title, content, sources, model, articles, starts_at, ends_at, created_at)
+      SELECT 's2', user_id, kind, title, ?, sources, model, articles, starts_at, ends_at, created_at + 1 FROM summaries`,
+    [`Bread ![](${secret.replace('https:', '')})`],
+  )
   await app.work(90)
   const text = '*Written by AI.*\n\nMuch **happened** \\[1\\].\n\nMore here.\n'
-  expect(app.got()[0]?.markdown).toContain(text)
+  const [first, second] = app.got()
+  expect(first?.markdown).toContain(text)
+  expect(second?.markdown).toContain('*Written by AI.*\n\nBread\n')
 })
 
 test('holds alerts for chats at night, but not for other services', async () => {

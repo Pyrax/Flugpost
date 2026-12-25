@@ -70,7 +70,8 @@ export function fromMarkdown(markdown: string): Node[] {
  * else someone reads. HTML and code that runs could do the same there, so they are written the way the app reads them.
  */
 export function withoutAddresses(markdown: string): string {
-  let isChanged = /<|```|~~~|`\s*\$?=/.test(markdown)
+  // A picture without a usable address is none in the app, but a website may complete one such as //a.example/b.png.
+  let isChanged = /<|!\[|```|~~~|`\s*\$?=/.test(markdown)
   const clean = (nodes: Node[]): Node[] =>
     nodes.flatMap((node) => {
       if (typeof node === 'string') return [node]
