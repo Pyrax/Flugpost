@@ -11,21 +11,17 @@ const pictureName = (url: string) => {
   return name.length > 5 ? name : path
 }
 
-const pictureIn = (nodes: Node[]): Element | undefined => {
-  for (const node of nodes) {
-    if (typeof node === 'string') continue
-    const picture = node.tag === 'img' ? node : pictureIn(node.children)
-    if (picture) return picture
-  }
-  return undefined
-}
+const picturesIn = (nodes: Node[]): Element[] =>
+  nodes.flatMap((node) =>
+    typeof node === 'string' ? [] : node.tag === 'img' ? [node] : picturesIn(node.children),
+  )
 
 /**
  * An article that is nothing but a picture, such as a comic. There it stands as a whole, and the start of it is not
  * shown above the title. The second joke of xkcd is in the title of the picture, which no finger can reach.
  */
 export function comicOf(nodes: Node[]): Node[] | undefined {
-  const picture = nodes.length < 4 && !toText(nodes) ? pictureIn(nodes) : undefined
+  const [picture] = nodes.length < 4 && !toText(nodes) ? picturesIn(nodes) : []
   const { title = '' } = picture ?? {}
   return picture && (countWords(title) > 3 ? [...nodes, { tag: 'p', children: [title] }] : nodes)
 }
@@ -55,7 +51,8 @@ export function withoutImage(nodes: Node[], url: string): Node[] {
       ? node.children.find((child) => typeof child === 'object')
       : node
   let at = nodes.slice(0, 3).findIndex((node) => isSame(photoIn(node)))
-  if (at < 0) {
+  // Among others of its size, it belongs to a gallery.
+  if (at < 0 && picturesIn(nodes.slice(0, 2)).filter(isThumbnail).length === 1) {
     isIt = isThumbnail
     at = nodes.slice(0, 1).findIndex((node) => isSame(photoIn(node)))
   }
