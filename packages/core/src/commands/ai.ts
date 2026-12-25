@@ -17,6 +17,7 @@ import { isWrittenIn, type Rewritten, rewriteArticle } from '../ai/rewrite.ts'
 import { restOf, translationFor } from '../ai/translate.ts'
 import { tokensThisMonth, usageThisMonth } from '../ai/usage.ts'
 import { htmlToText } from '../content/text.ts'
+import { shownText } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { newId } from '../id.ts'
 import { assertOpen } from '../mail/privacy.ts'
@@ -393,10 +394,10 @@ async function save(
   )
 }
 
-const textOf = ({ title, change, content, lang }: Article) => ({
-  title: change?.originalTitle ?? title,
-  text: htmlToText(content),
-  lang,
+const textOf = (article: Article) => ({
+  title: article.change?.originalTitle ?? article.title,
+  text: htmlToText(shownText(article)),
+  lang: article.lang,
 })
 
 const rewrite = command({

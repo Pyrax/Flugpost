@@ -1191,6 +1191,9 @@ test('keeps the whole text of an article when its feed changes and the website i
   const later = await client.call('articles.get', { id })
   expect(later).toMatchObject({ full: false, excerpt: 'It has been corrected.' })
   expect(later.content).toContain('First version')
+  // The correction also stands in what leaves the page, such as a file or a question to an AI.
+  const { content } = await client.call('markdown.get', { articleId: id })
+  expect(content).toMatch(/It has been corrected\.\n+---\n+First version/)
   expect(await found('first version')).toHaveLength(1)
 
   // The website is asked again and wins as soon as it answers.

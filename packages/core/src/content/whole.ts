@@ -1,4 +1,5 @@
-import type { Element, Node } from './nodes.ts'
+import { toHtml } from './html.ts'
+import { type Element, type Node, parseContent } from './nodes.ts'
 import { toText } from './text.ts'
 
 /** Below this many words, a feed most likely sends only the beginning of its articles. */
@@ -97,4 +98,25 @@ export function continueTeaser(
     goesOn: true,
     isCut,
   }
+}
+
+interface Shown {
+  content: string
+  teaser?: string
+  full: boolean
+  editedAt: number | null
+  url: string | null
+}
+
+/** Whether the feed has edited what it sends, and the whole text was loaded before that. */
+export const isFromBefore = ({ full, teaser, editedAt }: Omit<Shown, 'content' | 'url'>) =>
+  !full && teaser !== undefined && editedAt !== null
+
+/** All that the page shows of an article. A whole text from before an edit lacks what the feed has corrected since. */
+export function shownText(article: Shown): string {
+  const { content, teaser = '', url } = article
+  if (!isFromBefore(article)) return content
+  const { start, rest } = continueTeaser(parseContent(teaser, url), parseContent(content, url))
+  // On the page, a line between them says that the rest is older.
+  return toHtml([...start, { tag: 'hr', children: [] }, ...rest])
 }

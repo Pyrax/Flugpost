@@ -4,6 +4,7 @@ import { longTime, t } from '@flugpost/app/language'
 import { comparing, preferOriginal, showVersion, useIsOriginal } from '@flugpost/app/original'
 import { store } from '@flugpost/app/store'
 import { type Article, parseContent, toText } from '@flugpost/core'
+import { shownText } from '@flugpost/core/content/whole'
 import { ChevronDown } from 'lucide-react'
 import {
   type ReactNode,
@@ -221,9 +222,9 @@ export function ArticleText({
   if (wasComing !== Boolean(coming) && (coming || version !== 'ai')) setWasComing(!wasComing)
   const { id, change } = article
   const { original, length } = useMemo(() => {
-    const original = change?.content ? parseContent(article.content, article.url) : []
+    const original = change?.content ? parseContent(shownText(article), article.url) : []
     return { original, length: lengthChange(toText(original), change?.content ?? '') }
-  }, [change?.content, article.content, article.url])
+  }, [change?.content, article])
   const text = coming ? coming.text : (change?.content ?? undefined)
   if (text === undefined) return content
   // The buttons for the versions come together with the text, because they would push down what someone is reading.

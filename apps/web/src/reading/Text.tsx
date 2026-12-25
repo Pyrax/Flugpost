@@ -4,6 +4,7 @@ import { t } from '@flugpost/app/language'
 import { inVersion } from '@flugpost/app/original'
 import { useTranslation } from '@flugpost/app/translation'
 import type { Article } from '@flugpost/core'
+import { isFromBefore } from '@flugpost/core/content/whole'
 import { ChevronsDown } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Button, cx, Spinner } from '../ui/index.tsx'
@@ -110,7 +111,7 @@ function Text({
   const { start, rest, goesOn } = useParts(article)
   const lang = langOf(article)
   // The feed has edited what it sends, and the rest was loaded before that.
-  const isOld = !article.full && article.teaser !== undefined && article.editedAt !== null
+  const isOld = isFromBefore(article)
   const [wasWhole] = useState(whole.state === 'here')
   return (
     <div className="grid grid-cols-1 gap-5">
