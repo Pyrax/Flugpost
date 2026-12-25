@@ -371,19 +371,29 @@ document.addEventListener(
   { capture: true, passive: true },
 )
 
-/** Puts a part back to its old place, or shows something else there that would be out of sight. */
-export function returnTo(part: keyof typeof parts, goal: Element | null | undefined): void {
+/**
+ * Puts a part back to its old place, or shows something else there that would be out of sight. After a turn of the phone
+ * it is in its place already.
+ */
+export function returnTo(
+  part: keyof typeof parts,
+  goal: Element | null | undefined,
+  isTurned = false,
+): void {
   const box = boxOf(part)
   if (!box) return
   const known = places.get(seen.place) ?? new Map<string, number>()
-  box.scrollTop = known.get(part) ?? box.scrollTop
+  if (!isTurned) box.scrollTop = known.get(part) ?? box.scrollTop
   if (goal) {
     const page = box.getBoundingClientRect()
     const { top, bottom } = goal.getBoundingClientRect()
     if (bottom < page.top + 40 || top > page.bottom - 40)
       goal.scrollIntoView({ block: 'center', behavior: 'instant' })
   }
-  places.set(seen.place, known.set(part, box.scrollTop))
+  // The rows get their new height only when they are drawn. The page follows them then, and a number would lead it back.
+  if (isTurned) known.delete(part)
+  else known.set(part, box.scrollTop)
+  places.set(seen.place, known)
 }
 
 /** Whether a part was made anew behind an article, and gets its old place from useReturnToPlace. */

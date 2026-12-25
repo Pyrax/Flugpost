@@ -64,39 +64,68 @@ function holdLine() {
   setTimeout(() => observer.disconnect(), 1000)
 }
 
+interface Place {
+  box: HTMLElement
+  width: number
+  line?: ReturnType<typeof lineOf>
+  /** Where the last turn has led, until someone goes on from there. */
+  turnedTo?: number
+}
+
+/**
+ * Brings the line back after a turn, and says whether there was one. A page that was turned behind another does it again
+ * as soon as it is drawn, unless something else was more important there.
+ */
+function follow(place: Place | undefined, isDrawn = false): boolean {
+  if (!place) return false
+  const { clientWidth: width, scrollTop } = place.box
+  // Behind another page there is no width, and the keyboard changes only the height.
+  const isTurned = width > 0 && width !== place.width
+  if (!isTurned && !(isDrawn && scrollTop === place.turnedTo)) return false
+  place.width = width
+  place.line?.goBack()
+  place.turnedTo = place.box.scrollTop
+  return isTurned
+}
+
 /**
  * The same when someone turns the phone. The page hears of it when the text has its new width already, so this always
  * knows the line. A browser holds it only where nothing else around the text changes. On Home it is a story, and a
- * change of `of` means that there may be another box.
+ * change of `of` means that there may be another box. The function in the answer is for a page that comes back from
+ * behind others: the phone may have been turned there, and nobody should see it move.
  */
 export function useSameLine(
   find: () => HTMLElement | null | undefined,
   partsOf?: PartsOf,
   of?: unknown,
-): void {
+): () => boolean {
   const latest = useRef({ find, partsOf })
   latest.current = { find, partsOf }
+  const known = useRef<Place>(undefined)
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   useEffect(() => {
     const box = latest.current.find()
     if (!box) return
-    let width = box.clientWidth
-    let held: ReturnType<typeof lineOf>
+    if (known.current?.box !== box) known.current = { box, width: box.clientWidth }
+    const place = known.current
     let timer: ReturnType<typeof setTimeout> | undefined
     const remember = () => {
       timer = undefined
-      // Where the new width has led is not the line that someone read.
-      if (box.clientWidth === width) held = lineOf(box, latest.current.partsOf)
+      // Where the new width has led is not the line that someone read. Whoever turns the phone back wants that one.
+      const { scrollTop, clientWidth } = box
+      if (clientWidth !== place.width || (scrollTop && scrollTop === place.turnedTo)) return
+      place.line = lineOf(box, latest.current.partsOf)
+      place.turnedTo = undefined
     }
     // Also in the middle, because a page may still run on while the phone is turned.
     const onScroll = () => {
       timer ??= setTimeout(remember, 250)
     }
+    // The first time is before anybody sees the page, and the rows have just got the height for its width.
+    let isDrawn = true
     const observer = new ResizeObserver(() => {
-      // The keyboard changes only the height.
-      if (box.clientWidth === width) return
-      width = box.clientWidth
-      held?.goBack()
+      follow(place, isDrawn)
+      isDrawn = false
     })
     observer.observe(box)
     // Someone may come back to the middle of it.
@@ -108,6 +137,7 @@ export function useSameLine(
       box.removeEventListener('scroll', onScroll)
     }
   }, [of])
+  return () => follow(known.current)
 }
 
 /** Larger or smaller text, chosen while the article can be seen. */

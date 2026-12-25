@@ -17,10 +17,7 @@ import { Button, Empty, Loading, Problem } from '../ui/index.tsx'
 let opened: string | undefined
 /** The one that Home led to, before someone went on to others. Empty while nothing was opened since Home was here. */
 let first: string | undefined
-/** How wide the screen was then. When someone turns the phone meanwhile, the stories are elsewhere on the page. */
-let widthThen = 0
 export const rememberOpened = (id: string) => {
-  if (!first) widthThen = innerWidth
   first ??= id
   opened = id
 }
@@ -74,18 +71,21 @@ export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme:
   useRenewal()
   useReadingOrder(home.ids)
   // Before the stories are here, and with another theme, the page is another one.
-  useSameLine(homePage, storiesNear, home.latest.length > 0 && Home)
-  // Runs each time Home comes to the front again.
+  const goToLine = useSameLine(homePage, storiesNear, home.latest.length > 0 && Home)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs each time Home comes to the front again
   useLayoutEffect(() => {
-    const isElsewhere = first !== undefined && (opened !== first || innerWidth !== widthThen)
+    const led = first
     first = undefined
+    // Also before a new visit, or the page would do it by itself a little later and leave its top.
+    const isTurned = goToLine()
     if (!cameBack()) {
       homePage()?.scrollTo({ top: 0, behavior: 'instant' })
       return
     }
     finishMoves(homePage())
     // Whoever went on from one article to the next comes back to the last one, and after a turn of the phone to theirs.
-    if (opened && isElsewhere) returnTo('page', storyOf(opened))
+    const goal = opened && led && (opened !== led || isTurned) ? storyOf(opened) : undefined
+    if (goal || isTurned) returnTo('page', goal, isTurned)
   }, [])
   const folder = wantedFolder.use()
   useLayoutEffect(() => {
