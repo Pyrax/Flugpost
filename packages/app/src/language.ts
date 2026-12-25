@@ -68,6 +68,15 @@ export function clockAt(at: string): string {
   return clock(new Date(2026, 0, 1, hours, minutes).getTime())
 }
 
+/** What someone types as a time of day, such as 1130p, 11:30 PM, 23.30 or 8, the way it is stored. */
+export function clockFrom(text: string): string | undefined {
+  const [, hours, minutes = 0, half] =
+    /^(\d{1,2})[:.]?(\d\d)?\s*(?:([ap])\.?m?\.?)?$/i.exec(text.trim()) ?? []
+  const hour = half ? (Number(hours) % 12) + (half.toLowerCase() === 'p' ? 12 : 0) : Number(hours)
+  if (!(hour < 24 && Number(minutes) < 60)) return undefined
+  return [hour, minutes].map((part) => String(part).padStart(2, '0')).join(':')
+}
+
 const halfDay = 12 * 3_600_000
 
 /** Short enough for a row: 14:32, Yesterday, 12 Dec, 12 Dec 2024. Last night still counts as today. */

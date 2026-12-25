@@ -22,7 +22,7 @@ import {
 import { Waiting } from '../../ui/Waiting.tsx'
 import { useOpmlFiles } from '../Feeds.tsx'
 import { Permission } from './Notifications.tsx'
-import { Section } from './parts.tsx'
+import { Section, TimeField } from './parts.tsx'
 
 /** A list of short words, such as topics or tags. Enter or a comma adds one. */
 function Words({
@@ -126,15 +126,7 @@ export function SummarySettings() {
       />
       <div className="setting">
         <label htmlFor="summary-time">{t('Ready at')}</label>
-        <input
-          id="summary-time"
-          type="time"
-          className="input !w-auto"
-          value={digests.at}
-          onChange={(event) =>
-            event.target.value && void set({ digests: { at: event.target.value } })
-          }
-        />
+        <TimeField id="summary-time" value={digests.at} onSave={(at) => set({ digests: { at } })} />
       </div>
       <Switch
         label={t('Tell me when one is ready')}
