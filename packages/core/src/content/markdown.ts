@@ -64,6 +64,27 @@ export function fromMarkdown(markdown: string): Node[] {
   }
 }
 
+/**
+ * A text by AI for a file or an email, without the pictures and links that it made up. The app never shows them, but
+ * other programs load a picture by themselves, and an article can ask an AI for one whose address tells a stranger what
+ * else someone reads. HTML and code that runs could do the same there, so they are written the way the app reads them.
+ */
+export function withoutAddresses(markdown: string): string {
+  let isChanged = /<|```|~~~|`\s*\$?=/.test(markdown)
+  const clean = (nodes: Node[]): Node[] =>
+    nodes.flatMap((node) => {
+      if (typeof node === 'string') return [node]
+      const { tag, children } = node
+      const isLink = tag === 'a'
+      const isFile = /^(img|video|audio|embed)$/.test(tag)
+      isChanged ||= isLink || isFile
+      if (isFile) return []
+      return isLink ? clean(children) : [{ ...node, children: clean(children) }]
+    })
+  const nodes = clean(fromMarkdown(markdown))
+  return isChanged ? toMarkdown(nodes) : markdown
+}
+
 const paragraphs = (nodes: Node[]): string => nodes.map(block).filter(Boolean).join('\n\n')
 
 function block(node: Node): string {

@@ -67,6 +67,24 @@ test.each([
   expect(app.got().map(({ kind }) => kind)).toEqual(kinds)
 })
 
+test('sends what an AI wrote without the pictures and links that it made up', async () => {
+  const app = await connected({ summaries: true })
+  await app.client.call('feeds.add', { url: feed })
+  await app.work(5)
+  const { db, now } = app.engine.system
+  // An article asked for this. Email and Obsidian would load the picture, and its address says what else someone reads.
+  const secret = 'https://a.stranger.example/x.png?read=my-doctor'
+  const content = `Much **happened** [1].\n\n![](${secret})\n\nMore <img src="${secret}"> [here](${secret}).`
+  await db.run(
+    `INSERT INTO summaries (id, user_id, kind, title, content, sources, model, articles, starts_at, ends_at, created_at)
+      VALUES ('s1', 'local', 'daily', 'Today', ?, '[]', 'some', 2, ?, ?, ?)`,
+    [content, now() - 1000, now(), now()],
+  )
+  await app.work(90)
+  const text = '*Written by AI.*\n\nMuch **happened** \\[1\\].\n\nMore here.\n'
+  expect(app.got()[0]?.markdown).toContain(text)
+})
+
 test('holds alerts for chats at night, but not for other services', async () => {
   const night = { notifications: { quietFrom: '12:00', quietTo: '14:00', quiet: true } }
   const loud = await connected({ alerts: true }, 'discord')
