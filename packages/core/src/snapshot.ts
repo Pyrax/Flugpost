@@ -78,6 +78,8 @@ const snapshotSchema = z.object({
       /** When the feed was last set aside or brought back. That is `aside` among the options. */
       asideChangedAt: stamp.optional(),
       addedAt: stamp,
+      /** When it was removed before that, if it was. */
+      removedAt: stamp.optional(),
       updatedAt: stamp,
       deleted: z.boolean(),
     }),
@@ -426,6 +428,7 @@ export async function takeSnapshot(
       chosenAt: row.options_changed_at,
       asideChangedAt: row.aside_changed_at,
       addedAt: row.added_at,
+      ...(row.removed_at && { removedAt: row.removed_at }),
       updatedAt: row.updated_at,
       deleted: row.deleted === 1,
     })),

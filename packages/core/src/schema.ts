@@ -269,6 +269,8 @@ export const migrations: string[][] = [
     `UPDATE settings SET value = json_remove(value, '$.told') WHERE key = 'device:sync'
       AND EXISTS (SELECT 1 FROM rules r WHERE r.user_id = settings.user_id AND r.spec LIKE '%"mail-%')`,
   ],
+  // When a feed was removed before it was followed again, for a device that missed both.
+  ['ALTER TABLE subscriptions ADD COLUMN removed_at INTEGER NOT NULL DEFAULT 0'],
 ]
 
 async function versionOf(db: Db): Promise<number> {

@@ -846,7 +846,7 @@ test('a feed of two groups gets the folder of one of them', async () => {
 })
 
 test('gives a group its feeds and takes them back', async () => {
-  const { engine } = await setup(pages())
+  const { engine, pass } = await setup(pages())
   const owner = engine.client(
     await createUser(engine.system, { name: 'Ada', role: 'owner' }),
     'owner',
@@ -881,6 +881,12 @@ test('gives a group its feeds and takes them back', async () => {
   await owner.call('groups.save', { id: groupId, name: 'Media', members: [], feeds: [feedId] })
   expect(await member.call('feeds.list', {})).toMatchObject({ feeds: [], folders: [] })
   expect(reloaded).toEqual([id])
+  // A device that was offline all the time only learns by this that the feed was gone in between.
+  pass(60)
+  await owner.call('groups.save', { id: groupId, name: 'Media', members: [id], feeds: [feedId] })
+  expect((await member.call('data.export', {})).feeds).toMatchObject([
+    { addedAt: start + 3600_000, removedAt: start + 1002, deleted: false },
+  ])
   // Someone who is invited into a group has its feeds from the first day.
   const { id: newcomer } = await owner.call('accounts.invite', { name: 'Cleo', groups: [groupId] })
   const seen = await engine.client(newcomer, 'member').call('feeds.list', {})

@@ -3,7 +3,7 @@ import { chunk, first, marks, type Statement } from './db.ts'
 import { newId } from './id.ts'
 import { isMail } from './mail/privacy.ts'
 import { applyMutes } from './muting.ts'
-import { markOldRead } from './readers.ts'
+import { markOldRead, removedAt } from './readers.ts'
 import { addedTime } from './snapshot.ts'
 
 /** Accounts exist only on servers. A single device has one person named "local" and no password. */
@@ -279,7 +279,8 @@ export async function applyGroups(context: Context): Promise<void> {
         sql: `INSERT INTO subscriptions (user_id, feed_id, folder_id, group_id, folder_changed_at, added_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id, folder_changed_at = excluded.updated_at,
-          group_id = excluded.group_id, deleted = 0, added_at = excluded.added_at, updated_at = excluded.updated_at`,
+          group_id = excluded.group_id, removed_at = ${removedAt}, added_at = excluded.added_at,
+          updated_at = excluded.updated_at, deleted = 0`,
         params: [
           userId,
           feedId,

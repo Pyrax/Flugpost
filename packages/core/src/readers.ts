@@ -28,6 +28,9 @@ export async function isAlone(db: Db): Promise<boolean> {
 export const isReachable = `(EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = ? AND s.feed_id = a.feed_id)
   OR EXISTS (SELECT 1 FROM marks k WHERE k.user_id = ? AND k.article_id = a.id))`
 
+/** SQL for when a feed was removed that is followed again now. The row still has the time of its last change. */
+export const removedAt = 'iif(deleted = 1, updated_at, removed_at)'
+
 /** Another reader exports the title of a feed also when nobody gave it a name. */
 export const forgetOldNames = (readers: Reader[], id: string, title: string): Statement[] =>
   readers

@@ -6,7 +6,7 @@ import { feedId, hostOf } from './feed/parse.ts'
 import { type Replacing, replacingKey } from './moving.ts'
 import { applyMutes } from './muting.ts'
 import { startAnew } from './prune.ts'
-import { markOldRead } from './readers.ts'
+import { markOldRead, removedAt } from './readers.ts'
 import { writeValue } from './settings.ts'
 import { addedTime } from './snapshot.ts'
 
@@ -85,7 +85,7 @@ function statementsFor(userId: string, id: string, feed: NewFeed, time: number):
         VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) DO UPDATE SET folder_id = excluded.folder_id,
         folder_changed_at = iif(folder_changed_at < 1e12, folder_changed_at + 1, excluded.updated_at),
         title = excluded.title, title_changed_at = iif(title_changed_at < 1e12, title_changed_at + 1, excluded.updated_at),
-        added_at = excluded.added_at, updated_at = excluded.updated_at, deleted = 0`,
+        removed_at = ${removedAt}, added_at = excluded.added_at, updated_at = excluded.updated_at, deleted = 0`,
       params: [
         userId,
         id,

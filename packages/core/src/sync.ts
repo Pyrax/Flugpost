@@ -98,8 +98,10 @@ function mergeParts(
   times: Record<string, string>,
   restores: boolean,
   stays = '0',
-  /** Belongs to the entry as long as it is there, so it changes only when a deleted one comes back. */
-  born?: string,
+  /** These belong to the entry as long as it is there, so they change only when a deleted one comes back. */
+  born: string[] = [],
+  /** SQL for whether it was deleted and came back without this device knowing of it. */
+  isMissed = '0',
 ) {
   const isWanted = `(${isNewer(table, restores)}
     OR (excluded.updated_at = ${table}.updated_at AND excluded.deleted > ${table}.deleted))`
@@ -110,15 +112,16 @@ function mergeParts(
       ${time} = max(excluded.${time}, ${table}.${time})`
     return { wins, set }
   })
-  const reborn = born
-    ? `${born} = iif(${table}.deleted = 1 AND excluded.deleted = 0 AND ${isWanted}, excluded.${born}, ${table}.${born}),`
-    : ''
-  return `DO UPDATE SET ${parts.map(({ set }) => set).join(', ')}, ${reborn}
+  const isBack = `(${isMissed} OR (${table}.deleted = 1 AND excluded.deleted = 0 AND ${isWanted}))`
+  const reborn = born.map(
+    (column) => `${column} = iif(${isBack}, excluded.${column}, ${table}.${column}),`,
+  )
+  return `DO UPDATE SET ${parts.map(({ set }) => set).join(', ')}, ${reborn.join(' ')}
     -- Whoever removed what stays here only believes that from a later time than their own.
     updated_at = CASE WHEN ${isWanted} THEN max(${table}.updated_at + 1,
       excluded.updated_at + (excluded.deleted = 1 AND ${stays})) ELSE ${table}.updated_at END,
     deleted = CASE WHEN ${stays} THEN 0 WHEN ${isWanted} THEN excluded.deleted ELSE ${table}.deleted END
-    WHERE ${[isWanted, ...parts.map(({ wins }) => wins)].join(' OR ')}`
+    WHERE ${[isWanted, isMissed, ...parts.map(({ wins }) => wins)].join(' OR ')}`
 }
 
 function folderStatements(userId: string, folders: Snapshot['folders'], restores: boolean) {
@@ -149,16 +152,19 @@ function folderStatements(userId: string, folders: Snapshot['folders'], restores
 }
 
 /**
- * A feed that was removed here and followed again elsewhere starts like a new one here too, as in subscribing.ts, so
- * what came in between is no news. Whoever only takes a removal back still follows the feed since the same time.
+ * A feed that was removed and followed again elsewhere starts like a new one here too, as in subscribing.ts, so what
+ * came in between is no news. Whoever only takes a removal back still follows the feed since the same time. A device
+ * that knows nothing of the removal still follows it, but since an earlier time.
  */
 const returnStatement = (userId: string, feeds: Snapshot['feeds']): Statement => ({
   sql: `${startAnew} WHERE id IN (SELECT j.value ->> 0 FROM json_each(?) j WHERE NOT EXISTS
     (SELECT 1 FROM subscriptions s WHERE s.feed_id = j.value ->> 0
-      AND (s.deleted = 0 OR (s.user_id = ? AND s.added_at >= j.value ->> 1))))`,
+      AND iif(s.user_id = ?, s.added_at >= j.value ->> iif(s.deleted, 1, 2), s.deleted = 0)))`,
   params: [
     JSON.stringify(
-      feeds.flatMap(({ url, addedAt, deleted }) => (deleted ? [] : [[feedId(url), addedAt]])),
+      feeds.flatMap(({ url, addedAt, removedAt = 0, deleted }) =>
+        deleted ? [] : [[feedId(url), addedAt, Math.min(removedAt, addedAt)]],
+      ),
     ),
     userId,
   ],
@@ -174,10 +180,18 @@ function feedStatements(userId: string, feeds: Snapshot['feeds'], restores: bool
   // A feed that a group assigned stays.
   const stays = 'subscriptions.group_id IS NOT NULL'
   // Which of its articles are too old to be unread depends on when it was followed, here as on the other device.
-  const merge = mergeParts('subscriptions', times, restores, stays, 'added_at')
+  const merge = mergeParts(
+    'subscriptions',
+    times,
+    restores,
+    stays,
+    ['added_at', 'removed_at'],
+    // Two devices can also follow a feed without knowing of each other. Then nobody removed it in between.
+    'min(excluded.removed_at, excluded.added_at) > subscriptions.added_at',
+  )
   const sql = `INSERT INTO subscriptions (user_id, feed_id, folder_id, folder_changed_at, title, title_changed_at,
-    options, options_changed_at, aside, aside_changed_at, added_at, updated_at, deleted)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) ${merge}`
+    options, options_changed_at, aside, aside_changed_at, added_at, removed_at, updated_at, deleted)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) ${merge}`
   const taken = feeds
     .filter(({ url }) => !url.includes('#only-'))
     .flatMap((feed): Statement[] => {
@@ -206,6 +220,7 @@ function feedStatements(userId: string, feeds: Snapshot['feeds'], restores: bool
             Number(aside),
             feed.asideChangedAt ?? optionsChangedAt,
             feed.addedAt,
+            feed.removedAt ?? 0,
             feed.updatedAt,
             Number(feed.deleted),
           ],
@@ -648,7 +663,7 @@ async function newest(db: Db, userId: string, snapshot: Snapshot): Promise<strin
   const short = {
     folders: 'updated_at + name_changed_at + position_changed_at + options_changed_at',
     subscriptions:
-      'updated_at + folder_changed_at + title_changed_at + options_changed_at + aside_changed_at',
+      'updated_at + added_at + folder_changed_at + title_changed_at + options_changed_at + aside_changed_at',
     settings: 'updated_at',
     rules: 'updated_at',
     summaries: 'created_at',

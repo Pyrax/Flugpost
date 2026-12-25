@@ -329,6 +329,123 @@ test.each([
   expect(await told()).toEqual([second, second])
 })
 
+/** One article for each day of the three weeks before. */
+const daily = Array.from({ length: 24 }, (_, age) => ({ title: `Story ${age}`, age: age * 24 }))
+const latest = [0, 1, 2, 3, 4].map((age) => `Story ${age}`)
+const feedId = async ({ client }: Device) =>
+  (await client.call('feeds.list', {})).feeds[0]?.id as string
+
+test.each([
+  ['for a moment', 5],
+  ['for days', 2 * day],
+  ['for weeks', 20 * day],
+])(
+  'a device that was offline %s while a feed was removed and followed again has the same unread articles',
+  async (_, away) => {
+    const { laptop, phone, rounds, passAll } = await pair(daily)
+    await rounds()
+    passAll(20 * day)
+    const id = await feedId(laptop)
+    const kept = await phone.idOf('Story 6')
+    await laptop.client.call('feeds.remove', { id })
+    passAll(away)
+    await laptop.client.call('feeds.add', { url: alpha })
+    passAll(5)
+    // Its last change of the feed is later than all that the laptop did with it.
+    await phone.client.call('feeds.update', { id, title: 'My name' })
+    await phone.client.call('articles.mark', { ids: [kept], read: false })
+    expect(await phone.titles('unread')).toHaveLength(8)
+    await rounds()
+    // What someone marked as unread stays so.
+    const wanted = [...latest, 'Story 6']
+    for (const one of [laptop, phone]) {
+      expect(await one.titles('unread')).toEqual(wanted)
+      await one.client.call('feeds.refresh', {})
+      expect(await one.titles('unread')).toEqual(wanted)
+    }
+  },
+)
+
+test('a device that missed that a feed was followed again takes what came in between as its past', async () => {
+  const { laptop, phone, rounds, passAll } = await pair(daily)
+  const spec = { terms: ['news'], maxPerDay: 50 }
+  await laptop.client.call('rules.save', { kind: 'alert', name: 'News', spec })
+  await phone.engine.tick()
+  await rounds()
+  passAll(hour)
+  await laptop.client.call('feeds.remove', { id: await feedId(laptop) })
+  passAll(30 * day)
+  const between = Array.from({ length: 30 }, (_, index) => ({
+    title: `News ${index}`,
+    age: (index - 30) * 24 + 1,
+  }))
+  laptop.pages[alpha] = rss('Alpha', [...between, ...daily])
+  await laptop.client.call('feeds.add', { url: alpha })
+  passAll(hour)
+  await rounds()
+  for (const { client } of [laptop, phone]) await client.call('feeds.refresh', {})
+  const unread = [0, 1, 2, 3, 4, 5, 6].map((index) => `News ${index}`)
+  for (const { titles, client } of [laptop, phone]) {
+    expect(await titles('unread')).toEqual(unread)
+    expect(await client.call('notices.list', {})).toEqual([])
+  }
+})
+
+test.each([
+  ['a feed that comes back by undo', 'feeds.restore'],
+  ['a feed that another device follows as well', 'feeds.add'],
+] as const)('%s leaves the articles unread that are so elsewhere', async (_, name) => {
+  const { device } = shared(daily)
+  const [laptop, phone] = [await device('desktop'), await device()]
+  await laptop.client.call('feeds.add', { url: alpha })
+  const id = await feedId(laptop)
+  await laptop.connect()
+  if (name === 'feeds.restore') {
+    await phone.connect()
+    await laptop.sync()
+  }
+  const unread = await laptop.titles('unread')
+  expect(unread).toHaveLength(8)
+  for (const { pass } of [laptop, phone]) pass(20 * day)
+  if (name === 'feeds.restore') {
+    await phone.client.call('feeds.remove', { id })
+    phone.pass(1)
+    await phone.client.call(name, { id })
+  } else {
+    await phone.client.call(name, { url: alpha })
+    await phone.connect()
+  }
+  for (const one of [phone, laptop, phone, laptop]) await one.sync()
+  expect(await laptop.titles('unread')).toEqual(unread)
+})
+
+test('a server and what syncs with it learn that a feed was followed again, also when it went fast', async () => {
+  const pages = { [alpha]: rss('Alpha', daily) }
+  const server = await setup(pages)
+  const [laptop, phone] = [
+    await setup(pages, { kind: 'desktop' }),
+    await setup(pages, { kind: 'phone' }),
+  ]
+  const all = [server, laptop, phone]
+  const exchange = async ({ client }: typeof phone) => {
+    const data = await client.call('data.export', {})
+    const answer = await server.client.call('sync.exchange', { data })
+    await client.call('sync.exchange', { data: answer })
+  }
+  const unread = async ({ client }: typeof phone) =>
+    (await client.call('articles.list', { view: 'unread' })).articles.map(({ title }) => title)
+  const { id } = await laptop.client.call('feeds.add', { url: alpha })
+  for (const one of [laptop, phone]) await exchange(one)
+  for (const { client } of [server, phone]) await client.call('feeds.refresh', {})
+  for (const one of all) expect(await unread(one)).toHaveLength(8)
+  for (const { pass } of all) pass(20 * day)
+  await laptop.client.call('feeds.remove', { id })
+  laptop.pass(1)
+  await laptop.client.call('feeds.add', { url: alpha })
+  for (const one of [laptop, phone]) await exchange(one)
+  for (const one of all) expect(await unread(one)).toEqual(latest)
+})
+
 test('a folder that was chosen on the second device is better than none on the first', async () => {
   const { device } = shared()
   const [phone, laptop] = [await device(), await device('desktop')]
