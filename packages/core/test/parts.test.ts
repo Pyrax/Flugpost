@@ -278,6 +278,22 @@ test('a translation of an old bookmark reaches a new device, by sync and in an e
   }
 })
 
+test('a bookmark is not sent back because an AI wrote about it', async () => {
+  const { laptop, phone, pass, written } = await inStorage()
+  const id = await idOf(laptop, 'Two')
+  await laptop.client.call('articles.mark', { ids: [id], bookmarked: true })
+  await laptop.engine.system.db.run(
+    `INSERT INTO ai_texts (user_id, article_id, title, model, prompt, created_at) VALUES ('local', ?, 'Zwei', 'm', 'p', 1)`,
+    [id],
+  )
+  pass(day)
+  await sync(phone)
+  expect((await written(laptop)).map(({ name }) => name)).toContain('flugpost b202612')
+  pass(5)
+  expect(await written(phone)).toEqual([])
+  expect((await phone.client.call('articles.get', { id })).title).toBe('Zwei')
+})
+
 test('a device that has just joined reads no text of a bookmark that it already told', async () => {
   const { laptop, device, place, pass } = await inStorage()
   await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Two')], bookmarked: true })
