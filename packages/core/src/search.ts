@@ -1,4 +1,5 @@
 import { hasDense } from './content/dense.ts'
+import { hasSigns, type Sought } from './content/note.ts'
 import { beginning, readable } from './content/text.ts'
 import { type Context, UserError } from './context.ts'
 import { first, type Put, type Statement } from './db.ts'
@@ -134,13 +135,14 @@ export const findsOnlyKept = (input: string) =>
   )
 
 /** What a search looks for in the notes, and whether it asks for all that have one. */
-export function soughtInNotes(input: string): { words: string[]; isForAll: boolean } {
-  const terms = readSearch(input)
-    .flat()
-    .filter(({ not }) => !not)
+export function soughtInNotes(input: string): { words: Sought[]; isForAll: boolean } {
+  const terms = readSearch(input).flat()
+  const last = terms.at(-1)
   return {
-    words: terms.flatMap(({ field, text }) => (field ? [] : [text])),
-    isForAll: terms.some(({ field, text }) => field === 'has' && !isForImage(text)),
+    words: terms
+      .filter(({ not, field }) => !not && !field)
+      .map((term) => ({ text: term.text, isUnfinished: term === last && !term.isPhrase })),
+    isForAll: terms.some(({ not, field, text }) => !not && field === 'has' && !isForImage(text)),
   }
 }
 
@@ -176,8 +178,6 @@ function termSql(
   const part = text.replace(/[\\%_]/g, '\\$&').replace(/['‘’´`\u2010\u2011-]/g, '_')
   const words = text.match(/[\p{L}\p{N}]+/gu) ?? []
   const phrase = `"${words.join(' ')}"${isUnfinished ? '*' : ''}`
-  // The index knows only letters and digits, so C++, C# and emoji are looked up in the text itself.
-  const hasSigns = /[\p{L}\p{N}][+#]/u.test(text)
   // It takes a whole sentence without spaces for one word, so it does not help to find what stands inside.
   const isUnknown = words.length === 0 || hasDense(text)
 
@@ -200,7 +200,7 @@ function termSql(
       return `+${a}.feed_id IN (SELECT y.feed_id FROM subscriptions y JOIN folders g ON g.id = y.folder_id
         WHERE y.user_id = ${put(userId)} AND y.deleted = 0 AND ${like('g.name', `%${part}%`)})`
     case 'title':
-      return `(${hasSigns || isUnknown ? like(`${a}.title`, `%${part}%`) : inFullText(`title : ${phrase}`)} OR ${inAiText('title')})`
+      return `(${hasSigns(text) || isUnknown ? like(`${a}.title`, `%${part}%`) : inFullText(`title : ${phrase}`)} OR ${inAiText('title')})`
     case 'site':
       return inOutlet()
     case 'author':
@@ -227,7 +227,7 @@ function termSql(
   const inNoteText = () => inNote(like('note', `%${part}%`))
   const texts = `${a}.title || ' ' || ${a}.excerpt || ' ' || ${a}.content || ifnull(${a}.full_content, '')`
   const inText = () => like(`(${texts})`, `%${part}%`)
-  if (hasSigns && !isUnknown)
+  if (hasSigns(text) && !isUnknown)
     return `(${inFullText(`"${words.join(' ')}"`)} AND ${inText()} OR ${inNoteText()})`
   const inWords = () => `${inFullText(phrase)} OR ${inNote(`notes_fts MATCH ${put(phrase)}`)}`
   return `(${isUnknown ? `${inText()} OR ${inNoteText()}` : inWords()} OR ${inOutlet()} OR ${inAiText("ifnull(title, '') || ' ' || ifnull(excerpt, '')")})`

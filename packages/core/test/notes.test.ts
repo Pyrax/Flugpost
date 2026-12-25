@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { createUser, removeUser } from '../src/accounts.ts'
 import { forUser } from '../src/context.ts'
+import { joined, type Note, rewritten } from '../src/notes.ts'
 import { createWebdav } from './services.ts'
 import { rss, setup } from './setup.ts'
 
@@ -172,6 +173,23 @@ test('an older version and a newer one understand the notes of each other', asyn
   expect(await phone.note()).toBe(`${both}\n\nAnd more`)
 })
 
+test('what an older version sends takes the place of a note only when it seems to know it', () => {
+  const older = (text: string, at: number): Note => ({ text, at, past: null })
+  const newer = (text: string, at: number) => rewritten(older('', 0), text, at)
+  const text = (here: Note, sent: Note) => {
+    const both = joined(here, sent).text
+    expect(joined(sent, here).text).toBe(both)
+    return both
+  }
+  expect(text(newer('Read the book', 1), older('Ask the boss', 2))).toBe(
+    'Read the book\n\nAsk the boss',
+  )
+  expect(text(newer('Read the book', 1), older('Read the long book', 2))).toBe('Read the long book')
+  expect(text(newer('Read the book, then ask Anna', 1), older('Ask Anna', 2))).toBe('Ask Anna')
+  // Two from before the update, of which nobody knows which is the later one.
+  expect(text(older('One', 1), older('Two', 1)).split('\n\n').sort()).toEqual(['One', 'Two'])
+})
+
 test('a backup does not bring back what a note was before', async () => {
   const { all, rounds, notes } = await devices(0, 0)
   const [laptop, phone] = all as [(typeof all)[0], (typeof all)[0]]
@@ -216,6 +234,13 @@ test('a search finds articles by the words of the notes', async () => {
   expect((await search('zoe.example'))[0]?.[1]).toMatch(/^Nothing of interest/)
   expect(await search('has:note')).toHaveLength(2)
 
+  await client.call('articles.note', {
+    id: idOf('Wind'),
+    text: `Islands ${'海まで散歩に行きました。'.repeat(9)}明日は東京へ行く`,
+  })
+  expect(await search('東京')).toContainEqual(['Wind', '… 東京へ行く'])
+  // The article has this word, and the note only one that begins like it.
+  expect(await search('is wind')).toEqual([['Wind', undefined]])
   await client.call('articles.note', { id: idOf('Storm'), text: 'Ask Ben' })
   expect([await search('anna'), await search('ben')]).toEqual([[], [['Storm', 'Ask Ben']]])
   await client.call('articles.note', { id: idOf('Storm'), text: '' })
