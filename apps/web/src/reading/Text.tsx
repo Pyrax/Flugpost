@@ -8,9 +8,10 @@ import { isFromBefore } from '@flugpost/core/content/whole'
 import { ChevronsDown } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Button, cx, Spinner } from '../ui/index.tsx'
-import { ArticleText, isFromBeforeEdit, useChoice, useVersion, WithEdits } from './Change.tsx'
+import { ArticleText, isFromBeforeEdit, useVersion, WithEdits } from './Change.tsx'
 import { Content } from './Content.tsx'
 import { EmailPictures } from './Email.tsx'
+import { OnlyInOriginal, Players, RestInOriginal } from './Original.tsx'
 import { Outdated, Translating } from './Translating.tsx'
 
 type Whole = ReturnType<typeof useWholeArticle>
@@ -70,12 +71,18 @@ export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
           version={version}
           coming={translation && !hasFailed ? { text: translation.text, until } : undefined}
           start={above}
+          players={<Players article={before} />}
           end={
             below ||
             (change?.lacksRest ? (
               <RestInOriginal article={article} />
             ) : (
-              change?.isTranslation && <More article={article} whole={whole} />
+              change?.isTranslation && (
+                <div className="grid gap-5">
+                  <OnlyInOriginal article={article} before={before} />
+                  <More article={article} whole={whole} />
+                </div>
+              )
             ))
           }
         >
@@ -89,23 +96,6 @@ export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
       </WithEdits>
     ),
   }
-}
-
-/** Only the beginning is translated, and nothing translates the rest, for instance because that was switched off. */
-function RestInOriginal({ article }: { article: Article }) {
-  const choose = useChoice(article)
-  return (
-    <p className="text-[0.9375rem] text-muted">
-      {t('Only the beginning is translated.')}{' '}
-      <button
-        type="button"
-        className="ms-1 text-accent underline-offset-4 hover:underline"
-        onClick={() => choose(true)}
-      >
-        {t('Read the original')}
-      </button>
-    </p>
-  )
 }
 
 /** The article with the title that it had before AI wrote one. */

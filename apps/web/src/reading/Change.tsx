@@ -206,6 +206,7 @@ export function ArticleText({
   version,
   coming,
   start,
+  players,
   end,
   children: content,
 }: {
@@ -217,6 +218,8 @@ export function ArticleText({
   coming?: { text: string; until?: ReactNode }
   /** What there is to know before one reads the AI version. */
   start?: ReactNode
+  /** What the original has to hear or to watch. It stays there in the comparison, too. */
+  players: ReactNode
   /** What follows below the AI version. */
   end?: ReactNode
   /** The original. */
@@ -269,7 +272,14 @@ export function ArticleText({
           {facts ?? '\u00a0'}
         </span>
       </div>
-      {version === 'original' ? <div data-version>{content}</div> : start}
+      {version === 'original' ? (
+        <div data-version>{content}</div>
+      ) : (
+        <>
+          {start}
+          {players}
+        </>
+      )}
       {version === 'ai' && (
         <div className={cx('written', wasComing && 'coming')} data-version>
           <AiText text={text} />
