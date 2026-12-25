@@ -389,8 +389,12 @@ const player = (enclosures: Loose[] | undefined) => {
   return file ? `<${tag} src="${escapeHtml(file.url)}"></${tag}>` : ''
 }
 
-/** In Atom, a single end of a line is only a space. arXiv has many in the middle of a sentence. */
-const fromText = (text: string) => withLinks(text.trim()).replace(/(?:\r?\n){2,}/g, '<p>')
+/**
+ * In Atom, a single end of a line is only a space. arXiv has many in the middle of a sentence. Movable Type and others
+ * forget that a text has no `&nbsp;`.
+ */
+const fromText = (text: string) =>
+  withLinks(text.trim().replaceAll('&nbsp;', ' ')).replace(/(?:\r?\n){2,}/g, '<p>')
 
 const fromPlain = (text: string) => fromText(text).replace(/\r?\n/g, '<br>')
 
