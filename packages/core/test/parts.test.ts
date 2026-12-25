@@ -115,6 +115,26 @@ test('writes only what changed, and everything once a day', async () => {
   expect(await unread(phone)).toEqual([])
 })
 
+test('does not read each minute what a storage has seen, which is a megabyte for some', async () => {
+  const { laptop, pass, written } = await inStorage()
+  const { db } = laptop.engine.system
+  const { all } = db
+  let seen = ''
+  db.all = async (...query) => {
+    const rows = await all.call(db, ...query)
+    seen += JSON.stringify(rows)
+    return rows as never[]
+  }
+  pass(1)
+  await laptop.engine.tick()
+  expect(seen).toContain('told')
+  expect(seen).not.toContain('names')
+  // It is still known when something goes there.
+  pass(5)
+  await read(laptop, 'One')
+  expect(await written(laptop)).toEqual([{ name: 'flugpost small', has: { marks: 1 } }])
+})
+
 test('a new device gets everything from all files of the others', async () => {
   const { laptop, device, place, pass } = await inStorage()
   pass(5)

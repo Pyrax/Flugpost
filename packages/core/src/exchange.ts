@@ -15,7 +15,7 @@ import {
   type Progress,
   placeKey,
   problemOf,
-  readProgress,
+  readStatus,
   stateKey,
 } from './places.ts'
 import { markOldRead } from './readers.ts'
@@ -42,7 +42,7 @@ type Result = Omit<Progress, 'at'>
  * have slept in the middle of a round while the background did another one, which knows more.
  */
 export async function keepProgress({ context, place, before }: Round, progress: Progress) {
-  const stored = await readProgress(context)
+  const stored = await readStatus(context)
   if (stored && stored.at !== before.at) return
   const isRestored = before.told && !stored?.told
   await keep(context, place, stateKey, isRestored ? { ...progress, told: undefined } : progress)

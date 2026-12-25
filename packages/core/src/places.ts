@@ -51,6 +51,8 @@ export interface Progress extends Problem {
   failed?: { at: number; count: number; problem: Problem }
 }
 
+type Status = Omit<Progress, 'told' | 'prints' | 'seen'> & { told?: Pick<Told, 'at'> }
+
 /**
  * Telling everything can be megabytes, and a phone pays for them. So each time it fails, the pause is twice as long.
  * What is new goes to the place meanwhile. Only a place that knows nothing yet does not have to wait for a day.
@@ -68,6 +70,19 @@ export const readPlace = (context: Context) =>
 
 export const readProgress = (context: Context) =>
   readValue<Progress | null>(context.db, context.userId, stateKey)
+
+/**
+ * The same without what the place has seen. For someone who reads a lot, that is a megabyte, and whether a round is due
+ * is asked every minute.
+ */
+export async function readStatus({ db, userId }: Context) {
+  const [row] = await db.all<{ value: string }>(
+    `SELECT json_remove(value, '$.told.names', '$.told.own', '$.prints', '$.seen') AS value FROM settings
+      WHERE user_id = ? AND key = ?`,
+    [userId, stateKey],
+  )
+  return row && (JSON.parse(row.value) as Status | null)
+}
 
 /** Counts at once. A round that is on its way to the old place gives up. */
 export async function writePlace(
@@ -109,7 +124,7 @@ export const nameOf = (place: Place) =>
       : clouds[place.kind].name
 
 export async function syncState(context: Context): Promise<SyncState> {
-  const [place, progress] = await Promise.all([readPlace(context), readProgress(context)])
+  const [place, progress] = await Promise.all([readPlace(context), readStatus(context)])
   if (!place) return {}
   const { at, error, signedOut, isFull } = progress ?? {}
   return {
