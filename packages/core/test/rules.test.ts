@@ -30,3 +30,9 @@ test.each([
   ["Let's", 'Lets go'],
   ["/don't/", 'Don’t look up'],
 ])('%j does not find %j', (term, title) => expect(finds(term, title)).toBe(false))
+
+test('says in plain words that a filter has too many of them', () => {
+  const { error } = ruleSpec.safeParse({ terms: Array(101).fill('word') })
+  // What ends with a full stop is for people, see context.ts.
+  expect(error?.issues[0]?.message).toMatch(/^At most 100 words .*\.$/)
+})

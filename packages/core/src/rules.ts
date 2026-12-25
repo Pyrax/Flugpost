@@ -6,7 +6,7 @@ import { compilePattern, type Pattern } from './pattern.ts'
 export const ruleSpec = z.object({
   terms: z
     .array(z.string().overwrite(readable).trim().min(1).max(200))
-    .max(100)
+    .max(100, 'At most 100 words fit into one alert or filter.')
     .default([])
     .describe(
       'Words or phrases to look for. Whole words only, and a word also finds its plural. Wrap in slashes for a regular expression without look-around and back-references, such as /CVE-\\d+/.',
