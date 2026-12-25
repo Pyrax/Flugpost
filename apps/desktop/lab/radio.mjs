@@ -7,7 +7,6 @@ import {
   connect,
   fill,
   finish,
-  go,
   leave,
   log,
   open,
@@ -58,10 +57,14 @@ shell(`pm grant ${app} android.permission.POST_NOTIFICATIONS`)
 await step('plays with the screen off', async () => {
   await open()
   await until(() => Boolean(document.querySelector('.home a')))
-  await go('#/unread')
-  await until(() => Boolean(document.querySelector('.list a[href*="unread/"]')))
+  shell(
+    `am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Look at this: http://10.0.2.2:8082/." -n ${main}`,
+  )
+  await until(() => document.querySelector('.main')?.textContent.includes('Harbour Times'))
+  await tap('button', 'Open')
+  await until(() => location.hash.startsWith('#/feed/'))
   await sleep(2000)
-  await tap('.list a[href*="unread/"]', 'Night Radio')
+  await tap('.list a[href*="feed/"]', 'Night Radio')
   await until(() => Boolean(document.querySelector('.reader audio')))
   await sleep(4000)
   await ask(() => {
