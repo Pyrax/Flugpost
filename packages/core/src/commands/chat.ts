@@ -10,9 +10,10 @@ export const chatCommandsOf = (registry: () => Record<string, Command>) => ({
     effect: 'read',
     access: 'person',
     input: z.object({}),
+    // All of them, because the list is the only way to open an old one or to delete it.
     run: ({ db, userId }) =>
       db.all<Chat>(
-        `SELECT id, title, article_id AS articleId, updated_at AS updatedAt FROM chats WHERE user_id = ? ORDER BY updated_at DESC LIMIT 100`,
+        `SELECT id, title, article_id AS articleId, updated_at AS updatedAt FROM chats WHERE user_id = ? ORDER BY updated_at DESC`,
         [userId],
       ),
   }),
