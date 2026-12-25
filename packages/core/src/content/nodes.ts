@@ -160,6 +160,7 @@ const dropped = new Set([
   'dialog',
   'nav',
 ])
+export const isDropped = (name: string) => dropped.has(name.toLowerCase())
 /** The same formula once more, drawn with letters or as a picture for old browsers. */
 const isCopyOfFormula = ({ class: name = '' }: Record<string, string>, { children }: Element) =>
   /\b(katex-html|mwe-math-fallback-image)/.test(name) &&

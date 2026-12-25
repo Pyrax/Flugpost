@@ -1,5 +1,5 @@
-import { marked } from 'marked'
-import { type Element, isBlock, type Node, parseContent } from './nodes.ts'
+import { Marked } from 'marked'
+import { type Element, isBlock, isDropped, type Node, parseContent } from './nodes.ts'
 import { excerpt, inLine } from './text.ts'
 
 /** Turns the safe node tree of an article into Markdown. */
@@ -8,9 +8,36 @@ export const toMarkdown = (nodes: Node[]): string =>
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 
+/** A film or a sound that names no file. */
+const isWithoutFile =
+  /^<(?:video|audio)(?![\w-])(?![^<>]*\ssrc\s*=\s*["']?https?:|[^<>]*>\s*<source\b[^<>]*https?:)/i
+
+/**
+ * Whether HTML begins with a tag of which no article keeps anything. Who writes <title> or <script> in a sentence means
+ * the word. As a tag, nothing would ever close it, and the rest of the text would be gone with it.
+ */
+const isWord = (html: string) =>
+  isDropped(/^<\/?([a-z][\w-]*)/i.exec(html)?.[1] ?? '') || isWithoutFile.test(html)
+
+const reader = new Marked({
+  gfm: true,
+  // What is no HTML is a sentence like any other, also at the beginning of a line.
+  tokenizer: {
+    html: (rest) => (isWord(rest) ? undefined : false),
+    tag: (rest) => (isWord(rest) ? undefined : false),
+  },
+  // The same words inside of other HTML.
+  renderer: {
+    html: ({ text, block }) =>
+      block
+        ? text.replace(/</g, (sign, at: number) => (isWord(text.slice(at)) ? '&lt;' : sign))
+        : text,
+  },
+})
+
 /** Markdown from an AI or a plugin takes the same safe route as article HTML. */
 export const fromMarkdown = (markdown: string): Node[] =>
-  parseContent(marked.parse(markdown, { async: false, gfm: true }))
+  parseContent(reader.parse(markdown, { async: false }))
 
 const paragraphs = (nodes: Node[]): string => nodes.map(block).filter(Boolean).join('\n\n')
 

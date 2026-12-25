@@ -74,6 +74,27 @@ test('escapes numbers only where they would begin a list, and so that nobody see
   expect(toMarkdown(parseContent('<h2>2. Bundesliga<br>today</h2>'))).toBe('## 2. Bundesliga today')
 })
 
+test('reads the name of an HTML element in Markdown as a word, and never as that element', () => {
+  const read = (markdown: string) => toText(fromMarkdown(markdown))
+  for (const name of ['title', 'script', 'STYLE', 'textarea', 'nav', 'svg', 'video', 'audio']) {
+    const text = `The <${name}> is short.\nThe end.`
+    expect(read(text.replace('\n', '\n\n'))).toBe(text)
+    expect(read(text.replace(/^.*$/gm, '<p>$&</p>'))).toBe(text)
+    expect(read(`- <${name}>: **short**\n- The end`)).toBe(`<${name}>: short\nThe end`)
+  }
+  expect(read('Put it between <title> and </title>.')).toBe('Put it between <title> and </title>.')
+
+  // It is text then, and nothing that runs.
+  const unsafe = `<script>steal()</script>\n\n<div onclick="steal()">a <style>b</style></div>\n
+<iframe src="javascript:steal()"></iframe> <scr<script>ipt>steal()</script>`
+  expect(toHtml(fromMarkdown(unsafe))).not.toMatch(/<(script|style|iframe)|onclick/)
+
+  // A film that names its file stays a film.
+  const file = 'src="https://a.example/1.mp4"'
+  for (const film of [`<video ${file}></video>`, `<video controls><source ${file}></video>`])
+    expect(toHtml(fromMarkdown(`${film} More.`))).toBe(`<p><video ${file}></video> More.</p>`)
+})
+
 test('loses nothing in quotes, lists and tables', () => {
   const markdown = (html: string) => toMarkdown(parseContent(html))
   const video = '<video src="https://a.example/1.mp4"></video>'
