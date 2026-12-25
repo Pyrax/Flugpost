@@ -525,8 +525,8 @@ async function take(
 
 async function saveIcon({ db, http, emit }: System, feed: FeedRow, parsed: ParsedFeed) {
   const { siteUrl, logoUrl } = parsed
-  const found = siteUrl && mayOpen(siteUrl, feed.url) ? await findIcon(http, siteUrl) : undefined
-  const icon = found ?? logoUrl
+  const isOpen = siteUrl && mayOpen(siteUrl, feed.url)
+  const icon = isOpen ? await findIcon(http, siteUrl, logoUrl) : logoUrl
   if (!icon) return
   await db.run('UPDATE feeds SET icon_url = ? WHERE id = ? AND icon_url IS NULL', [icon, feed.id])
   emit({ type: 'changed', topics: ['feeds'] })

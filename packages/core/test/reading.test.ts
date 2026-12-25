@@ -408,9 +408,11 @@ test('keeps the names that people gave their feeds in another reader', async () 
 })
 
 test('tells how many feeds were visited while someone waits', async () => {
-  const { client, pass } = await setup(pages())
+  const { client, pass, pages: web } = await setup(pages())
   for (const url of [alpha, beta]) await client.call('feeds.add', { url })
   pass(5)
+  // Another file takes a moment longer than one that is known.
+  web[beta] += ' '
   const seen: string[] = []
   client.subscribe((event) => {
     if (event.type === 'refresh') seen.push(`${event.done}/${event.total}`)
@@ -476,6 +478,50 @@ test('reads a file that did not change only when something else did', async () =
   const all = await visit()
   expect(all).toHaveLength(30)
   expect(all).not.toContain('Spoiled')
+})
+
+test('asks a website for its icon again only while it may still answer', async () => {
+  const home = 'https://alpha.example/'
+  let status = 503
+  const { client, engine, pass, requests } = await setup(
+    { [alpha]: rss('Alpha', [{ title: 'One' }]) },
+    {},
+    (url) =>
+      url === home
+        ? Promise.resolve({ ok: false, status, url, text: '', headers: new Headers() })
+        : undefined,
+  )
+  await client.call('feeds.add', { url: alpha })
+  const visits = async () => {
+    for (let day = 0; day < 3; day++) {
+      pass(24 * 60)
+      await engine.tick()
+    }
+    return requests.splice(0).filter(({ url }) => url === home).length
+  }
+  expect(await visits()).toBeGreaterThan(2)
+  // Many websites show their page only to people, and their icon to everybody.
+  status = 403
+  expect(await visits()).toBe(1)
+  const { feeds } = await client.call('feeds.list', {})
+  expect(feeds[0]?.iconUrl).toBe('https://alpha.example/favicon.ico')
+})
+
+test('takes the picture that a feed names for itself when its website shows its page only to people', async () => {
+  const logo = 'https://alpha.example/logo.png'
+  const { client } = await setup(
+    { [alpha]: rss('Alpha', [{ title: 'One' }], `<image><url>${logo}</url></image>`) },
+    {},
+    (url) =>
+      url === 'https://alpha.example/'
+        ? Promise.resolve({ ok: false, status: 403, url, text: '', headers: new Headers() })
+        : undefined,
+  )
+  await client.call('feeds.add', { url: alpha })
+  await vi.waitFor(async () => {
+    const { feeds } = await client.call('feeds.list', {})
+    expect(feeds[0]?.iconUrl).toBe(logo)
+  })
 })
 
 test('old articles that come back are neither unread nor news', async () => {

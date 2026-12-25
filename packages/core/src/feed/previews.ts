@@ -55,10 +55,16 @@ function attribute(tag: string, name: string): string | undefined {
   return match?.[1] ?? match?.[2]
 }
 
-/** The largest icon that a website names, or the one at the usual place. */
-export async function findIcon(http: Http, siteUrl: string): Promise<string | undefined> {
+/** The largest icon that a website names, or the one at the usual place. `logo` is what its feed names. */
+export async function findIcon(
+  http: Http,
+  siteUrl: string,
+  logo: string | undefined,
+): Promise<string | undefined> {
   const page = await visit(http, siteUrl).catch(() => undefined)
-  if (!page?.ok) return undefined
+  if (!page?.ok && logo) return logo
+  // Whoever gets no answer is asked again after the next visit. But a page that is only for people never comes.
+  if (!page || page.status === 429 || page.status >= 500) return undefined
   const icons = [...page.text.matchAll(/<link\s[^<>]+>/gi)].flatMap(([tag]) => {
     const rel = attribute(tag, 'rel')?.toLowerCase() ?? ''
     const url = safeUrl(toLine(attribute(tag, 'href') ?? ''), page.url)

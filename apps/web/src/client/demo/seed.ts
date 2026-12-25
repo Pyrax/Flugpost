@@ -169,13 +169,13 @@ async function createDemo(db: Db, times: Times, pause: (ms: number) => Promise<u
   const now = () => Date.now() + times.clock
   const http: Http = async (url) => {
     await pause(120)
-    if (!new URL(url).hostname.endsWith('.example')) throw noWeb()
+    const { hostname, pathname } = new URL(url)
+    // Only the feeds and the articles are there. A front page would lead to an icon that is not.
+    if (!hostname.endsWith('.example') || pathname === '/') throw noWeb()
     const feed = outlets.get(url)
-    // Only the articles have a page. A front page would lead to an icon that is not there.
-    const isThere = feed || new URL(url).pathname !== '/'
     return {
-      ok: Boolean(isThere),
-      status: isThere ? 200 : 404,
+      ok: true,
+      status: 200,
       url,
       // The feeds of the demo send whole articles, so their websites have nothing to add.
       text: feed ? rss(feed, times.started, now()) : '',
