@@ -18,6 +18,7 @@ import {
   isList,
   navigate,
   pageBox,
+  parseRoute,
   type Route,
   readRoute,
   rowsInSight,
@@ -64,7 +65,7 @@ function focusPage({ key, target }: KeyboardEvent): void {
   if (!scrolling.has(key) || !(target instanceof HTMLElement) || needsKey(target, key)) return
   const isOutside = target.matches('body, #main') || target.closest('.top, .row[aria-current]')
   if (!isOutside || (key === ' ' && target.closest('button, a'))) return
-  const page = pageBox()
+  const page = pageBox() ?? document.querySelector<HTMLElement>('.page-fill iframe')
   if (!page || document.querySelector(asking)) return
   page.tabIndex = Math.max(page.tabIndex, -1)
   page.focus({ preventScroll: true })
@@ -179,14 +180,9 @@ const press = (button: string) => {
   return Boolean(found)
 }
 
-/** The first menu above an article. A summary only has the other one. */
-const openRewrite = () => press('article .reader-tools [aria-haspopup]')
-
-/** A summary and the briefing have a button for it. Home keeps its own while it is hidden behind another page. */
-function listenToPage(): void {
-  const buttons = [...document.querySelectorAll<HTMLElement>('[data-listen]')]
-  buttons.find((button) => button.checkVisibility())?.click()
-}
+/** Home stays hidden behind another page, and in a narrow window an article behind the assistant. */
+const inSight = (buttons: string) =>
+  [...document.querySelectorAll<HTMLElement>(buttons)].filter((button) => button.checkVisibility())
 
 /** For whoever does not see the change. */
 function say(text: string): void {
@@ -213,8 +209,7 @@ function openMenu(): void {
   const row = document.activeElement?.closest<HTMLElement>(':is(.row, .story)[data-id]')
   const article = knownArticle(row?.dataset.id ?? '')
   if (!row || !article) {
-    const menus = document.querySelectorAll<HTMLElement>('.reader-tools [aria-haspopup]')
-    menus[menus.length - 1]?.click()
+    inSight('.reader-tools [aria-haspopup]').at(-1)?.click()
     return
   }
   const { left, bottom } = row.getBoundingClientRect()
@@ -229,7 +224,8 @@ function openSummary(step: 1 | -1): void {
   // The keys that scroll belong to the summary, wherever the focus was.
   document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true })
   next.scrollIntoView({ block: 'nearest' })
-  next.click()
+  // From one to the next, the way back still leads to the list.
+  navigate(parseRoute(next.getAttribute('href') ?? ''), { replace: Boolean(readRoute().id) })
 }
 
 /** Pages without a list have no next article. */
@@ -326,7 +322,8 @@ export function useShortcuts(help: () => void) {
       const reading = speech.get()
       if (reading && (!route.article || reading.place.article === route.article))
         return pause(!reading.isPaused)
-      if (!here()) return listenToPage()
+      // A summary and the briefing have a button for it.
+      if (!here()) return inSight('[data-listen]')[0]?.click()
       const now = await whole()
       if (!now || !canListen()) return
       const { readAloud } = await import('@flugpost/app/article')
@@ -348,7 +345,8 @@ export function useShortcuts(help: () => void) {
     e: () => {
       if (!press('[data-edits]') && route.article) toast(t('The website has not changed this'))
     },
-    w: openRewrite,
+    // The first menu above an article. A summary only has the other one.
+    w: () => inSight('article .reader-tools [aria-haspopup]')[0]?.click(),
     '.': openMenu,
     '+': () => textSize.more?.(),
     '-': () => textSize.less?.(),
