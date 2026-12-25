@@ -6,7 +6,8 @@ import { useEmptyReason } from '@flugpost/app/lists'
 import { shown } from '@flugpost/app/shown'
 import { memo, useEffect, useLayoutEffect } from 'react'
 import { finishMoves } from '../app/moves.ts'
-import { cameBack, navigate, returnTo } from '../app/router.ts'
+import { cameBack, navigate, returnTo, rowsInSight } from '../app/router.ts'
+import { useSameLine } from '../reading/open.tsx'
 import { PullToRefresh } from '../reading/Pulls.tsx'
 import { Broken, Fetching, Newer, useRefreshHere } from '../reading/trouble.tsx'
 import type { ThemeModule } from '../themes/types.ts'
@@ -22,6 +23,9 @@ export const rememberOpened = (id: string) => {
 }
 
 const homePage = () => document.querySelector<HTMLElement>('.main > .home')
+
+/** The large ones come first, and the rows that follow them are many. */
+const storiesNear = (box: HTMLElement) => [...box.querySelectorAll('.story'), ...rowsInSight(box)]
 
 /** Whoever comes back after a while wants to see what is new, and not what was new then. */
 function useRenewal() {
@@ -66,6 +70,8 @@ export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme:
   const client = useClient()
   useRenewal()
   useReadingOrder(home.ids)
+  // Before the stories are here, and with another theme, the page is another one.
+  useSameLine(homePage, storiesNear, home.latest.length > 0 && Home)
   // Runs each time Home comes to the front again.
   useLayoutEffect(() => {
     const hasGoneOn = first !== undefined && opened !== first

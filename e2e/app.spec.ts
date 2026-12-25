@@ -505,6 +505,28 @@ test.describe('with a finger', () => {
     await expect.poll(right).toBeLessThanOrEqual(412)
   })
 
+  /** The page remembers what someone reads 250 milliseconds after it has moved. */
+  const remembered = (page: Page) =>
+    page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 250))),
+        ),
+    )
+
+  test('keeps the story that someone reads on Home when the phone is turned', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 915 })
+    await page.goto('/#/home')
+    const row = page.locator('.latest .row').nth(30)
+    await row.evaluate((it) => {
+      it.scrollIntoView()
+      it.closest('.home')?.scrollBy(0, -250)
+    })
+    await remembered(page)
+    await page.setViewportSize({ width: 915, height: 412 })
+    await expect(row).toBeInViewport({ ratio: 1 })
+  })
+
   /** A finger on the middle of something, which can move from there. */
   const fingerOn = async (page: Page, place: Locator) => {
     await place.scrollIntoViewIfNeeded()
@@ -718,13 +740,7 @@ test.describe('with a finger', () => {
     await page.getByRole('link', { name: /Night trains return/ }).tap()
     const paragraph = page.getByText('The railways bought 78 used')
     await paragraph.evaluate((it) => it.scrollIntoView())
-    // The page remembers the line 250 milliseconds after it has moved.
-    await page.evaluate(
-      () =>
-        new Promise((done) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 250))),
-        ),
-    )
+    await remembered(page)
     await page.setViewportSize({ width: 915, height: 412 })
     await expect(paragraph).toBeInViewport({ ratio: 1 })
   })
