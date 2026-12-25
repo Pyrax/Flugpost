@@ -449,10 +449,18 @@ export const useSetAside = () =>
 export function useBringBack() {
   const run = useRun()
   const visit = useVisit()
+  const { data } = useData('feeds.list')
   return async ({ id, title }: Left): Promise<boolean> => {
     if ((await run('feeds.restore', { id })) === false) return false
     settle(leavingOf({ id }))
-    toast(t('{name} is back', { name: title }))
+    // Its folder may be closed, so nobody would see that it is there again.
+    const before = data?.aside?.find((feed) => feed.id === id)
+    const folder = data?.folders.find((folder) => folder.id === before?.folderId)?.name
+    toast(
+      folder
+        ? t('{name} is back in {folder}', { name: title, folder })
+        : t('{name} is back', { name: title }),
+    )
     void visit(id)
     return true
   }

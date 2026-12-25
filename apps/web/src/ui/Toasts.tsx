@@ -2,7 +2,7 @@ import { t } from '@flugpost/app/language'
 import { dismiss, keepToast, leaveIn, toasts, undoLast } from '@flugpost/app/toast'
 import { TriangleAlert } from 'lucide-react'
 import { type CSSProperties, useEffect, useLayoutEffect, useRef } from 'react'
-import { pageBox } from '../app/router.ts'
+import { pageBox } from '../app/scroll.ts'
 import { say } from '../app/wait.ts'
 import { Spinner } from './index.tsx'
 

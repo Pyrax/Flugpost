@@ -100,7 +100,7 @@ export function IconLink({
         const isOpen = href === pathOf(readRoute())
         if (isOpen || event.ctrlKey || event.metaKey || event.shiftKey) return
         event.preventDefault()
-        navigate(to)
+        navigate(to, { goesOn: 'far' })
       }}
       className={cx('icon-button', className)}
     />

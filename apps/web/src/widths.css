@@ -248,6 +248,7 @@ body:has([data-kind="welcome"]) .toasts {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
+    height: var(--bar);
     padding-bottom: var(--inset-bottom);
     background: var(--panel);
     border-top: 1px solid var(--line);
@@ -269,9 +270,12 @@ body:has([data-kind="welcome"]) .toasts {
     place-items: center;
     gap: 0.2rem;
     min-width: 0;
-    height: 3.75rem;
     white-space: nowrap;
     color: var(--muted);
+    @media (max-height: 500px) {
+      grid-auto-flow: column;
+      gap: 0.5rem;
+    }
   }
   .tabs > a[aria-current] {
     color: var(--accent);
@@ -309,18 +313,16 @@ body:has([data-kind="welcome"]) .toasts {
   }
   .toasts,
   .speech {
-    inset-block-end: calc(4.5rem + var(--inset-bottom));
+    inset-block-end: calc(var(--bar) + 0.75rem);
   }
   /* Above the tabs and the field for the next question. */
   body:has(.chat-panel, [data-view="chat"]) .toasts {
-    inset-block-end: calc(9.25rem + var(--inset-bottom));
+    inset-block-end: calc(var(--bar) + 5.5rem);
   }
   .speech {
     inset-inline: 1rem;
   }
-  :root:not([data-glide="in"]) .app[data-alone="text"] > .tabs,
   :root:not([data-glide="in"]) .app[data-alone] > .top,
-  /* The keyboard covers the tabs instead of pushing them up. */
   :root[data-keyboard] .tabs {
     display: none;
   }
@@ -328,13 +330,10 @@ body:has([data-kind="welcome"]) .toasts {
   .app[data-alone] .article {
     background: var(--bg);
   }
-  /* Nothing is above and below an article, so it keeps away from the bars of the phone itself. */
+  /* Nothing is above an article, so it keeps away from the bar of the phone itself. */
   .app[data-alone] .reader-tools {
     min-height: calc(3.5rem + var(--inset-top));
     padding-top: var(--inset-top);
-  }
-  .reader-body {
-    padding-bottom: calc(4rem + var(--inset-bottom));
   }
   /* With large text on a small phone, all of the buttons fit. The word beside the arrow is the first to go. */
   .reader-tools > div {
@@ -357,18 +356,9 @@ body:has([data-kind="welcome"]) .toasts {
   .back > svg {
     height: 2.5rem;
   }
-  /* A text shines through the thin line at the bottom of Android, but three buttons need a ground of their own. */
-  :root[data-buttons] .app[data-alone="text"] .reader {
-    border-bottom: var(--inset-bottom) solid var(--bg);
-  }
-  /* No tabs are below it there. */
-  :root[data-keyboard] .speech,
-  .app[data-alone="text"] > .speech {
-    inset-block-end: calc(0.75rem + var(--inset-bottom));
-  }
   /* What stands at the end of an article can be reached above the bar of the voice. */
   .app:has(> .speech) .reader-body {
-    padding-bottom: calc(6.5rem + var(--inset-bottom));
+    padding-bottom: 6.5rem;
   }
 }
 
@@ -388,7 +378,6 @@ body:has([data-kind="welcome"]) .toasts {
   .reading[data-open="false"] > .article,
   .split:not(.settings)[data-open="false"] > .article,
   :is(.reading, .split:not(.settings))[data-open="true"] > .list,
-  .app[data-alone="text"] > .top,
   /* Above the keyboard there is just enough room for what someone types. */
     :root[data-keyboard]
     .app
@@ -401,15 +390,14 @@ body:has([data-kind="welcome"]) .toasts {
   :root[data-keyboard] .main {
     padding-top: var(--inset-top);
   }
-  .app[data-alone="text"] {
-    .back-phone {
-      display: inline-flex;
-    }
-    .main {
-      padding-top: var(--inset-top);
-    }
-    .hero {
-      max-height: 48vh;
-    }
+  .app[data-alone="text"] .back-phone {
+    display: inline-flex;
+  }
+}
+/* Below the photo, one still sees how the article begins. */
+@media (max-height: 500px) and (pointer: coarse) {
+  .app[data-alone="text"] .reader-body > .photo,
+  .app[data-alone="text"] .reader-body > :not(.reader-text) .photo {
+    max-height: 34vh;
   }
 }

@@ -52,11 +52,12 @@ export function shorten(name: string, result: unknown, clock: Clock): string {
     return cutAt(JSON.stringify(result), 24_000)
   if (name === 'articles.get') {
     const article = result as Article
-    const { id, title, url, feedTitle, publishedAt, noteText } = article
+    const { id, title, url, discussion, feedTitle, publishedAt, noteText } = article
     return JSON.stringify({
       id,
       title,
       url,
+      discussion: discussion ?? undefined,
       feedTitle,
       publishedAt: clock(publishedAt),
       noteText,

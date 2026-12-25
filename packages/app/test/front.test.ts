@@ -1,6 +1,6 @@
 import { QueryObserver } from '@tanstack/react-query'
 import { beforeEach, expect, test, vi } from 'vitest'
-import type { ArticleRow, Client, Output } from '../../core/src/index.ts'
+import type { ArticleRow, Client, Input, Output } from '../../core/src/index.ts'
 import { openNodeDb } from '../../core/src/sqlite-node.ts'
 import { rss, setup, start } from '../../core/test/setup.ts'
 import {
@@ -325,6 +325,34 @@ test('bookmarks and notes from another window come into an open list, and what i
   expect(titles(saved)).toEqual(['One'])
   await mark(two?.id)
   await vi.waitFor(() => expect(titles(saved)).toEqual(['Two']))
+  stop()
+})
+
+test('a row that shows a note goes on with the one of now, and no other row begins to show it', async () => {
+  const [here, there] = [await visited(), await visited()]
+  const [one, two] = (await here.client.call('articles.list', homeInput)).articles.map(
+    ({ id }) => id,
+  )
+  const long = `${'Nothing of interest. '.repeat(9)}Buy milk`
+  await here.client.call('articles.note', { id: one ?? '', text: '**Milk** and tea' })
+  await here.client.call('articles.note', { id: two ?? '', text: long })
+  const [noted, found] = [{ query: 'has:note' }, { query: 'milk' }]
+  await prepareHome(here.client, true)
+  for (const input of [noted, found]) await prepareArticles(here.client, input, false)
+  const lines = (input: Input<'articles.list'>) => rowsIn(input)?.map(({ noteLine }) => noteLine)
+  const stop = follow(here.client, checkHome)
+  const middle = '… of interest. Buy milk'
+  expect([lines(noted)?.[0], lines(found)]).toEqual(['Milk and tea', ['Milk and tea', middle]])
+
+  await here.client.call('articles.note', { id: one ?? '', text: 'Milk and *honey*' })
+  expect([lines(noted)?.[0], lines(found)]).toEqual(['Milk and honey', ['Milk and honey', middle]])
+  await there.client.call('sync.exchange', { data: await here.client.call('data.export', {}) })
+  there.pass(1)
+  await there.client.call('articles.note', { id: one ?? '', text: '' })
+  await here.client.call('sync.exchange', { data: await there.client.call('data.export', {}) })
+  // The other one has not changed, so it stays at the place that was found.
+  await vi.waitFor(() => expect(lines(found)).toEqual(['', middle]))
+  expect(lines(homeInput)).toEqual([undefined, undefined])
   stop()
 })
 
