@@ -121,6 +121,27 @@ test('the assistant changes settings and folders only after a yes', async ({ pag
   await expect(page.getByRole('heading', { name: 'Computers' })).toBeVisible()
 })
 
+test('undoes a change of the assistant after a start, below a question that waits', async ({
+  page,
+}) => {
+  await page.goto('/#/chat')
+  await page.getByRole('textbox').fill('Make the app dark')
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Yes, do it' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark')
+  const undo = page.getByRole('button', { name: 'Undo: Changed your settings' })
+  await expect(undo).toBeVisible()
+  await page.getByRole('textbox').fill('And now')
+  await page.reload()
+  await expect(page.getByRole('textbox')).toHaveValue('And now')
+  await expect(page.getByRole('heading', { name: 'Make the app dark' })).toBeVisible()
+  await undo.click()
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'light')
+  // Whoever uses the keyboard goes on from there.
+  await expect(page.getByText('Changed your settings (undone)')).toBeVisible()
+  await expect(page.locator('li:focus')).toContainText('undone')
+})
+
 test('no word of an answer moves while the assistant writes on', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   await page.goto('/#/chat')

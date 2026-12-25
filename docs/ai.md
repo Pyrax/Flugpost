@@ -99,6 +99,10 @@ It reads whole articles, also when a feed sent only the beginning. A very long o
 
 It asks before every change to your feeds, folders, articles, notes, alerts, filters, summaries and settings. A task with many changes is one question. It names everything that would change, and says what is there now, so you can say no before anything happens. Writing something else instead of an answer means no as well.
 
+What it changed has an **Undo** below the question, also days later. That brings back what was there before, except for what was changed again in the meantime. Nothing can take back a message that was sent or a file that was written.
+
+A question that you typed and did not send is still there when you open the app again. It stays on that device and goes nowhere before you send it.
+
 Without a question it only looks things up, looks for new articles, loads the text of an article and syncs, which Flugpost also does by itself. It asks before it opens an address that you did not type, and before it exports your feeds.
 
 It never gets to your keys, accounts, plugins or imports and exports of everything. Those stay with you. It sees which services you connected, but not their keys, and can send an article to one of them after your yes.

@@ -11,6 +11,7 @@ import { guide } from './about.ts'
 import { type Message, noUse, parseJson, stopped, type Tool, type ToolCall } from './answer.ts'
 import { askFor } from './ask.ts'
 import { type Model, modelFor } from './connections.ts'
+import { lengthOf, type Stored, trim, withoutLongest } from './memory.ts'
 import {
   chatCommands,
   commandOf,
@@ -25,15 +26,21 @@ import {
 import { type Room, roomOf } from './reading.ts'
 import { clockOf, shorten } from './results.ts'
 import { dividerFor, wantsLess } from './room.ts'
-
-type Stored = Message & { pending?: Pending[]; isCut?: boolean }
+import { bringBack, type Marked, type Undone, watch } from './undoing.ts'
 
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   text: string
   /** What the assistant did after it had written this. */
-  steps: { name: string; summary: string; failed?: 'refused' | 'problem' }[]
+  steps: {
+    name: string
+    summary: string
+    failed?: 'refused' | 'problem'
+    /** The id that takes it back, see `undo`. */
+    undo?: string
+    undone?: Undone
+  }[]
   pending?: Pending[]
   /** It broke off, or somebody stopped it. */
   isCut?: boolean
@@ -48,6 +55,7 @@ export interface Chat {
 }
 
 const maxSteps = 10
+const noChat = 'This chat no longer exists.'
 /** The answer a model gets for a command that the person did not allow. */
 const saidNo = 'The person said no.'
 /** Everything of one answer is asked together, so one mistake holds the rest back as well. */
@@ -60,12 +68,6 @@ const isBroken =
 /** For a call without a result, because the app was closed while it ran. */
 const wasClosed =
   'The app was closed before this was finished. Look whether it was done before you do it again.'
-
-/** What stands in the place of a result that a long chat has no room for any more. */
-const leftOut =
-  'This is no longer here, because the chat got too long. Run the command again if you need it.'
-/** Leaving out less than this would hardly make room. */
-const leastResult = 1000
 
 /** One line for each command, such as: feeds.add {url, folderId?, title?}: Subscribe to a feed. */
 function signature(name: string, { summary, input }: Command): string {
@@ -159,12 +161,12 @@ async function append(
 function stepOf(
   registry: Registry,
   name: string,
-  { text, failed }: { text: string; failed?: boolean },
+  { id, text, failed, changes, undone }: Extract<Stored, { role: 'tool' }> & { id: string },
 ): ChatMessage['steps'][number] {
   const summary = inShort(registry[name]?.summary ?? name)
   return failed
     ? { name, summary, failed: text === saidNo ? 'refused' : 'problem' }
-    : { name, summary }
+    : { name, summary, undone, undo: changes && id }
 }
 
 /** The chats that are being answered right now. */
@@ -266,7 +268,7 @@ export async function send(
       chatId,
       userId,
     ])
-    if (!chat) throw new UserError('This chat no longer exists.', 404)
+    if (!chat) throw new UserError(noChat, 404)
   } else {
     await db.run(
       'INSERT INTO chats (id, user_id, title, article_id, updated_at) VALUES (?, ?, ?, ?, ?)',
@@ -318,6 +320,43 @@ export async function confirm(
   })
 }
 
+/** Takes back what the assistant did in these steps, as far as nobody has changed it again since then. */
+export async function undo(
+  context: Context,
+  registry: Registry,
+  chatId: string,
+  steps: string[],
+): Promise<{ isWhole: boolean }> {
+  const stored = await readStored(context, chatId)
+  if (stored.length === 0) throw new UserError(noChat, 404)
+  const chosen = stored.filter(({ id }) => steps.includes(id))
+  const marked: Marked = new Map()
+  let count = 0
+  let isWhole = true
+  let problem: UserError | undefined
+  // The last one first, because it may go on from the others, such as a feed in a folder that was made for it.
+  for (const { id, createdAt, changes, ...message } of chosen.reverse()) {
+    if (!changes) continue
+    try {
+      const undone = await bringBack(context, registry, changes, marked)
+      if (!undone) throw new UserError('This has changed again since then, so it stays as it is.')
+      await context.db.run('UPDATE chat_messages SET content = ? WHERE id = ?', [
+        JSON.stringify({ ...message, undone }),
+        id,
+      ])
+      count++
+      isWhole &&= undone === 'all'
+    } catch (error) {
+      if (!(error instanceof UserError)) throw error
+      problem = error
+      isWhole = false
+    }
+  }
+  if (count === 0 && problem) throw problem
+  context.changed('chats')
+  return { isWhole }
+}
+
 async function settle(
   context: Context,
   registry: Registry,
@@ -332,9 +371,11 @@ async function settle(
   // Taken off first, so that a double click cannot run anything twice.
   await change(context, id, message)
   const typed = typedIn(stored)
-  for (const call of message.calls ?? []) {
+  for (const [index, call] of (message.calls ?? []).entries()) {
     const asked = pending.find(({ callId }) => callId === call.id)
-    const run = () => execute(context, registry, call, typed, Boolean(asked))
+    // Two lists that were marked as read are told apart by their time, and a fast computer does both in the same moment.
+    const later = { ...context, now: () => context.now() + index }
+    const run = () => execute(later, registry, call, typed, Boolean(asked))
     const answer =
       asked && !allowed.includes(call.id)
         ? refuse(call, saidNo)
@@ -442,18 +483,6 @@ async function think(
 
 const roomFor = (target: Model | undefined): Room => roomOf(target ? dividerFor(target) : 1)
 
-/**
- * Leaves out the longest results of a chat that a model has refused as too long. When the assistant looks there again,
- * it gets smaller parts.
- */
-function withoutLongest<T extends Stored>(messages: T[], { characters }: Room): T[] {
-  // Some lists have as many as 24,000 characters for every model, and would come back as they were.
-  const most = Math.max(25_000, characters * 1.2)
-  return messages.map((message) =>
-    message.role === 'tool' && message.text.length > most ? { ...message, text: leftOut } : message,
-  )
-}
-
 /** For good, because the next question would be too long as well. */
 async function makeRoom(context: Context, chatId: string, room: Room): Promise<void> {
   const stored = await readStored(context, chatId)
@@ -532,60 +561,19 @@ async function execute(
   try {
     const fields = command.input.parse(input)
     const { from } = fieldsOf(fields)
+    const changed = await watch(context, registry, name, fields)
     const result = await runForOthers(context, command, fields)
+    const changes = await changed(result)
     const room = roomFor(await modelFor(context, context.userId, 'chat'))
     const reading = { room, from: Number(from ?? 0) }
-    return reply(call, shorten(name, result, await clockOf(context), reading))
+    const answer = reply(call, shorten(name, result, await clockOf(context), reading))
+    return changes.length > 0 ? { ...answer, changes } : answer
   } catch (error) {
     return refuse(
       call,
       error instanceof UserError ? error.message : 'This failed for an unknown reason.',
     )
   }
-}
-
-/**
- * Long chats lose what was looked up first, because that can be looked up again. If this is not enough, they lose their
- * oldest rounds, always at a message of the person, so tool calls keep their results.
- */
-function trim(messages: Stored[], { chat, round }: Room, taken: number): Message[] {
-  const most = chat - taken
-  const clean = withoutOldResults(
-    messages.map(({ pending: _, isCut: __, ...message }) => message as Message),
-    most,
-    round - taken,
-  )
-  // Also when a very long article takes all of the room, the assistant still knows what was said before.
-  const question = clean.findLastIndex(({ role }) => role === 'user')
-  const room = Math.max(most, lengthOf(clean.slice(question)) + most / 10)
-  let size = 0
-  let start = clean.length
-  for (let index = clean.length - 1; index >= 0; index--) {
-    const message = clean[index] as Message
-    size += message.text.length
-    if (size > room && start < clean.length) break
-    if (message.role === 'user') start = index
-  }
-  return clean.slice(start)
-}
-
-const lengthOf = (messages: Message[]) => messages.reduce((sum, { text }) => sum + text.length, 0)
-
-function withoutOldResults(messages: Message[], chat: number, round: number): Message[] {
-  const size = lengthOf(messages)
-  // Several short ones leave at once, and not one with every answer. Services take less for a chat that still begins
-  // like the last time.
-  const step = chat / 10
-  let left = Math.ceil(size / step) * step
-  const question = messages.findLastIndex(({ role }) => role === 'user')
-  // The assistant has not read the last ones yet.
-  const unread = messages.findLastIndex(({ role }) => role !== 'tool')
-  return messages.map((message, index) => {
-    const isOld = message.role === 'tool' && index < unread && message.text.length >= leastResult
-    if (!isOld || left <= (index < question ? chat : round)) return message
-    left -= message.text.length
-    return { ...message, text: leftOut }
-  })
 }
 
 /** What the assistant is told about the article that the person has open. It takes some of the room of the chat. */

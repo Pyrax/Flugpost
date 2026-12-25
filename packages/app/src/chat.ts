@@ -3,6 +3,8 @@ import { useEffect } from 'react'
 import { queries, useClient, useData, useRun } from './data.ts'
 import { t } from './language.ts'
 import { store } from './store.ts'
+import { toast } from './toast.ts'
+import { keepUnsent, lastUnsent, moveUnsent, type Place, unsentIn } from './unsent.ts'
 
 export interface Panel {
   open: boolean
@@ -42,13 +44,26 @@ const change = (key: number, next: (now: Live) => Partial<Live>) =>
   lives.set((list) => list.map((now) => (now.key === key ? { ...now, ...next(now) } : now)))
 
 export const openChat = (next: Omit<Panel, 'open'> = {}) =>
-  chatPanel.set((panel) => ({
-    open: true,
-    // The same article keeps its conversation.
-    chatId: next.chatId ?? (next.articleId === panel.articleId ? panel.chatId : undefined),
-    articleId: next.articleId,
-    send: next.send,
-  }))
+  chatPanel.set((panel) => {
+    // A question that somebody has begun is still there, with its article.
+    const isAny = !next.chatId && !next.articleId && !next.send
+    if (isAny && unsentIn(panel)) return { ...panel, open: true }
+    return {
+      open: true,
+      // The same article keeps its conversation.
+      chatId: next.chatId ?? (next.articleId === panel.articleId ? panel.chatId : undefined),
+      articleId: next.articleId,
+      send: next.send,
+    }
+  })
+
+/** After the app was closed, the assistant opens where someone has typed something and not sent it. */
+export const returnToUnsent = () =>
+  chatPanel.set((panel) =>
+    panel.chatId || panel.send || lives.get().length > 0
+      ? panel
+      : { ...panel, ...lastUnsent(panel) },
+  )
 
 /** Leaves the chat as it is, for whoever opens it again. */
 export const closeChat = () => chatPanel.set((panel) => ({ ...panel, open: false }))
@@ -84,7 +99,19 @@ const readChat = (chatId?: string) =>
 export function useChat() {
   const { chatId, articleId } = chatPanel.use()
   const now = lives.use().find((live) => live.chatId === chatId)
-  const { data: chat } = useData('chat.get', { id: chatId ?? '' }, { enabled: Boolean(chatId) })
+  const { data: chat, error } = useData(
+    'chat.get',
+    { id: chatId ?? '' },
+    { enabled: Boolean(chatId) },
+  )
+  // Such as one that was deleted in another browser, where this one led back to a question that was never sent.
+  const isGone = !chat && !now && (error as { status?: number } | null)?.status === 404
+  useEffect(() => {
+    if (!isGone) return
+    const { chatId, ...panel } = chatPanel.get()
+    moveUnsent({ chatId }, panel)
+    chatPanel.set(panel)
+  }, [isGone])
   const turns = turnsOf((chatId && chat?.messages) || [], now)
   const isBusy = Boolean(now?.isBusy)
   return {
@@ -104,7 +131,10 @@ function nameChat(chatId: string) {
   const mine = list.find((live) => !live.chatId)
   if (!mine || list.some((live) => live.chatId === chatId)) return
   change(mine.key, () => ({ chatId }))
-  chatPanel.set((panel) => (panel.chatId ? panel : { ...panel, chatId }))
+  const panel = chatPanel.get()
+  if (panel.chatId) return
+  moveUnsent(panel, { ...panel, chatId })
+  chatPanel.set({ ...panel, chatId })
 }
 
 export function useChatEvents(): void {
@@ -133,7 +163,7 @@ export function useChatEvents(): void {
 }
 
 /** Shows what comes back while the assistant works. Holds false when the question is not in a chat after a failure. */
-async function follow(start: Pick<Live, 'chatId' | 'question'>, work: () => Promise<boolean>) {
+async function follow(start: Place & Pick<Live, 'question'>, work: () => Promise<boolean>) {
   const { messages = [], isUnanswered } = readChat(start.chatId) ?? {}
   const turns = turnsOf(messages)
   // A question that is asked again stands there already.
@@ -156,6 +186,12 @@ async function follow(start: Pick<Live, 'chatId' | 'question'>, work: () => Prom
   chatPanel.set((panel) =>
     panel.chatId === failed?.chatId ? { ...panel, chatId: start.chatId } : panel,
   )
+  if (failed) moveUnsent({ ...start, chatId: failed.chatId }, start)
+  if (start.question) {
+    // What was typed in the meantime stays below it.
+    const typed = unsentIn(start)
+    keepUnsent(start, typed.trim() ? `${start.question}\n\n${typed}` : start.question)
+  }
   return false
 }
 
@@ -164,7 +200,7 @@ export function useSend() {
   return (text: string) => {
     const { chatId, articleId } = chatPanel.get()
     const input = { chatId, articleId: chatId ? undefined : articleId, text }
-    return follow({ chatId, question: text }, async () => {
+    return follow({ chatId, articleId, question: text }, async () => {
       const sent = await run('chat.send', input)
       if (sent) nameChat(sent.chatId)
       return sent !== false
@@ -194,6 +230,16 @@ export function useAnswer() {
   const run = useRun()
   return (chatId: string, callIds: string[]) =>
     follow({ chatId }, async () => (await run('chat.confirm', { chatId, callIds })) !== false)
+}
+
+/** Takes back what the assistant did in these steps. */
+export function useUndo() {
+  const run = useRun()
+  return async (chatId: string, steps: string[]): Promise<boolean> => {
+    const done = await run('chat.undo', { chatId, steps })
+    if (done && !done.isWhole) toast(t('What has changed again since then stays as it is.'))
+    return Boolean(done)
+  }
 }
 
 /** What the assistant did, for someone who does not know the commands behind it. */
@@ -264,10 +310,14 @@ const wishes: Record<string, string> = {
 export type Step = ChatMessage['steps'][number]
 
 /** What did not happen must not sound as if it did. */
-export function stepText({ name, summary, failed }: Step): string {
-  if (!failed) return t(done[name] ?? summary)
-  const what = t(wishes[name] ?? summary)
+export function stepText({ name, summary, failed, undone }: Step): string {
+  const what = t(done[name] ?? summary)
+  if (undone === 'part')
+    return t('{what} (undone, except for what has changed again since then)', { what })
+  if (undone) return t('{what} (undone)', { what })
+  if (!failed) return what
+  const wish = t(wishes[name] ?? summary)
   return failed === 'refused'
-    ? t('Not done: {what}', { what })
-    : t('This did not work: {what}', { what })
+    ? t('Not done: {what}', { what: wish })
+    : t('This did not work: {what}', { what: wish })
 }

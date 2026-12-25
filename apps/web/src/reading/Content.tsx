@@ -18,6 +18,8 @@ interface Options {
   link?: LinkFor
   /** Which photos stand side by side. */
   pairs?: Pairs
+  /** The level of the heading above this text, for screen readers. Those in it are below that one. */
+  level?: number
 }
 
 const isPlayer = (node: Node | Rows): node is Element => /^(audio|video)$/.test(Object(node).tag)
@@ -133,6 +135,14 @@ function renderElement(element: Element, options: Options): ReactNode {
           {inside}
         </td>
       )
+    case 'h2':
+    case 'h3':
+    case 'h4':
+      return createElement(
+        tag,
+        { ...common, 'aria-level': options.level && options.level + Number(tag[1]) - 1 },
+        inside,
+      )
     default: {
       // A paragraph cannot hold the menu below a player.
       const name = tag === 'p' && children.some(isPlayer) ? 'div' : tag
@@ -195,10 +205,12 @@ export const AiText = memo(function AiText({
   text,
   sources = none,
   small,
+  level,
 }: {
   text: string
   sources?: Source[]
   small?: boolean
+  level?: number
 }) {
   // An answer from before, or from another device, may hold an endless row of the same signs.
   const nodes = useMemo(
@@ -218,7 +230,7 @@ export const AiText = memo(function AiText({
   }
   return (
     <div className={small ? 'prose prose-small' : 'prose'} lang={guessLanguage(text)} dir="auto">
-      {render(nodes, { trusted: false, link })}
+      {render(nodes, { trusted: false, link, level })}
     </div>
   )
 })

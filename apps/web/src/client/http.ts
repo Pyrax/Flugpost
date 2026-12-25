@@ -1,6 +1,7 @@
 import { t } from '@flugpost/app/language'
 import { type Article, type Client, type EngineEvent, type Input, UserError } from '@flugpost/core'
 import { forgetFolder } from '../app/folder.ts'
+import { forgetUnsent } from '../app/kept.ts'
 import { isTouch } from '../app/platform.ts'
 import { listenTo, type News } from './events.ts'
 
@@ -343,9 +344,12 @@ const forgetReading = async () => {
   await window.caches?.delete(cacheName)
 }
 
-/** Leaves nothing of the person who was signed in on this browser: answers, marks, podcasts, their folder and push. */
+/**
+ * Leaves nothing of the person who was signed in on this browser: answers, waiting marks, questions that
+ * were not sent, podcasts, their folder and push.
+ */
 export const forgetPerson = async () => {
-  await Promise.allSettled([forgetReading(), forgetFolder(), forgetPush()])
+  await Promise.allSettled([forgetReading(), forgetFolder(), forgetUnsent(), forgetPush()])
   // Last, because another window may still have added a mark in the meantime.
   localStorage.removeItem(waitingKey)
   localStorage.removeItem('flugpost:started')
