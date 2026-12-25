@@ -525,6 +525,12 @@ test.describe('with a finger', () => {
     await remembered(page)
     await page.setViewportSize({ width: 915, height: 412 })
     await expect(row).toBeInViewport({ ratio: 1 })
+    // Also when the phone is turned while its article is open.
+    await row.tap()
+    await expect(page.locator('.reader')).toBeVisible()
+    await page.setViewportSize({ width: 412, height: 915 })
+    await page.goBack()
+    await expect(row).toBeInViewport({ ratio: 1 })
   })
 
   /** A finger on the middle of something, which can move from there. */
