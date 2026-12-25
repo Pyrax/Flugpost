@@ -53,8 +53,10 @@ export async function writeCarefully(
   const isSame = (there: string) => {
     const kind = lineOf('flugpost', there) ? 'flugpost' : 'kind'
     const mark = lineOf(source.kind === 'article' ? 'source' : kind, content)
-    // An episode of a podcast may have no address, and the next one often has the same title.
-    if (mark === undefined) return withoutDay(there) === withoutDay(content)
+    // An episode of a podcast may have no address, and the next one often has the same title. A test of a connection
+    // has no day either. Everyone who asks for one looks for a new file.
+    if (mark === undefined)
+      return lineOf('saved', content) !== undefined && withoutDay(there) === withoutDay(content)
     return there.includes(mark)
   }
   for (const place of [path, otherPath]) {
