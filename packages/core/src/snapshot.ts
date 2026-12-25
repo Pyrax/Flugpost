@@ -20,7 +20,7 @@ export const isLeftAlone = `(prompt = '' AND content IS NULL AND model IN (${["'
  * A snapshot is everything personal: no fetched articles except bookmarked ones, and never a password, an API key or
  * anything from a mailbox.
  * Backups, folder sync, Google Drive and the server all exchange snapshots. Merging is "latest change wins" for each
- * entry, so the order in which devices sync does not matter.
+ * entry, so the order in which devices sync does not matter. Only of a note, nothing gets lost, see notes.ts.
  */
 /** A time that every device can show. Pages with a later one than this would not open. */
 const stamp = z.number().int().nonnegative().max(8.64e15)
@@ -111,6 +111,22 @@ const snapshotSchema = z.object({
       stamp.optional(),
     ]),
   ),
+  /** For notes: which texts they have replaced, see notes.ts. Without it, only the time of the note is known. */
+  notes: z
+    .array(
+      z.tuple([
+        z.string(),
+        z.object({
+          /** Everything until then. */
+          until: stamp,
+          /** The names of those after it. */
+          seen: z.array(z.string()),
+          /** Texts that were written without knowing of each other, each with its time. */
+          parts: z.array(z.tuple([stamp, z.string()])).optional(),
+        }),
+      ]),
+    )
+    .optional(),
   bookmarks: z.array(
     z.object({
       id: z.string(),
@@ -351,22 +367,24 @@ function readAll(db: Db, userId: string, now: number, span: Span, idOf: (id: str
     rulesToSend(db, userId),
     // There are tens of thousands of them. In one row for a thousand, they are there much sooner. A note can be long, so
     // it gets a row of its own.
-    db.all<{ marks: string; texts: string }>(
-      `SELECT json_group_array(json(mark)) AS marks, json_group_array(json(text)) FILTER (WHERE text IS NOT NULL) AS texts FROM (${[
-        'm.updated_at > ?',
-        `NOT m.updated_at > ? AND ${keptAfter('m', span)}`,
-      ]
-        .map(
-          (
-            condition,
-          ) => `SELECT json_array(m.article_id, m.read, m.bookmarked_at, m.opened_at, m.seconds, m.updated_at, m.note,
+    db.all<{ marks: string; texts: string; notes: string }>(
+      `SELECT json_group_array(json(mark)) AS marks, json_group_array(json(text)) FILTER (WHERE text IS NOT NULL) AS texts,
+        json_group_array(json(note)) FILTER (WHERE note IS NOT NULL) AS notes FROM (${[
+          'm.updated_at > ?',
+          `NOT m.updated_at > ? AND ${keptAfter('m', span)}`,
+        ]
+          .map(
+            (
+              condition,
+            ) => `SELECT json_array(m.article_id, m.read, m.bookmarked_at, m.opened_at, m.seconds, m.updated_at, m.note,
             m.bookmark_changed_at, m.note_changed_at) AS mark, iif(m.note IS NULL, m.rowid / 1000, -m.rowid) AS part,
             CASE WHEN m.opened_at IS NOT NULL AND m.text_at IS NOT NULL
               AND EXISTS (SELECT 1 FROM versions v WHERE v.article_id = m.article_id AND v.user_id IN ('', m.user_id))
-              THEN json_array(m.article_id, m.text_at) END AS text
+              THEN json_array(m.article_id, m.text_at) END AS text,
+            iif(m.note_past IS NULL, NULL, json_array(m.article_id, json(m.note_past))) AS note
             FROM marks m WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND ${condition}`,
-        )
-        .join(' UNION ALL ')}) GROUP BY part`,
+          )
+          .join(' UNION ALL ')}) GROUP BY part`,
       [userId, since, userId, since, keptSince, ...(span.isOwn ? [keptSince] : [])],
     ),
     span.bookmarks === 'none'
@@ -443,6 +461,9 @@ export async function takeSnapshot(
     marks: states
       .flatMap(({ marks }) => JSON.parse(marks) as Snapshot['marks'])
       .map(([id, ...mark]) => [idOf(id), ...mark]),
+    notes: states
+      .flatMap(({ notes }) => JSON.parse(notes) as NonNullable<Snapshot['notes']>)
+      .map(([id, past]) => [idOf(id), past]),
     bookmarks,
     versions: versions.map((version) => ({ ...version, id: idOf(version.id) })),
     readTexts: states

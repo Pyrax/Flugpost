@@ -13,6 +13,7 @@ import { mayOpen } from './http.ts'
 import { realId } from './id.ts'
 import { rulesToTake } from './mail/rules.ts'
 import { hasMutes, muteAgain } from './muting.ts'
+import { takeNotes } from './notes.ts'
 import { withoutKnown } from './parts.ts'
 import { isAlone } from './readers.ts'
 import { ruleSpec } from './rules.ts'
@@ -54,6 +55,7 @@ export async function mergeSnapshot(
     await breathe()
     await db.run(sql, params)
   }
+  await takeNotes(db, userId, news, restores, now)
   const texts = await textsToTake(db, userId, aiTextsIn(news))
   await runAll(db, [
     ...seenStatements(userId, news),
@@ -263,13 +265,12 @@ function ruleStatements(userId: string, rules: Snapshot['rules'], restores: bool
   })
 }
 
-/** Marks are written in portions of this size, in which so many characters of a note count as one more mark. */
+/** A person has tens of thousands of marks, so many go in one statement. */
 const marksAtOnce = 1000
-const noteWeight = 500
 
 /**
- * What was read, the bookmark and the note each have a time of their own, so that none of them undoes another.
- * From a backup, a bookmark or a note that is missing comes back as well.
+ * What was read and the bookmark each have a time of their own, so that none of them undoes the other. The note comes
+ * later, see notes.ts. From a backup, a bookmark that is missing comes back as well.
  */
 function markStatements(
   userId: string,
@@ -278,16 +279,11 @@ function markStatements(
   now: number,
 ) {
   const texts = new Map(readTexts)
-  const isBack = (column: string) =>
-    restores ? `(marks.${column} IS NULL AND excluded.${column} IS NOT NULL)` : '0'
-  const wins = (column: string, time: string) =>
-    `(excluded.${time} > marks.${time} OR ${isBack(column)})`
-  const winsBookmark = wins('bookmarked_at', 'bookmark_changed_at')
-  const winsNote = wins('note', 'note_changed_at')
+  const isBack = restores
+    ? '(marks.bookmarked_at IS NULL AND excluded.bookmarked_at IS NOT NULL)'
+    : '0'
+  const winsBookmark = `(excluded.bookmark_changed_at > marks.bookmark_changed_at OR ${isBack})`
   const bookmark = `CASE WHEN ${winsBookmark} THEN excluded.bookmarked_at ELSE marks.bookmarked_at END`
-  const noteText = `CASE WHEN ${winsNote} THEN excluded.note ELSE marks.note END`
-  const changedAt = (column: string, time: string) =>
-    `${time} = max(excluded.${time}, marks.${time} + ${isBack(column)})`
   // Someone who read it on a device that knew of no edit read the text of that time. Marking it as read is no reading.
   // The other device may have learned only later that there is another text than the one that was read there.
   const isTextNews = `(excluded.text_at IS NOT NULL AND CASE WHEN marks.text_at IS NULL
@@ -295,19 +291,19 @@ function markStatements(
   const readText = `CASE WHEN ${isTextNews} THEN excluded.text_at
     WHEN excluded.updated_at <= marks.updated_at OR excluded.text_at IS NOT NULL THEN marks.text_at
     WHEN excluded.opened_at IS NULL OR excluded.seconds <= marks.seconds THEN ${sameTextAt} END`
-  const sql = `INSERT INTO marks (user_id, article_id, read, bookmarked_at, opened_at, seconds, updated_at, note,
-    bookmark_changed_at, note_changed_at, saved_at, text_at) SELECT ?, ${Array.from({ length: 11 }, (_, index) => `value ->> ${index}`)}
+  const sql = `INSERT INTO marks (user_id, article_id, read, bookmarked_at, opened_at, seconds, updated_at,
+    bookmark_changed_at, saved_at, text_at) SELECT ?, ${Array.from({ length: 9 }, (_, index) => `value ->> ${index}`)}
     FROM json_each(?) WHERE true ON CONFLICT (user_id, article_id) DO UPDATE SET
     read = CASE WHEN excluded.updated_at > marks.updated_at THEN excluded.read ELSE marks.read END,
-    bookmarked_at = ${bookmark}, note = ${noteText},
+    bookmarked_at = ${bookmark},
     opened_at = coalesce(marks.opened_at, excluded.opened_at), seconds = max(marks.seconds, excluded.seconds),
     ${rememberKnown}, text_at = ${readText},
-    saved_at = CASE WHEN marks.bookmarked_at IS ${bookmark} AND marks.note IS ${noteText} THEN marks.saved_at
-      WHEN ${bookmark} IS NULL AND ${noteText} IS NULL THEN NULL ELSE ? END,
-    muted = CASE WHEN ${bookmark} IS NULL AND ${noteText} IS NULL THEN marks.muted ELSE 0 END,
+    saved_at = CASE WHEN marks.bookmarked_at IS ${bookmark} THEN marks.saved_at
+      WHEN ${bookmark} IS NULL AND marks.note IS NULL THEN NULL ELSE ? END,
+    muted = CASE WHEN ${bookmark} IS NULL AND marks.note IS NULL THEN marks.muted ELSE 0 END,
     updated_at = max(excluded.updated_at, marks.updated_at),
-    ${changedAt('bookmarked_at', 'bookmark_changed_at')}, ${changedAt('note', 'note_changed_at')}
-    WHERE excluded.updated_at > marks.updated_at OR ${isTextNews} OR ${winsBookmark} OR ${winsNote}
+    bookmark_changed_at = max(excluded.bookmark_changed_at, marks.bookmark_changed_at + ${isBack})
+    WHERE excluded.updated_at > marks.updated_at OR ${isTextNews} OR ${winsBookmark}
     OR excluded.seconds > marks.seconds OR (excluded.opened_at IS NOT NULL AND marks.opened_at IS NULL)`
   const rows = all.map(
     ([
@@ -317,9 +313,8 @@ function markStatements(
       openedAt,
       seconds,
       updatedAt,
-      note,
+      ,
       bookmarkChangedAt = bookmarkedAt === null ? 0 : updatedAt,
-      noteChangedAt = note === null ? 0 : updatedAt,
     ]) => [
       articleId,
       read,
@@ -327,27 +322,16 @@ function markStatements(
       openedAt,
       seconds,
       updatedAt,
-      note,
       bookmarkChangedAt,
-      noteChangedAt,
       // The time of its arrival, so a folder on this device does not miss what was saved on another one.
-      bookmarkedAt !== null || note !== null ? now : null,
+      bookmarkedAt === null ? null : now,
       texts.get(articleId) ?? null,
     ],
   )
-  // A person has tens of thousands of them, so many go in one statement. Cloudflare takes 8 MB, and a note can be long.
-  const parts: (typeof rows)[] = []
-  let weight = marksAtOnce
-  for (const row of rows) {
-    const own = 1 + String(row[6] ?? '').length / noteWeight
-    if (weight + own > marksAtOnce) {
-      parts.push([])
-      weight = 0
-    }
-    weight += own
-    parts.at(-1)?.push(row)
-  }
-  return parts.map((part) => ({ sql, params: [userId, JSON.stringify(part), now] }))
+  return chunk(rows, marksAtOnce).map((part) => ({
+    sql,
+    params: [userId, JSON.stringify(part), now],
+  }))
 }
 
 /** An alert about an article that was read on another device is no news any more. */

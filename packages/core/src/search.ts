@@ -119,6 +119,9 @@ export async function assertThere(
   }
 }
 
+/** What `has:` asks for is a picture, or else a note. */
+const isForImage = (text: string) => /^image|photo/i.test(text)
+
 /** Whether a search can only find what the person kept. That stays, also after its feed is gone. */
 export const findsOnlyKept = (input: string) =>
   readSearch(input).some((group) =>
@@ -126,9 +129,20 @@ export const findsOnlyKept = (input: string) =>
       ({ field, not, text }) =>
         !not &&
         ((field === 'is' && !/^(?:un)?read$/i.test(text)) ||
-          (field === 'has' && !/^image|photo/i.test(text))),
+          (field === 'has' && !isForImage(text))),
     ),
   )
+
+/** What a search looks for in the notes, and whether it asks for all that have one. */
+export function soughtInNotes(input: string): { words: string[]; isForAll: boolean } {
+  const terms = readSearch(input)
+    .flat()
+    .filter(({ not }) => !not)
+  return {
+    words: terms.flatMap(({ field, text }) => (field ? [] : [text])),
+    isForAll: terms.some(({ field, text }) => field === 'has' && !isForImage(text)),
+  }
+}
 
 /** SQL for one search. `a` and `m` are the aliases of the article and its marks. */
 export function searchSql(input: string, userId: string, put: Put, a: string, m: string): string {
@@ -199,7 +213,7 @@ function termSql(
       if (/^unread$/i.test(text)) return `ifnull(${m}.read, 0) = 0`
       return /^read$/i.test(text) ? `${m}.read = 1` : `${m}.bookmarked_at IS NOT NULL`
     case 'has':
-      return /^image|photo/i.test(text) ? `${a}.image_url IS NOT NULL` : `${m}.note IS NOT NULL`
+      return isForImage(text) ? `${a}.image_url IS NOT NULL` : `${m}.note IS NOT NULL`
     case 'after':
     case 'before': {
       const time = dayOf(text)
@@ -208,10 +222,15 @@ function termSql(
       return `${a}.published_at ${field === 'after' ? '>=' : '<'} ${put(time)}`
     }
   }
+  const inNote = (condition: string) =>
+    `+${a}.id IN (SELECT article_id FROM notes_fts WHERE ${condition} AND user_id = ${put(userId)})`
+  const inNoteText = () => inNote(like('note', `%${part}%`))
   const texts = `${a}.title || ' ' || ${a}.excerpt || ' ' || ${a}.content || ifnull(${a}.full_content, '')`
   const inText = () => like(`(${texts})`, `%${part}%`)
-  if (hasSigns && !isUnknown) return `(${inFullText(`"${words.join(' ')}"`)} AND ${inText()})`
-  return `(${isUnknown ? inText() : inFullText(phrase)} OR ${inOutlet()} OR ${inAiText("ifnull(title, '') || ' ' || ifnull(excerpt, '')")})`
+  if (hasSigns && !isUnknown)
+    return `(${inFullText(`"${words.join(' ')}"`)} AND ${inText()} OR ${inNoteText()})`
+  const inWords = () => `${inFullText(phrase)} OR ${inNote(`notes_fts MATCH ${put(phrase)}`)}`
+  return `(${isUnknown ? `${inText()} OR ${inNoteText()}` : inWords()} OR ${inOutlet()} OR ${inAiText("ifnull(title, '') || ' ' || ifnull(excerpt, '')")})`
 }
 
 /**
