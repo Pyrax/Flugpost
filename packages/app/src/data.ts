@@ -438,6 +438,9 @@ export function useMarks() {
     readStory: (story: Pick<ArticleRow, 'id' | 'others'>, isRead = true) =>
       readStories([story], isRead),
     async bookmark(id: string, bookmarked: boolean) {
+      const of = `bookmark ${id}`
+      // That it was removed a moment ago is over.
+      settle(of)
       patchArticles([id], { bookmarked })
       play(bookmarked ? 'save' : 'done')
       const done = await save({ ids: [id], bookmarked })
@@ -448,7 +451,7 @@ export function useMarks() {
         void save({ ids: [id], bookmarked: !bookmarked, bookmarkedAt: done?.bookmarkedAt })
       }
       if (bookmarked) rememberUndo(undo)
-      else toast(t('Bookmark removed'), { undo })
+      else toast(t('Bookmark removed'), { undo, of })
     },
   }
 }
