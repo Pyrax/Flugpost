@@ -1,6 +1,7 @@
 import { packFront, unpackFront } from '@flugpost/app/front'
 import type { Client } from '@flugpost/core'
 import { asData, keptPhotos } from '../app/photos.ts'
+import { wait } from '../app/wait.ts'
 
 const frontKey = 'flugpost:front'
 const photosKey = 'flugpost:photos'
@@ -46,9 +47,13 @@ export async function keepFront(
   const kept: Record<string, string> = {}
   // One that cannot be kept stays empty, so that nobody asks for it every minute.
   for (const address of photos)
-    kept[address] = old[address] || (await pack(address, load).catch(() => undefined)) || ''
+    kept[address] = old[address] || (await soon(pack(address, load))) || ''
   localStorage.setItem(photosKey, JSON.stringify(kept))
 }
+
+/** A website that says nothing would keep a phone awake for minutes, and in the next round again. */
+const soon = (photo: Promise<string | undefined>) =>
+  Promise.race([photo, wait(20_000).then(() => undefined)]).catch(() => undefined)
 
 const largest = 400_000
 

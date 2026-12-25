@@ -125,6 +125,68 @@ test('shows what was marked since a list was kept, also after the page was loade
   now.mockRestore()
 })
 
+test('waits only once for a server that says nothing, and keeps every mark meanwhile', async () => {
+  vi.useFakeTimers()
+  const kept = new Map<string, Response>()
+  const cache = {
+    put: async (key: string, answer: Response) => void kept.set(key, answer),
+    match: async (key: string) => kept.get(key)?.clone(),
+  }
+  vi.stubGlobal('window', { caches: { open: async () => cache } })
+  vi.stubGlobal('caches', { open: async () => cache })
+  let isDead = false
+  vi.stubGlobal('fetch', async (_: string, { signal }: RequestInit) => {
+    if (!isDead) return Response.json({ text: 'Kept' })
+    return new Promise((_, reject) =>
+      signal?.addEventListener('abort', () => reject(signal.reason)),
+    )
+  })
+  const client = httpClient('./api', () => {})
+  const heard = vi.fn()
+  client.subscribe(heard)
+  await client.call('articles.get', { id: 'a' })
+  isDead = true
+  /** The seconds until there is an answer. */
+  const waitFor = async (work: Promise<unknown>) => {
+    const begin = Date.now()
+    let end = 0
+    void work.finally(() => {
+      end = Date.now()
+    })
+    while (!end) await vi.advanceTimersByTimeAsync(500)
+    return (end - begin) / 1000
+  }
+  expect(await waitFor(client.call('articles.get', { id: 'a' }))).toBeLessThan(21)
+  expect(await waitFor(client.call('articles.get', { id: 'a' }))).toBeLessThan(2)
+  const mark = { ids: ['a'], id: 'a', read: true }
+  expect(await waitFor(client.call('articles.mark', mark as never))).toBe(0)
+  expect(waiting()).toEqual(['a'])
+
+  // Nothing of what was shown meanwhile stays old.
+  isDead = false
+  expect(heard).not.toHaveBeenCalled()
+  await client.call('articles.get', { id: 'a' })
+  expect(heard).toHaveBeenCalledOnce()
+  vi.useRealTimers()
+})
+
+test('waits for an AI that writes the briefing longer than for the rest', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('fetch', (_: string, { signal }: RequestInit) => {
+    const answer = new Promise((done) => setTimeout(done, 90_000, Response.json({ text: 'News' })))
+    const end = new Promise((_, reject) =>
+      signal?.addEventListener('abort', () => reject(signal.reason)),
+    )
+    return Promise.race([answer, end])
+  })
+  const briefing = httpClient('./api', () => {}).call('summaries.visit', {})
+  const text = expect(briefing).resolves.toEqual({ text: 'News' })
+  await vi.advanceTimersByTimeAsync(90_000)
+  await text
+  vi.useRealTimers()
+})
+
 test('gives nothing of one person to the next one who signs in on this browser', async () => {
   /** Whose cookie the browser has, and what the server took from whom. */
   let signedIn = 'Anna'

@@ -7,6 +7,7 @@ import { teaserWords } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { mayOpen, mayShow } from '../http.ts'
+import { isHeldUp, signInFirst } from '../online.ts'
 import { indexAgainStatement } from '../search.ts'
 import {
   editedAt,
@@ -40,6 +41,9 @@ const loadFull = command({
       article.feedId,
     ])
     const page = await pageOf(context, article.url, feed?.url ?? '')
+    const title = article.change?.originalTitle ?? article.title
+    if (!names(page.text, title) && (await isHeldUp(context, article.url)))
+      throw new UserError(signInFirst)
     const full = extractArticle(page.text, page.url)
     const least = article.full
       ? countWords(htmlToText(article.content)) / 2
@@ -56,6 +60,12 @@ const loadFull = command({
     return { ...(await read(context, { id })), isEdited }
   },
 })
+
+/** Whether a page has the title of the article, or begins like it. */
+function names(page: string, title: string): boolean {
+  const letters = (text: string) => text.toLowerCase().replace(/&#?\w+;|[^\p{L}\p{N}]+/gu, '')
+  return letters(page.slice(0, 300_000)).includes(letters(title).slice(0, 40))
+}
 
 async function pageOf(context: Context, address: string, feedUrl: string) {
   if (!mayOpen(address, feedUrl))

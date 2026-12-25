@@ -168,7 +168,9 @@ export const httpOver =
       permanent &&= status === 301 || status === 308
       step = redirected(step, status, location)
       if (!own && !mayOpen(step.url.href, address))
-        throw new UserError('This website leads to an address on your own network.')
+        throw new UserError(
+          'This website leads to an address on your own network, such as the sign-in page of a hotel.',
+        )
     }
     throw new UserError('This address leads in circles.')
   }

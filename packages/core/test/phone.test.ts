@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { pairPrefix } from '../src/accounts.ts'
 import { writeCarefully } from '../src/careful.ts'
+import { isWebPage } from '../src/online.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
 import { fakePost, password } from './post.ts'
 import { rss, setup, start } from './setup.ts'
@@ -151,6 +152,107 @@ test('a network that ends in the middle of a round breaks no feed', async () => 
   left = Number.POSITIVE_INFINITY
   await wait(6)
   expect((await states()).filter(({ error }) => error)).toEqual([])
+})
+
+test('nobody waits for each of many websites when the network is gone', async () => {
+  let isOffline = false
+  const { client, engine, names, pass, requests, states, wait } = await follow(40, {
+    isSilent: () => isOffline,
+  })
+  for (const name of names) await client.call('feeds.add', { url: site(name) })
+  pass(60)
+  isOffline = true
+  requests.length = 0
+  await client.call('feeds.refresh', {})
+  expect(requests.length).toBeLessThan(20)
+  const { feeds } = await client.call('feeds.list', {})
+  expect(feeds.filter(({ error }) => error).length).toBe(40)
+  isOffline = false
+  await engine.tick()
+  await wait(1)
+  expect((await states()).filter(({ error, failures }) => error || failures)).toEqual([])
+})
+
+test('the page of a hotel takes the place of no feed and no article', async () => {
+  const links = (names: string[]) =>
+    names.map((name, index) => `<h2><a href="/pages/${index}">${name}</a></h2>`).join('')
+  const hotel = `<!DOCTYPE html><title>Hotel | Login</title>
+    ${links(['General terms of use', 'How we use your data', 'Prices for faster access'])}
+    <article>${'<p>Whoever uses this network agrees to all of the terms of our hotel.</p>'.repeat(20)}</article>`
+  const news = `<title>List</title>${links(['The first article', 'The second article', 'The third article'])}`
+  let isHotel = false
+  const list = 'https://list.example/news'
+  const urls = [site('alpha'), site('beta')]
+  const pages = {
+    [site('alpha')]: rss('Alpha', [{ title: 'Long story', text: '<p>It begins here.</p>' }]),
+    [site('beta')]: rss('Beta', [{ title: 'Two' }]),
+    [`${list}#follow-page`]: news,
+    [list]: news,
+    'https://site.example/Long%20story': `<html><head><title>Long story</title></head><body><article>${'<p>It begins here, and goes on for many more words than the feed had.</p>'.repeat(20)}</article></body></html>`,
+  }
+  const { client, engine, pass } = await setup(pages, {}, (url) => {
+    const headers = new Headers({ 'Content-Type': 'text/html; charset=utf-8' })
+    return isHotel
+      ? Promise.resolve({ ok: true, status: 200, url, text: hotel, headers })
+      : undefined
+  })
+  for (const url of [...urls, list]) await client.call('feeds.add', { url })
+  const { articles } = await client.call('articles.list', {})
+  const id = articles.find(({ title }) => title === 'Long story')?.id ?? ''
+  isHotel = true
+  for (let look = 0; look < 6; look++) {
+    pass(60)
+    await engine.tick()
+  }
+  const feeds = async () => (await client.call('feeds.list', {})).feeds
+  expect((await feeds()).map(({ title }) => title)).toEqual(['Alpha', 'Beta', 'List'])
+  expect(await engine.system.db.all('SELECT sum(failures) AS sum FROM feeds')).toEqual([{ sum: 0 }])
+  await expect(client.call('articles.loadFull', { id })).rejects.toThrow('sign in first')
+  await expect(client.call('feeds.add', { url: 'gamma.example' })).rejects.toThrow('sign in first')
+
+  isHotel = false
+  pages[site('beta')] = rss('Beta', [{ title: 'After the hotel' }])
+  pass(1)
+  await engine.tick()
+  expect((await feeds()).filter(({ error }) => error)).toEqual([])
+  const now = await client.call('articles.list', {})
+  expect(now.articles.map(({ title }) => title)).toContain('After the hotel')
+  expect((await client.call('articles.loadFull', { id })).full).toBe(true)
+})
+
+test('a page with another title each time does not need the website that answered last', async () => {
+  const page = (count: number) =>
+    `<title>Board (${count} new)</title>${['The first topic', 'The second topic', 'The third topic']
+      .map((name, index) => `<h2><a href="/topics/${index}">${name}</a></h2>`)
+      .join('')}`
+  const board = 'https://board.example/new'
+  const pages: Record<string, string> = {
+    [board]: page(1),
+    [site('alpha')]: rss('Alpha', [{ title: 'One' }]),
+    [site('beta')]: rss('Beta', [{ title: 'Two' }]),
+  }
+  let isDown = false
+  const { client, pass } = await setup(pages, {}, (url) =>
+    isDown && url === site('beta') ? Promise.reject(new Error('refused')) : undefined,
+  )
+  for (const url of [board, site('alpha'), site('beta')]) {
+    await client.call('feeds.add', { url })
+    pass(1)
+  }
+  isDown = true
+  pages[`${board}#follow-page`] = page(2)
+  const { feeds } = await client.call('feeds.list', {})
+  await client.call('feeds.refresh', {
+    id: feeds.find(({ title }) => title.startsWith('Board'))?.id,
+  })
+  const now = (await client.call('feeds.list', {})).feeds.map(({ title, error }) => [title, error])
+  expect(now).toContainEqual(['Board (2 new)', null])
+})
+
+test('a page is known by its beginning, however many comments are in front of it', () => {
+  const comments = '<!-- x -->\n'.repeat(30)
+  expect(isWebPage(`${comments}<!DOCTYPE html><title>Login</title>`)).toBe(true)
+  expect(isWebPage(`${comments}<rss version="2.0">`)).toBe(false)
 })
 
 test('a round that Android ends after the network leaves the feeds due', async () => {
@@ -544,6 +646,20 @@ test('says when an own server has a certificate that nobody knows', async () => 
   await expect(
     connect({ kind: 'webdav', url, user: 'ada', password: 'app password' }),
   ).rejects.toThrow(expected)
+})
+
+test('says when another program answers at the address of a server', async () => {
+  const { client } = await setup({}, { kind: 'phone' }, async (url) => ({
+    ok: true,
+    status: 200,
+    url,
+    text: '<!doctype html><title>My router</title>',
+    headers: new Headers(),
+  }))
+  for (const token of [`${pairPrefix}only-once`, 'the key of this phone'])
+    await expect(
+      client.call('sync.connect', { kind: 'server', url: 'http://news.home', token }),
+    ).rejects.toThrow('There is no Flugpost server at news.home.')
 })
 
 test('a phone does not look for the programs of a computer in itself', async () => {
