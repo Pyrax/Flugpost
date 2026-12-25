@@ -1,23 +1,39 @@
-/**
- * When the whole article arrives while someone hears its podcast, the text with the player may give way to another one.
- * Then the new player goes on from the same second.
- */
-const follow = ({ currentTarget }: Event) => {
-  const last = currentTarget as HTMLMediaElement
-  if (last.isConnected || last.ended) return
-  const next = [...document.querySelectorAll<HTMLMediaElement>('.reader :is(audio, video)')].find(
-    ({ src }) => src !== '' && src === last.src,
-  )
-  if (!next?.paused || !next.checkVisibility() || next.closest('.leaving')) return
-  next.currentTime = last.currentTime
-  next.playbackRate = last.playbackRate
-  next.play().catch(() => {})
+interface Kept {
+  at: number
+  rate: number
+  volume: number
+  muted: boolean
+  goesOn: boolean
 }
 
-export const keepPlaying = () =>
-  document.addEventListener(
-    'play',
-    // The browser pauses a player that leaves the page, and that event no longer reaches the document.
-    ({ target }) => target instanceof HTMLMediaElement && target.addEventListener('pause', follow),
-    true,
-  )
+/** Where someone was in a sound or a film whose text is no longer there, by its address. */
+const kept = new Map<string, Kept>()
+
+/**
+ * The whole article, a version by AI and the original each bring a player of their own. The next one goes on from the
+ * same second when it takes the place of one that plays, and otherwise it only stays at that second.
+ */
+export function keepPlace(player: HTMLMediaElement | null) {
+  if (!player) return
+  const last = kept.get(player.src)
+  if (last && player.paused && player.currentTime === 0) {
+    player.currentTime = last.at
+    // Loading the file anew goes back to the default.
+    player.defaultPlaybackRate = player.playbackRate = last.rate
+    player.volume = last.volume
+    player.muted = last.muted
+    if (last.goesOn) player.play().catch(() => {})
+    last.goesOn = false
+  }
+  return () => {
+    const { src, ended, currentTime, playbackRate: rate, volume, muted } = player
+    const goesOn = !player.paused
+    if (!currentTime && !goesOn) return void kept.delete(src)
+    const next = { at: ended ? 0 : currentTime, rate, volume, muted, goesOn }
+    kept.set(src, next)
+    // React exchanges both in one go. After that, the article was closed.
+    queueMicrotask(() => {
+      next.goesOn = false
+    })
+  }
+}
