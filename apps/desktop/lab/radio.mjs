@@ -117,6 +117,21 @@ await step('"Next" of headphones goes on by half a minute', async () => {
   log(back)
   check(back.at < after.at, 'it did not go back')
 })
+await step('goes on in another version of the text while the screen is off', async () => {
+  const before = await seen()
+  await ask(() => {
+    const last = document.querySelector('.reader audio')
+    const next = last.cloneNode()
+    const { currentTime } = last
+    last.replaceWith(next)
+    next.currentTime = currentTime
+    return next.play().then(() => true)
+  })
+  await sleep(8000)
+  const after = await seen()
+  log(before, after, card())
+  check(card().state === 'PLAYING' && after.at > before.at + 4, 'it stayed silent')
+})
 await step('goes on after a call', async () => {
   const before = await seen()
   log(adb(['emu', 'gsm', 'call', '5551234']))
@@ -182,5 +197,119 @@ await step('stays silent after a text was read beside it', async () => {
   log('after it', after, card())
   check(after.isPaused, 'the podcast began again')
   await snap('r2-after')
+})
+const filmNow = () =>
+  ask(() => {
+    const film = document.querySelector('.reader video')
+    return { at: film.currentTime, isPaused: film.paused, width: film.videoWidth }
+  })
+const focus = () =>
+  shell('dumpsys audio')
+    .split(/\n(?=Audio Focus stack|\s*Audio Focus stack)/)[1]
+    ?.split('\n')
+    .filter((line) => line.includes(`pack: ${app} `))
+    .map((line) => /gain: \S+/.exec(line)?.[0]) ?? []
+const readAloud = async () => {
+  await tap('.reader-tools button[aria-label="More"]')
+  await sleep(1000)
+  await tap('[role="menuitem"]', 'Read aloud')
+  await until(() => Boolean(document.querySelector('.speech')))
+  await sleep(5000)
+}
+await step('a film stays silent too, also when the voice only pauses', async () => {
+  await ask(async () => {
+    document.querySelector('.reader audio').remove()
+    const canvas = Object.assign(document.createElement('canvas'), { width: 320, height: 180 })
+    const paint = canvas.getContext('2d')
+    const painting = setInterval(() => {
+      paint.fillStyle = `hsl(${performance.now() % 360} 80% 50%)`
+      paint.fillRect(0, 0, 320, 180)
+    }, 100)
+    const studio = new AudioContext()
+    const tone = studio.createOscillator()
+    const out = studio.createMediaStreamDestination()
+    tone.connect(out)
+    tone.start()
+    const tracks = [canvas.captureStream(10), out.stream].flatMap((one) => one.getTracks())
+    const recorder = new MediaRecorder(new MediaStream(tracks))
+    const parts = []
+    recorder.ondataavailable = ({ data }) => parts.push(data)
+    const isOver = new Promise((done) => {
+      recorder.onstop = done
+    })
+    recorder.start()
+    await new Promise((done) => setTimeout(done, 8000))
+    recorder.stop()
+    await isOver
+    clearInterval(painting)
+    await studio.close()
+    const film = Object.assign(document.createElement('video'), { controls: true, loop: true })
+    film.src = URL.createObjectURL(new Blob(parts, { type: recorder.mimeType }))
+    document.querySelector('.reader-text').prepend(film)
+    await film.play()
+    return true
+  })
+  await sleep(3000)
+  const before = await filmNow()
+  log('the film', before, focus())
+  check(!before.isPaused && before.width > 0, 'the film does not play')
+  await readAloud()
+  const during = await filmNow()
+  log('while it reads', during, focus())
+  check(during.isPaused, 'both at once')
+  await tap('.speech button[aria-label="Pause"]')
+  await sleep(4000)
+  const paused = await filmNow()
+  log('the voice pauses', paused, focus())
+  check(paused.isPaused, 'the film began again')
+  await tap('.speech button[aria-label="Stop"]')
+  await sleep(3000)
+  const after = await filmNow()
+  check(after.isPaused, 'the film began again at the end')
+})
+await step('gives the sound back to other apps when the voice pauses', async () => {
+  await ask(() => {
+    document.querySelector('.reader video').remove()
+    return true
+  })
+  await sleep(2000)
+  log('nothing plays', focus())
+  await readAloud()
+  const during = focus()
+  await tap('.speech button[aria-label="Pause"]')
+  await sleep(3000)
+  const paused = focus()
+  await tap('.speech button[aria-label="Stop"]')
+  log('while it reads', during, 'paused', paused)
+  check(
+    during.some((gain) => gain.includes('TRANSIENT')),
+    'other apps lose the sound for good',
+  )
+  check(paused.length === 0, 'it keeps the sound')
+})
+await step('waits for a connection, and says so', async () => {
+  shell('cmd connectivity airplane-mode enable')
+  await sleep(6000)
+  log('is online', await ask(() => navigator.onLine))
+  await ask(() => {
+    const sound = Object.assign(document.createElement('audio'), { controls: true })
+    sound.src = 'http://10.0.2.2:8081/radio.wav?later'
+    document.querySelector('.reader-text').prepend(sound)
+    sound.play().catch(() => {})
+    return true
+  })
+  await sleep(3000)
+  await snap('r3-waits')
+  const says = await ask(() => document.body.textContent.includes('It plays as soon as there is'))
+  log(says, await seen(), card())
+  shell('cmd connectivity airplane-mode disable')
+  check(says, 'it does not say so')
+  let state = await seen()
+  for (let turn = 0; turn < 30 && !(state.at > 1); turn++) {
+    await sleep(2000)
+    state = await seen()
+  }
+  log('with a connection', state, card())
+  check(state.at > 1 && !state.isPaused, 'it stayed silent')
 })
 finish()

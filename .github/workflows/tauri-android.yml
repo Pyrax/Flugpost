@@ -125,7 +125,7 @@ jobs:
           ram-size: 4096M
           disk-size: 4096M
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim
-          script: BESIDE=build/beside.apk timeout -k 5 1200 node apps/desktop/lab/${{ matrix.script }}.mjs build/flugpost-tauri-x86_64.apk /tmp/seed.db /tmp/out
+          script: BESIDE=build/beside.apk timeout -k 5 1500 node apps/desktop/lab/${{ matrix.script }}.mjs build/flugpost-tauri-x86_64.apk /tmp/seed.db /tmp/out
       - if: always()
         run: |
           cd /tmp/out; shopt -s nullglob

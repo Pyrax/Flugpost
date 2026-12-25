@@ -156,7 +156,7 @@ for (const [port, { name, lang, list, wait = 0 }] of Object.entries(papers))
     }
     if (req.url.startsWith('/photo/'))
       return send('image/webp', readFileSync(`${photos}/${req.url.slice(7)}`))
-    if (req.url === '/radio.wav') return sendRadio(req, res)
+    if (req.url.startsWith('/radio.wav')) return sendRadio(req, res)
     if (req.url === '/down' || req.url === '/up') {
       isDown = req.url === '/down'
       return send('text/plain', 'Done')
