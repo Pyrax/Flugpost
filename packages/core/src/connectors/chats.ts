@@ -6,6 +6,7 @@ import { asGoogleChat, asHtml, asSlack, asTelegram, withoutHeadings } from './fo
 import { answerOf, ask, at, basic, bearer, parsed, pick, refusal, request } from './request.ts'
 import {
   bodyOf,
+  chatBodyOf,
   cut,
   cutBytes,
   ifShort,
@@ -120,7 +121,7 @@ export const chats = inGroup({ group: 'chat', suggests: { alerts: true, summarie
                 // Every sign can get a backslash, and 4096 characters is the limit.
                 description:
                   item.kind === 'summary'
-                    ? bodyOf(item, 4000)
+                    ? chatBodyOf(item, 4000)
                     : paragraphs(withoutSigns(bodyOf(item, 1900)), !link && ifShort(item.url, 200)),
                 image: linkable(item.image) ? { url: item.image } : undefined,
               },
@@ -182,7 +183,7 @@ export const chats = inGroup({ group: 'chat', suggests: { alerts: true, summarie
                     // Cards only begin a new line after an empty one.
                     text:
                       (item.kind === 'summary'
-                        ? withoutHeadings(bodyOf(item, 5000))
+                        ? withoutHeadings(chatBodyOf(item, 5000))
                         : withoutStars(bodyOf(item, 5000)).replace(/\n+/g, '\n\n')) || ' ',
                     wrap: true,
                   },
@@ -206,7 +207,7 @@ export const chats = inGroup({ group: 'chat', suggests: { alerts: true, summarie
       await request(context, url, {
         json: {
           username: 'Flugpost',
-          text: `**${linked(item)}**\n${withoutCalls(bodyOf(item, 4000))}`,
+          text: `**${linked(item)}**\n${withoutCalls(chatBodyOf(item, 4000))}`,
         },
       }).catch((error: Error) => {
         // For a webhook that is gone, Mattermost only repeats its secret id, and Rocket.Chat says it had an error.
@@ -359,7 +360,7 @@ export const chats = inGroup({ group: 'chat', suggests: { alerts: true, summarie
     ],
     async send(context, { url = '', user, key, channel = '', topic = '' }, item) {
       // Zulip shows a backslash as it is. An invisible space keeps a title from calling everyone just as well.
-      const content = `**${linked(item)}**\n${bodyOf(item, 9000)}`.replace(
+      const content = `**${linked(item)}**\n${chatBodyOf(item, 9000)}`.replace(
         /\\([\\`*_[\]~])/g,
         '\u200b$1',
       )

@@ -2,7 +2,7 @@
   "flugpost": 1,
   "id": "cite",
   "name": "Cite",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Copies an article as a citation, a BibTeX entry or a Markdown link.",
   "author": "Flugpost",
   "hooks": {

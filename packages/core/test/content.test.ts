@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { extractArticle } from '../src/content/extract.ts'
 import { toHtml } from '../src/content/html.ts'
-import { firstLine } from '../src/content/markdown.ts'
+import { firstLine, withoutElements } from '../src/content/markdown.ts'
 import { htmlToText } from '../src/content/text.ts'
 import { continueTeaser, shownText } from '../src/content/whole.ts'
 import { pageMark, parsePage, readFeed } from '../src/feed/page.ts'
@@ -103,6 +103,21 @@ test('reads the name of an HTML element in Markdown as a word, and never as that
     '<details>\n<summary>H<sub>2</sub>O</summary>\n\n**Wet**\n\n</details><p>a<br>b<ul><li>c</ul>'
   expect(read(html)).toBe('H2O\nWet\na\nb\nc')
 
+  // In a file, other programs have to read the same.
+  expect(withoutElements('- The <dialog> in `<dialog>` at <https://a.example>, <b>so</b>')).toBe(
+    '- The &lt;dialog> in `<dialog>` at <https://a.example>, <b>so</b>',
+  )
+
+  expect(
+    withoutElements('新**「量子」**は `**「a」**は` **a** と**概要：**x, **「b」** f(**c) g(**d)'),
+  ).toBe('新「**量子**」は `**「a」**は` **a** と**概要**：x, **「b」** f(**c) g(**d)')
+  // What ends with a source, a link or an element goes without stars, and does not take those of the next one.
+  expect(
+    withoutElements(
+      '**主張[1]**は、**B**です。**<b>c</b>**d **[「x」](https://a.example/)**は **Vrai ?**Oui',
+    ),
+  ).toBe('主張[1]は、**B**です。<b>c</b>d [「x」](https://a.example/)は **Vrai** ?Oui')
+
   // It is text then, and nothing that runs.
   const unsafe = `<script>steal()</script>\n\n<div onclick="steal()">a <style>b</style></div>\n
 <iframe src="javascript:steal()"></iframe> <scr<script>ipt>steal()</script>
@@ -113,6 +128,49 @@ test('reads the name of an HTML element in Markdown as a word, and never as that
   const file = 'src="https://a.example/1.mp4"'
   for (const film of [`<video ${file}></video>`, `<video controls><source ${file}></video>`])
     expect(toHtml(fromMarkdown(`${film} More.`))).toBe(`<p><video ${file}></video> More.</p>`)
+})
+
+test('writes Markdown in which no sign gets lost and no star shows', () => {
+  const written = (html: string) => {
+    const [nodes, markdown] = [parseContent(html), toMarkdown(parseContent(html))]
+    expect(toText(fromMarkdown(markdown))).toBe(toText(nodes))
+    return markdown
+  }
+  // Other programs read a mark between a sign and a letter as stars, and two side by side too.
+  expect(written('<p><b>Note:</b>one, 日本<b>「太字」</b>です, <b>A</b><b>: b</b></p>')).toBe(
+    '**Note**:one, 日本「**太字**」です, **A: b**',
+  )
+  expect(
+    written('<p><b><a href="https://a.example/">A (b)</a></b>は, <b><code>x</code></b>s'),
+  ).toBe('[A (b)](https://a.example/)は, `x`s')
+  expect(written('<p>Look!<a href="https://a.example/">here</a> ~~no~~ &amp;amp;</p>')).toBe(
+    'Look\\![here](https://a.example/) \\~\\~no\\~\\~ &amp;amp;',
+  )
+  expect(written('<p>In <code>a`b``c</code> at https://a.example/_b_(c)</p>')).toBe(
+    'In ``` a`b``c ``` at https://a.example/_b_(c)',
+  )
+  expect(written('<p>&gt; a<br>---<br>=<br>-<br>b - c > d<br>1.<br>#<br>a_b_c</p>')).toBe(
+    '\\> a  \n\\---  \n\\=  \n\\-  \nb - c > d  \n1\\.  \n\\#  \na_b_c',
+  )
+  // Endless lines of signs must not keep the app busy.
+  const [dashes, ticks] = ['-'.repeat(200_000), '`a'.repeat(200_000)]
+  expect(written(`<p><b>${dashes}a</b>x <code>${ticks}</code></p>`)).toContain('-a**x `` `a`a')
+  for (const sign of ['`', '~', '**', '**「', '* ', '<'])
+    expect(withoutElements(sign.repeat(50_000))).toBe(sign.repeat(50_000))
+})
+
+test('reads bold text that ends with a sign directly before a letter, as in Japanese', () => {
+  const bold = (markdown: string) =>
+    /<p>(.*)<\/p>/.exec(toHtml(fromMarkdown(markdown)))?.[1]?.replace(/<(\/?)strong>/g, '<$1b>')
+  expect(bold('新しい**「量子」**は、**`x`**の**A（新）**と**概要：**内容')).toBe(
+    '新しい<b>「量子」</b>は、<b><code>x</code></b>の<b>A（新）</b>と<b>概要：</b>内容',
+  )
+  expect(bold('**Note *1*:**this, x**“b”** and **c [1]**d')).toBe(
+    '<b>Note <em>1</em>:</b>this, x<b>“b”</b> and <b>c [1]</b>d',
+  )
+  // Stars that stand in code or between numbers mean something else.
+  const code = 'Call f(**kw) or g(**kw), int **a, **b, 2 ** 3 ** 4 and x **= 2, y **= 3'
+  expect(bold(code)).toBe(code)
 })
 
 test('loses nothing in quotes, lists and tables', () => {

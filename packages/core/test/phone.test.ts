@@ -601,6 +601,18 @@ test('a file that was cut off when Android ended the app is written again', asyn
   // What a person shortened stays theirs.
   files.set('One.md', content.slice(0, 50))
   expect(await writeCarefully(disk, log, file)).toBe(false)
+  // Without an address, the file of another device is known by its text. An episode may have the title of another one.
+  const episode = { ...file, content: '---\nsaved: "2026-12-23"\n---\nThe news at five.' }
+  files.set('One.md', episode.content.replace('-23', '-24'))
+  for (const [text, isWritten] of [
+    ['five', false],
+    ['six', true],
+  ] as const) {
+    names.clear()
+    const content = episode.content.replace('five', text)
+    expect(await writeCarefully(disk, log, { ...episode, content })).toBe(isWritten)
+  }
+  expect([...files.keys()]).toEqual(['One.md', 'One 1.md'])
 })
 
 test('the code of a server still works when the network fails right after it', async () => {

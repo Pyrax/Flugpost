@@ -78,10 +78,11 @@ function decodeBody(bytes: Uint8Array, contentType?: string | null): string {
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf)
     return new TextDecoder().decode(bytes)
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, 1024))
+  // Programs for .NET often say UTF-16 and write UTF-8. What can be read here is not UTF-16.
   const declared =
     /charset=["']?([\w-]+)/i.exec(contentType ?? '')?.[1] ??
-    /<\?xml[^>]*encoding=["']([\w-]+)/i.exec(head)?.[1] ??
-    /<meta[^>]*charset=["']?([\w-]+)/i.exec(head)?.[1] ??
+    /<\?xml[^>]*encoding=["'](?!utf-?16)([\w-]+)/i.exec(head)?.[1] ??
+    /<meta[^>]*charset=["']?(?!utf-?16)([\w-]+)/i.exec(head)?.[1] ??
     'utf-8'
   try {
     return new TextDecoder(declared).decode(bytes)
