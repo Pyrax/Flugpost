@@ -15,6 +15,8 @@ test('reads a file from an old program or from PowerShell', async () => {
   // One letter that a program cut in half must not spoil the others.
   const cut = new Blob([list('UTF-8'), Uint8Array.of(0xe6, 0x97), 'Zürich'])
   expect(await textOf(cut)).toMatch(/>Köln<.*Zürich$/)
+  // A broken letter at the end must not spoil the others either.
+  expect(await textOf(old('<?xml encoding="Shift_JIS"?>\x93\xfa\x96{\x81'))).toMatch(/日本/)
   // Some programs write UTF-8 and claim something else.
   for (const letters of ['utf-16', 'iso-8859-1', 'nothing'])
     expect(await textOf(new Blob([list(letters)]))).toBe(list(letters))

@@ -1,10 +1,11 @@
 package io.github.pyrax.flugpost
 
-import java.nio.ByteBuffer
-
-/** What can be read here is not UTF-16. ISO-8859-1 has no curly quotes, but most programs that name it write them. */
+/**
+ * Only for what is not UTF-8, and what can be read here is not UTF-16. ISO-8859-1 has no curly quotes, but most programs
+ * that name it write them.
+ */
 private val DECLARED =
-    Regex("""^\s*<\?xml[^>]*encoding=["'](?!utf-?16|iso-8859-1["'])([\w-]+)""", RegexOption.IGNORE_CASE)
+    Regex("""^\s*<\?xml[^>]*encoding=["'](?!utf|iso-8859-1["'])([\w-]+)""", RegexOption.IGNORE_CASE)
 
 /** The text of a file that someone chose, whatever letters it is written in, see apps/web/src/client/text.ts. */
 fun textOf(bytes: ByteArray): String {
@@ -15,7 +16,7 @@ fun textOf(bytes: ByteArray): String {
     // Some programs cut a title in the middle of a letter. The others are still UTF-8 then.
     val text = bytes.decodeToString()
     if (text.count { it in '\u0080'..'\ufffc' } > text.count { it == '\ufffd' }) return text
-    // This fails without a name, with one that nobody knows and with a wrong one.
-    return runCatching { charset(DECLARED.find(start)!!.groupValues[1]).newDecoder().decode(ByteBuffer.wrap(bytes)).toString() }
-        .getOrElse { String(bytes, charset("windows-1252")) }
+    // This fails without a name and with one that nobody knows.
+    val letters = runCatching { charset(DECLARED.find(start)!!.groupValues[1]) }
+    return String(bytes, letters.getOrElse { charset("windows-1252") })
 }
