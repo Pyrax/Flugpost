@@ -11,6 +11,7 @@ use std::{
         Mutex, MutexGuard, PoisonError,
         atomic::{AtomicUsize, Ordering::Relaxed},
     },
+    time::{Duration, SystemTime},
 };
 use tauri::State;
 
@@ -92,14 +93,6 @@ impl Db {
         Ok(connection)
     }
 
-    /// Whether the disk takes the small file again.
-    fn has_room(&self) -> bool {
-        let probe = named(&self.path, ".room");
-        let fits = fs::write(&probe, [1; 1 << 16]).is_ok();
-        let _ = fs::remove_file(probe);
-        fits
-    }
-
     /// A panic in another command left the connection as it was, so it can still be used.
     fn kept(&self) -> MutexGuard<'_, Option<Open>> {
         self.connection
@@ -117,29 +110,41 @@ impl Db {
         if kept.as_ref().is_some_and(is_behind) {
             *kept = None;
         }
-        match &mut *kept {
-            Some(open) => work(&mut open.connection),
-            empty => work(&mut empty.insert(self.open()?).connection),
+        let open = match &mut *kept {
+            Some(open) => open,
+            empty => empty.insert(self.open()?),
+        };
+        let answer = work(&mut open.connection);
+        // One that is alone keeps the work in the background out, and a window that nobody sees asks nothing for hours.
+        // So the next question looks anew whether the disk has room.
+        if open.is_alone {
+            *kept = None;
         }
+        answer
+    }
+
+    /// Where a damaged database goes. They are never deleted one by one, so there is no gap between the numbers.
+    fn place(&self, number: usize) -> PathBuf {
+        self.path
+            .with_file_name(format!("flugpost-damaged-{number}.db"))
+    }
+
+    fn places(&self) -> usize {
+        (1..)
+            .take_while(|&number| self.place(number).exists())
+            .count()
     }
 
     /// Moves a damaged database out of the way and says where it is. The next question begins a new one.
     fn move_aside(&self) -> io::Result<PathBuf> {
         let mut kept = self.kept();
         *kept = None;
-        let place = |number: usize| {
-            self.path
-                .with_file_name(format!("flugpost-damaged-{number}.db"))
-        };
-        let mut number = 1;
-        while place(number).exists() {
-            number += 1;
-        }
+        let count = self.places();
         // The app ended in the moment after it was moved.
-        if number > 1 && !self.path.exists() {
-            return Ok(place(number - 1));
+        if count > 0 && !self.path.exists() {
+            return Ok(self.place(count));
         }
-        let goal = place(number);
+        let goal = self.place(count + 1);
         // What was stored last may only be in the first of these. The database itself goes last, so that all of them
         // arrive when this is done again.
         for end in ["-wal", "-shm"] {
@@ -147,7 +152,55 @@ impl Db {
         }
         fs::rename(&self.path, &goal)?;
         MOVES.fetch_add(1, Relaxed);
+        // It keeps the date of its last change otherwise, and nobody would know when it may go.
+        let _ = fs::File::options()
+            .write(true)
+            .open(&goal)
+            .and_then(|file| file.set_modified(SystemTime::now()));
         Ok(goal)
+    }
+
+    /// Without room for a new database, the damaged one comes back to its place, because most of it can still be read.
+    /// Says how large it is.
+    fn move_back(&self) -> io::Result<u64> {
+        let mut kept = self.kept();
+        *kept = None;
+        let from = self.place(self.places());
+        let size = |end| fs::metadata(named(&from, end)).map(|file| file.len());
+        let all = size("")? + size("-wal").unwrap_or(0);
+        for end in ["-wal", "-shm", ""] {
+            let _ = fs::remove_file(named(&self.path, end));
+        }
+        for end in ["-wal", "-shm"] {
+            let _ = fs::rename(named(&from, end), named(&self.path, end));
+        }
+        fs::rename(&from, &self.path)?;
+        MOVES.fetch_add(1, Relaxed);
+        Ok(all)
+    }
+
+    /// Deletes what the rescues have left, a while after the last one.
+    fn clear(&self, after: Duration) -> io::Result<()> {
+        let places: Vec<_> = (1..=self.places())
+            .map(|number| self.place(number))
+            .collect();
+        for place in &places {
+            // A clock that was wrong then says nothing.
+            if fs::metadata(place)?
+                .modified()?
+                .elapsed()
+                .unwrap_or_default()
+                < after
+            {
+                return Ok(());
+            }
+        }
+        for place in places.iter().rev() {
+            for end in ["-wal", "-shm", ""] {
+                let _ = fs::remove_file(named(place, end));
+            }
+        }
+        Ok(())
     }
 
     /// Answers several queries together. One that is wrong, such as a search with a mistake, leaves the others alone.
@@ -178,10 +231,6 @@ impl Db {
     }
 
     pub fn batch(&self, statements: Vec<Statement>) -> rusqlite::Result<()> {
-        let is_alone = self.kept().as_ref().is_some_and(|open| open.is_alone);
-        if is_alone && self.has_room() {
-            *self.kept() = None;
-        }
         self.with(|connection| {
             let transaction = connection.transaction()?;
             for Statement { sql, params } in statements {
@@ -237,6 +286,19 @@ pub fn db_batch(db: State<'_, Db>, statements: Vec<Statement>) -> Answer<()> {
 #[tauri::command(async)]
 pub fn db_aside(db: State<'_, Db>) -> Answer<PathBuf> {
     db.move_aside().map_err(|error| error.to_string())
+}
+
+/// Undoes the command above when the disk is too full for it.
+#[tauri::command(async)]
+pub fn db_back(db: State<'_, Db>) -> Answer<u64> {
+    db.move_back().map_err(|error| error.to_string())
+}
+
+/// Whoever misses something after a rescue finds the damaged file for a month.
+#[tauri::command(async)]
+pub fn db_clear(db: State<'_, Db>) -> Answer<()> {
+    db.clear(Duration::from_secs(30 * 86_400))
+        .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
@@ -296,6 +358,47 @@ mod tests {
         let old = Db::new(&goal);
         assert_eq!(old.all("SELECT * FROM a", vec![]).unwrap().len(), 1);
         drop(old);
+
+        // The disk had no room for the new one.
+        db.batch(run("CREATE TABLE half (n INTEGER)")).unwrap();
+        assert!(db.move_back().unwrap() > 0);
+        assert!(!next.exists() && goal.exists());
+        assert!(second.all("SELECT * FROM half", vec![]).is_err());
+        assert!(second.all("SELECT * FROM b", vec![]).unwrap().is_empty());
+
+        db.clear(Duration::from_secs(60)).unwrap();
+        assert!(goal.exists());
+        db.clear(Duration::ZERO).unwrap();
+        assert!(!goal.exists());
+        // There is nothing left to bring back, and the database stays.
+        assert!(db.move_back().is_err());
+        assert!(db.all("SELECT * FROM b", vec![]).unwrap().is_empty());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn is_never_alone_for_longer_than_a_question() {
+        let folder = std::env::temp_dir().join(format!("flugpost-alone-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("flugpost.db");
+        let (db, second) = (Db::new(&path), Db::beside(&path));
+        let run = |sql: &str| {
+            vec![Statement {
+                sql: sql.into(),
+                params: vec![],
+            }]
+        };
+        db.batch(run("CREATE TABLE a (n INTEGER)")).unwrap();
+        *db.kept() = None;
+        *db.kept() = Some(Open {
+            connection: db.connect("PRAGMA locking_mode = EXCLUSIVE; ").unwrap(),
+            is_alone: true,
+            moves: MOVES.load(Relaxed),
+        });
+        assert!(db.all("SELECT * FROM a", vec![]).unwrap().is_empty());
+        second.batch(run("INSERT INTO a VALUES (1)")).unwrap();
+        assert_eq!(db.all("SELECT * FROM a", vec![]).unwrap().len(), 1);
+        drop((db, second));
         fs::remove_dir_all(folder).unwrap();
     }
 

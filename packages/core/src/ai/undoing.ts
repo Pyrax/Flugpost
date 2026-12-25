@@ -299,9 +299,21 @@ export async function bringBack(
       back += counted.back
       left += counted.left
       for (const step of joined(counted.steps)) await run(...step)
+      for (const step of await missing(context, registry, counted.returned)) await run(...step)
     }
   if (back === 0) return undefined
   return left > 0 ? 'part' : 'all'
+}
+
+/** A feed that was removed and then added again has lost its name and its folder. Most come back with all they had. */
+async function missing(context: Context, registry: Registry, returned: Change[]): Promise<Step[]> {
+  if (returned.length === 0) return []
+  const feeds = await look(context, registry, 'feeds', [])
+  const folders = await look(context, registry, 'folders', [])
+  return returned.flatMap((change) => {
+    const is = feeds.get(change.id)
+    return changing(change, unchangedSince({ ...change, after: is }, is, folders).fields, folders)
+  })
 }
 
 /** The fields that a command changed and nobody else after it, and how many are not among them. */
@@ -324,7 +336,7 @@ function unchangedSince(
 }
 
 async function inTurn(context: Context, registry: Registry, some: Change[], marked: Marked) {
-  const counted = { back: 0, left: 0, steps: [] as Step[] }
+  const counted = { back: 0, left: 0, steps: [] as Step[], returned: [] as Change[] }
   if (some.length === 0) return counted
   const ids = some.map(({ id }) => id)
   const now = new Map<Kind, Things>()
@@ -350,7 +362,9 @@ async function inTurn(context: Context, registry: Registry, some: Change[], mark
       continue
     }
     counted.back++
-    if (!isDone) counted.steps.push(before ? returning(change) : [`${kind}.remove`, { id }])
+    if (isDone) continue
+    counted.steps.push(before ? returning(change) : [`${kind}.remove`, { id }])
+    if (before && kind === 'feeds') counted.returned.push(change)
   }
   return counted
 }

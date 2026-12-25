@@ -148,6 +148,51 @@ test('tells an app when its server on Cloudflare goes on, and does not ask it ev
   expect((await client.call('sync.state', {})).error).toBeUndefined()
 })
 
+test('asks its server at the limit once an hour, also after a stranger had answered in its place', async () => {
+  const server = await setup()
+  const until = start + 11 * 3_600_000
+  let answers: 'the server' | 'a stranger' | 'the limit' = 'the server'
+  let asked = 0
+  const { client, engine, pass } = await setup({}, { kind: 'phone' }, async (to, options = {}) => {
+    const answer = (status: number, text = '', headers = {}) => ({
+      ok: status === 200,
+      status,
+      url: to,
+      text,
+      headers: new Headers(headers),
+    })
+    const hasKey = Boolean(options.headers?.Authorization)
+    if (answers === 'a stranger')
+      return answer(401, '', { 'WWW-Authenticate': 'Basic realm="Printer"' })
+    if (!hasKey) return answer(401, '{"error":"Sign in."}')
+    asked++
+    if (answers === 'the limit')
+      return answer(503, JSON.stringify({ stopped: { kind: 'limit', until } }))
+    const input = JSON.parse(options.body ?? '')
+    return answer(200, JSON.stringify(await server.client.call('sync.exchange', input)))
+  })
+  await client.call('sync.connect', {
+    kind: 'server',
+    url: 'http://192.168.1.5',
+    token: 'the key of it',
+  })
+  const wait = async (rounds: number) => {
+    for (let round = 0; round < rounds; round++) {
+      pass(5)
+      await engine.tick()
+    }
+  }
+  await wait(2)
+  answers = 'a stranger'
+  await wait(6)
+  answers = 'the limit'
+  await wait(2)
+  asked = 0
+  await wait(4 * 12)
+  expect(asked).toBeGreaterThan(2)
+  expect(asked).toBeLessThan(6)
+})
+
 /** Real damage in a real file. */
 const folder = mkdtempSync(join(tmpdir(), 'flugpost-'))
 const whole = join(folder, 'whole.db')
@@ -260,8 +305,38 @@ test('brings everything back when only an index is damaged', async () => {
   expect(noted.articles).toHaveLength(1)
 })
 
+test('says that something is missing when a page is as it was some time before', async () => {
+  const file = await broken([])
+  const before = readFileSync(file)
+  const old = new DatabaseSync(file)
+  old.exec(`INSERT INTO marks (user_id, article_id, bookmarked_at, updated_at)
+    SELECT 'local', id, 1, 1 FROM articles WHERE id NOT IN (SELECT article_id FROM marks) LIMIT 1`)
+  old.exec('PRAGMA journal_mode = DELETE')
+  old.close()
+  const { rescued } = await bringBack(file)
+  expect(rescued).toMatchObject({ bookmarks: 4, isWhole: true })
+
+  // The power went before the new row was stored, but both of its indexes know it.
+  const roots = (await making) ?? new Map()
+  const after = readFileSync(file)
+  const root = ((roots.get('marks') ?? 0) - 1) * page
+  // The last page of the table is where the first page points to.
+  const last = (after.readUInt32BE(root + 8) - 1) * page
+  expect(before.compare(after, last, last + page, last, last + page)).not.toBe(0)
+  before.copy(after, last, last, last + page)
+  writeFileSync(file, after)
+  expect((await bringBack(file)).rescued).toMatchObject({ bookmarks: 3, isWhole: false })
+})
+
 test('keeps the rest of a file with a hole in the middle, and visits its feeds as if for the first time', async () => {
-  const { rescued, client, db } = await bringBack(await broken([0.5]))
+  const file = await broken([0.5])
+  const old = new DatabaseSync(file)
+  old.exec("INSERT INTO mail_pictures VALUES ('mail-lost', 0, 'data:image/png;base64,')")
+  old.exec('PRAGMA journal_mode = DELETE')
+  old.close()
+  const { rescued, client, db } = await bringBack(file)
+  // Nobody would ever see or delete the picture of an email that is lost.
+  expect(await db.all('SELECT * FROM mail_pictures')).toEqual([])
   expect(rescued).toMatchObject({ feeds: 2, isWhole: false })
   expect(rescued.articles).toBeGreaterThan(500)
   expect(rescued.articles).toBeLessThan(600)
@@ -318,20 +393,47 @@ test('begins anew where nothing can be read', async () => {
   }
 })
 
+test('does not begin without room for the small file beside the new database', async () => {
+  const file = await broken(['articles_by_date'])
+  const db = openNew(join(folder, 'small.db'))
+  const all: Db['all'] = async (sql, params) => {
+    const rows = await db.all(sql, params)
+    // The app has opened it anew by then.
+    await db.all('PRAGMA foreign_keys = ON')
+    return rows as never
+  }
+  await expect(rescue({ ...db, all }, file)).rejects.toThrow('disk is full')
+  expect(await db.all('SELECT * FROM sqlite_schema')).toEqual([])
+})
+
 test('goes on with a rescue that was interrupted, and syncs everything once more after it', async () => {
   const file = await broken(['articles_by_date'])
   const old = new DatabaseSync(file)
   const save = old.prepare("INSERT INTO settings VALUES ('local', ?, ?, 1)")
   save.run(placeKey, JSON.stringify({ kind: 'folder', folder: '/shared' }))
   save.run(stateKey, JSON.stringify({ at: start }))
+  // The file of an older version, which had no such table.
+  old.exec('DROP TABLE mail_pictures; UPDATE schema_version SET version = version - 1')
   old.exec('PRAGMA journal_mode = DELETE')
   old.close()
   const db = openNew(join(folder, 'again.db'))
+  // The first time it ends while it takes over a table, and the second time in the middle of the search.
   let left = 40
-  const all: Db['all'] = (sql, params) =>
-    --left > 0 ? db.all(sql, params) : Promise.reject(new Error('database or disk is full'))
-  await expect(rescue({ ...db, all }, file)).rejects.toThrow('disk is full')
-  const rescued = await rescue(db, file)
+  let texts = 0
+  const isText = (sql: string) => sql.startsWith('SELECT n, id')
+  for (const isOver of [() => --left <= 0, (sql: string) => isText(sql) && ++texts > 5]) {
+    const all: Db['all'] = (sql, params) =>
+      isOver(sql) ? Promise.reject(new Error('database or disk is full')) : db.all(sql, params)
+    await expect(rescue({ ...db, all }, file)).rejects.toThrow('disk is full')
+  }
+  // It does not read the first 250 texts again.
+  texts = 0
+  const all: Db['all'] = (sql, params) => {
+    if (isText(sql)) texts++
+    return db.all(sql, params)
+  }
+  const rescued = await rescue({ ...db, all }, file)
+  expect(texts).toBe(7 + 1)
   const counts = { feeds: 2, articles: 600, bookmarks: 3 }
   expect(rescued).toEqual({ ...counts, isWhole: true, syncs: true })
   expect(await db.all('SELECT value FROM settings WHERE key = ?', [stateKey])).toEqual([

@@ -100,6 +100,7 @@ async function startEngine(): Promise<Client> {
   const clean = () => {
     cleanedAt = Date.now()
     void prune().catch(() => {})
+    void invoke('db_clear').catch(report)
   }
   await listen('tick', () => {
     if (Math.abs(Date.now() - lastTick) < 30_000) return

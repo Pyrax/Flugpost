@@ -61,6 +61,8 @@ pub fn run() {
             db::db_read,
             db::db_batch,
             db::db_aside,
+            db::db_back,
+            db::db_clear,
             mail::mail,
             names::has_address,
             network::load_page,

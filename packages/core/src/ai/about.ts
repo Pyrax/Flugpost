@@ -80,7 +80,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'reading',
     'Reading',
-    `what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (**Load whole articles by themselves**, on at first, otherwise by a button), when to **Load pictures in articles** (${kind === 'phone' ? 'only on Wi-Fi unless changed, always, or never' : 'always or never. Only the apps for phones know about Wi-Fi'}. Title pictures always load, others with a tap), how often to **Check feeds** (**Automatically** fits each feed)${kind === 'phone' ? ', **Load news only on Wi-Fi** (off at first, never synced. On mobile data, feeds and emails then wait until the person checks for them. Sync, messages and AI go on)' : ''} and how long read and unread ones stay. With **Open articles on their website**, a click opens the website, and the menu of the article still opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.`,
+    `what the lists show and in which order, grouping of the same story, marking as read while scrolling, whole articles (**Load whole articles by themselves**, on at first, otherwise by a button), when to **Load pictures in articles** (only on Wi-Fi unless changed, always, or never. Title pictures always load, others with a tap${kind === 'phone' ? '' : '. A device that does not tell about Wi-Fi loads all'}), how often to **Check feeds** (**Automatically** fits each feed)${kind === 'phone' ? ', **Load news only on Wi-Fi** (off at first, never synced. On mobile data, feeds and emails then wait until the person checks for them. Sync, messages and AI go on)' : ''} and how long read and unread ones stay. With **Open articles on their website**, a click opens the website, and the menu of the article still opens it here. With a touchscreen also **With a finger**: what a swipe to each side does, such as bookmark or share.`,
   ],
   [
     'notifications',
@@ -150,7 +150,7 @@ const places: Record<Host['kind'], string> = {
   desktop:
     'This is the desktop app. Everything is in an SQLite database on this computer, flugpost.db in the data folder of the app (usually ~/.local/share/io.github.pyrax.flugpost), and stays there when the app is removed. To remove everything, quit Flugpost and delete that folder. Flugpost looks for news while it runs, also with a closed window if **Keep looking for news when the window is closed** is on under Notifications. **Start with the computer** then appears below it. The media keys of a keyboard and of headphones work for **Read aloud** and podcasts. A right click on the icon of the app offers Unread, Search, Bookmarks and Add a feed.',
   phone:
-    'This is the Android app. Everything is in a database on this phone. While it is closed, it can look for news about every 30 minutes. **Read aloud** and podcasts go on in the background, with buttons in a notification. A long press on its icon offers Search, Bookmarks and Add a feed. “Time to take action” in the accessibility settings of Android sets how long **Undo** stays.',
+    'This is the Android app. Everything is in a database on this phone. While it is closed, it can look for news about every 30 minutes. **Read aloud** and podcasts go on in the background, with buttons in a notification. A long press on its icon offers Search, Bookmarks and Add a feed. “Time to take action” in the accessibility settings of Android sets how long a message with **Undo** stays.',
   server:
     'This Flugpost runs on a server that the person or somebody they know looks after. Everything is in a database there. It looks for news all the time, in busy feeds every 5 minutes, and some websites tell it at once.',
   browser:
@@ -171,7 +171,7 @@ const programs = 'Claude Code, Codex and OpenCode'
 const ownModels: Record<Host['kind'], string> = {
   desktop: `Ollama, LM Studio, ${programs}`,
   phone:
-    'Ollama and LM Studio on a computer that this phone reaches. Some phones bring an AI (Gemini Nano on Android, Apple Intelligence on iPhones). At the top of Settings, AI, **On this phone** says whether this one does, for titles, short summaries and rewriting. It works only while Flugpost is open, is too small for this chat and sends nothing away',
+    'Ollama and LM Studio on a computer that this phone reaches. Some phones bring an AI (Gemini Nano on Android, Apple Intelligence on iPhones). At the top of Settings, AI, **On this phone** says whether this one does, for titles, short summaries and rewriting. It works only while Flugpost is open, is too small for this chat and keeps articles here',
   server: `Ollama and LM Studio if the administrator allows them, and ${programs} for administrators, if they are set up on the server`,
   browser: `in the full app, Ollama, LM Studio, ${programs}`,
 }
@@ -221,4 +221,4 @@ AI
 - You only know this chat, not earlier ones.
 
 What you cannot do: receive files, open the dialog that picks a folder, connect or disconnect an AI, a mailbox, a service, a storage or a device, choose emails or models, add plugins or people, switch a plugin on or off, see or change keys and passwords, or import and export everything. The person does that on the pages above.
-${surroundings.host.kind === 'phone' ? 'What Flugpost cannot do by itself: print. What it cannot do at all:' : 'Ctrl+P prints the open article, summary or list. What Flugpost cannot do:'} sign in to websites, so articles behind a paywall stay short.${sources.map(({ gone }) => (gone ? ` ${gone}` : '')).join('')} The apps are for Linux and Android${isIphone(surroundings) ? ', and this first one for iPhones. On' : '. On iPhone,'} Windows and macOS, Flugpost runs in the browser, with a Flugpost server that several people can share. The app is in English only.`
+${surroundings.host.kind === 'phone' ? 'Flugpost prints only with a plugin. What it cannot do:' : 'Ctrl+P prints the open article, summary or list. What Flugpost cannot do:'} sign in to websites, so articles behind a paywall stay short.${sources.map(({ gone }) => (gone ? ` ${gone}` : '')).join('')} The apps are for Linux and Android${isIphone(surroundings) ? ', and this first one for iPhones. On' : '. On iPhone,'} Windows and macOS, Flugpost runs in the browser, with a Flugpost server that several people can share. The app is in English only.`

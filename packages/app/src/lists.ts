@@ -72,8 +72,12 @@ export const offlineLine = () =>
 
 type Checked = Output<'feeds.refresh'>
 
-/** Why nothing came, when that is the network. Where nothing had to be asked, only this device can tell. */
-const networkLine = ({ trouble }: Checked) => (trouble === undefined ? offlineLine() : trouble)
+/**
+ * Why nothing came, when that is the network. This device knows best whether it is offline and waits for Wi-Fi. `null`
+ * says that a website has answered.
+ */
+export const networkLine = ({ trouble }: Pick<Checked, 'trouble'>) =>
+  trouble === null ? null : (offlineLine() ?? trouble)
 
 const brokenLine = (broken: Checked['broken'], first: Checked['broken'][number], count: number) =>
   offlineLine() ??

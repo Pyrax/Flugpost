@@ -6,11 +6,12 @@ import { createUser } from '../src/accounts.ts'
 import { forUser } from '../src/context.ts'
 import type { Http } from '../src/index.ts'
 import { nextMoment } from '../src/moments.ts'
+import { namesOf } from '../src/parts.ts'
 import { filesSince } from '../src/saving.ts'
 import type { Snapshot } from '../src/snapshot.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
 import { createWebdav } from './services.ts'
-import { rss, setup, start } from './setup.ts'
+import { fakeAi, rss, setup, start } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
 const pages = {
@@ -1234,20 +1235,51 @@ test('a round that broke off knows how much the server had heard by then', async
   expect(await bookmarks(server)).toEqual(['One'])
 })
 
-test('gets what is new from a server that has no room left', async () => {
-  const { server, phone, pass } = await withServer()
-  await read(server, 'One')
-  const full = () => Promise.reject(new Error('database or disk is full'))
-  const { db } = server.engine.system
-  const { run, batch } = db
-  Object.assign(db, { run: full, batch: full })
+test.each(['without an AI', 'with an AI'])(
+  'a phone %s gets what is new from a server that has no room left',
+  async (kind) => {
+    const { server, phone, pass } = await withServer()
+    if (kind === 'with an AI') {
+      Object.assign(
+        phone.engine.system.host,
+        fakeAi(() => '[]'),
+      )
+      const connection = { provider: 'custom', baseUrl: 'https://ai.example/v1' }
+      await phone.client.call('ai.connect', connection)
+      await sync(phone)
+    }
+    await read(server, 'One')
+    const full = () => Promise.reject(new Error('database or disk is full'))
+    const { db } = server.engine.system
+    const { run, batch } = db
+    // As on a server that got its last update when there was no room any more.
+    await run("DELETE FROM settings WHERE key = 'device:id'")
+    Object.assign(db, { run: full, batch: full })
+    pass(120)
+    await sync(phone)
+    expect(await unread(phone)).toEqual(['Two', 'Three', 'Four'])
+    Object.assign(db, { run, batch })
+    await read(phone, 'Two')
+    await sync(phone)
+    expect(await unread(server)).toEqual(['Three', 'Four'])
+  },
+)
+
+test('sends a feed that was followed again only once to a device that does not know when it was removed', async () => {
+  const { server, pass, requests } = await withServer()
+  const { client } = server
+  const [followed] = (await client.call('feeds.list', {})).feeds
+  await client.call('feeds.remove', { id: followed?.id ?? '' })
   pass(5)
-  await sync(phone)
-  expect(await unread(phone)).toEqual(['Two', 'Three', 'Four'])
-  Object.assign(db, { run, batch })
-  await read(phone, 'Two')
-  await sync(phone)
-  expect(await unread(server)).toEqual(['Three', 'Four'])
+  await client.call('feeds.add', { url: feed })
+  // What a device says that has nothing new.
+  const { data } = requests.at(-1) ?? {}
+  const ask = (seen: string[]) => client.call('sync.exchange', { data, seen })
+  const got = await ask([])
+  expect(got.feeds).toMatchObject([{ url: feed, removedAt: expect.any(Number) }])
+  const feeds = got.feeds.map(({ removedAt: _, ...rest }) => rest)
+  for (const known of [got, { ...got, feeds }])
+    expect((await ask(namesOf(known))).feeds).toEqual([])
 })
 
 test('takes no server for a restored one that only has another clock or hears much from others', async () => {
