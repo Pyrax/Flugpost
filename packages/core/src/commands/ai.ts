@@ -447,6 +447,7 @@ const rewrite = command({
 const stopRewrite = command({
   summary: 'Stop to rewrite an article. The version that is there stays',
   effect: 'write',
+  access: 'person',
   input: z.object({ id: z.string() }),
   run: async (context, { id }) => stopWish(ofPerson(context, id)),
 })
