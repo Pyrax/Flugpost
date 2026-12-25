@@ -62,12 +62,19 @@ export function LargePicture({ photo }: { photo: string | null }) {
       const found =
         image instanceof HTMLImageElement &&
         // Archive mirrors the photo in its floor, and nobody needs to go through it twice.
-        !image.closest('a, [aria-hidden]') &&
+        !image.closest('[aria-hidden]') &&
         largeOf(image, photo)
       if (!found) return
+      const name = [t('Show the picture large'), found.words].filter(Boolean).join(': ')
+      // A key presses the link around it, which often has no words of its own.
+      const link = image.closest('a')
+      if (link) {
+        if (!link.textContent?.trim()) link.ariaLabel = name
+        return
+      }
       image.tabIndex = 0
       image.role = 'button'
-      image.ariaLabel = [t('Show the picture large'), found.words].filter(Boolean).join(': ')
+      image.ariaLabel = name
     }
     const onKey = (event: KeyboardEvent) => {
       if (!/^( |Enter)$/.test(event.key) || !(event.target instanceof HTMLImageElement)) return
