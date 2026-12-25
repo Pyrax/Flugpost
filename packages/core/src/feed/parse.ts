@@ -13,6 +13,7 @@ import {
 import { playersOnlyIn } from '../content/whole.ts'
 import { hashId } from '../id.ts'
 import type { HubLinks } from './hub.ts'
+import { teaserFrom } from './teaser.ts'
 
 /**
  * To be raised when the same file gives another title or text than before. Then the first visit after the update takes
@@ -241,11 +242,11 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
   const body = item.content || item.summary || ''
   const nodes = parseContent(body, url ?? base)
   const text = toText(nodes)
-  const teaser =
-    (item.summary && item.content ? toText(parseContent(item.summary, url ?? base)) : '') || text
   const title = titleToLine(item.title ?? '') || excerpt(text, 90) || (url ? hostOf(url) : guid)
+  const summary = item.summary && item.content ? parseContent(item.summary, url ?? base) : []
   const width = Number(item.image?.width)
   const photo = isIcon(item.image?.url, width) ? undefined : safeUrl(item.image?.url, base)
+  const inside = firstImage(nodes)
   // The text of many podcasts has the player already.
   const hasPlayer = playersOnlyIn(parseContent(item.player ?? '', url ?? base), nodes).length === 0
   return {
@@ -254,12 +255,13 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
     // Scripts that write JSON sometimes cut an emoji in half.
     title: title.toWellFormed(),
     // Some feeds send only a link that says "Comments".
-    excerpt: isOnlyLink(nodes) ? '' : excerpt(teaser).toWellFormed(),
+    excerpt: isOnlyLink(nodes) ? '' : (teaserFrom(summary) || teaserFrom(nodes)).toWellFormed(),
     content: (hasPlayer ? body : `${item.player}${body}`).toWellFormed(),
     text: text.toWellFormed(),
     author: toLine(item.author ?? '') || undefined,
-    imageUrl: photo ?? firstImage(nodes),
-    isImageSmall: Boolean(photo) && width < 400,
+    imageUrl: photo ?? inside?.src,
+    // Several German outlets begin their teasers with a tiny photo.
+    isImageSmall: photo ? width < 400 : Number(inside?.width) < 400,
     tags: [
       ...new Set((item.tags ?? []).flatMap((tag) => (tag?.trim() ? [titleToLine(tag)] : []))),
     ].slice(0, 12),

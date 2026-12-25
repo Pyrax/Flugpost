@@ -6,7 +6,7 @@ import {
   parseContent,
   toText,
 } from '@flugpost/core'
-import { partsOf, teaserWords } from '@flugpost/core/content/whole'
+import { partsOf, teaserWords, withoutTitle } from '@flugpost/core/content/whole'
 import { useEffect, useMemo } from 'react'
 import { withoutImage } from './content.ts'
 import { messageOf, patchArticles, queries, queryOf, useClient, useData, useMarks } from './data.ts'
@@ -114,7 +114,7 @@ export async function lookForEdits(client: Client, { id }: Article): Promise<voi
 const isMedia = (url: string) => /\/\/([\w-]+\.)*(youtube\.com|youtu\.be|vimeo\.com)\//.test(url)
 
 const read = (html: string, article: Article): Node[] => {
-  const nodes = parseContent(html, article.url)
+  const nodes = withoutTitle(parseContent(html, article.url), article.title)
   return article.imageUrl ? withoutImage(nodes, article.imageUrl) : nodes
 }
 const isBare = (nodes: Node[]) => countWords(toText(nodes)) < 4

@@ -388,6 +388,29 @@ test('does not try to read a page that would take forever', () => {
   expect(extractArticle(`<!-- <script> -->${nested(5000)}`, 'https://a.example/')).toBeUndefined()
 })
 
+test('begins a teaser with the article, and not with what programs write around it', () => {
+  const teaserOf = (text: string, title = 'One') =>
+    parseFeed(
+      `<rss version="2.0"><channel><title>A</title><link>https://a.example</link><item><title>${title}</title>
+        <link>https://a.example/1</link><description><![CDATA[${text}]]></description></item></channel></rss>`,
+      'https://a.example/rss',
+    ).articles[0]
+  const by = 'submitted by &#32; <a href="https://www.reddit.com/user/x"> /u/x </a> <br/>'
+  const links = '<span><a href="https://b.example">[link]</a></span> &#32; <span>[comments]</span>'
+  expect(teaserOf(`<p>I tried it.</p> &#32; ${by} ${links}`)?.excerpt).toBe('I tried it.')
+  expect(teaserOf(`<table><tr><td>${by} ${links}</td></tr></table>`)?.excerpt).toBe('')
+  const counts = '<p>Article URL: https://b.example/1</p><p>Points: 3</p><p># Comments: 4</p>'
+  expect(teaserOf(counts)?.excerpt).toBe('')
+  const post =
+    '<p>It began in a [&#8230;]</p><p>The post <a>One</a> appeared first on <a>A</a>.</p>'
+  expect(teaserOf(post)?.excerpt).toBe('It began in a…')
+  expect(teaserOf('<h3>One</h3><pre>a = 1</pre><p>Words. Read more »</p>')?.excerpt).toBe('Words.')
+  expect(teaserOf('<p>We can read more books.</p>')?.excerpt).toBe('We can read more books.')
+  expect(teaserOf('<h2>Only this</h2>')?.excerpt).toBe('Only this')
+  const small = '<a><img src="https://a.example/1.jpg" width="148" height="84"></a> Words.'
+  expect(teaserOf(small)).toMatchObject({ imageUrl: 'https://a.example/1.jpg', isImageSmall: true })
+})
+
 test('takes the best picture and a short name from a feed', () => {
   const size = (width: number) =>
     `<media:content width="${width}" url="https://img.example/${width}.jpg"/>`

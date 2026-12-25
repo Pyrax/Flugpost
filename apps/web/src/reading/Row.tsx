@@ -1,4 +1,4 @@
-import { langOf } from '@flugpost/app/content'
+import { langOf, wordsBelow } from '@flugpost/app/content'
 import { clock, plural, shortTime, t } from '@flugpost/app/language'
 import type { ArticleRow, Settings } from '@flugpost/core'
 import { Bookmark, NotebookPen } from 'lucide-react'
@@ -94,6 +94,7 @@ export const Row = memo(function Row({
   underDay?: boolean
 }) {
   const title = article.title || article.excerpt || t('Untitled')
+  const words = show.title ? wordsBelow(article) : article.excerpt
   // Rows far below are not drawn, and a screen reader would find links without a name there.
   const name = [
     fresh && !article.read && t('New'),
@@ -128,14 +129,14 @@ export const Row = memo(function Row({
             {title}
           </span>
         )}
-        {show.summary && article.excerpt && (
+        {show.summary && words && (
           <span
             lang={langOf(article, 'excerpt')}
             dir="auto"
             className={cx('row-excerpt', !show.title && 'text-ink')}
             style={{ '--lines': show.lines } as React.CSSProperties}
           >
-            {article.excerpt}
+            {words}
           </span>
         )}
         <Meta

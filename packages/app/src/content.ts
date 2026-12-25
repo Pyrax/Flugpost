@@ -59,6 +59,14 @@ export function lengthChange(before: string, after: string): string {
   return `${words}, ${t(b < a ? '{n}% shorter' : '{n}% longer', { n: number(percent) })}`
 }
 
+/** What a list says below a title. A post without one is called like its first words, so only the others follow. */
+export function wordsBelow({ title, excerpt }: Pick<ArticleRow, 'title' | 'excerpt'>): string {
+  const start = title.replace(/…$/, '')
+  if (!excerpt.startsWith(start)) return excerpt
+  const rest = excerpt.slice(start.length).trim()
+  return title.endsWith('…') || !rest ? rest : excerpt
+}
+
 const isBlank = (node: Node) => (typeof node === 'string' ? !node.trim() : node.tag === 'br')
 
 /** Many articles start with the photo that is already shown above the title. The words beside it stay. */

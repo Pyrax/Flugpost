@@ -6,7 +6,7 @@ import '@fontsource/encode-sans-expanded/latin-ext-500.css'
 import '@fontsource/encode-sans-expanded/latin-ext-600.css'
 import '@fontsource-variable/hanken-grotesk'
 import './style.css'
-import { langOf } from '@flugpost/app/content'
+import { langOf, wordsBelow } from '@flugpost/app/content'
 import { prepareArticles, useArticles, useClient } from '@flugpost/app/data'
 import { type HomeModel, homeInput, places } from '@flugpost/app/home'
 import { shortTime, t } from '@flugpost/app/language'
@@ -307,9 +307,9 @@ function Home({ home }: { home: HomeModel }) {
                 {front.title}
               </span>
               {front.read && <span className="sr-only">{t('Already read')}</span>}
-              {front.excerpt && (
+              {wordsBelow(front) && (
                 <span className="story-excerpt" lang={langOf(front, 'excerpt')} dir="auto">
-                  {front.excerpt}
+                  {wordsBelow(front)}
                 </span>
               )}
               <Meta article={front} outlet={home.outletOf(front)} alert={home.isAlert(front)} />

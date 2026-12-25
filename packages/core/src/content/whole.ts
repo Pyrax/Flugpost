@@ -31,6 +31,16 @@ const lettersOf = (nodes: Node[]) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '')
 
+/** Some feeds say the title once more in the first line of the text. */
+export function withoutTitle(nodes: Node[], title: string): Node[] {
+  const [first] = nodes
+  const isTitle =
+    typeof first === 'object' &&
+    /^h\d$/.test(first.tag) &&
+    lettersOf([first]) === lettersOf([title])
+  return isTitle ? nodes.slice(1) : nodes
+}
+
 const silent = new Set<Element['tag']>(['figure', 'img', 'video', 'audio', 'embed', 'hr', 'table'])
 const isSilent = (node: Node) => typeof node !== 'string' && silent.has(node.tag)
 
