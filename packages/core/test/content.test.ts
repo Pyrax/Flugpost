@@ -285,7 +285,17 @@ test('keeps the player of a feed, and shows its table once', () => {
     talk,
     sound('1.mp3') + more,
   ])
-  expect(join(sound('1.mp3?from=feed'), sound('1.mp3') + talk)).toEqual(['', sound('1.mp3') + talk])
+  // It may play already, so the one of the website is left out.
+  const film = '<img src="https://a.example/1.jpg">'
+  for (const start of ['', film])
+    expect(join(start + sound('1.mp3?from=feed'), `<p>${sound('1.mp3')}</p>${talk}`)).toEqual([
+      sound('1.mp3?from=feed'),
+      talk,
+    ])
+  expect(join(sound('1.mp3') + talk, talk + sound('1.mp3') + sound('2.mp3') + more)).toEqual([
+    sound('1.mp3') + talk + sound('2.mp3'),
+    more,
+  ])
 
   const table = `<table>${'<tr><td>Hamburg to Helgoland</td><td>every hour</td></tr>'.repeat(5)}</table>`
   expect(join(talk + table + more, talk + table + more + talk)).toEqual([talk + table + more, talk])

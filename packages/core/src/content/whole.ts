@@ -47,6 +47,19 @@ export function playersOnlyIn(nodes: Node[], other: Node[]): Element[] {
   return playersIn(nodes).filter((node) => !files.has(fileOf(node)))
 }
 
+const hasPlayer = (node: Node) => playersIn([node]).length > 0
+
+/** The same text without these players, and without what held nothing else. */
+function withoutPlayers(nodes: Node[], files: Set<string | undefined>): Node[] {
+  if (files.size === 0) return nodes
+  return nodes.flatMap((node) => {
+    if (typeof node === 'string' || !hasPlayer(node)) return [node]
+    if (players.has(node.tag)) return files.has(fileOf(node)) ? [] : [node]
+    const children = withoutPlayers(node.children, files)
+    return children.length > 0 ? [{ ...node, children }] : []
+  })
+}
+
 /**
  * Puts the whole article below what the feed sent, so that nothing someone has read moves or changes. Most teasers are
  * the first lines of the article: then the text goes on where the teaser stopped. Others are a summary of their own,
@@ -54,7 +67,7 @@ export function playersOnlyIn(nodes: Node[], other: Node[]): Element[] {
  */
 export function continueTeaser(
   teaser: Node[],
-  whole: Node[],
+  all: Node[],
 ): {
   start: Node[]
   rest: Node[]
@@ -62,10 +75,11 @@ export function continueTeaser(
   /** The feed cut off the last paragraph of the start. */
   isCut: boolean
 } {
-  // The player of a website is often made by a script and missing in `whole`. Then the one from the feed stays.
-  const kept = (nodes: Node[]) => playersOnlyIn(nodes, whole)
   const opening = teaser.findIndex((node) => !isSilent(node) && lettersOf([node]))
-  if (opening < 0) return { start: kept(teaser), rest: whole, goesOn: true, isCut: false }
+  // Someone may hear a player above the first line already, so it stays there, and the one of the website is left out.
+  const sounds = (opening < 0 ? teaser : teaser.slice(0, opening)).filter(hasPlayer)
+  const whole = withoutPlayers(all, new Set(playersIn(sounds).map(fileOf)))
+  if (opening < 0) return { start: sounds, rest: whole, goesOn: true, isCut: false }
   const known = lettersOf(teaser.filter((node) => !isSilent(node)))
   // Pictures above the first line would push it down. They follow after it.
   const first = whole.findIndex((node) => !isSilent(node))
@@ -92,8 +106,9 @@ export function continueTeaser(
     same >= Math.min(12, known.length) && known.length - same <= Math.max(90, known.length * 0.35)
   if (!isStart) return { start: teaser, rest: whole, goesOn: false, isCut: false }
   return {
-    start: [...kept(teaser.slice(0, opening)), ...text.slice(0, count)],
-    rest: [...kept(teaser.slice(opening)), ...above, ...text.slice(count)],
+    start: [...sounds, ...text.slice(0, count)],
+    // The player of a website is often made by a script and missing in `whole`. Then the one from the feed stays.
+    rest: [...playersOnlyIn(teaser.slice(opening), whole), ...above, ...text.slice(count)],
     goesOn: true,
     isCut,
   }

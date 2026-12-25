@@ -14,11 +14,16 @@ interface Options {
   link?: LinkFor
 }
 
+const soundIn = (node: Node, index: number, nodes: Node[]) => {
+  if (typeof node === 'string' || (node.tag !== 'audio' && node.tag !== 'video')) return undefined
+  const isFirst = nodes.findIndex((other) => Object(other).src === node.src) === index
+  return isFirst ? node.src : undefined
+}
+
 const render = (nodes: Node[], options: Options): ReactNode =>
   nodes.map((node, index) => (
-    // The tree is built once from a finished text, so the position is a stable key.
-    // biome-ignore lint/suspicious/noArrayIndexKey: see above
-    <Fragment key={index}>
+    // The position is a stable key until the whole article arrives. A podcast that plays by then goes on.
+    <Fragment key={soundIn(node, index, nodes) ?? index}>
       {typeof node === 'string' ? node : renderElement(node, options)}
     </Fragment>
   ))
