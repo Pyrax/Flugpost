@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import type { Http } from '../src/index.ts'
 import { fakePost, password } from './post.ts'
 import { createWebdav } from './services.ts'
 import { rss, setup, start } from './setup.ts'
@@ -9,7 +10,10 @@ const [alpha, beta] = [site('alpha'), site('beta')]
 const long = 13 * 60
 
 /** A phone that loads news only on Wi-Fi, and follows these feeds. `answer` comes before their websites. */
-async function phoneWith(pages: Record<string, string>, answer = (_: string) => {}) {
+async function phoneWith(
+  pages: Record<string, string>,
+  answer: (url: string) => ReturnType<Http> | undefined = () => undefined,
+) {
   const network = { isOnWifi: true }
   const storage = createWebdav()
   const post = fakePost({
@@ -21,8 +25,8 @@ async function phoneWith(pages: Record<string, string>, answer = (_: string) => 
     openMail: post.openMail,
   } as const
   const app = await setup(pages, host, (url, options) => {
-    answer(url)
-    return url.startsWith('https://cloud.example/') ? storage.http(url, options) : undefined
+    if (url.startsWith('https://cloud.example/')) return storage.http(url, options)
+    return answer(url)
   })
   const { client, engine, requests } = app
   for (const url of Object.keys(pages)) await client.call('feeds.add', { url })
@@ -129,6 +133,50 @@ test('nobody is to blame when someone leaves the Wi-Fi in the middle of a round'
   expect(names.filter((name) => !visited.has(site(name))).length).toBeLessThanOrEqual(3)
   const { feeds } = await client.call('feeds.list', {})
   expect(new Set(feeds.map(({ fetchedAt }) => fetchedAt)).size).toBeLessThanOrEqual(2)
+})
+
+test('whoever checks their feeds while such a round breaks off hears that nothing could be loaded', async () => {
+  const names = Array.from({ length: 30 }, (_, index) => `paper${index}`)
+  const pages = Object.fromEntries(
+    names.map((name) => [site(name), rss(name, [{ title: `News of ${name}` }])]),
+  )
+  let isGone = false
+  const lost = Promise.withResolvers<never>()
+  lost.promise.catch(() => {})
+  const { client, engine, network, pass, requests } = await phoneWith(pages, () =>
+    isGone ? lost.promise : undefined,
+  )
+  isGone = true
+  pass(long)
+  requests.length = 0
+  const round = engine.tick()
+  await expect.poll(() => requests.length).toBe(6)
+  network.isOnWifi = false
+  const checking = client.call('feeds.refresh', {})
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  lost.reject(new Error('ENOTFOUND'))
+  expect((await checking).broken).toHaveLength(names.length)
+  // After some without an answer, the others are not asked any more.
+  expect(requests.length).toBeLessThan(25)
+  await round
+})
+
+test('icons of new feeds wait too when someone leaves the Wi-Fi before they are looked up', async () => {
+  const pages = { [alpha]: rss('Alpha', [{ title: 'One' }]) }
+  let leaves = false
+  const { client, network, round } = await phoneWith(pages, () => {
+    if (leaves) network.isOnWifi = false
+    return undefined
+  })
+  pages[beta] = rss('Beta', [{ title: 'Two' }])
+  await client.call('feeds.import', {
+    opml: `<opml version="2.0"><body><outline type="rss" text="Beta" xmlUrl="${beta}"/></body></opml>`,
+  })
+  leaves = true
+  expect(await round(1)).toEqual([beta])
+  leaves = false
+  network.isOnWifi = true
+  expect(await round(long)).toContain('https://beta.example/')
 })
 
 test('feeds that someone checked without a network do not look broken until the next Wi-Fi', async () => {

@@ -67,6 +67,8 @@ interface Desk extends Silence {
   wanted: Set<string>
   done: Set<string>
   users: number
+  /** How many of them somebody waits for. Several work on the same visits, so these have to say what went wrong. */
+  askers: number
 }
 
 const desks = new WeakMap<Db, Desk>()
@@ -87,15 +89,19 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
     wanted: new Set(),
     done: new Set(),
     users: 0,
+    askers: 0,
   }
+  const asks = system.isUnasked ? 0 : 1
   desks.set(db, desk)
   desk.users++
+  desk.askers += asks
   try {
     const result = await work(desk)
     if (desk.unanswered.size > 0 || desk.missing.size > 0) await judge(system, desk)
     await sideBySide(desk.later, parallel)
     return result
   } finally {
+    desk.askers -= asks
     if (--desk.users === 0) {
       desks.delete(db)
       desk.post.close()
@@ -311,8 +317,10 @@ async function visitWebsite(
     // The website did nothing wrong. The feed stays due, and the whole round fails, see `withPauses` in engine.ts.
     if (storageTrouble(error)) throw error
     const isSilent = feed.mail ? error instanceof NoServer : !answer.isThere && !isAtHome(feed.url)
+    const isOver = async () =>
+      (await host.wasAway?.(answer.begin)) || (desk.askers === 0 && (await waitsForWifi(system)))
     // Nothing is noted, so the feed is still due, and the next round asks again.
-    if (isSilent && ((await host.wasAway?.(answer.begin)) || (await waitsForWifi(system)))) return 0
+    if (isSilent && (await isOver())) return 0
     await noteFailure(system, desk, feed, error, isSilent ? undefined : answer.rest, answer.isOther)
     return 0
   }
@@ -487,8 +495,10 @@ async function take(
   return added
 }
 
-async function saveIcon({ db, http, emit }: System, feed: FeedRow, parsed: ParsedFeed) {
-  const { siteUrl, logoUrl } = parsed
+async function saveIcon(system: System, feed: FeedRow, { siteUrl, logoUrl }: ParsedFeed) {
+  // Without an icon, the next visit looks for it again.
+  if (await waitsForWifi(system)) return
+  const { db, http, emit } = system
   const isOpen = siteUrl && mayOpen(siteUrl, feed.url)
   const icon = isOpen ? await findIcon(http, siteUrl, logoUrl) : logoUrl
   if (!icon) return

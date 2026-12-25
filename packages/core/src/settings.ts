@@ -100,7 +100,7 @@ const settingsSchema = z.object({
     .boolean()
     .default(false)
     .describe(
-      'Only in the app on a phone, and only for this phone: load news by themselves only on Wi-Fi. On mobile data they come when the person asks for them, while syncing and the AI go on',
+      'Only in the app on a phone, and only for this phone: load news only on Wi-Fi. On mobile data they come when the person asks for them, while syncing and the AI go on',
     ),
   keepDays: z
     .number()
