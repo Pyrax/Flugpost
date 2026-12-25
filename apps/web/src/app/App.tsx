@@ -363,7 +363,7 @@ function Screen({ route, theme }: { route: Route; theme: ThemeModule }): ReactNo
 /** On its own, so that the page does not have to be made again when it comes. */
 function Assistant({ isPage }: { isPage: boolean }) {
   const isOpen = isAsking.use()
-  // Its own page has the same chat already. The next page would be surprised by a second one, too.
+  // The page of the assistant shows the same chat. The panel closes, so that it does not come back on the next page.
   useEffect(() => {
     if (isPage && isOpen) closeChat()
   }, [isPage, isOpen])
