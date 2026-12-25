@@ -285,6 +285,26 @@ test.describe('with a finger', () => {
     await expect(page.locator('.main')).toHaveCSS('content-visibility', 'visible')
   })
 
+  test('beside a page on a phone, links leave the assistant alone and the back button closes it last', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 915, height: 412 })
+    await page.goto('/#/unread')
+    const assistant = page.locator('.chat-panel')
+    await page.locator('.list a[href*="unread/"]').first().waitFor()
+    await page.getByRole('button', { name: 'Assistant' }).first().tap()
+    await expect(assistant).toBeVisible()
+    await page.locator('.list a[href*="unread/"]').first().tap()
+    await expect(page.locator('.reader-title')).toBeVisible()
+    await expect(assistant).toBeVisible()
+    await page.goBack()
+    await expect(page.locator('.reader-title')).toHaveCount(0)
+    await expect(assistant).toBeVisible()
+    await page.goBack()
+    await expect(assistant).toBeHidden()
+    await expect(page).toHaveURL(/unread$/)
+  })
+
   test('Home fits the screen again after the phone was turned', async ({ page }) => {
     await page.goto('/#/home')
     const latest = page.locator('.latest')

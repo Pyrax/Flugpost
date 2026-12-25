@@ -47,20 +47,23 @@ export const rulesFor = (db: Db, feedId: string, userId?: string) =>
     userId ? [feedId, userId] : [feedId],
   )
 
-/** Hides muted articles, bookmarks wanted ones and raises alerts for each reader of the feed. */
+/** Hides muted articles, bookmarks wanted ones and raises alerts for each reader of the feed, except about their `past`. */
 export async function ruleStatements(
   db: Db,
   feed: Feed,
   rules: Rule[],
   fresh: Judged[],
   now: number,
+  past = new Map<string, Set<string>>(),
 ): Promise<Statement[]> {
   const statements: Statement[] = []
   for (const rule of rules) {
     // A damaged rule of one person must not stop the feed for everyone.
     const spec = readSpec(rule.spec)
     if (!spec) continue
-    const hits = await hitsOf(spec, feed, rule, fresh)
+    const old = rule.kind === 'mute' ? undefined : past.get(rule.user_id)
+    const meant = old?.size ? fresh.filter(({ id }) => !old.has(id)) : fresh
+    const hits = await hitsOf(spec, feed, rule, meant)
     if (hits.length === 0) continue
     if (rule.kind === 'mute') statements.push(...hits.map((hit) => hiding(rule, hit)))
     // The first visit brings old articles. Those are not news.

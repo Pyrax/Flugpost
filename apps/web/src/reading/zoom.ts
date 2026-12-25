@@ -6,7 +6,6 @@ interface Place {
 const between = (value: number, least: number, most: number) =>
   Math.min(most, Math.max(least, value))
 const apart = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.y - b.y)
-const largest = 8
 
 /**
  * Two fingers, a double tap, a click or the wheel make a picture larger, and one finger moves it. A swipe up or down puts
@@ -30,22 +29,24 @@ export function makeZoomable(box: HTMLElement, picture: HTMLElement, onClose: ()
   }
   /** Its edges do not come further in than the edges of the screen. */
   const hold = ({ x, y }: Place): Place => {
-    const [wide, high] = [
+    const [aside, above] = [
       Math.max(0, picture.offsetWidth * scale - box.clientWidth) / 2,
       Math.max(0, picture.offsetHeight * scale - box.clientHeight) / 2,
     ]
-    return { x: between(x, -wide, wide), y: between(y, -high, high) }
+    return { x: between(x, -aside, aside), y: between(y, -above, above) }
   }
+  /** With this it is as wide as the screen. A long comic strip is only a line at first. */
+  const wide = () => box.clientWidth / Math.max(1, picture.offsetWidth)
   /** What is under the fingers stays there. */
   const zoom = (next: number, { x, y }: Place) => {
     const { left, top, width, height } = box.getBoundingClientRect()
     const from = { x: x - left - width / 2, y: y - top - height / 2 }
-    const by = between(next, 1, largest) / scale
+    const by = between(next, 1, Math.max(8, 3 * wide())) / scale
     scale *= by
     at = hold({ x: from.x - (from.x - at.x) * by, y: from.y - (from.y - at.y) * by })
   }
   const step = (place: Place) => {
-    zoom(scale > 1 ? 1 : 2.5, place)
+    zoom(scale > 1 ? 1 : Math.max(2.5, wide()), place)
     show(true)
   }
   const middle = () => {
