@@ -11,18 +11,25 @@ import {
 } from '@flugpost/app/feeds'
 import { t } from '@flugpost/app/language'
 import { isMailAddress } from '@flugpost/app/mail'
+import { store } from '@flugpost/app/store'
 import { languages, type Output, topics } from '@flugpost/core'
 import { Check, Plus } from 'lucide-react'
-import { useDeferredValue, useState } from 'react'
+import { useDeferredValue } from 'react'
 import { Button, cx, SearchField, Segments, Select } from '../ui/index.tsx'
 import { Waiting } from '../ui/Waiting.tsx'
 import { Amount, Found, NewsAbout, openFeed, Sources } from './Sources.tsx'
 
 type Choice = Language | 'every'
 
+/** Whoever has looked at a feed or another page comes back to the same topic. */
+const chosenTopic = store<FeedTopic | undefined>(undefined)
+const chosenLanguage = store<Choice>(languageFrom(navigator.languages))
+/** Long topics of which someone wanted to see all outlets. */
+const wholeTopics = store<FeedTopic[]>([])
+
 export function Discover() {
-  const [chosen, setTopic] = useState<FeedTopic>()
-  const [language, setLanguage] = useState<Choice>(() => languageFrom(navigator.languages))
+  const chosen = chosenTopic.use()
+  const language = chosenLanguage.use()
   const finder = useAddFeed(openFeed)
   const query = finder.text
   const isSearch = query.trim() !== ''
@@ -54,7 +61,7 @@ export function Discover() {
           onChange={(event) => {
             finder.setText(event.target.value)
             // A search looks through every topic and language.
-            setTopic(undefined)
+            chosenTopic.set(undefined)
           }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && isWebsite && !event.nativeEvent.isComposing)
@@ -66,7 +73,7 @@ export function Discover() {
           value={isSearch ? 'every' : language}
           // Nothing could be chosen there while a search looks through all of them.
           disabled={isSearch}
-          onChange={(event) => setLanguage(event.target.value as Choice)}
+          onChange={(event) => chosenLanguage.set(event.target.value as Choice)}
         >
           <option value="every">{t('Every language')}</option>
           {languages.map((code) => (
@@ -96,7 +103,7 @@ export function Discover() {
           label={t('Topic')}
           value={topic?.name ?? ''}
           options={[['', t('All')], ...groups.map(({ name }): [string, string] => [name, t(name)])]}
-          onChange={(next) => setTopic(topics.find((name) => name === next))}
+          onChange={(next) => chosenTopic.set(topics.find((name) => name === next))}
           className="segments-small segments-line"
         />
       )}
@@ -122,7 +129,7 @@ type Feeds = Output<'discover.browse'>
 
 /** A topic among all others. Of a long one, only the first outlets show until someone wants more. */
 function TopicPart({ name, feeds }: { name: FeedTopic; feeds: Feeds }) {
-  const [hasAll, setAll] = useState(false)
+  const hasAll = wholeTopics.use().includes(name)
   const isLong = feeds.length > 5
   return (
     <section>
@@ -137,7 +144,11 @@ function TopicPart({ name, feeds }: { name: FeedTopic; feeds: Feeds }) {
                 ? t('Show fewer of {topic}', { topic: t(name) })
                 : t('Show all {n} of {topic}', { n: feeds.length, topic: t(name) })
             }
-            onClick={() => setAll(!hasAll)}
+            onClick={() =>
+              wholeTopics.set((all) =>
+                hasAll ? all.filter((topic) => topic !== name) : [...all, name],
+              )
+            }
           >
             {hasAll ? t('Show fewer') : t('Show all {n}', { n: feeds.length })}
           </button>
