@@ -3,7 +3,7 @@ import { renewHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { newerLabel, refreshing, useRefresh } from '@flugpost/app/lists'
 import { ArrowUp, RefreshCw } from 'lucide-react'
-import { type CSSProperties, Suspense } from 'react'
+import { type CSSProperties, Suspense, useEffect } from 'react'
 import { FindFeed } from '../app/parts.tsx'
 import { isAtTop, navigate, readRoute, useRoute } from '../app/router.ts'
 import { Button, cx, Empty, IconButton, Spinner } from '../ui/index.tsx'
@@ -15,11 +15,12 @@ import { Button, cx, Empty, IconButton, Spinner } from '../ui/index.tsx'
 export function useRefreshHere() {
   const client = useClient()
   const showBroken = () => navigate({ view: 'feeds' })
-  return useRefresh(showBroken, async () => {
+  const takeIn = async () => {
     if (!isAtTop()) return
     if (readRoute().view === 'home') return renewHome(client).catch(() => {})
     await queries.refetchQueries({ type: 'active', predicate: holdsRows })
-  })
+  }
+  return useRefresh(showBroken, takeIn, () => offered)
 }
 
 /** Checks the feed that is open, or all of them. */
@@ -109,9 +110,19 @@ export function Broken({ broken }: { broken: { id: string; title: string; error:
   )
 }
 
+/** What the button on the page says. Whoever pulls the page down instead gets these too. */
+let offered = 0
+
 /** Offers what has arrived, without moving the page under the reader. */
-export const Newer = ({ count, onShow }: { count: number; onShow: () => void }) =>
-  count > 0 && (
+export function Newer({ count, onShow }: { count: number; onShow: () => void }) {
+  useEffect(() => {
+    offered = count
+    return () => {
+      offered = 0
+    }
+  }, [count])
+  if (count === 0) return null
+  return (
     <button
       type="button"
       className="button button-solid button-small h-8 shadow-lg"
@@ -121,3 +132,4 @@ export const Newer = ({ count, onShow }: { count: number; onShow: () => void }) 
       {newerLabel(count)}
     </button>
   )
+}

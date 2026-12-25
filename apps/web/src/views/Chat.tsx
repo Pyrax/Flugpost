@@ -84,7 +84,8 @@ function Talk({ page }: { page?: boolean }) {
     if (!isTouch()) field.current?.focus()
   }, [chatId, about, turns.length, ready, isBusy, open])
 
-  if (ai && !ready) return <WithoutAi />
+  const isOff = Boolean(ai) && !ready
+  if (isOff && turns.length === 0) return <WithoutAi />
   return (
     <div className={cx('flex min-h-0 flex-1 flex-col', page && 'mx-auto w-full max-w-3xl')}>
       <div
@@ -129,7 +130,14 @@ function Talk({ page }: { page?: boolean }) {
           </TurnView>
         ))}
       </div>
+      {/* Earlier chats can still be read when their AI is gone. */}
+      {isOff && (
+        <div className="flex-none border-line border-t px-5 py-3">
+          <ConnectAi />
+        </div>
+      )}
       <form
+        hidden={isOff}
         className="flex-none border-line border-t px-5 py-3"
         onSubmit={(event) => {
           event.preventDefault()
@@ -179,6 +187,19 @@ function Talk({ page }: { page?: boolean }) {
   )
 }
 
+const ConnectAi = () => (
+  <Button
+    look="solid"
+    className="justify-self-start"
+    onClick={() => {
+      chatPanel.set({ open: false })
+      navigate({ view: 'settings', id: 'ai' })
+    }}
+  >
+    {t('Connect an AI')}
+  </Button>
+)
+
 /** Leads to the article that the chat is about. From a list, the same one may be open already. */
 function About({ article }: { article: Article }) {
   const route = useRoute()
@@ -208,16 +229,7 @@ const WithoutAi = () => (
         'It answers questions about your articles, compares outlets, and can set up feeds, folders, alerts and settings for you. It asks before every change. There are free ways to connect one.',
       )}
     </p>
-    <Button
-      look="solid"
-      className="justify-self-start"
-      onClick={() => {
-        chatPanel.set({ open: false })
-        navigate({ view: 'settings', id: 'ai' })
-      }}
-    >
-      {t('Connect an AI')}
-    </Button>
+    <ConnectAi />
   </div>
 )
 
@@ -229,7 +241,7 @@ const TurnView = ({
   children?: ReactNode
 }) => (
   <section className="turn">
-    <p className="max-w-[85%] justify-self-end whitespace-pre-wrap rounded-ui bg-raised px-4 py-2.5 leading-relaxed">
+    <p className="max-w-[85%] justify-self-end wrap-anywhere whitespace-pre-wrap rounded-ui bg-raised px-4 py-2.5 leading-relaxed">
       {question}
     </p>
     {answers.map((answer) => (

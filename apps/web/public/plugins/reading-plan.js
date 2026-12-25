@@ -70,8 +70,11 @@ async function show(minutes) {
     const button = target.closest('button')
     if (!button) return
     if ('other' in button.dataset) for (const { id } of plan) skipped.add(id)
-    void show(Number(button.dataset.minutes ?? minutes))
+    const next = Number(button.dataset.minutes ?? minutes)
+    // The page starts again when somebody comes back from an article of the plan.
+    if (next !== minutes) void flugpost.keep(next)
+    void show(next)
   }
 }
 
-flugpost.on('page', () => show(10))
+flugpost.on('page', () => show(flugpost.kept ?? 10))

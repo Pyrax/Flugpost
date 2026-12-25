@@ -45,7 +45,7 @@ function Places({ id, close }: { id: string; close: () => void }) {
   }
   return (
     <div className="grid gap-5">
-      <p className="outside text-muted" lang={langOf(article, 'title')} dir="auto">
+      <p className="outside wrap-anywhere text-muted" lang={langOf(article, 'title')} dir="auto">
         {article.title}
       </p>
       {list.length > 0 ? (
