@@ -509,6 +509,16 @@ test('does not take half an answer for a rewritten article', async () => {
   expect((await rewrite()).change?.content).toBe('One.\n\nTwo "three".')
 })
 
+test('knows what a version was asked for, so that it can be written anew', async () => {
+  const feed = 'https://alpha.example/feed'
+  const { client, pages } = await connected('mistral', { reply: () => said('Other *text*.') })
+  pages[feed] = rss('Alpha', [{ title: 'Long read' }])
+  await client.call('feeds.add', { url: feed })
+  const id = (await client.call('articles.list', {})).articles[0]?.id ?? ''
+  for (const style of ['shorten', 'simplify', 'points'] as const)
+    expect((await client.call('articles.rewrite', { id, style })).change?.style).toBe(style)
+})
+
 test('does not take a refusal in plain words for a translation', async () => {
   const feed = 'https://alpha.example/feed'
   const whole = 'Der Hafen ist zu. '.repeat(30).trim()

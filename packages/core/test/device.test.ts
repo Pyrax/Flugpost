@@ -377,8 +377,9 @@ test('rewrites an article in parts, and says when it is too long', async () => {
   expect(change?.model).toBe('Gemini Nano')
   expect(asked.every(({ text }) => text.length <= 4000)).toBe(true)
   expect(asked.at(-1)?.system).toContain('Write in German.')
-  await rewrite('The sea', 'points')
+  const points = await rewrite('The sea', 'points')
   expect(asked.at(-1)?.system).toContain('at most 3 short')
+  expect([change?.style, points.change?.style]).toEqual(['translate', 'points'])
   await expect(rewrite('The ocean', 'translate')).rejects.toThrow('too long for the AI')
 })
 

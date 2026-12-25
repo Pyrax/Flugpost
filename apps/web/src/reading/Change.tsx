@@ -4,6 +4,7 @@ import { longTime, t } from '@flugpost/app/language'
 import { comparing, preferOriginal, showVersion, useIsOriginal } from '@flugpost/app/original'
 import { store } from '@flugpost/app/store'
 import { type Article, parseContent, toText } from '@flugpost/core'
+import { shownText } from '@flugpost/core/content/whole'
 import { ChevronDown } from 'lucide-react'
 import {
   type ReactNode,
@@ -196,11 +197,16 @@ export async function compare(id: string, isWanted: boolean): Promise<void> {
   })
 }
 
+export const isFromBeforeEdit = ({ change, editedAt }: Article) =>
+  Boolean(change?.content) && (change?.createdAt ?? 0) < (editedAt ?? 0)
+
 /** The text of an article, and when AI has rewritten it, both versions and the difference between them. */
 export function ArticleText({
   article,
   version,
   coming,
+  start,
+  players,
   end,
   children: content,
 }: {
@@ -210,6 +216,10 @@ export function ArticleText({
    * A version that is still being written: what is there of it, and what to show until its first paragraph comes.
    */
   coming?: { text: string; until?: ReactNode }
+  /** What there is to know before one reads the AI version. */
+  start?: ReactNode
+  /** What the original has to hear or to watch. It stays there in the comparison, too. */
+  players: ReactNode
   /** What follows below the AI version. */
   end?: ReactNode
   /** The original. */
@@ -221,9 +231,9 @@ export function ArticleText({
   if (wasComing !== Boolean(coming) && (coming || version !== 'ai')) setWasComing(!wasComing)
   const { id, change } = article
   const { original, length } = useMemo(() => {
-    const original = change?.content ? parseContent(article.content, article.url) : []
+    const original = change?.content ? parseContent(shownText(article), article.url) : []
     return { original, length: lengthChange(toText(original), change?.content ?? '') }
-  }, [change?.content, article.content, article.url])
+  }, [change?.content, article])
   const text = coming ? coming.text : (change?.content ?? undefined)
   if (text === undefined) return content
   // The buttons for the versions come together with the text, because they would push down what someone is reading.
@@ -234,7 +244,7 @@ export function ArticleText({
         {end}
       </div>
     )
-  const isOld = (change?.createdAt ?? 0) < (article.editedAt ?? 0)
+  const isOld = !start && isFromBeforeEdit(article)
   // They are about the version that is there, and not about one that takes its place.
   const isAnew = change?.isOutdated && text !== change.content
   const size = change?.lacksRest ? t('only the beginning') : length
@@ -262,7 +272,14 @@ export function ArticleText({
           {facts ?? '\u00a0'}
         </span>
       </div>
-      {version === 'original' && <div data-version>{content}</div>}
+      {version === 'original' ? (
+        <div data-version>{content}</div>
+      ) : (
+        <>
+          {start}
+          {players}
+        </>
+      )}
       {version === 'ai' && (
         <div className={cx('written', wasComing && 'coming')} data-version>
           <AiText text={text} />

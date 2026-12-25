@@ -1,6 +1,6 @@
 import { type Article, type Client, UserError } from '@flugpost/core'
 import { useEffect, useState } from 'react'
-import { messageOf, queries, useClient } from './data.ts'
+import { messageOf, queries, useClient, useData } from './data.ts'
 import { t } from './language.ts'
 import { isOriginal, showVersion } from './original.ts'
 import { stopWaiting } from './speech.ts'
@@ -146,7 +146,9 @@ export function useTranslation(article: Article, isReady: boolean): Translation 
   const now = coming.use().get(id)
   const isOutdated = Boolean(change?.isOutdated)
   const [isReading, setReading] = useState(false)
-  if (!isReading && (now?.text || (change?.content && !isOutdated))) setReading(true)
+  // Opened again, the page first has the article as it was the last time, and an edit since then comes a moment later.
+  const { isFetching } = useData('articles.get', { id })
+  if (!isReading && !isFetching && (now?.text || (change?.content && !isOutdated))) setReading(true)
   const isWaiting = isOutdated && isReading && !now?.isRunning && !now?.isPaused && !now?.problem
   const isDue = Boolean(language) && isReady && !isWaiting && (!now || Boolean(now.isPaused))
   // Another version may have come in between, which ends this one as well.

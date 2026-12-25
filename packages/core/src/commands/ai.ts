@@ -16,7 +16,9 @@ import { type Provider, providerOf, providers } from '../ai/providers.ts'
 import { isWrittenIn, type Rewritten, rewriteArticle } from '../ai/rewrite.ts'
 import { restOf, translationFor } from '../ai/translate.ts'
 import { tokensThisMonth, usageThisMonth } from '../ai/usage.ts'
+import { onlyLast, stopWish } from '../ai/wishes.ts'
 import { htmlToText } from '../content/text.ts'
+import { shownText } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { newId } from '../id.ts'
 import { assertOpen } from '../mail/privacy.ts'
@@ -363,10 +365,14 @@ const limitShared = command({
 async function save(
   context: Context,
   { id, full, teaser, editedAt }: Article,
-  { title, content, model, prompt }: Omit<Rewritten, 'content'> & { content: string | null },
+  { content, model, prompt, ...written }: Omit<Rewritten, 'content'> & { content: string | null },
 ): Promise<void> {
   const { db, userId, now } = context
   const { editedAt: newest } = await articleCommands['articles.get'].run(context, { id })
+  const isEdited = newest !== null && newest !== editedAt
+  // Lists would show a title that the website may just have taken back.
+  const title = isEdited ? null : written.title
+  if (title === null && content === null) return
   await db.run(
     `INSERT INTO ai_texts (user_id, article_id, title, model, prompt, content, content_model, content_prompt, content_is_start, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET title = coalesce(excluded.title, title),
@@ -384,15 +390,15 @@ async function save(
       ...[userId, id, title, model, prompt, content, content && model, content && prompt],
       Number(!full && teaser === undefined),
       // What the website has edited in the meantime is not in it.
-      newest === null || newest === editedAt ? now() : newest - 1,
+      isEdited ? newest - 1 : now(),
     ],
   )
 }
 
-const textOf = ({ title, change, content, lang }: Article) => ({
-  title: change?.originalTitle ?? title,
-  text: htmlToText(content),
-  lang,
+const textOf = (article: Article) => ({
+  title: article.change?.originalTitle ?? article.title,
+  text: htmlToText(shownText(article)),
+  lang: article.lang,
 })
 
 const rewrite = command({
@@ -407,29 +413,43 @@ const rewrite = command({
   }),
   async run(context, { id, style, language, wishes }) {
     const { db, userId, changed } = context
-    await assertOpen(context, id)
-    const article = await wholeArticle(context, id)
-    const { ai } = await readSettings(db, userId)
-    const target = language || ai.language
-    if (style === 'translate' && !target) throw new UserError('Choose a language first.')
-    const wish = { ...textOf(article), style, language: target, wishes }
-    // From the title alone, an AI would make something up. It can still translate the title.
-    if (style !== 'translate' && !wish.text.trim())
-      throw new UserError('This article has no text that AI could rewrite.')
-    const work = rewriteArticle(context, wish).then(({ content, ...written }) =>
-      save(context, article, { ...written, content: content || null }),
-    )
-    const isOver = () => {}
-    rewriting.set(userId, work.then(isOver, isOver))
-    await work
-    // Whoever asks for a new version wants to see it.
-    await db.run('UPDATE ai_texts SET hidden = 0 WHERE user_id = ? AND article_id = ?', [
-      userId,
-      id,
-    ])
-    changed('articles')
-    return articleCommands['articles.get'].run(context, { id })
+    const read = () => articleCommands['articles.get'].run(context, { id })
+    const what = JSON.stringify([style, language, wishes])
+    const last = await onlyLast(ofPerson(context, id), what, async (signal) => {
+      await assertOpen(context, id)
+      const article = await wholeArticle(context, id)
+      const { ai } = await readSettings(db, userId)
+      const target = language || ai.language
+      if (style === 'translate' && !target) throw new UserError('Choose a language first.')
+      const wish = { ...textOf(article), style, language: target, wishes, signal }
+      // From the title alone, an AI would make something up. It can still translate the title.
+      if (style !== 'translate' && !wish.text.trim())
+        throw new UserError('This article has no text that AI could rewrite.')
+      const work = rewriteArticle(context, wish).then(({ content, ...written }) => {
+        signal.throwIfAborted()
+        return save(context, article, { ...written, content: content || null })
+      })
+      const isOver = () => {}
+      rewriting.set(userId, work.then(isOver, isOver))
+      await work
+      // Whoever asks for a new version wants to see it.
+      await db.run('UPDATE ai_texts SET hidden = 0 WHERE user_id = ? AND article_id = ?', [
+        userId,
+        id,
+      ])
+      changed('articles')
+      return read()
+    })
+    return last ?? read()
   },
+})
+
+const stopRewrite = command({
+  summary: 'Stop to rewrite an article. The version that is there stays',
+  effect: 'write',
+  access: 'person',
+  input: z.object({ id: z.string() }),
+  run: async (context, { id }) => stopWish(ofPerson(context, id)),
 })
 
 const showOriginal = command({
@@ -549,6 +569,7 @@ export const aiCommands = {
   'ai.assign': assign,
   'ai.limitShared': limitShared,
   'articles.rewrite': rewrite,
+  'articles.stopRewrite': stopRewrite,
   'articles.translate': translate,
   'articles.leave': leave,
   'articles.showOriginal': showOriginal,
