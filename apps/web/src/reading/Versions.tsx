@@ -20,7 +20,7 @@ export function Versions({
   /** The text as it is now. */
   children: ReactNode
 }) {
-  const { data, error, refetch } = useData('articles.versions', { id: article.id })
+  const { data, error, refetch, isFetching } = useData('articles.versions', { id: article.id })
   const [view, setView] = useState<View>('changes')
   // The time of a version, because its place in the list changes when another one arrives.
   const [chosen, setChosen] = useState<number>()
@@ -32,8 +32,9 @@ export function Versions({
   const known = versions[index]
   const [now, before] = [versions[0], versions.find(({ at }) => at === chosen) ?? known]
   if (!now || !before) return current
-  // The one that is on the screen stays there when the website edits the article once more.
-  if (chosen === undefined) setChosen(before.at)
+  // The one that is on the screen stays there when the website edits the article once more. What the page still has from
+  // the last look does not decide it.
+  if (chosen === undefined && !isFetching) setChosen(before.at)
   const nameOf = (version: Version) =>
     version === known && isRead
       ? t('{time}, the one you read', { time: longTime(version.at) })
