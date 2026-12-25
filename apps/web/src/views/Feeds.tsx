@@ -8,7 +8,7 @@ import {
   useSetAside,
   useUnsubscribe,
 } from '@flugpost/app/feeds'
-import { editedFolder, useMoveFeed } from '@flugpost/app/folders'
+import { editedFolder, useTellPlace } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { useMarkAll, useRefresh } from '@flugpost/app/lists'
 import { aboutChoice, isMailAddress, mailWindow } from '@flugpost/app/mail'
@@ -428,7 +428,14 @@ function EditFeed({
   onClose: () => void
 }) {
   const run = useRun()
-  const move = useMoveFeed()
+  const tell = useTellPlace()
+  const [before] = useState(feed.folderId)
+  const latest = useRef(() => {})
+  latest.current = () => {
+    if (feed.folderId !== before) tell(feed, before)
+  }
+  // Not earlier: above this window, a message covers its buttons, and nobody could press what is in it.
+  useEffect(() => () => latest.current(), [])
   const [url, setUrl] = useState(feed.url)
   const title = useDraft(feed.title, (next) => run('feeds.update', { id: feed.id, title: next }))
   const set = (options: Feed['options']) => run('feeds.update', { id: feed.id, options })
@@ -450,7 +457,7 @@ function EditFeed({
             onChange={({ target: { value } }) =>
               value === newFolder
                 ? editedFolder.set({ feed: feed.id })
-                : void move(feed.id, value || null)
+                : void run('feeds.update', { id: feed.id, folderId: value || null })
             }
           >
             <option value="">{t('No folder')}</option>

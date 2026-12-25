@@ -3,7 +3,6 @@ import { type CatalogFeed, list } from './topics.ts'
 
 /** A hand-picked start. `pnpm check:catalog` visits every address, so dead feeds get noticed. */
 export const catalog: CatalogFeed[] = [
-  ...everyday,
   ...list('World', 'en', [
     [
       'BBC News',
@@ -284,4 +283,6 @@ export const catalog: CatalogFeed[] = [
       'Klimapolitik und Energiewende',
     ],
   ]),
+  // Whoever types a name such as Le Monde gets the outlet itself first, and then its parts.
+  ...everyday,
 ]

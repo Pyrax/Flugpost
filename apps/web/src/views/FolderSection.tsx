@@ -75,9 +75,9 @@ function FolderHead({ folder, all, staysOpen, isOpen }: Props & { isOpen: boolea
   const broken = feeds.filter(({ error }) => error).length
   return (
     <div className="whole-line flex items-center gap-2 border-line border-b pb-1.5">
-      {/* With large text on a small phone, the articles go below, so that no name is cut into pieces. */}
+      {/* Where the longest word of a name would not fit beside them, the articles go below. */}
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-        <h2 className="min-w-0 flex-1 basis-40">
+        <h2 className="min-w-0 flex-1 basis-[min-content]">
           <button
             type="button"
             aria-expanded={isOpen}
@@ -87,7 +87,7 @@ function FolderHead({ folder, all, staysOpen, isOpen }: Props & { isOpen: boolea
           >
             <FoldArrow isOpen={isOpen} className={cx('size-5', staysOpen && 'invisible')} />
             <span className="min-w-0">
-              <span className="head wrap-anywhere block text-xl">{name}</span>{' '}
+              <span className="head wrap-break-word block text-xl">{name}</span>{' '}
               <span className="block text-muted text-sm">
                 {plural(feeds.length, '{n} feed', '{n} feeds')}
                 {/* Below an open folder, the feed itself says it. */}

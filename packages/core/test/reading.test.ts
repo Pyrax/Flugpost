@@ -155,6 +155,16 @@ test('knows the feeds of sites that hide them', async () => {
   expect(feeds.map(({ title }) => title)).toEqual(['heise Security'])
 })
 
+test('takes a name or a website for the whole outlet, not for a part of it that Discover offers', async () => {
+  const { client } = await setup({
+    'https://www.bbc.com/travel/feed.rss': rss('BBC Travel', [{ title: 'A quiet island' }]),
+  })
+  const find = async (url: string) => (await client.call('feeds.find', { url })).feeds[0]?.title
+  expect(await find('le monde')).toBe('Le Monde')
+  expect(await find('tagesschau')).toBe('tagesschau')
+  await expect(find('bbc.com')).rejects.toThrow()
+})
+
 test('offers first what most people read', async () => {
   const { client } = await setup({})
   const feeds = await client.call('discover.browse', { language: 'en' })

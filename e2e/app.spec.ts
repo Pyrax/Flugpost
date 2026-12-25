@@ -270,6 +270,17 @@ test('closes a folder on the page of all feeds and in the list at the side, and 
   await filter.fill('')
   await expect(feed).toBeHidden()
 
+  await page.getByRole('button', { name: 'Options for Kernel Weekly' }).click()
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
+  const choice = page.getByLabel('Folder', { exact: true })
+  await choice.selectOption('World')
+  await expect(choice.locator('option:checked')).toHaveText('World')
+  await page.getByRole('button', { name: 'Done' }).click()
+  const moved = page.locator('#main').getByRole('link', { name: 'Kernel Weekly' })
+  await expect(moved).toBeHidden()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(moved).toBeVisible()
+
   await page.getByRole('link', { name: /unread in World$/ }).click()
   await expect(page).toHaveURL(/#\/folder\//)
   const folder = page.locator('.tree [data-folder]').filter({ hasText: 'World' })
