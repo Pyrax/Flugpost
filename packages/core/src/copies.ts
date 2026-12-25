@@ -67,6 +67,7 @@ export async function withCopies(db: Db, userId: string, snapshot: Snapshot): Pr
     bookmarks: translate(bookmarks),
     versions: translate(snapshot.versions ?? []),
     readTexts: snapshot.readTexts?.map(([id, at]) => [idHere(id), at]),
+    notes: snapshot.notes?.map(([id, past]) => [idHere(id), past]),
     aiTexts: translate(snapshot.aiTexts),
   }
 }

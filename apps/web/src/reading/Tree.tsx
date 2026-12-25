@@ -1,5 +1,5 @@
 import { useData } from '@flugpost/app/data'
-import { editedFolder } from '@flugpost/app/folders'
+import { closedFolders, editedFolder, foldOrOpen } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import type { Feed, Output } from '@flugpost/core'
@@ -10,7 +10,6 @@ import { Count, cx, useBroken } from '../ui/index.tsx'
 
 /** Whether the feeds show beside a list. */
 export const treeOpen = store(true, 'tree')
-const closedFolders = store<string[]>([], 'closed-folders')
 const hidesRead = store(false, 'hides-read-feeds')
 
 /** The icon of a website, or its first letter. */
@@ -43,6 +42,14 @@ export function FeedIcon({
     </span>
   )
 }
+
+/** The arrow in front of a folder. It points down when the feeds of the folder show below. */
+export const FoldArrow = ({ isOpen, className }: { isOpen: boolean; className?: string }) => (
+  <ChevronRight
+    aria-hidden
+    className={cx('flex-none opacity-70 md:transition-transform', isOpen && 'rotate-90', className)}
+  />
+)
 
 /** Every feed in the order of the list below: folder by folder, then the ones without. */
 export const feedsInOrder = ({ folders, feeds }: Output<'feeds.list'>): Feed[] => [
@@ -108,6 +115,7 @@ export function Tree({ route }: { route: Route }) {
       {data.folders.map((folder) => {
         const feeds = data.feeds.filter(({ folderId }) => folderId === folder.id)
         const isOpen = !closed.includes(folder.id)
+        const broken = feeds.filter(({ error }) => error).length
         if (isShort && shown(feeds).length === 0 && !current('folder', folder.id)) return null
         return (
           <div key={folder.id} data-folder={folder.id}>
@@ -117,15 +125,9 @@ export function Tree({ route }: { route: Route }) {
                 aria-expanded={isOpen}
                 aria-label={t(isOpen ? 'Close {name}' : 'Open {name}', { name: folder.name })}
                 className="absolute inset-y-0 start-0 z-1 grid w-8 place-items-center"
-                onClick={() =>
-                  closedFolders.set((list) =>
-                    isOpen ? [...list, folder.id] : list.filter((id) => id !== folder.id),
-                  )
-                }
+                onClick={() => foldOrOpen(folder.id)}
               >
-                <ChevronRight
-                  className={cx('size-3.5 opacity-70 transition-transform', isOpen && 'rotate-90')}
-                />
+                <FoldArrow isOpen={isOpen} className="size-3.5" />
               </button>
               <a
                 href={pathOf({ view: 'folder', id: folder.id })}
@@ -133,6 +135,13 @@ export function Tree({ route }: { route: Route }) {
                 className="tree-row ps-8 font-semibold"
               >
                 <span className="min-w-0 truncate">{folder.name}</span>
+                {!isOpen && broken > 0 && (
+                  <CircleAlert
+                    role="img"
+                    aria-label={t('{n} with a problem', { n: broken })}
+                    className="size-3.5 flex-none text-alert"
+                  />
+                )}
                 <Count value={folder.unread} />
               </a>
             </div>

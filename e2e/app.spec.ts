@@ -252,6 +252,50 @@ test('works with a mouse: buttons at an article, a feed into another folder, a l
   expect((await row.boundingBox())?.width).toBeGreaterThan(before + 50)
 })
 
+test('closes a folder on the page of all feeds and in the list at the side, and still finds what is in it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto('/#/feeds')
+  const world = page.getByRole('button', { name: /^World \d/ })
+  const feed = page.locator('#main').getByRole('link', { name: 'Hafenpost' })
+  await expect(feed).toBeVisible()
+  await world.focus()
+  await page.keyboard.press('Enter')
+  await expect(world).toHaveAttribute('aria-expanded', 'false')
+  await expect(feed).toBeHidden()
+  const filter = page.getByLabel('Filter your feeds')
+  await filter.fill('hafen')
+  await expect(feed).toBeVisible()
+  await filter.fill('')
+  await expect(feed).toBeHidden()
+
+  await page.getByRole('button', { name: 'Options for Kernel Weekly' }).click()
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
+  const choice = page.getByLabel('Folder', { exact: true })
+  await choice.selectOption('World')
+  await expect(choice.locator('option:checked')).toHaveText('World')
+  await page.getByRole('button', { name: 'Done' }).click()
+  const moved = page.locator('#main').getByRole('link', { name: 'Kernel Weekly' })
+  await expect(moved).toBeHidden()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(moved).toBeVisible()
+
+  await page.getByRole('link', { name: /unread in World$/ }).click()
+  await expect(page).toHaveURL(/#\/folder\//)
+  const folder = page.locator('.tree [data-folder]').filter({ hasText: 'World' })
+  await expect(folder.getByRole('button')).toHaveAttribute('aria-expanded', 'false')
+  const other = page.locator('.tree').getByRole('link', { name: /Kernel Weekly/ })
+  // What is only for a mouse arrives a moment after the page.
+  await expect(async () => {
+    await other.dragTo(folder)
+    await expect(page.getByText('Kernel Weekly is now in World')).toBeVisible({ timeout: 500 })
+  }).toPass()
+  await expect(other).toBeHidden()
+  await folder.getByRole('button').click()
+  await expect(folder).toContainText('Kernel Weekly')
+})
+
 test('marks a list as read with a key, also behind an article that covers it', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 900 })
   await page.goto('/#/unread')
@@ -259,6 +303,29 @@ test('marks a list as read with a key, also behind an article that covers it', a
   await expect(page.locator('.reader-text')).toBeVisible()
   await page.keyboard.press('Shift+A')
   await expect(page.getByText(/marked as read/).first()).toBeVisible()
+})
+
+test('leads to the list that a key or a name says, also after a folder is gone', async ({
+  page,
+}) => {
+  await page.goto('/#/home')
+  await expect(page.locator('.home .story').first()).toBeVisible()
+  const go = async (key: string, address: string) => {
+    await page.keyboard.press('g')
+    await page.keyboard.press(key)
+    await expect(page).toHaveURL(new RegExp(`#/${address}$`))
+  }
+  await go('u', 'unread')
+  await go('h', 'home')
+  await go('a', 'all')
+  await page.locator('.tree').getByRole('link', { name: 'World' }).click()
+  await expect(page).toHaveURL(/#\/folder\//)
+  await page.locator('#main').getByRole('button', { name: 'Options for World' }).first().click()
+  await page.getByRole('menuitem', { name: 'Delete the folder' }).click()
+  await expect(page).toHaveURL(/#\/home$/)
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Unread' }).click()
+  await expect(page).toHaveURL(/#\/unread$/)
+  await expect(page.locator('.list .row').first()).toBeVisible()
 })
 
 test('stays in the settings when the AI goes away beside the assistant', async ({ page }) => {

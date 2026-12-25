@@ -46,6 +46,7 @@ export const printOfMonth = ({ bookmarks, feeds, marks, summaries }: Kept) => {
         one.author,
         one.imageUrl,
         one.words,
+        ...(one.discussion ? [one.discussion] : []),
         ...(one.ai ? [one.ai.createdAt] : []),
       ]),
       feeds.map(({ url, deleted }) => [url, deleted]),
@@ -55,7 +56,10 @@ export const printOfMonth = ({ bookmarks, feeds, marks, summaries }: Kept) => {
 }
 
 /** With their marks, and with their feeds, because a device that does not follow one has no other place for them. */
-const complete = (bookmarks: Snapshot['bookmarks'], { feeds, marks, readTexts }: Snapshot) => {
+const complete = (
+  bookmarks: Snapshot['bookmarks'],
+  { feeds, marks, readTexts, notes }: Snapshot,
+) => {
   const ids = new Set(bookmarks.map(({ id }) => id))
   const urls = new Set(bookmarks.map(({ feedUrl }) => feedUrl))
   return {
@@ -63,6 +67,7 @@ const complete = (bookmarks: Snapshot['bookmarks'], { feeds, marks, readTexts }:
     feeds: feeds.filter(({ url }) => urls.has(url)),
     marks: marks.filter(([id]) => ids.has(id)),
     readTexts: readTexts?.filter(([id]) => ids.has(id)),
+    notes: notes?.filter(([id]) => ids.has(id)),
   }
 }
 

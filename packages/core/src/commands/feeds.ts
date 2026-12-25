@@ -4,7 +4,7 @@ import { syncIfDue } from '../connecting.ts'
 import { excerpt } from '../content/text.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { joinReadCounts, unreadCount } from '../counts.ts'
-import { first, parameters } from '../db.ts'
+import { first, parameters, runAll, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
 import {
   completeUrl,
@@ -19,13 +19,14 @@ import { sourceOfShort } from '../feed/sources.ts'
 import { type Choice, readChoice } from '../mail/choice.ts'
 import { movingMarks, type Replacing, replacingKey } from '../moving.ts'
 import { applyMutes } from '../muting.ts'
+import { movingNotes } from '../notes.ts'
 import { isHeldUp, signInFirst } from '../online.ts'
 import { readOpml, writeOpml } from '../opml.ts'
 import { markOldRead } from '../readers.ts'
 import { type FeedRow, refreshDue, refreshFeed } from '../refresh.ts'
 import { readValue, writeValue } from '../settings.ts'
 import { movedFeeds, type NewFeed, startCalmly, subscribe, subscribeAll } from '../subscribing.ts'
-import { addFolder, changeOptions, type Folder, folderNamed, shared } from './folders.ts'
+import { changeOptions, type Folder, folderNamed, foldersNamed, shared } from './folders.ts'
 import { assertOwn, placing, remove, restore, setAside, trace } from './leaving.ts'
 
 export interface Feed {
@@ -103,12 +104,13 @@ const list = command({
       ),
     ])
     const newest = Math.max(0, ...rows.map(({ fetchedAt }) => fetchedAt ?? 0))
+    const isThere = new Set(folders.map(({ id }) => id))
     const all = rows.map(
       ({ failures, ...row }): Feed => ({
         ...row,
         isGone: isGone({ ...row, failures }, newest),
         isAside: row.isAside === 1,
-        folderId: folders.some(({ id }) => id === row.folderId) ? row.folderId : null,
+        folderId: row.folderId && isThere.has(row.folderId) ? row.folderId : null,
         options: JSON.parse(row.options),
         mail: readChoice(row.mail),
       }),
@@ -116,6 +118,8 @@ const list = command({
     // SQLite would put Ö behind Z.
     all.sort((a, b) => a.title.localeCompare(b.title))
     const feeds = all.filter(({ isAside }) => !isAside)
+    const inside = Map.groupBy(feeds, ({ folderId }) => folderId)
+    const unreadIn = (some: Feed[] = []) => some.reduce((sum, { unread }) => sum + unread, 0)
     return {
       feeds,
       aside: all.filter(({ isAside }) => isAside),
@@ -123,13 +127,10 @@ const list = command({
         (folder): Folder => ({
           ...folder,
           options: JSON.parse(folder.options),
-          unread: feeds.reduce(
-            (sum, feed) => (feed.folderId === folder.id ? sum + feed.unread : sum),
-            0,
-          ),
+          unread: unreadIn(inside.get(folder.id)),
         }),
       ),
-      unread: feeds.reduce((sum, feed) => sum + feed.unread, 0),
+      unread: unreadIn(feeds),
       alerts: counted?.alerts ?? 0,
     }
   },
@@ -388,7 +389,8 @@ async function movedMarks({ db, userId, now }: Context, from: string, to: string
     const next = byGuid.get(guid) ?? (url && links.has(url) ? newLinks.get(url) : undefined)
     return next ? [[id, next.id]] : []
   })
-  return movingMarks(userId, pairs, now())
+  const time = now()
+  return [...movingMarks(userId, pairs, time), ...(await movingNotes(db, userId, pairs, time))]
 }
 
 /** How many articles a person got since then. A rule may have hidden some, and on a server others have their own feeds. */
@@ -462,30 +464,33 @@ const importOpml = command({
         'This file has no list of feeds. Export your feeds in the other reader, and choose the file that ends in .opml or .xml.',
       )
     const here = await list.run(context, {})
-    const folders = new Map(here.folders.map((folder) => [folder.name.toLowerCase(), folder.id]))
     const moved = await movedFeeds(context)
     const known = new Map(
       [...here.feeds, ...here.aside].flatMap((feed) =>
         [moved.get(feed.id) ?? feed.url, feed.url].map((url) => [url, feed]),
       ),
     )
+    // One in a folder stays where the person put it.
+    const loose = feeds.filter(({ url }) => !known.get(url)?.folderId)
+    const folders = await foldersNamed(
+      context,
+      loose.flatMap(({ folder }) => folder ?? []),
+    )
     const wanted: NewFeed[] = []
-    for (const { title, folder, ...feed } of feeds) {
+    const placed: Statement[] = []
+    for (const { title, folder, ...feed } of loose) {
       const old = known.get(feed.url)
-      if (old?.folderId) continue // It stays where the person put it.
-      const name = folder?.toLowerCase()
-      if (folder && name && !folders.has(name))
-        folders.set(name, (await addFolder.run(context, { name: folder })).id)
-      const place = (name && folders.get(name)) || null
+      const place = (folder && folders.get(folder.toLowerCase())) || null
       if (!old) wanted.push({ ...feed, title, name: title, folderId: place })
       // The folder of the old reader is better than none.
       else if (place)
-        await context.db.run(
-          `UPDATE subscriptions SET folder_id = ?, folder_changed_at = ? WHERE user_id = ? AND feed_id = ?
+        placed.push({
+          sql: `UPDATE subscriptions SET folder_id = ?, folder_changed_at = ? WHERE user_id = ? AND feed_id = ?
             AND folder_id IS NULL AND group_id IS NULL`,
-          [place, context.now(), context.userId, old.id],
-        )
+          params: [place, context.now(), context.userId, old.id],
+        })
     }
+    await runAll(context.db, placed)
     const added = await subscribeAll(context, wanted)
     await startCalmly(context, added)
     context.changed('feeds')

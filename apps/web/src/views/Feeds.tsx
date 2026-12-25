@@ -8,7 +8,7 @@ import {
   useSetAside,
   useUnsubscribe,
 } from '@flugpost/app/feeds'
-import { editedFolder } from '@flugpost/app/folders'
+import { editedFolder, useTellPlace } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { useMarkAll, useRefresh } from '@flugpost/app/lists'
 import { aboutChoice, isMailAddress, mailWindow } from '@flugpost/app/mail'
@@ -16,9 +16,6 @@ import { toast } from '@flugpost/app/toast'
 import type { Feed, Folder } from '@flugpost/core'
 import {
   Archive,
-  ArrowDown,
-  ArrowUp,
-  ArrowUpToLine,
   CheckCheck,
   Download,
   Ellipsis,
@@ -55,7 +52,8 @@ import {
 } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { Discover } from './Discover.tsx'
-import { AiOptions, FolderMenu } from './Folder.tsx'
+import { AiOptions } from './Folder.tsx'
+import { FoldAll, FolderSection } from './FolderSection.tsx'
 import { AsideFeeds, BrokenFeeds, lastArticle, NewAddress } from './Leaving.tsx'
 import { PackagesDialog, usePackageFile } from './Packages.tsx'
 import { Found, NewsAbout, openFeed, ServicesFor, Trouble } from './Sources.tsx'
@@ -181,16 +179,17 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
   const words = filter.trim().toLowerCase()
   const isMatch = (text: string) => text.toLowerCase().includes(words)
   const matching = (feeds: Feed[]) => feeds.filter(({ title, url }) => isMatch(`${title} ${url}`))
-  const inside = (id: string | null) => data.feeds.filter(({ folderId }) => folderId === id)
+  // Asked once and not again for each folder, because there can be thousands.
+  const byFolder = Map.groupBy(data.feeds, ({ folderId }) => folderId)
   const folders = data.folders
-    .map((folder) => {
-      const feeds = inside(folder.id)
+    .map((folder, at) => {
+      const inside = byFolder.get(folder.id) ?? []
       // The name of a folder finds everything in it.
       const isFound = isMatch(folder.name)
-      return { folder, isFound, feeds: isFound ? feeds : matching(feeds) }
+      return { folder, at, inside, isFound, feeds: isFound ? inside : matching(inside) }
     })
     .filter(({ feeds, isFound }) => isFound || feeds.length > 0)
-  const rest = matching(inside(null))
+  const rest = matching(byFolder.get(null) ?? [])
   // What the app kept from the time before there was such a list does not have it.
   const aside = matching(data.aside ?? [])
   const row = (feed: Feed) => (
@@ -267,26 +266,19 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
           )}
         </Empty>
       )}
-      {folders.map(({ folder, feeds }) => (
-        <section key={folder.id}>
-          <FolderHead folder={folder} folders={data.folders} />
-          {feeds.length > 0 ? (
-            feeds.map(row)
-          ) : (
-            <p className="py-3 text-muted text-sm">
-              {t('This folder is empty.')}{' '}
-              {data.feeds.length > 0 && (
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => editedFolder.set({ id: folder.id })}
-                >
-                  {t('Choose feeds')}
-                </button>
-              )}
-            </p>
-          )}
-        </section>
+      {!words && <FoldAll folders={data.folders} />}
+      {folders.map(({ folder, at, inside, feeds }) => (
+        <FolderSection
+          key={folder.id}
+          folder={folder}
+          at={at}
+          inside={inside}
+          all={data}
+          // Whoever looks for a feed sees it in a closed folder too.
+          staysOpen={Boolean(words)}
+        >
+          {feeds.map(row)}
+        </FolderSection>
       ))}
       {rest.length > 0 && (
         <section>
@@ -426,51 +418,6 @@ function FeedRow(props: FeedActions) {
   )
 }
 
-function FolderHead({ folder, folders }: { folder: Folder; folders: Folder[] }) {
-  const run = useRun()
-  const { id, name } = folder
-  const ids = folders.map((folder) => folder.id)
-  const at = ids.indexOf(id)
-  const move = (to: number) =>
-    run('folders.sort', { ids: ids.toSpliced(at, 1).toSpliced(to, 0, id) })
-  const lift = async () => {
-    // It leaves the screen with that, so somebody should read where it is.
-    if ((await move(0)) !== false) toast(t('{name} is at the top now', { name }))
-  }
-  return (
-    <div className="whole-line flex items-center gap-2 border-line border-b pb-1.5">
-      <h2 className="head min-w-0 flex-1 wrap-anywhere text-xl">
-        <a href={pathOf({ view: 'folder', id })} className="hover:underline">
-          {name}
-        </a>
-      </h2>
-      <FolderMenu
-        folder={folder}
-        more={[
-          // From the second place, moving up does the same.
-          at > 1 && {
-            label: t('Move to the top'),
-            icon: <ArrowUpToLine />,
-            run: () => void lift(),
-          },
-          {
-            label: t('Move up'),
-            icon: <ArrowUp />,
-            disabled: at === 0,
-            run: () => void move(at - 1),
-          },
-          {
-            label: t('Move down'),
-            icon: <ArrowDown />,
-            disabled: at === ids.length - 1,
-            run: () => void move(at + 1),
-          },
-        ]}
-      />
-    </div>
-  )
-}
-
 /** No folder has this id. */
 const newFolder = 'new'
 
@@ -484,6 +431,14 @@ function EditFeed({
   onClose: () => void
 }) {
   const run = useRun()
+  const tell = useTellPlace()
+  const [before] = useState(feed.folderId)
+  const latest = useRef(() => {})
+  latest.current = () => {
+    if (feed.folderId !== before) tell(feed, before)
+  }
+  // Not earlier: above this window, a message covers its buttons, and nobody could press what is in it.
+  useEffect(() => () => latest.current(), [])
   const [url, setUrl] = useState(feed.url)
   const title = useDraft(feed.title, (next) => run('feeds.update', { id: feed.id, title: next }))
   const set = (options: Feed['options']) => run('feeds.update', { id: feed.id, options })
@@ -608,7 +563,7 @@ function FeedAddress({
         if (!moved) return
         toast(t('The address is changed'))
         onClose()
-        leavePage(feed.id, moved.id)
+        leavePage(feed.id, { view: 'feed', id: moved.id })
       }}
     >
       <Field

@@ -1,3 +1,4 @@
+import { additions } from './additions.ts'
 import { forgetStatements } from './ai/forgotten.ts'
 import { breathe } from './breathe.ts'
 import { isOtherStart, isOtherText, isOtherTitle } from './content/edits.ts'
@@ -9,7 +10,7 @@ import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
 import { isPage } from './feed/page.ts'
 import { articleId, type ParsedArticle, type ParsedFeed } from './feed/parse.ts'
 import { mayShow } from './http.ts'
-import { hashId, realId } from './id.ts'
+import { hashId, personOf, realId } from './id.ts'
 import {
   announceRulings,
   followNewMutes,
@@ -18,7 +19,7 @@ import {
   withTitles,
 } from './judging.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
-import { bothNotes } from './moving.ts'
+import { movingNotes } from './notes.ts'
 import { longestKeep } from './prune.ts'
 import { isAlone } from './readers.ts'
 import { ruleStatements, rulesFor } from './rulings.ts'
@@ -68,7 +69,7 @@ export interface Found {
   changed: Changed[]
   /** Articles whose whole text may be an old one, because the feed gave them a later date. */
   redated: string[]
-  /** The texts that go, as far as someone edited them. */
+  /** The texts that go, as far as someone edited them, and what is known now about articles that stay as they are. */
   versions: Statement[]
   /** The ids of all articles without a date. */
   undated: string[]
@@ -166,7 +167,8 @@ export async function storeArticles(
     if (judged.length > 0) await followNewMutes(system, feed.id, rules, judged)
     await followNewTitles(system, rules, titled)
     // On a device, nobody else can have brought one.
-    const adopted = fresh.length > 0 && host.kind === 'server' ? await adoptCopies(db, feed) : []
+    const adopted =
+      fresh.length > 0 && host.kind === 'server' ? await adoptCopies(db, feed, now) : []
     // The versions of a new article or bookmark may have come from another device before.
     await settleEdits(db, [
       ...[...fresh, ...changed.map(({ article }) => article)].map(({ id }) => id),
@@ -232,6 +234,7 @@ interface Known {
   wholeAt: number | null
   hasWhole: number
   storyId: string
+  discussion: string | null
   /** Another device brought it as a bookmark, and the feed sends it here for the first time. */
   isCopy: number
   /** Only of an article that came with a new id. */
@@ -239,7 +242,8 @@ interface Known {
 }
 
 const facts = `id, title, excerpt, content, feed_id AS feedId, words, CASE WHEN full_outdated = 0 THEN full_at END AS wholeAt,
-  full_content IS NOT NULL AS hasWhole, story_id AS storyId, terms = '' AS isCopy`
+  full_content IS NOT NULL AS hasWhole, story_id AS storyId, discussion,
+  terms = '' AS isCopy`
 
 /**
  * Websites give all articles new ids when they move, and some do so at every visit. Such an article keeps the id that it
@@ -272,20 +276,13 @@ async function recognize(db: Db, feed: Target, incoming: Incoming[], strange: In
   })
 }
 
-/** An update of the app may find a better teaser in the same text. */
-function newTeaser({ id, excerpt }: Incoming, known: Map<string, Known>): Statement[] {
-  const old = known.get(id)
-  if (!old || !excerpt || excerpt === old.excerpt) return []
-  return [{ sql: 'UPDATE articles SET excerpt = ? WHERE id = ?', params: [excerpt, id] }]
-}
-
 /** Tells apart what is new, what was edited and what needs no work. */
 async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, round: Round) {
   const lists = await Promise.all(
     chunk(incoming.map(({ id }) => id)).map((ids) =>
       db.all<Known & { isGone: number }>(
         `SELECT ${facts}, 0 AS isGone FROM articles WHERE id IN (${marks(ids.length)})
-          UNION ALL SELECT id, '', '', '', '', 0, NULL, 0, '', 0, 1 FROM gone WHERE id IN (${marks(ids.length)})`,
+          UNION ALL SELECT id, '', '', '', '', 0, NULL, 0, '', NULL, 0, 1 FROM gone WHERE id IN (${marks(ids.length)})`,
         [...ids, ...ids],
       ),
     ),
@@ -295,13 +292,14 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
     rows.filter(({ isGone }) => !isGone).map((row) => [row.id, row]),
   )
   const gone = new Set(rows.filter(({ isGone }) => isGone).map(({ id }) => id))
-  // A file may still have what was removed here. An email comes only once, also when someone moves an old one.
-  const isAgain = feed.fetched_at && !isMail(feed.id)
-  if (isAgain) {
-    round.keepDays ??= longestKeep(db)
+  // An email comes only once, also when someone moves an old one. A feed that starts anew may still have its articles.
+  if (!isMail(feed.id)) {
     const strange = incoming.filter(({ id }) => !known.has(id) && !gone.has(id))
     for (const old of await recognize(db, feed, incoming, strange)) known.set(old.id, old)
   }
+  // A file may still have what was removed here.
+  const isAgain = feed.fetched_at && !isMail(feed.id)
+  if (isAgain) round.keepDays ??= longestKeep(db)
   const listed = new Set<string>(JSON.parse(feed.listed ?? '[]'))
   const cutoff = round.keepDays && isAgain ? now - (await round.keepDays) * day : 0
   const changed = await changesOf(db, feed, incoming, known)
@@ -318,7 +316,7 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
       .filter((id) => !edited.includes(id)),
     versions: [
       ...(await keepVersions(db, edited)),
-      ...(feed.isParserNew ? incoming.flatMap((article) => newTeaser(article, known)) : []),
+      ...incoming.flatMap((article) => additions(article, known.get(article.id), feed.isParserNew)),
     ],
   }
 }
@@ -499,7 +497,7 @@ function insertion(
   return [
     {
       sql: `INSERT OR IGNORE INTO articles (id, feed_id, guid, url, title, excerpt, content, author, image_url, lang, tags,
-        words, published_at, fetched_at, story_id, terms, image_small) VALUES (${marks(17)})`,
+        words, published_at, fetched_at, story_id, terms, image_small, discussion) VALUES (${marks(18)})`,
       params: [
         article.id,
         article.feedId,
@@ -518,6 +516,7 @@ function insertion(
         article.storyId,
         writeTerms(article.terms),
         Number(article.isImageSmall ?? false),
+        article.discussion ?? null,
       ],
     },
     indexStatement(article.id, article.title, article.excerpt, article.text),
@@ -535,6 +534,7 @@ function correction(
       sql: `UPDATE articles SET url = ?, title = ?, excerpt = ?, content = ?, tags = ?,
         author = CASE WHEN feed_id = ? THEN coalesce(?, author) ELSE ? END,
         image_url = CASE WHEN feed_id = ? THEN coalesce(?, image_url) ELSE ? END,
+        discussion = CASE WHEN feed_id = ? THEN coalesce(?, discussion) ELSE ? END,
         full_content = CASE WHEN feed_id = ? THEN coalesce(full_content, CASE WHEN ? THEN content END) END,
         words = CASE WHEN ? OR (? AND (full_content IS NULL OR full_outdated = 1)) THEN ? ELSE words END,
         full_outdated = CASE WHEN ? THEN 1 WHEN ? THEN 2 ELSE full_outdated END,
@@ -548,7 +548,7 @@ function correction(
         article.excerpt,
         beginning(article.content, maxContent),
         JSON.stringify(article.tags),
-        ...[article.author, article.imageUrl].flatMap((value) => [
+        ...[article.author, article.imageUrl, article.discussion].flatMap((value) => [
           feedId,
           value ?? null,
           value ?? null,
@@ -583,7 +583,7 @@ function correction(
  * People may have bookmarked an article before its feed came to this server, see sync.ts. Now their copies give way to
  * the article itself. Returns which articles that were.
  */
-async function adoptCopies(db: Db, feed: Target): Promise<string[]> {
+async function adoptCopies(db: Db, feed: Target, now: number): Promise<string[]> {
   const copies = await db.all<{ id: string; content: string; isLonger: number }>(
     `SELECT a.id, a.content, a.words >= ${teaserWords} AND b.words < ${teaserWords} AND b.full_content IS NULL AS isLonger
       FROM feeds f JOIN articles a ON a.feed_id = f.id JOIN articles b ON b.id = substr(a.id, 1, instr(a.id, '~') - 1)
@@ -607,14 +607,12 @@ async function adoptCopies(db: Db, feed: Target): Promise<string[]> {
             indexAgainStatement(article, htmlToText(content)),
           ]
         : []),
-      // A filter may have made a mark for the article already. It must not cost a bookmark or a note. Two notes become
-      // one that is newer than both, so that it reaches the devices which know one of them.
+      // A filter may have made a mark for the article already. It must not cost a bookmark or a note.
       {
-        sql: `UPDATE marks SET bookmarked_at = coalesce(marks.bookmarked_at, c.bookmarked_at), note = ${bothNotes('c')},
+        sql: `UPDATE marks SET bookmarked_at = coalesce(marks.bookmarked_at, c.bookmarked_at), note = coalesce(marks.note, c.note),
           saved_at = coalesce(marks.saved_at, c.saved_at), opened_at = coalesce(marks.opened_at, c.opened_at),
           read = iif(c.updated_at > marks.updated_at, c.read, marks.read), seconds = max(marks.seconds, c.seconds), updated_at = max(marks.updated_at, c.updated_at),
-          bookmark_changed_at = max(marks.bookmark_changed_at, c.bookmark_changed_at),
-          note_changed_at = max(marks.note_changed_at, c.note_changed_at) + ifnull(marks.note <> c.note, 0), muted = 0
+          bookmark_changed_at = max(marks.bookmark_changed_at, c.bookmark_changed_at), muted = 0
           FROM marks c WHERE c.user_id = marks.user_id AND c.article_id = ? AND marks.article_id = ?`,
         params: [id, article],
       },
@@ -627,6 +625,7 @@ async function adoptCopies(db: Db, feed: Target): Promise<string[]> {
         sql: `UPDATE OR IGNORE ${table} SET ${column} = ? WHERE ${column} = ?`,
         params: [article, id],
       })),
+      ...(await movingNotes(db, personOf(id), [[id, article]], now)),
       { sql: 'DELETE FROM marks WHERE article_id = ?', params: [id] },
       {
         sql: 'DELETE FROM articles_fts WHERE rowid = (SELECT n FROM articles WHERE id = ?)',

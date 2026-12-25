@@ -26,6 +26,8 @@ Book before March.
 The first line starts in March. …
 ```
 
+An article that people discuss elsewhere, such as on Hacker News, also has the address of that page as `discussion`.
+
 ## A folder
 
 Choose a folder under Settings, Markdown and Obsidian. New bookmarks, notes and summaries appear there by themselves, in `Articles` and `Summaries`. By the property `flugpost`, the app knows a summary again, because there may be several of the same day.

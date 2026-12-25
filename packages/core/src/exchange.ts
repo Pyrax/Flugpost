@@ -441,20 +441,21 @@ export async function bringIn(
 ): Promise<void> {
   const { db, userId, changed } = context
   if (isEmpty(snapshot)) return
-  const visited = async () =>
+  // A feed that starts anew has not been visited, but may still have its articles.
+  const filled = async () =>
     new Map(
       (
         await db.all<{ id: string; folder: string | null }>(
           `SELECT s.feed_id AS id, s.folder_id AS folder FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
-          WHERE s.user_id = ? AND s.deleted = 0 AND f.fetched_at IS NOT NULL`,
+          WHERE s.user_id = ? AND s.deleted = 0 AND f.article_count > 0`,
           [userId],
         )
       ).map(({ id, folder }) => [id, folder]),
     )
-  const known = await visited()
+  const known = await filled()
   const old = await readSettings(db, userId)
   const hasNews = await mergeSnapshot(context, snapshot, restores)
-  const followed = await visited()
+  const followed = await filled()
   // Someone else on this server follows the feed for long, so its first visit is over.
   if (hasNews)
     for (const id of followed.keys()) if (!known.has(id)) await markOldRead(context, id, userId)

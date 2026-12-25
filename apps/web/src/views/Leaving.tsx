@@ -250,7 +250,7 @@ export function AsideFeeds({ feeds, onLook }: { feeds: Feed[]; onLook: (feed: Fe
 export function NewAddress({ feed, onClose }: { feed: Feed; onClose: () => void }) {
   const { found, busy, problem, bringBack, use } = useNewAddress(feed, (moved) => {
     onClose()
-    if (moved) leavePage(feed.id, moved.id)
+    if (moved) leavePage(feed.id, { view: 'feed', id: moved.id })
   })
   const [url, setUrl] = useState('')
   const website = feed.siteUrl ?? new URL('/', feed.url).href
