@@ -342,7 +342,8 @@ function readAll(db: Db, userId: string, now: number, span: Span, idOf: (id: str
         FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ? AND ${isNoMail('s.feed_id')}`,
       [today - 7 * 86_400_000, userId],
     ),
-    db.all<Row>('SELECT * FROM settings WHERE user_id = ?', [userId]),
+    // What a storage has seen is among the private ones, and can be a megabyte.
+    db.all<Row>("SELECT * FROM settings WHERE user_id = ? AND key NOT LIKE 'device:%'", [userId]),
     rulesToSend(db, userId),
     // There are tens of thousands of them. In one row for a thousand, they are there much sooner. A note can be long, so
     // it gets a row of its own.
