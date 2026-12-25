@@ -304,6 +304,7 @@ function Home({ home }: { home: HomeModel }) {
               data-read={front.read}
               data-plain={!front.imageUrl}
               data-new={isNew}
+              lang={langOf(front, 'title')}
               onAnimationEnd={settle}
             >
               {front.imageUrl && (
@@ -311,7 +312,7 @@ function Home({ home }: { home: HomeModel }) {
                   <Photo src={front.imageUrl} eager />
                 </span>
               )}
-              <span className="story-title" lang={langOf(front, 'title')} dir="auto">
+              <span className="story-title" dir="auto">
                 {front.title}
               </span>
               {front.read && <span className="sr-only">{t('Already read')}</span>}

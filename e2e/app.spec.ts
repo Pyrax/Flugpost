@@ -256,6 +256,10 @@ test('a screen reader goes on in the page that was opened', async ({ page }) => 
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: 'Muting and filters' })).toBeVisible()
   await expect(page.getByRole('main')).toBeFocused()
+  // It reads a link as a whole, so the link has to tell the language of its title.
+  await page.goto('/#/home')
+  const german = page.locator('.home').getByRole('link', { name: /Straßenlampen/ }).first()
+  await expect(german).toHaveAttribute('lang', 'de')
 })
 
 test('follows something by its name on a phone', async ({ page }) => {

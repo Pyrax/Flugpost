@@ -11,7 +11,7 @@ import {
 } from '@flugpost/app/chat'
 import { langOf } from '@flugpost/app/content'
 import { useData, useRun } from '@flugpost/app/data'
-import { shortTime, t } from '@flugpost/app/language'
+import { language, shortTime, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
 import { useWriting } from '@flugpost/app/writing'
 import type { Article } from '@flugpost/core'
@@ -218,13 +218,12 @@ function About({ article }: { article: Article }) {
     <a
       href={pathOf({ ...list, article: article.id })}
       className="mb-5 block rounded-ui border border-line px-4 py-3 text-sm leading-snug hover:bg-raised"
+      lang={langOf(article, 'title')}
     >
-      <span className="block text-muted">{t('About')}</span>
-      <span
-        className="outside wrap-anywhere block font-semibold"
-        lang={langOf(article, 'title')}
-        dir="auto"
-      >
+      <span className="block text-muted" lang={language}>
+        {t('About')}
+      </span>
+      <span className="outside wrap-anywhere block font-semibold" dir="auto">
         {article.title}
       </span>
     </a>

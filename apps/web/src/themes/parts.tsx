@@ -2,7 +2,7 @@ import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { guessLanguage, langOf, wordsBelow } from '@flugpost/app/content'
 import { useData } from '@flugpost/app/data'
 import type { HomeModel, PlacedSection } from '@flugpost/app/home'
-import { dayName, plural, since, t } from '@flugpost/app/language'
+import { dayName, language, plural, since, t } from '@flugpost/app/language'
 import { plainRow } from '@flugpost/app/settings'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import { teaserName } from '@flugpost/app/summaries'
@@ -45,6 +45,7 @@ export function Story({
       data-id={article.id}
       data-read={article.read}
       data-alert={home.isAlert(article) || undefined}
+      lang={langOf(article, 'title')}
     >
       {isWindow ? (
         <span className="window-frame">
@@ -54,7 +55,7 @@ export function Story({
         photo && <Photo src={article.imageUrl} />
       )}
       <span className="story-text">
-        <span className="story-title" dir="auto" lang={langOf(article, 'title')}>
+        <span className="story-title" dir="auto">
           {article.title || article.excerpt || t('Untitled')}
         </span>
         {article.read && <span className="sr-only">{t('Already read')}</span>}
@@ -161,15 +162,21 @@ export function SummaryTeaser({
   if (!teaser) return null
   const { id, title, text, read } = teaser
   const link = (
-    <a ref={box} href={pathOf({ view: 'summaries', id })} className="teaser" data-read={read}>
-      <span className="teaser-kind">
+    <a
+      ref={box}
+      href={pathOf({ view: 'summaries', id })}
+      className="teaser"
+      data-read={read}
+      lang={guessLanguage(text)}
+    >
+      <span className="teaser-kind" lang={language}>
         <ScrollText aria-hidden="true" /> {teaserName(teaser)}
       </span>
-      <span className="story-title" dir="auto" lang={guessLanguage(text)}>
+      <span className="story-title" dir="auto">
         {title}
       </span>
       {read && <span className="sr-only">{t('Already read')}</span>}
-      <span className="teaser-text" dir="auto" lang={guessLanguage(text)}>
+      <span className="teaser-text" dir="auto">
         {text}
       </span>
     </a>

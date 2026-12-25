@@ -315,13 +315,10 @@ function Others({ article, list }: { article: Article; list: Route }) {
               key={other.id}
               href={pathOf({ ...list, article: other.id })}
               className="grid grid-cols-1 gap-0.5 border-line py-2.5 not-first:border-t hover:underline"
+              lang={guessLanguage(other.title) ?? langOf(article)}
             >
               <span className="wrap-anywhere text-muted text-sm">{names.get(other.feedId)}</span>
-              <span
-                className="outside wrap-anywhere font-medium leading-snug"
-                lang={guessLanguage(other.title) ?? langOf(article)}
-                dir="auto"
-              >
+              <span className="outside wrap-anywhere font-medium leading-snug" dir="auto">
                 {other.title}
               </span>
             </a>
