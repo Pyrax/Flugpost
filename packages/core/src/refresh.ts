@@ -297,13 +297,20 @@ function inTurn<T>({ turns }: Desk, part: keyof Desk['turns'], work: () => Promi
 /** Visits a feed and stores what is new. Never throws: a failure is saved with the feed and shown to the reader. */
 async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<number> {
   const website = originOf(feed)
-  if (restOf(system, desk, website)) return 0
+  if (restOf(system, desk, website) || (await isVisited(system, feed))) return 0
   const added = await visitWebsite(system, desk, feed, website)
   // The website may have asked for a rest while this visit was on its way.
   const until = restOf(system, desk, website)
   if (until) await letRest(system.db, desk, website, until)
   return added
 }
+
+/**
+ * Whether someone else was there since this row was read. A phone that stood still for hours goes on with its old rows
+ * after its background has visited the same feeds, and would take their articles for the ones of a first visit.
+ */
+const isVisited = async ({ db }: System, { id, fetched_at }: FeedRow) =>
+  (await rowOf(db, id))?.fetched_at !== fetched_at
 
 /** Until when a website has to be left alone. That may be long over when an iPhone stood still in the middle of a round. */
 function restOf({ now }: System, { resting }: Desk, website: string): number {
@@ -379,6 +386,7 @@ async function askWebsite(
   const response = found ?? (await ask().catch(askAgain))
   answer.isThere = true
   if (!isAtHome(feed.url)) desk.isOnline = true
+  if (await isVisited(system, feed)) return 0
   // Many websites send the same file again instead of saying that nothing is new. What is taken from it also depends on
   // the days that articles are kept, and on this version of the app.
   desk.round.keepDays ??= longestKeep(db)
