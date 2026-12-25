@@ -180,7 +180,9 @@ export function MarkdownSettings() {
         about={t(
           canSave
             ? 'Bookmarks, notes and summaries become plain files with title, source, date and tags at the top. Obsidian and other programs read them directly.'
-            : 'Flugpost cannot write into a folder here. What you choose counts for single files and for your connections.',
+            : kind === 'web'
+              ? 'Only Chrome and Edge on a computer can write into a folder, at an address that starts with https://. Or your administrator allows a folder on the server. What you choose here counts for single files and for your connections.'
+              : 'Flugpost cannot write into a folder here. What you choose counts for single files and for your connections.',
         )}
       >
         {me.can.folder && nameFolder && (

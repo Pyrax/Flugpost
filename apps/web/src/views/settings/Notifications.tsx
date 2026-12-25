@@ -10,6 +10,7 @@ import { shortTime, t } from '@flugpost/app/language'
 import { choices, useSettings } from '@flugpost/app/settings'
 import { toast } from '@flugpost/app/toast'
 import type { Settings } from '@flugpost/core'
+import { ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { askToNotify, mayNotify, useNoticeState } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
@@ -206,6 +207,7 @@ function Messengers() {
                     {isBroken ? text : gets.join(', ') || t('Gets nothing on its own')}
                   </span>
                 </span>
+                <ChevronRight className="size-4 flex-none opacity-50" />
               </button>
             )
           })}
