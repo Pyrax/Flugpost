@@ -47,6 +47,8 @@ export function showPlaying(): void {
   }
   mediaSession.setActionHandler('play', go(false))
   mediaSession.setActionHandler('pause', go(true))
+  // By itself, it would only end the silent sound, and the voice would talk on.
+  mediaSession.setActionHandler('stop', go(true))
   mediaSession.setActionHandler('previoustrack', step(-1))
   mediaSession.setActionHandler('nexttrack', step(1))
 
