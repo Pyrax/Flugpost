@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import { providers } from './ai/providers.ts'
-import { isFullText } from './content/whole.ts'
+import { countWords, htmlToText } from './content/text.ts'
+import { isFullText, isUncounted } from './content/whole.ts'
 import { UserError } from './context.ts'
 import type { Db } from './db.ts'
 import { realId } from './id.ts'
 import { isNoMail } from './mail/privacy.ts'
 import { rulesToSend } from './mail/rules.ts'
+import { readOriginals } from './originals.ts'
 import { pluginsKey } from './plugins.ts'
 import { changedVersions, sentVersions } from './versions.ts'
 
@@ -43,6 +45,8 @@ const snapshotSchema = z.object({
   savedAt: stamp,
   /** Only what is new, see parts.ts. */
   isPart: z.boolean().optional(),
+  /** The device that says this, or that a server knows of, when its AI works by itself. See thinkers.ts. */
+  thinker: z.string().max(60).optional(),
   folders: z.array(
     z.object({
       id: z.string(),
@@ -78,6 +82,8 @@ const snapshotSchema = z.object({
       /** When the feed was last set aside or brought back. That is `aside` among the options. */
       asideChangedAt: stamp.optional(),
       addedAt: stamp,
+      /** When it was removed before that, if other devices may have missed it. */
+      removedAt: stamp.optional(),
       updatedAt: stamp,
       deleted: z.boolean(),
     }),
@@ -161,6 +167,13 @@ const snapshotSchema = z.object({
     .optional(),
   /** For articles with versions: since when the text is known that was read last. */
   readTexts: z.array(z.tuple([z.string(), stamp])).optional(),
+  /**
+   * article id, whether its original title is wanted in place of the one by an AI, chosen at. A longer mark would be
+   * refused by the versions of Flugpost that do not know of it.
+   */
+  originals: z
+    .array(z.tuple([z.string(), z.union([z.literal(0), z.literal(1)]), stamp]))
+    .optional(),
   /** What an AI wrote lately, so that a phone shows the work of a computer or server. */
   aiTexts: z.array(aiText.extend({ id: z.string() })),
   summaries: z.array(
@@ -203,7 +216,10 @@ export function checkSnapshot(data: unknown, problem: string): Snapshot {
   throw new UserError(problem)
 }
 
-/** Kept on the device: secrets, times that only make sense here, and plugins, which are code a person allowed there. */
+/**
+ * Kept on the device: secrets, times that only make sense here, and plugins, which are code a person allowed there. The
+ * others only learn their names, see extras.ts.
+ */
 export const isPrivate = (key: string) =>
   key.startsWith('secret:') ||
   key.startsWith('device:') ||
@@ -211,6 +227,8 @@ export const isPrivate = (key: string) =>
   key === 'news-sent' ||
   // Of two devices in different places, each would write its own again and again.
   key === 'timeZone' ||
+  // Each phone has a contract of its own.
+  key === 'wifiOnly' ||
   // A folder of this device.
   key === 'markdown.folder' ||
   key === pluginsKey
@@ -285,7 +303,7 @@ export async function readBookmarks(
   idOf = realId,
 ): Promise<Snapshot['bookmarks']> {
   const content = isBrief
-    ? "''"
+    ? `CASE WHEN ${isUncounted('a')} THEN a.full_content ELSE '' END`
     : `CASE WHEN ${isFullText('a')} THEN a.full_content ELSE a.content END`
   // Between two whole snapshots, what an AI wrote travels on its own.
   const ai =
@@ -295,13 +313,22 @@ export async function readBookmarks(
         'contentIsStart', json(iif(t.content_is_start = 1, 'true', 'false')), 'createdAt', t.created_at)
         FROM ai_texts t WHERE t.user_id = m.user_id AND t.article_id = m.article_id AND NOT ${isLeftAlone})`
       : 'NULL'
+  const changed = keptAfter('m', { isOwn })
+  const times = isOwn ? [since, since] : [since]
+  // The whole text may come long after the bookmark. And to find a few, nobody has to go through all that is kept.
+  const [isWanted, wanted] = only
+    ? ['m.article_id IN (SELECT value FROM json_each(?))', [JSON.stringify(only)]]
+    : [
+        `(${changed} ${since < 0 ? '' : 'OR m.whole_at > ?'})`,
+        since < 0 ? times : [...times, since],
+      ]
   const rows = await db.all<Row>(
     `SELECT a.id, f.url AS feed_url, a.guid, a.url, a.discussion, a.title, a.excerpt, a.author, a.image_url, a.words, a.published_at,
-      ${content} AS content, ${ai} AS ai FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
-      WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND ${keptAfter('m', { isOwn })}
+      ${isUncounted('a')} AS isUncounted, ${content} AS content, ${ai} AS ai FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
+      WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND ${isWanted}
       AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) AND a.published_at BETWEEN ? AND ?
-      ${only ? 'AND a.id IN (SELECT value FROM json_each(?))' : ''} ORDER BY a.published_at, a.id`,
-    [userId, since, ...(isOwn ? [since] : []), ...between, ...(only ? [JSON.stringify(only)] : [])],
+      ORDER BY a.published_at, a.id`,
+    [userId, ...wanted, ...between],
   )
   return rows.map((row) => ({
     id: idOf(row.id),
@@ -311,10 +338,10 @@ export async function readBookmarks(
     ...(row.discussion && { discussion: row.discussion }),
     title: row.title,
     excerpt: row.excerpt,
-    content: row.content,
+    content: isBrief ? '' : row.content,
     author: row.author,
     imageUrl: row.image_url,
-    words: row.words,
+    words: row.isUncounted ? countWords(htmlToText(row.content)) : row.words,
     publishedAt: row.published_at,
     ...(row.ai && { ai: JSON.parse(row.ai) }),
   }))
@@ -404,6 +431,8 @@ function readAll(db: Db, userId: string, now: number, span: Span, idOf: (id: str
       keptSince,
     ]),
     isRecent ? changedVersions(db, userId, span.since) : sentVersions(db, userId, today),
+    // There are few of them, and the article may be a bookmark from years ago.
+    readOriginals(db, userId, keptSince),
   ])
 }
 
@@ -415,8 +444,18 @@ export async function takeSnapshot(
   span: Span = { days: sentDays },
   idOf = realId,
 ): Promise<Snapshot> {
-  const [folders, feeds, settings, rules, states, bookmarks, texts, summaries, versions] =
-    await readAll(db, userId, now, span, idOf)
+  const [
+    folders,
+    feeds,
+    settings,
+    rules,
+    states,
+    bookmarks,
+    texts,
+    summaries,
+    versions,
+    originals,
+  ] = await readAll(db, userId, now, span, idOf)
   return {
     format: 'flugpost',
     version: 1,
@@ -447,6 +486,7 @@ export async function takeSnapshot(
       chosenAt: row.options_changed_at,
       asideChangedAt: row.aside_changed_at,
       addedAt: row.added_at,
+      ...(row.removed_at && row.removed_at < row.added_at && { removedAt: row.removed_at }),
       updatedAt: row.updated_at,
       deleted: row.deleted === 1,
     })),
@@ -469,6 +509,7 @@ export async function takeSnapshot(
     readTexts: states
       .flatMap(({ texts }) => JSON.parse(texts) as [string, number][])
       .map(([id, at]) => [idOf(id), at]),
+    originals: originals.map(([id, ...choice]) => [idOf(id), ...choice]),
     aiTexts: texts.map((row) => ({
       id: idOf(row.article_id),
       title: row.title,

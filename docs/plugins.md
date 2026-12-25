@@ -28,6 +28,24 @@ Twenty-one plugins come with the app. Add them with one tap under Settings, Plug
 
 Their code is in [apps/web/public/plugins](../apps/web/public/plugins). Each one is a good start for your own.
 
+## Updates
+
+Plugins that come with the app follow its version: when an update of Flugpost brings a new one, it takes the place of the old one by itself. Your settings, the switch and what the plugin kept stay. When the new version wants to do more than you have allowed, such as ask another website, a message says so once. The old one goes on until you tap **Update** at the plugin and agree.
+
+Others stay as they are. Install one again from the same address to get its newest version.
+
+## On your other devices
+
+A plugin runs only where you installed it. When your devices [sync](sync.md), each one also tells the others which plugins and themes it has: the name, the version, the commands they use, and the address they came from. Code, settings, keys and what a plugin kept never leave the device.
+
+What another device has and this one lacks is under **On your other devices** in Settings, Plugins, and themes also under Settings, Appearance. Nothing is installed without your tap, and you see what a plugin from an address may do first. One that came from a file needs that file again. What you have removed here is not offered here again, and neither is what this version of Flugpost cannot run. The list of a device that you no longer use stays, so a new phone gets the offers of the old one.
+
+## When one does not work
+
+A plugin that fails or does not finish within a minute has a line in Settings, Plugins: what went wrong and when. The line goes away once the plugin works again, and the switch next to it turns the plugin off. If one that works below articles or in the background fails three times in a row, a message says so once.
+
+On most devices, plugins share the processor time of the app, so code that never ends stops all of Flugpost. After you have closed and opened it again, that plugin is switched off, and its line says why. Some browsers, such as Chrome on a computer, let Flugpost go on. Then it only holds up the other plugins, and after ten seconds it is switched off too.
+
 ## Write one
 
 A plugin has a manifest and a script next to it.
@@ -96,6 +114,8 @@ flugpost.on('articleAction', async ({ article }) => {
 The keys of the app, such as `?`, also work on the page of a plugin. Code that uses a key itself calls `event.preventDefault()`.
 
 `articleAction` receives `{ action, article }`, where `action` is the `id` of the entry. `articlePanel` receives `{ article }`. An article has `id`, `title`, `url`, `excerpt`, `author`, `publishedAt`, `feedTitle`, `lang`, `words`, `tags`, `text` and `markdown`. `newArticles` receives `{ articles }`, up to 50 as `articles.list` returns them: with `title` and `excerpt`, but without the text.
+
+What your code throws stands at the plugin in Settings, Plugins, also when it is thrown before the first `flugpost.on` or after a click. On a page and after a tap in a menu, it is also shown right away. `flugpost.fetch` and `flugpost.call` throw when a website cannot be reached or something is not allowed. Each hook has a minute to finish, so do not wait in it for the person.
 
 Headings, buttons, links, `.muted`, `.row` and `nav` already look like the app. The colors of the theme are there as `--panel`, `--ink`, `--muted`, `--line`, `--accent`, `--on-accent` and `--alert`.
 

@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { createUser } from '../src/accounts.ts'
+import { forUser } from '../src/context.ts'
 import type { Http } from '../src/index.ts'
+import { nextMoment } from '../src/moments.ts'
+import { filesSince } from '../src/saving.ts'
 import type { Snapshot } from '../src/snapshot.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
 import { createWebdav } from './services.ts'
@@ -20,6 +23,7 @@ const pages = {
 const later = { [feed]: rss('Alpha', [{ title: 'One' }]) }
 const day = 24 * 60
 type Device = Awaited<ReturnType<typeof setup>>
+type Pair = Awaited<ReturnType<typeof inStorage>>
 
 const idOf = async ({ client }: Device, name: string) =>
   (await client.call('articles.list', {})).articles.find(({ title }) => title === name)
@@ -798,6 +802,149 @@ test('a whole text takes the place of a teaser on the server, but not where othe
   expect(await sent()).toEqual([])
 })
 
+const whole = `<html><body><article>${'<p>The harbour is closed until the storm is over, and nobody knows when that will be.</p>'.repeat(20)}</article></body></html>`
+
+test('the whole text of an old bookmark travels with the next round, and only once', async () => {
+  const found = async ({ client }: Device) =>
+    (await client.call('articles.list', { query: 'storm' })).articles.map(({ title }) => title)
+  /** A year ago, both devices saved it and have told each other everything since. */
+  const save = async ({ laptop, phone, pass }: Pick<Pair, 'laptop' | 'phone' | 'pass'>) => {
+    const id = await idOf(phone, 'Two')
+    await laptop.client.call('articles.mark', { ids: [id], bookmarked: true })
+    for (let round = 0; round < 3; round++) {
+      for (const one of [laptop, phone]) await sync(one)
+      pass(round < 2 ? 365 * day : 5)
+    }
+    phone.pages['https://site.example/Two'] = whole
+    await phone.client.call('articles.loadFull', { id })
+  }
+
+  const storage = await inStorage()
+  await save(storage)
+  expect(await storage.written(storage.phone)).toEqual([
+    { name: 'flugpost small', has: { bookmarks: 1, feeds: 1 } },
+  ])
+  await sync(storage.laptop)
+  expect(await found(storage.laptop)).toEqual(['Two'])
+  for (let round = 0; round < 4; round++) {
+    storage.pass(5)
+    for (const one of [storage.laptop, storage.phone])
+      expect(await storage.written(one)).toEqual([])
+  }
+
+  const online = await withServer()
+  await save(online)
+  const { laptop, phone, server, traffic, pass } = online
+  const text = { bookmarks: 1, feeds: 1 }
+  expect(await traffic(phone)).toEqual({ sent: text, got: {} })
+  expect(await found(server)).toEqual(['Two'])
+  expect(await traffic(laptop)).toEqual({ sent: {}, got: text })
+  expect(await found(laptop)).toEqual(['Two'])
+  for (let round = 0; round < 4; round++) {
+    pass(5)
+    for (const one of [laptop, phone]) expect(await traffic(one)).toEqual({ sent: {}, got: {} })
+  }
+})
+
+test('the whole texts that a folder needs of all bookmarks wait for the files of the months', async () => {
+  const { laptop, phone, pass, written } = await inStorage()
+  const saved = ['One', 'Two', 'Three']
+  const ids = await Promise.all(saved.map((title) => idOf(laptop, title)))
+  await laptop.client.call('articles.mark', { ids, bookmarked: true })
+  for (const title of saved) laptop.pages[`https://site.example/${title}`] = whole
+  for (const minutes of [0, 5 * day, 5]) {
+    pass(minutes)
+    for (const one of [laptop, phone]) await sync(one)
+  }
+  const { files } = await filesSince(forUser(laptop.engine.system, 'local'), 0, 100)
+  expect(files.every(({ content }) => content.includes('storm'))).toBe(true)
+  // Otherwise every change of this day would send all of them again.
+  expect(await written(laptop)).toEqual([])
+  pass(day)
+  expect((await written(laptop)).map(({ name }) => name)).toEqual(['flugpost b202612'])
+  await sync(phone)
+  const { articles } = await phone.client.call('articles.list', { query: 'storm' })
+  expect(articles).toHaveLength(3)
+})
+
+test('a server also takes the whole text of an article that its feed no longer had', async () => {
+  const { server, laptop, phone, pass } = await withServer(false, later)
+  const { db } = server.engine.system
+  for (const name of ['Ada', 'Ben'])
+    await createUser(server.engine.system, { name, role: 'member' })
+  const saved = ['Two', 'Three']
+  const ids = await Promise.all(saved.map((title) => idOf(phone, title)))
+  await phone.client.call('articles.mark', { ids, bookmarked: true })
+  const round = async (minutes = 0) => {
+    for (const one of [phone, laptop]) await sync(one)
+    pass(minutes)
+  }
+  await round(5 * day)
+  await round(5)
+  const load = async (index: number) => {
+    phone.pages[`https://site.example/${saved[index]}`] = whole
+    await phone.client.call('articles.loadFull', { id: ids[index] as string })
+  }
+  const found = async () =>
+    Promise.all(
+      [server, laptop].map(async ({ client }) =>
+        (await client.call('articles.list', { query: 'storm' })).articles
+          .map(({ title }) => title)
+          .sort(),
+      ),
+    )
+  await load(0)
+  await round()
+  expect(await found()).toEqual([['Two'], ['Two']])
+
+  // The texts also stay when the feed brings the articles after all, as long as nobody else reads them. And the other
+  // devices hear of the last one, although a filter hides the article at once.
+  await db.run('DELETE FROM users')
+  await server.client.call('rules.save', {
+    kind: 'mute',
+    name: 'Three',
+    spec: { terms: ['three'] },
+  })
+  await load(1)
+  await sync(phone)
+  server.pages[feed] = pages[feed] as string
+  pass(60)
+  await server.engine.tick()
+  const [copies] = await db.all<{ count: number }>(
+    "SELECT count(*) AS count FROM articles WHERE id LIKE '%~%'",
+  )
+  expect(copies).toEqual({ count: 0 })
+  await sync(laptop)
+  expect(await found()).toEqual([
+    ['Three', 'Two'],
+    ['Three', 'Two'],
+  ])
+  expect(await idOf(server, 'Two')).toBe(ids[0])
+})
+
+test('a whole text from before an edit and a bookmark reaches a server that has only the new teaser', async () => {
+  const { server, laptop, phone, pass } = await withServer(false, later)
+  const id = await idOf(phone, 'Four')
+  phone.pages['https://site.example/Four'] = whole
+  await phone.client.call('articles.loadFull', { id })
+  const edited = rss('Alpha', [{ title: 'One' }, { title: 'Four', text: 'A new teaser.', age: 4 }])
+  pass(5 * day)
+  for (const one of [phone, laptop, server]) {
+    one.pages[feed] = edited
+    await one.engine.tick()
+  }
+  await laptop.client.call('articles.mark', { ids: [id], bookmarked: true })
+  await sync(laptop)
+  for (const minutes of [day, 5, 5, day, 5]) {
+    pass(minutes)
+    for (const one of [phone, laptop]) await sync(one)
+  }
+  for (const { client } of [server, laptop]) {
+    const { articles } = await client.call('articles.list', { query: 'storm' })
+    expect(articles).toMatchObject([{ title: 'Four' }])
+  }
+})
+
 test('devices get more texts than one answer holds, and none of them twice', async () => {
   const { server, laptop, pass, requests, service, meanwhile } = await withServer()
   const { db } = server.engine.system
@@ -1006,4 +1153,153 @@ test('a backup that is restored during a round reaches the others with the next 
   expect(await unread(server)).toContain('Two')
   await sync(phone)
   expect(await unread(server)).not.toContain('Two')
+})
+
+/** An administrator puts back the database of a server as it was when this was called. */
+async function backupOf(server: Device) {
+  const file = join(mkdtempSync(join(tmpdir(), 'flugpost-')), 'backup.db')
+  await server.engine.system.db.run('VACUUM INTO ?', [file])
+  return async () => {
+    const minutes = (server.engine.system.now() - start) / 60_000
+    Object.assign(server, await setup(server.pages, {}, undefined, openNodeDb(file)))
+    server.pass(minutes)
+  }
+}
+
+test('tells everything again, and only once, when the server was restored from a backup', async () => {
+  const { server, laptop, phone, pass, traffic } = await withServer()
+  const id = await idOf(phone, 'Four')
+  await server.client.call('articles.mark', { ids: [id], bookmarked: true })
+  for (const one of [laptop, phone]) await sync(one)
+  const restore = await backupOf(server)
+  pass(3 * 60)
+  await read(phone, 'One')
+  await phone.client.call('articles.mark', { ids: [await idOf(phone, 'Two')], bookmarked: true })
+  await phone.client.call('articles.mark', { ids: [id], bookmarked: false })
+  // Only the laptop hears of what was done on the server itself.
+  await read(server, 'Three')
+  for (const one of [phone, laptop]) await sync(one)
+  await restore()
+  expect(await unread(server)).toEqual(['One', 'Two', 'Three', 'Four'])
+
+  // The laptop is first, and brings as many news as the server had before.
+  pass(5)
+  expect((await traffic(laptop)).sent).toMatchObject({ feeds: 1, marks: 4 })
+  pass(5)
+  expect((await traffic(phone)).sent).toMatchObject({ feeds: 1, marks: 4 })
+  for (const one of [server, laptop, phone]) {
+    expect(await unread(one)).toEqual(['Two', 'Four'])
+    // What was removed since stays away.
+    expect(await bookmarks(one)).toEqual(['Two'])
+  }
+  for (const one of [laptop, phone, laptop, phone]) {
+    pass(5)
+    expect(await traffic(one)).toEqual({ sent: {}, got: {} })
+  }
+})
+
+test('a phone whose connection breaks tells a restored server everything with the next round', async () => {
+  const { server, phone, pass, meanwhile, traffic } = await withServer()
+  const restore = await backupOf(server)
+  await read(phone, 'One')
+  await sync(phone)
+  await restore()
+  const isLost = () => Promise.reject(new TypeError('fetch failed'))
+  pass(5)
+  // The first answer arrives, and the one to everything does not.
+  meanwhile.push(isLost, async () => {})
+  expect((await phone.client.call('sync.now', {})).error).toContain('could not be reached')
+  pass(5)
+  expect((await traffic(phone)).sent).toMatchObject({ feeds: 1, marks: 1 })
+  pass(5)
+  expect(await traffic(phone)).toEqual({ sent: {}, got: {} })
+  expect(await unread(server)).toEqual(['Two', 'Three', 'Four'])
+})
+
+test('a round that broke off knows how much the server had heard by then', async () => {
+  const { server, phone, pass, meanwhile, requests } = await withServer()
+  const restore = await backupOf(server)
+  await phone.client.call('articles.mark', { ids: [await idOf(phone, 'One')], bookmarked: true })
+  pass(5)
+  meanwhile.push(
+    () => Promise.reject(new TypeError('fetch failed')),
+    // The first answer has no room for all texts, and the one with the rest gets lost.
+    async () => Object.assign(requests.at(-1)?.answer ?? {}, { more: ['a text'] }),
+  )
+  expect((await phone.client.call('sync.now', {})).error).toContain('could not be reached')
+  expect(await bookmarks(server)).toEqual(['One'])
+  await restore()
+  pass(5)
+  await sync(phone)
+  expect(await bookmarks(server)).toEqual(['One'])
+})
+
+test('gets what is new from a server that has no room left', async () => {
+  const { server, phone, pass } = await withServer()
+  await read(server, 'One')
+  const full = () => Promise.reject(new Error('database or disk is full'))
+  const { db } = server.engine.system
+  const { run, batch } = db
+  Object.assign(db, { run: full, batch: full })
+  pass(5)
+  await sync(phone)
+  expect(await unread(phone)).toEqual(['Two', 'Three', 'Four'])
+  Object.assign(db, { run, batch })
+  await read(phone, 'Two')
+  await sync(phone)
+  expect(await unread(server)).toEqual(['Three', 'Four'])
+})
+
+test('takes no server for a restored one that only has another clock or hears much from others', async () => {
+  const { server, laptop, phone, pass, traffic } = await withServer()
+  // Nobody has changed anything since this backup.
+  await (await backupOf(server))()
+  for (const minutes of [5, -3 * 60, 6 * 60]) {
+    server.pass(minutes)
+    await read(server, minutes < 0 ? 'One' : 'Two')
+    for (const one of [laptop, phone]) {
+      expect((await traffic(one)).sent).toEqual({})
+      expect(await traffic(one)).toEqual({ sent: {}, got: {} })
+    }
+  }
+  const context = forUser(server.engine.system, 'local')
+  for (let others = 0; others < 290; others++) await nextMoment(context, undefined, true)
+  pass(5)
+  await read(phone, 'Three')
+  expect(await traffic(phone)).toEqual({ sent: { marks: 1 }, got: {} })
+  // The list does not grow for ever.
+  for (let others = 0; others < 20; others++) await nextMoment(context, undefined, true)
+  const { db } = server.engine.system
+  expect(
+    await db.all(
+      "SELECT json_array_length(value) AS count FROM settings WHERE key = 'device:moments'",
+    ),
+  ).toEqual([{ count: 300 }])
+})
+
+test('a storage that was put back to an older state has everything again after a round of each device', async () => {
+  const { storage, laptop, phone, device, place, pass } = await inStorage()
+  await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Two')], bookmarked: true })
+  const states: (typeof storage.files)[] = []
+  for (const title of ['One', 'Two', 'Three', 'Four']) {
+    for (const one of [laptop, phone]) await sync(one)
+    states.push(new Map([...storage.files].map(([name, file]) => [name, { ...file }])))
+    pass(title === 'Two' ? day : 5)
+    await read(title === 'Three' ? phone : laptop, title)
+  }
+  for (const one of [laptop, phone]) await sync(one)
+  for (const state of states) {
+    storage.files.clear()
+    // A storage gives a file that comes back another version.
+    for (const [name, file] of state) storage.files.set(name, { ...file, version: Math.random() })
+    pass(5)
+    for (const one of [laptop, phone]) await sync(one)
+    const tablet = await device()
+    tablet.pages[feed] = rss('Alpha', [])
+    tablet.pass((laptop.engine.system.now() - start) / 60_000)
+    await tablet.client.call('sync.connect', place)
+    expect(await bookmarks(tablet)).toEqual(['Two'])
+    const { marks } = await tablet.client.call('data.export', {})
+    expect(marks.filter(([, read]) => read)).toHaveLength(4)
+  }
 })

@@ -68,10 +68,15 @@ export interface Article extends ArticleRow {
   /** It holds what was written in two places that did not know of each other. */
   isNoteJoined: boolean
   bookmarkedAt: number | null
-  /** For an email: whether an AI and connected services may have it, and whether its pictures are loaded at once. */
+  /**
+   * For an email: whether an AI and connected services may have it, and whether its pictures from the web are loaded at
+   * once. Of those that came inside of it, the text only has the numbers for mail.pictures.
+   */
   mail?: { outside: boolean; pictures: boolean }
   /** Everything needed to compare the AI version with the original. */
   change?: AiChange
+  /** Whether the person wants the original in place of what an AI wrote. Unknown until they have chosen once. */
+  original?: boolean
   /** The language it, or its rest, is to be translated into as soon as someone opens it, see articles.translate. */
   translateInto?: string
 }
@@ -353,7 +358,8 @@ const get = command({
     const found =
       () => `SELECT ${columnsFor(put(userId))}, a.content, a.full_content AS fullContent, a.full_outdated AS isOutdated, a.is_whole AS isWhole,
       f.without_more AS withoutMore, a.tags, f.site_url AS siteUrl, f.url AS feedUrl, s.options, m.note AS noteText,
-      ifnull(json_array_length(m.note_past, '$.parts'), 0) > 1 AS isNoteJoined, m.bookmarked_at AS bookmarkedAt, ${hereAt('a', 'm')} AS textAt
+      ifnull(json_array_length(m.note_past, '$.parts'), 0) > 1 AS isNoteJoined, m.bookmarked_at AS bookmarkedAt,
+      iif(m.original_changed_at > 0, m.original, NULL) AS original, ${hereAt('a', 'm')} AS textAt
       FROM articles a JOIN feeds f ON f.id = a.feed_id LEFT JOIN subscriptions s ON s.user_id = ${put(userId)} AND s.feed_id = f.id
       LEFT JOIN marks m ON m.user_id = ${put(userId)} AND m.article_id = a.id ${aiJoin(put(userId))}
       WHERE a.id = ${put(id)} AND (s.deleted = 0 OR m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) LIMIT 1`
@@ -370,6 +376,7 @@ const get = command({
           noteText: string | null
           isNoteJoined: number
           bookmarkedAt: number | null
+          original: number | null
           feedUrl: string
           options: string | null
           textAt: number
@@ -441,6 +448,7 @@ const get = command({
       bookmarkedAt,
       mail: isMail(id) ? allowedBy(options) : undefined,
       change,
+      original: rest.original === null ? undefined : rest.original === 1,
       translateInto: isDone ? undefined : translation?.language,
     }
   },

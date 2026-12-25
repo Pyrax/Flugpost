@@ -177,6 +177,18 @@
 .one-line .truncate + time {
   margin-inline-start: -0.3rem;
 }
+/* The feed of an email, as a whole or not at all: where it does not fit, it goes on in a second line as well. */
+.meta .feed {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  max-width: max-content;
+  height: 1lh;
+  overflow: clip;
+}
+.meta .feed::before {
+  content: "\200b";
+}
 .meta .ai {
   color: var(--ai);
 }

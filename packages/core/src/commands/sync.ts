@@ -11,6 +11,7 @@ import {
 } from '../connecting.ts'
 import { command, UserError } from '../context.ts'
 import { receive } from '../exchange.ts'
+import { freeHere, lockHere } from '../locks.ts'
 import { syncState, writePlace } from '../places.ts'
 
 const place = z.discriminatedUnion('kind', [
@@ -129,7 +130,27 @@ export const syncCommands = {
         .array(z.string())
         .optional()
         .describe('What the last answer named under `more`. Then only these texts come back.'),
+      moment: z
+        .string()
+        .optional()
+        .describe(
+          'The `moment` of the last answer. If this server has forgotten it since, because someone restored a backup, the answer says `isRestored`. Then it needs everything again.',
+        ),
     }),
     run: (context, { data, ...rest }) => receive(context, data, rest),
+  }),
+  'sync.lock': command({
+    summary:
+      'Ask whether the AI of an app may write titles and summaries by itself now, or say that it is done. The AI of other devices waits meanwhile. The turn ends five minutes after the last time that the app asked. Used by other Flugpost apps.',
+    effect: 'write',
+    access: 'person',
+    input: z.object({
+      device: z.string().min(1).max(60).describe('The name that the app gave itself.'),
+      isDone: z.boolean().default(false),
+    }),
+    async run(context, { device, isDone }) {
+      if (isDone) await freeHere(context, device)
+      return { isMine: !isDone && (await lockHere(context, device)) }
+    },
   }),
 }

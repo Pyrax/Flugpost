@@ -24,6 +24,27 @@ const pairs: [keyof Colors, keyof Colors, number][] = [
   ['onSceneAccent', 'scrim', 4.5],
 ]
 
+/** The same on a ground with a share of another color: the open article of a list, and buttons below the mouse. */
+const tinted: [text: keyof Colors, tint: keyof Colors, share: number, ground: keyof Colors][] = [
+  ['muted', 'accent', 0.1, 'panel'],
+  ['accent', 'accent', 0.1, 'panel'],
+  ['ai', 'accent', 0.1, 'panel'],
+  ['alert', 'accent', 0.1, 'panel'],
+  ['ink', 'accent', 0.12, 'panel'],
+  ['ink', 'accent', 0.12, 'raised'],
+]
+const mix = (tint: string, share: number, ground: string) =>
+  `#${[1, 3, 5]
+    .map((at) => {
+      const [top = 0, below = 0] = [tint, ground].map((hex) =>
+        Number.parseInt(hex.slice(at, at + 2), 16),
+      )
+      return Math.round(top * share + below * (1 - share))
+        .toString(16)
+        .padStart(2, '0')
+    })
+    .join('')}`
+
 const channel = (hex: string, at: number) => {
   const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255
   return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
@@ -50,14 +71,30 @@ const all = [
 test.each(
   all.flatMap((theme) => (['light', 'dark'] as const).map((mode) => [theme, mode] as const)),
 )('text in %s stays readable', (theme, mode) => {
-  const weak = pairs
-    .map(([text, back, need]) => ({
+  const colors = theme[mode]
+  const weak = [
+    ...pairs.map(([text, back, need]) => ({
       text,
       back,
       need,
-      has: contrast(theme[mode][text], theme[mode][back]),
-    }))
+      has: contrast(colors[text], colors[back]),
+    })),
+    ...tinted.map(([text, tint, share, ground]) => ({
+      text,
+      back: `${ground} with ${tint}`,
+      need: 4.5,
+      has: contrast(colors[text], mix(colors[tint], share, colors[ground])),
+    })),
+  ]
     .filter(({ has, need }) => has < need)
     .map(({ text, back, has }) => `${text} on ${back}: ${has.toFixed(2)}`)
   expect({ theme: theme.id, mode, weak }).toEqual({ theme: theme.id, mode, weak: [] })
+})
+
+test.each(themes)('an entry of a menu that removes something stays readable in $id', (theme) => {
+  // The ground below the mouse and for the keys, see .menu-item.
+  const weak = [theme.light, theme.dark].filter(
+    ({ alert, ink, raised }) => contrast(alert, mix(ink, 0.09, raised)) < 4.5,
+  )
+  expect(weak).toEqual([])
 })

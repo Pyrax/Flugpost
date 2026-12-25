@@ -20,6 +20,15 @@ export class SignedOutError extends UserError {}
 /** Only the person can make room. */
 export class FullError extends UserError {}
 
+/** Nobody can do anything until a certain time. */
+export class LimitError extends UserError {
+  readonly until: number
+  constructor(message: string, until: number) {
+    super(message, 503)
+    this.until = until
+  }
+}
+
 /** Opens the folder of Flugpost. `keep` gets new tokens, because some providers replace them every time. */
 export async function openCloud(
   context: Context,

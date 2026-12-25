@@ -1,6 +1,7 @@
 import { type Colors, palettes, themeOf, themes } from '@flugpost/themes'
 import { expect, test } from 'vitest'
 import css from '../src/read.css?raw'
+import touch from '../src/touch.css?raw'
 
 type Three = [number, number, number]
 type Matrix = [Three, Three, Three]
@@ -18,10 +19,13 @@ const fromCones: Matrix = [
   [-0.0042, -0.7034, 1.7076],
 ]
 
-/** Red, green and blue of a color such as #1C62B8, as amounts of light. */
-const lightOf = (hex: string) =>
+/** Red, green and blue of a color such as #1C62B8, as amounts of light. A part of another color may lie on it. */
+const lightOf = (hex: string, above = hex, part = 0) =>
   [1, 3, 5].map((at) => {
-    const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255
+    const [below = 0, top = 0] = [hex, above].map((color) =>
+      Number.parseInt(color.slice(at, at + 2), 16),
+    )
+    const value = (below * (1 - part) + top * part) / 255
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
   }) as Three
 
@@ -45,16 +49,17 @@ function partOf(selector: string): number {
   return Number(part) / 100
 }
 
+const base = themeOf('altitude')
+const looks: { id: string; light: Colors; dark: Colors }[] = [
+  ...themes,
+  ...palettes.map(({ id, light, dark }) => ({
+    id,
+    light: { ...base.light, ...light },
+    dark: { ...base.dark, ...dark },
+  })),
+]
+
 test('read articles stay readable in all colors, and differ from unread ones', () => {
-  const base = themeOf('altitude')
-  const looks: { id: string; light: Colors; dark: Colors }[] = [
-    ...themes,
-    ...palettes.map(({ id, light, dark }) => ({
-      id,
-      light: { ...base.light, ...light },
-      dark: { ...base.dark, ...dark },
-    })),
-  ]
   const airship = '[data-theme="airship"][data-mode="light"][data-picture="true"]'
   const weak = looks.flatMap(({ id, light, dark }) =>
     [
@@ -68,6 +73,21 @@ test('read articles stay readable in all colors, and differ from unread ones', (
       const whenOpen = contrast(lightOf(muted), mix(accent, bg, 0.1))
       const isFine = Math.min(onPanel, onPage, whenOpen) >= 4.5 && toUnread >= 1.8
       return isFine ? [] : [{ id, mode, onPanel, onPage, whenOpen, toUnread }]
+    }),
+  )
+  expect(weak).toEqual([])
+})
+
+test('the word beside an article that a finger moves stays readable in all colors', () => {
+  const [rule = ''] = touch.match(/^\.swipe \{[^}]*/m) ?? []
+  // Its ground comes first, and then the word.
+  const [tint = 0, word = 1] = [...rule.matchAll(/var\(--accent\) (\d+)%/g)].map(
+    ([, part]) => Number(part) / 100,
+  )
+  const weak = looks.flatMap(({ id, light, dark }) =>
+    [light, dark].flatMap(({ accent, ink, panel }) => {
+      const has = contrast(mix(accent, ink, word), lightOf(panel, accent, tint))
+      return has >= 4.5 ? [] : [{ id, has }]
     }),
   )
   expect(weak).toEqual([])

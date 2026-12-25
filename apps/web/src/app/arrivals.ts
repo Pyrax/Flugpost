@@ -6,6 +6,9 @@ import { androidShell, shell } from './shell.ts'
 /** A website that another app shared with Flugpost. The field for new feeds takes it and looks for a feed. */
 export const siteOffer = store<string | undefined>(undefined)
 
+/** A file that another app has opened with this one. Android keeps it until somebody takes it, see Phone.kt. */
+export const fileOffer = store(false)
+
 /** A server that wants to be connected, from the code that its settings show. The person still has to agree. */
 export const serverOffer = store<{ url: string; token: string } | undefined>(undefined)
 
@@ -26,6 +29,9 @@ export function arrive(path: string): void {
   else if (path.startsWith('add:')) {
     siteOffer.set(path.slice(4))
     navigate({ view: 'feeds', id: 'add' })
+  } else if (path === 'file:') {
+    fileOffer.set(true)
+    navigate({ view: 'feeds' })
   } else if (path.startsWith('flugpost://connect')) {
     serverOffer.set(readServer(path))
     navigate({ view: 'settings', id: 'sync' })

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { inOwnTurn } from './ai/lock.ts'
 import { assertWorks, commandsForAi, isChange } from './ai/permission.ts'
 import { monthOf } from './ai/usage.ts'
 import { readForPerson } from './ai/work.ts'
@@ -19,6 +20,7 @@ import { personalCommands } from './commands/personal.ts'
 import { pluginCommandsOf } from './commands/plugins.ts'
 import { savingCommands } from './commands/saving.ts'
 import { statisticsCommands } from './commands/statistics.ts'
+import { storageCommands } from './commands/storage.ts'
 import { summaryCommands } from './commands/summaries.ts'
 import { syncCommands } from './commands/sync.ts'
 import { wholeCommands } from './commands/whole.ts'
@@ -38,15 +40,18 @@ import type { Db } from './db.ts'
 import { deliver } from './deliver.ts'
 import { fillGaps } from './feed/previews.ts'
 import type { Http } from './http.ts'
+import { alertAboutTitles } from './judging.ts'
 import { runForOthers } from './mail/privacy.ts'
 import { applyMutes } from './muting.ts'
 import { announceNews } from './notices.ts'
 import { lookForNetwork } from './online.ts'
 import { prune } from './prune.ts'
 import { refreshDue } from './refresh.ts'
+import { watchRoom } from './room.ts'
 import { migrate } from './schema.ts'
 import { readTrouble, saveValue, type Trouble, troubleKey, troubleOf } from './settings.ts'
 import { writeDueSummaries } from './summaries.ts'
+import { isDoneIn } from './turns.ts'
 
 const registry = (): Record<string, Command> => commands as unknown as Record<string, Command>
 
@@ -69,6 +74,7 @@ export const commands = {
   ...chatCommandsOf(registry),
   ...syncCommands,
   ...accountCommands,
+  ...storageCommands,
   ...pluginCommandsOf(registry),
   ...extraCommandsOf(registry),
 }
@@ -105,12 +111,13 @@ interface Caller {
 export type Engine = Awaited<ReturnType<typeof createEngine>>
 
 export async function createEngine({ db, http, host, now = Date.now }: EngineOptions) {
-  await migrate(db)
+  const isNew = await migrate(db)
   const listeners = new Set<(event: EngineEvent) => void>()
   const emit = (event: EngineEvent) => {
     for (const listener of listeners) listener(event)
   }
-  const system: System = { db, http, host, now, emit }
+  const system: System = { ...watchRoom(db, now, emit), http, host, now, emit }
+  const unasked: System = { ...system, isUnasked: true }
 
   function subscribe(listener: (event: EngineEvent) => void) {
     listeners.add(listener)
@@ -151,7 +158,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     const { visitsAtOnce } = host
     try {
       for (let round = 0; round < (visitsAtOnce ? 1 : 6); round++)
-        if (!(await fillGaps(system, visitsAtOnce))) return
+        if (!(await fillGaps(unasked, visitsAtOnce))) return
     } catch (error) {
       console.error('Flugpost: looking up pictures failed.', error)
     }
@@ -167,7 +174,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     do {
       isWaiting = false
       await lookForNetwork(system)
-      added += await refreshDue(system, limit)
+      added += await refreshDue(unasked, limit)
       await lookUp()
       // Cloudflare allows only so many requests in one go.
     } while (isWaiting && !host.visitsAtOnce)
@@ -189,7 +196,8 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   async function sendTo(userId: string, patience = 30_000): Promise<void> {
     const context = forUser(system, userId)
     // What was read on another device is no news here. But a slow storage does not hold up messages.
-    await isDoneIn(syncWell(userId), patience)
+    const isSynced = await isDoneIn(syncWell(userId), patience)
+    if (isSynced) await once(`titles ${userId}`, () => hearTitles(context))
     // Messages can take long, and an iPhone may have stood still in the middle of it. News never wait for that.
     await once(`news ${userId}`, () => quietly(context, 'news', () => announceNews(context)))
     await once(`send ${userId}`, () => quietly(context, 'messages', () => deliver(context)))
@@ -205,18 +213,8 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
   }
 
   async function forEveryone(run: (userId: string) => Promise<unknown>): Promise<void> {
-    // Whoever used the shared AI least goes first. What they pay for, the others get for free.
-    const users = await db.all<{ user_id: string }>(
-      // Goes from person to person instead of through all that they follow, because this happens every minute.
-      `WITH RECURSIVE readers (user_id) AS (SELECT min(user_id) FROM subscriptions UNION ALL
-          SELECT (SELECT min(s.user_id) FROM subscriptions s WHERE s.user_id > r.user_id) FROM readers r WHERE r.user_id IS NOT NULL)
-        SELECT user_id FROM (SELECT user_id FROM readers r WHERE EXISTS
-            (SELECT 1 FROM subscriptions s WHERE s.user_id = r.user_id AND s.deleted = 0)
-          UNION SELECT user_id FROM settings WHERE key IN ('secret:sync', 'secret:sync-open') AND value <> 'null') s ORDER BY
-        (SELECT sum(input + output) FROM ai_usage u WHERE u.user_id = s.user_id AND u.month = ? AND u.shared = 1)`,
-      [monthOf(system.now())],
-    )
-    await Promise.all(users.map(({ user_id: userId }) => run(userId)))
+    const people = await everyone(system)
+    await Promise.all(people.map(run))
   }
 
   async function work(): Promise<number> {
@@ -242,7 +240,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     const begin = system.now()
     let added = 0
     forEveryone(syncWell).catch(() => {})
-    const visits = refreshDue(system, limit).then((count) => {
+    const visits = refreshDue(unasked, limit).then((count) => {
       added = count
     })
     await isDoneIn(visits, 12_000)
@@ -253,6 +251,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
 
   return {
     system,
+    isNew,
     call,
     /** Called on a timer by the host, about once a minute. Returns the number of new articles. */
     tick: withPauses(system, (isShort) => (isShort ? workShortly() : work())),
@@ -279,25 +278,31 @@ function afterStart(system: System) {
   }
 }
 
-/** A failure counts as done, and whoever waits for the work itself hears of it. */
-async function isDoneIn(work: Promise<unknown>, time: number): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const isLate = new Promise<false>((done) => {
-    timer = setTimeout(done, time, false)
-  })
-  const isDone = work.then(
-    () => true,
-    () => true,
+/** Whoever used the shared AI least goes first. What they pay for, the others get for free. */
+async function everyone({ db, now }: System): Promise<string[]> {
+  const users = await db.all<{ user_id: string }>(
+    // Goes from person to person instead of through all that they follow, because this happens every minute.
+    `WITH RECURSIVE readers (user_id) AS (SELECT min(user_id) FROM subscriptions UNION ALL
+        SELECT (SELECT min(s.user_id) FROM subscriptions s WHERE s.user_id > r.user_id) FROM readers r WHERE r.user_id IS NOT NULL)
+      SELECT user_id FROM (SELECT user_id FROM readers r WHERE EXISTS
+          (SELECT 1 FROM subscriptions s WHERE s.user_id = r.user_id AND s.deleted = 0)
+        UNION SELECT user_id FROM settings WHERE key IN ('secret:sync', 'secret:sync-open') AND value <> 'null') s ORDER BY
+      (SELECT sum(input + output) FROM ai_usage u WHERE u.user_id = s.user_id AND u.month = ? AND u.shared = 1)`,
+    [monthOf(now())],
   )
-  return Promise.race([isDone, isLate]).finally(() => clearTimeout(timer))
+  return users.map(({ user_id }) => user_id)
 }
 
+/** Only once a sync is done, because a filter for one of these titles may come with its last file. */
+const hearTitles = (context: Context) => quietly(context, 'titles', () => alertAboutTitles(context))
+
 /** Tells whether there is something new to send. */
-async function thinkFor(context: Context): Promise<boolean> {
-  const asked = await quietly(context, 'ai', () => readForPerson(context))
-  const wrote = await quietly(context, 'summaries', () => writeDueSummaries(context))
-  return Boolean(asked || wrote)
-}
+const thinkFor = (context: Context): Promise<boolean> =>
+  inOwnTurn(context, async (turn) => {
+    const asked = await quietly(context, 'ai', () => readForPerson(context, turn))
+    const wrote = await quietly(context, 'summaries', () => writeDueSummaries(context, turn))
+    return Boolean(asked || wrote)
+  })
 
 const minute = 60_000
 
@@ -305,18 +310,22 @@ const minute = 60_000
  * What goes wrong in a round is noted, so the round itself only fails when nothing can be stored: on a full disk, or
  * after the last row that Cloudflare writes on a day. Every minute it would then ask the same websites and send the same
  * messages again, because nobody remembers that it did. So the next rounds come later and later, up to an hour, and
- * first try to store something. Cloudflare forgets this between two rounds, so there each one begins with that.
+ * first try to store something. Cloudflare forgets this between two rounds, so there each one begins with that. As soon
+ * as the disk has room again, the next round comes at once.
  */
 function withPauses(system: System, round: (isShort: boolean) => Promise<number>) {
   let failures = 0
   let restsUntil = 0
+  let wasFull = false
   return async (isShort = false): Promise<number> => {
     const time = system.now()
     // A later time is from a clock that was ahead for a while.
-    if (time < restsUntil && restsUntil <= time + 60 * minute) return 0
+    const isFree = wasFull && !system.room.stop()
+    if (time < restsUntil && restsUntil <= time + 60 * minute && !isFree) return 0
     // Several rounds wait for the same slow website. When they fail together, that counts once.
     const before = failures
     try {
+      if (before > 0) await system.room.tryAgain()
       if (before > 0 || system.host.visitsAtOnce)
         await saveValue({ ...system, userId: 'server' }, troubleKey('round'), null)
       const added = await round(isShort)
@@ -324,6 +333,7 @@ function withPauses(system: System, round: (isShort: boolean) => Promise<number>
       return added
     } catch (error) {
       failures = Math.max(failures, before + 1)
+      wasFull = system.room.stop()?.kind === 'full'
       restsUntil = system.now() + Math.min(60, 2 ** failures) * minute
       throw error
     }

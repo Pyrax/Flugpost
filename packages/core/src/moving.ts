@@ -1,4 +1,5 @@
 import type { Statement } from './db.ts'
+import { movedOriginals } from './originals.ts'
 
 /** Kept from the first moment in which a feed gets another address until all is done, so that a second try can go on. */
 export const replacingKey = 'device:replacing'
@@ -36,6 +37,7 @@ export function movingMarks(userId: string, pairs: string[][], time: number): St
           WHERE user_id = ? AND article_id IN (SELECT value ->> 0 FROM json_each(?))`,
       params: [time, time, userId, list],
     },
+    movedOriginals(userId, list, time),
     // Folders and services have it already.
     {
       sql: `UPDATE OR IGNORE deliveries SET item_id = p.value ->> 1 FROM json_each(?) p

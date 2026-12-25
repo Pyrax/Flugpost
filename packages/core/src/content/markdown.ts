@@ -1,6 +1,6 @@
 import { Marked } from 'marked'
 import { type Element, isBlock, isDropped, type Node, parseContent } from './nodes.ts'
-import { escapeHtml, excerpt, inLine } from './text.ts'
+import { asWords, escapeHtml, excerpt, inLine } from './text.ts'
 
 /** Turns the safe node tree of an article into Markdown. */
 export const toMarkdown = (nodes: Node[]): string =>
@@ -78,10 +78,9 @@ function signsOutside(found: string, code: string, words: string, at: number, al
 
 /**
  * A line that begins more lists and quotes in each other than anyone writes. To read them takes far longer with each
- * step down. A row of one sign up to the end of the line is a rule, however long it is.
+ * step down, so it is a sentence.
  */
-const tooDeep =
-  /^((?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t]))){20}[ \t]*\d*)(?=[-*+>.)])(?!([-*])(?:[ \t]*\2)*[ \t]*$)/gm
+const tooDeep = /^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t]))){21}/
 
 /** Markdown from an AI or a plugin takes the same safe route as article HTML. */
 export function fromMarkdown(markdown: string): Node[] {
@@ -92,6 +91,8 @@ export function fromMarkdown(markdown: string): Node[] {
     tokenizer: {
       html: (rest) => (isWord(rest, /^<\w+>[ :,.]/.test(rest)) ? undefined : false),
       tag: (rest) => (isWord(rest, true) ? undefined : false),
+      list: (rest) => (tooDeep.test(rest) ? undefined : false),
+      blockquote: (rest) => (tooDeep.test(rest) ? undefined : false),
       emStrong(rest) {
         const [raw, text] = strong.exec(rest) ?? []
         return raw && text
@@ -111,7 +112,7 @@ export function fromMarkdown(markdown: string): Node[] {
     },
   })
   try {
-    return parseContent(reader.parse(markdown.replace(tooDeep, '$1\\'), { async: false }))
+    return parseContent(reader.parse(markdown, { async: false }))
   } catch {
     // A model that got stuck writes a quote in a quote in a quote, thousands of times, and the parser gives up.
     return parseContent(escapeHtml(markdown))
@@ -140,6 +141,42 @@ export function withoutAddresses(markdown: string): string {
     })
   const nodes = clean(fromMarkdown(markdown))
   return isChanged ? toMarkdown(nodes) : markdown
+}
+
+/** Whether the words in it stand apart from those beside it. */
+const isApart = (node: Node): node is Element =>
+  typeof node === 'object' && (isBlock(node) || /^(li|t[dhr])$/.test(node.tag))
+
+/**
+ * A text by AI for a program that opens each address by itself, see `asWords`. Marks, codes and backslashes can stand
+ * inside of an address, as in b.ex**amp**le, and are gone when it is shown. So it is also read the way it is shown, and
+ * where that brings one back, only the words stay.
+ */
+export function withoutPreviews(markdown: string): string {
+  const text = asWords(withoutAddresses(markdown))
+  let isHidden = false
+  const clean = (nodes: Node[]): Node[] => {
+    const all: Node[] = []
+    let line: Node[] = []
+    const end = () => {
+      const shown = plain(line)
+      const words = asWords(shown)
+      isHidden ||= words !== shown
+      if (words !== shown) line = [words]
+      for (const node of line) all.push(node)
+      line = []
+    }
+    for (const node of nodes) {
+      if (isApart(node)) {
+        end()
+        all.push({ ...node, children: clean(node.children) })
+      } else line.push(node)
+    }
+    end()
+    return all
+  }
+  const nodes = clean(fromMarkdown(text))
+  return isHidden ? toMarkdown(nodes) : text
 }
 
 const paragraphs = (nodes: Node[]): string => nodes.map(block).filter(Boolean).join('\n\n')

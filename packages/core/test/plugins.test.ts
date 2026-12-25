@@ -150,6 +150,55 @@ test('settings of a plugin survive an update, and it stays switched off', async 
   ])
 })
 
+test('a plugin of the app gets its new version by itself, unless that wants to do more', async () => {
+  const { client } = await setup()
+  const add = (id: string, change: object, isOurs = true) =>
+    client.call('plugins.install', {
+      source: JSON.stringify({ ...manifestOf(id), version: '0.1', ...change }),
+      isOurs,
+    })
+  const renew = (id: string, change: object = {}) =>
+    client.call('plugins.renew', { source: JSON.stringify({ ...manifestOf(id), ...change }) })
+  await add('cite', { code: 'old()' })
+  await add('repositories', { hosts: [] })
+  await add('trends', {}, false)
+  await add('units', { commands: ['articles.list'] })
+  await client.call('plugins.configure', { id: 'cite', values: { style: 'din' } })
+  await client.call('plugins.enable', { id: 'cite', enabled: false })
+  const list = async () =>
+    (await client.call('plugins.list', {})).map(({ id, version, isOld }) => [id, version, isOld])
+  const old = [
+    ['cite', '0.1', true],
+    ['repositories', '0.1', true],
+    // Somebody else wrote this one.
+    ['trends', '0.1', false],
+    ['units', '0.1', true],
+  ]
+  expect(await list()).toEqual(old)
+
+  // A browser may still have an old file.
+  expect(await renew('cite', { version: '0.2' })).toEqual({ isWaiting: false })
+  expect(await list()).toEqual(old)
+  expect(await renew('cite')).toEqual({ isWaiting: false })
+  expect(await renew('repositories')).toEqual({ isWaiting: true })
+  await renew('trends')
+  await renew('units')
+  // It was removed in the meantime.
+  await renew('dates')
+  const newest = (id: string) => [id, manifestOf(id).version, false]
+  expect(await list()).toEqual([newest('cite'), old[1], old[2], newest('units')])
+  expect((await client.call('plugins.list', {}))[0]).toMatchObject({
+    code: manifestOf('cite').code,
+    values: { style: 'din' },
+    enabled: false,
+  })
+  const source = JSON.stringify(manifestOf('repositories'))
+  const { more, replaces } = await client.call('plugins.preview', { source, isOurs: true })
+  expect({ more, replaces }).toEqual({ more: ['api.github.com'], replaces: undefined })
+  await client.call('plugins.install', { source, isOurs: true })
+  expect((await list())[1]).toEqual(newest('repositories'))
+})
+
 test.each([
   ['plugins.enable', { id: 'pink', enabled: false }],
   ['plugins.remove', { id: 'pink' }],

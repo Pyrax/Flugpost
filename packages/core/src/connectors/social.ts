@@ -1,7 +1,7 @@
 import { complete } from '../address.ts'
 import { type Context, UserError } from '../context.ts'
-import { hashId } from '../id.ts'
-import { answerOf, at, bearer, request } from './request.ts'
+import { isSame } from './repeats.ts'
+import { answerOf, at, bearer, formOf, request } from './request.ts'
 import { cut, paragraphs, withoutCalls } from './texts.ts'
 import { inGroup, key, type Values } from './types.ts'
 
@@ -41,10 +41,21 @@ export const social = inGroup({ group: 'social', suggests: {} }, [
       const text = item.note || withoutCalls(item.title)
       const status = paragraphs(cut(text, 440), item.url)
       await request(context, mastodonAt(url, '/api/v1/statuses'), {
-        // When only the answer got lost, the next try must not post it a second time.
-        headers: { ...bearer(key), 'Idempotency-Key': hashId(status) },
+        headers: { ...bearer(key), 'Idempotency-Key': item.delivery },
         json: { status },
       })
+    },
+    // Mastodon forgets the id after an hour, and the pause between two tries can be longer.
+    async find(context, { url = '', key }, item) {
+      type Status = { content: string; created_at: string }
+      const read = <T>(path: string, headers = {}) =>
+        answerOf<T>(context, mastodonAt(url, `/api/v1/accounts/${path}`), { headers })
+      const { id } = await read<{ id: string }>('verify_credentials', bearer(key))
+      // Everybody may read these, but not with a token that has no permission for it.
+      const statuses = await read<Status[]>(`${id}/statuses?limit=20`)
+      return statuses.find(({ content: text, created_at: time }) =>
+        isSame(item, { title: item.title, text, time }),
+      )
     },
   },
   {
@@ -67,6 +78,7 @@ export const social = inGroup({ group: 'social', suggests: {} }, [
         json: {
           repo: did,
           collection: 'app.bsky.feed.post',
+          rkey: recordOf(item.delivery),
           record: {
             $type: 'app.bsky.feed.post',
             text: cut(item.note || item.title, 290),
@@ -81,8 +93,18 @@ export const social = inGroup({ group: 'social', suggests: {} }, [
         },
       })
     },
+    // A second post with the same key is refused.
+    async find(context, values, item) {
+      const { did } = await signInToBluesky(context, values)
+      const post = { repo: did, collection: 'app.bsky.feed.post', rkey: recordOf(item.delivery) }
+      return answerOf(context, `${blueskyAt(values, 'repo.getRecord')}?${formOf(post)}`)
+    },
   },
 ])
+
+/** The key of a post has to look like a time, in digits without 0, 1, 8 and 9. This is always one in 2024. */
+const recordOf = (delivery: string) =>
+  `3k${delivery.slice(0, 11).replace(/[0189]/g, (digit) => ({ 0: 'g', 1: 'h', 8: 'i' })[digit] ?? 'j')}`
 
 const blueskyAt = ({ url }: Values, method: string) =>
   at(url || 'https://bsky.social', `/xrpc/com.atproto.${method}`)

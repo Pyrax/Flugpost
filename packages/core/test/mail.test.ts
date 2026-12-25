@@ -1,5 +1,9 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { createUser } from '../src/accounts.ts'
+import type { Mailbox } from '../src/mail/imap.ts'
+import { loadPictures } from '../src/mail/pictures.ts'
+import { openPost } from '../src/mail/post.ts'
+import type { Part } from '../src/mail/structure.ts'
 import { saveValue } from '../src/settings.ts'
 import { fakePost, type Letter, password } from './post.ts'
 import { fakeAi, rss, setup, start } from './setup.ts'
@@ -155,7 +159,7 @@ describe('a feed of emails', () => {
     post.folders.INBOX?.push(
       letter('Two', 1, same),
       letter('Broken', 1, { structure: deep }),
-      letter(`=?utf-8?Q?${'A'.repeat(200_000)}?=`, 1),
+      letter(`=?utf-8?Q?${'A'.repeat(200_000)}?=`, 1, { name: 'B'.repeat(9000) }),
       letter('From a camera', 0, { sent: Date.UTC(2000, 0) }),
       letter('Moved here', 24 * 200),
     )
@@ -171,6 +175,9 @@ describe('a feed of emails', () => {
     ])
     const { articles } = await client.call('articles.list', { query: 'Broken' })
     expect(articles[0]?.excerpt).toMatch(/cannot read/)
+    // Lists show it, and a screen reader reads all of it.
+    const { articles: all } = await client.call('articles.list', {})
+    expect(Math.max(...all.map(({ author }) => author?.length ?? 0))).toBe(200)
   })
 
   test('goes on without an email that the server refuses, and gets it once it comes', async () => {
@@ -308,6 +315,150 @@ describe('a feed of emails', () => {
     expect(saved.articles.map(({ title }) => title)).toEqual(['Kept'])
     const secrets = await db.all("SELECT * FROM settings WHERE value LIKE '%sesame%'")
     expect(secrets).toEqual([])
+  })
+})
+
+describe('pictures inside of an email', () => {
+  const png =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+  const gif = 'R0lGODlhAQABAAAAACw='
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://t.example/x"/></svg>'
+  /** A design with pictures at the places 2, 3 and so on, whose names are their numbers. */
+  const design = (html: string, parts: Record<string, string>, more: Partial<Letter> = {}) =>
+    letter('Regatta', 1, {
+      html,
+      structure: `(("TEXT" "HTML" NIL NIL NIL "8BIT" 99 1)${Object.entries(parts)
+        .map(([path, { length }]) => `("IMAGE" "PNG" NIL "<${path}@x>" NIL "BASE64" ${length})`)
+        .join('')} "RELATED")`,
+      parts,
+      ...more,
+    })
+  const open = async ({ client }: Awaited<ReturnType<typeof withFeed>>) => {
+    const { articles } = await client.call('articles.list', {})
+    const { id = '' } = articles[0] ?? {}
+    const [{ content, excerpt }, pictures] = await Promise.all([
+      client.call('articles.get', { id }),
+      client.call('mail.pictures', { id }),
+    ])
+    return { id, content, excerpt, pictures }
+  }
+
+  test('come with it, and nothing in their place asks a server', async () => {
+    const app = await withFeed([
+      design(
+        `<p>Look:</p><img src="cid:2%40x" alt="The winner"><img src="data:image/gif;base64,${gif}">
+        <img src="cid:3@x" alt="A drawing"><img src="data:image/svg+xml,${encodeURIComponent(svg)}" alt="A line">
+        <img src="data:image/png,https://t.example/x"><img src="cid:https://t.example/x">
+        <img src="https://t.example/web.png">`,
+        // A server breaks long lines, and the kind of a picture may be a lie.
+        { 2: png.replace(/(.{40})/g, '$1\r\n'), 3: btoa(svg) },
+      ),
+    ])
+    const { id, content, pictures } = await open(app)
+    expect(pictures).toEqual({
+      'cid:1': `data:image/png;base64,${png}`,
+      'cid:2': `data:image/gif;base64,${gif}`,
+    })
+    expect([...content.matchAll(/src="([^"]*)"/g)].map(([, src]) => src)).toEqual([
+      'cid:1',
+      'cid:2',
+      'https://t.example/web.png',
+    ])
+    expect(content).toMatch(/A drawing\s+A line/)
+    expect(content).toContain('Not all pictures')
+
+    const { client, engine, mailbox } = app
+    const other = { userId: 'local', role: 'owner' as const, isForOthers: true }
+    await expect(engine.call(other, 'mail.pictures', { id })).rejects.toThrow(/private/)
+    const stranger = { userId: 'someone-else', role: 'member' as const }
+    expect(await engine.call(stranger, 'mail.pictures', { id })).toEqual({})
+    await client.call('feeds.update', { id: app.id, options: { outside: true } })
+    // Whoever may read it now gets no picture with its text.
+    const { content: outside } = await engine.call(other, 'articles.get', { id })
+    expect(outside).toBe(content)
+    expect(outside).not.toContain('data:')
+
+    await client.call('mail.disconnect', { id: mailbox })
+    expect(await engine.system.db.all('SELECT * FROM mail_pictures')).toEqual([])
+  })
+
+  test('keep no email away when they are missing, refused or too large', async () => {
+    const html = '<p>Look:</p><img src="cid:2@x" alt="The winner">'
+    const huge = design(html, { 2: png })
+    const strange = [
+      design(html, {}),
+      design(html, { 2: png }, { refuses: 'BODY.PEEK[2]' }),
+      { ...huge, structure: huge.structure?.replace(`"BASE64" ${png.length}`, '"BASE64" 9000000') },
+    ]
+    for (const one of strange) {
+      const { content, excerpt, pictures } = await open(await withFeed([one]))
+      expect(pictures).toEqual({})
+      expect(excerpt).toBe('Look: The winner')
+      expect(content).toMatch(/Look:.*The winner.*Not all pictures/s)
+    }
+    const { content } = await open(await withFeed([design(html, { 2: png })]))
+    expect(content).not.toContain('Not all pictures')
+  })
+
+  test('never fill a database that takes little', async () => {
+    // Letters that are not packed for the journey, and become longer than what was announced.
+    const photo = new Uint8Array(1_850_000).fill(120)
+    photo.set([0xff, 0xd8, 0xff])
+    const mailbox = { parts: async () => new Map([[1, photo]]) } as unknown as Mailbox
+    const named = [{ id: 'a', path: '2', size: photo.length, encoding: '8BIT' } as Part]
+    const tiny = Array.from({ length: 3000 }, (_, at) => `data:image/gif;base64,${gif}${at}`)
+    const load = async (addresses: string[], visitsAtOnce?: number) => {
+      const numbers = new Map(addresses.map((address, at) => [address, at + 1]))
+      const host = { kind: 'server', fetch, visitsAtOnce } as const
+      return (await loadPictures(mailbox, [{ uid: 1, addresses: numbers, named }], host))[0]
+    }
+    expect((await load(['cid:a']))?.size).toBe(1)
+    expect((await load(['cid:a'], 15))?.size).toBe(0)
+    expect((await load(tiny))?.size).toBe(200)
+  })
+
+  test('go with a feed that was left before their email was stored', async () => {
+    const app = await withFeed([letter('One', 2)])
+    const { client, engine, post, id, pass } = app
+    const { db } = engine.system
+    post.folders.INBOX?.push(design('<img src="cid:2@x">', { 2: png }))
+    pass(60)
+    const { batch } = db
+    // The app is closed between the two.
+    db.batch = async (statements) => {
+      if (statements.some(({ sql }) => sql.includes('INTO articles '))) throw new Error('Closed')
+      return batch.call(db, statements)
+    }
+    await client.call('feeds.refresh', { id }).catch(() => {})
+    db.batch = batch
+    const count = async () => (await db.all('SELECT * FROM mail_pictures')).length
+    await engine.prune()
+    expect(await count()).toBe(1)
+    await client.call('feeds.remove', { id })
+    await engine.prune()
+    expect(await count()).toBe(0)
+  })
+
+  test('are given up when the server says nothing more, and the next feed gets a new line', async () => {
+    vi.useFakeTimers()
+    const silent = { parts: () => new Promise(() => {}) } as unknown as Mailbox
+    const named = [{ id: 'a', path: '2', size: 9, encoding: 'BASE64' } as Part]
+    const letters = [{ uid: 1, addresses: new Map([['cid:a', 1]]), named }]
+    const loading = loadPictures(silent, letters, { kind: 'phone', fetch })
+    await vi.advanceTimersByTimeAsync(61_000)
+    vi.useRealTimers()
+    expect(await loading).toEqual([new Map()])
+    expect(silent.isLost).toBe(true)
+
+    const { openMail, state } = fakePost({ INBOX: [] })
+    const post = openPost({ kind: 'phone', fetch, openMail }, () => 0)
+    const account = { id: 'a', address, user: 'me', password, host: 'imap.mail.example', port: 993 }
+    for (const isLost of [false, true, false])
+      await post.use('me', account, async (mailbox) => {
+        mailbox.isLost = isLost
+      })
+    expect(state.connections).toBe(2)
+    post.close()
   })
 })
 

@@ -1,6 +1,8 @@
+import { setNap, timer } from '@flugpost/app/sleep'
 import { toasts } from '@flugpost/app/toast'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { showPlayers } from '../src/client/players.ts'
+import { keepPlace } from '../src/reading/playing.ts'
 
 interface News {
   at: number
@@ -62,7 +64,10 @@ class Player extends EventTarget {
 beforeEach(() => {
   vi.useFakeTimers()
   const page = new EventTarget()
-  vi.stubGlobal('document', Object.assign(new EventTarget(), { title: 'Flugpost' }))
+  vi.stubGlobal(
+    'document',
+    Object.assign(new EventTarget(), { title: 'Flugpost', querySelectorAll: () => [] }),
+  )
   vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
   vi.stubGlobal('dispatchEvent', page.dispatchEvent.bind(page))
   vi.stubGlobal('navigator', { onLine: true, language: 'en' })
@@ -124,6 +129,24 @@ test('a podcast that fails after a pause keeps its place and its button', () => 
   player.load()
   void player.play()
   expect(player).toMatchObject({ paused: false, currentTime: 90 })
+})
+
+test('a podcast that waits for a connection stays silent once the sleep timer is over', () => {
+  const player = new Player()
+  keepPlace(player as unknown as HTMLMediaElement)
+  void player.play()
+  player.tell('playing')
+  setNap(15)
+  vi.advanceTimersByTime(15 * 60_000 - 5000)
+  player.currentTime = 90
+  player.fail(2)
+  expect(told.at(-1)).toMatchObject({ isWaiting: true })
+  vi.advanceTimersByTime(6000)
+  expect(timer.get()).toBeUndefined()
+  expect(told.at(-1)).toMatchObject({ isPaused: true, isWaiting: false })
+  dispatchEvent(new Event('online'))
+  vi.advanceTimersByTime(60_000)
+  expect(player.paused).toBe(true)
 })
 
 test('a podcast that was started without a connection plays as soon as there is one', () => {

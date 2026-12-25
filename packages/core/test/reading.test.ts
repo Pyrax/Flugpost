@@ -1359,7 +1359,8 @@ test('an import that fails after its folders tells that they are there', async (
   const opml = `<opml><body><outline text="News"><outline xmlUrl="${alpha}"/></outline></body></opml>`
   await expect(client.call('feeds.import', { opml })).rejects.toThrow('full')
   expect((await client.call('feeds.list', {})).folders).toMatchObject([{ name: 'News' }])
-  expect(topics).toEqual(['feeds'])
+  // Home also hears that the disk is full.
+  expect(topics).toEqual(['feeds', 'storage'])
 })
 
 test('a list for other readers has its folders in the order of their feeds, and what is loose at the end', () => {

@@ -32,9 +32,13 @@ let timer: ReturnType<typeof setTimeout> | undefined
 /** Whether others came a moment ago. Then the network is hardly to blame for what fails. */
 const isBack = () => Date.now() - backAt < soon
 
-/** A tunnel ends after a while, but some pictures do not exist at all. So each wait is longer than the one before. */
+/**
+ * A tunnel ends after a while, but some pictures do not exist at all. So each wait is longer than the one before, also
+ * where others come all the time and nothing was ever lost in a tunnel.
+ */
 function dueAt(address: string, { since, last }: Loss): number {
-  const longest = signAt > last && !missing.has(address) ? 30_000 : 86_400_000
+  const isLikely = signAt > last && !missing.has(address)
+  const longest = isLikely ? Math.max(30_000, (last - since) / 20) : 86_400_000
   return last + Math.min(longest, Math.max(soon, (last - since) / 2))
 }
 

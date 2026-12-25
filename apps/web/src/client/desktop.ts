@@ -1,9 +1,10 @@
-import { messageOf, storageProblem } from '@flugpost/app/data'
+import { messageOf } from '@flugpost/app/data'
 import { earlyClient } from '@flugpost/app/front'
-import { isFree } from '@flugpost/app/pictures'
+import { isFree, onWifi, waitsForWifi } from '@flugpost/app/pictures'
 import { sayInParts, setVoice } from '@flugpost/app/speech'
 import { toast } from '@flugpost/app/toast'
 import type { Client } from '@flugpost/core'
+import { storageTrouble } from '@flugpost/core/db'
 import { type InvokeArgs, type InvokeOptions, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { openUrl } from '@tauri-apps/plugin-opener'
@@ -14,6 +15,7 @@ import { isIphone, shell } from '../app/shell.ts'
 import { look, mode } from '../app/theme.ts'
 import { wait } from '../app/wait.ts'
 import { followTimeZone } from '../app/zone.ts'
+import { damage } from './damage.ts'
 import { startWorker } from './engine.ts'
 import { closeFront, keepFront, openFront } from './front.ts'
 import { onWork, report, startPhone, takePath } from './phone.ts'
@@ -69,14 +71,13 @@ async function startEngine(): Promise<Client> {
     const isHidden = () => document.hidden
     return workAndTell(turn, client, platform().notify, isHidden, isShort ? 20_000 : undefined)
   }
-  let told: string | undefined
-  /** Nobody asked for this round. So it only says once what the person has to do something about, such as a full disk. */
+  let isTold = false
+  /** Nobody asked for this round. So it only says once what the person has to do something about. A full disk is on Home. */
   const tellOnce = (error: unknown) => {
     report(error)
-    const problem = storageProblem(error)
-    if (!problem || problem === told) return
-    told = problem
-    toast(problem, { tone: 'error' })
+    if (isTold || storageTrouble(error) !== 'closed') return
+    isTold = true
+    toast(messageOf(error), { tone: 'error' })
   }
   const work = (isShort = false) =>
     round(isShort).then(() => {
@@ -109,11 +110,14 @@ async function startEngine(): Promise<Client> {
   })
   // A new connection may need a moment, and nobody should wait a minute for the news after a tunnel.
   addEventListener('online', () => setTimeout(onTick, 1000))
+  // The same goes for a Wi-Fi after mobile data, for which the news may have waited.
+  onWifi(() => setTimeout(onTick, 1000))
   await listen('refresh', () => void client.call('feeds.refresh', {}).catch(() => {}))
   // What happened before this page was there is in what it loads anyway.
   takeChanges()
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return void keep(navigator.onLine)
+    // Some people want nothing ahead of time over mobile data, also not at this moment.
+    if (document.hidden) return void keep(navigator.onLine && !waitsForWifi())
     hearBackground()
     // The clock may need another minute.
     if (isPhone) setTimeout(() => void (isAsleep() || work()), 1000)
@@ -144,8 +148,8 @@ async function handOver(client: Client): Promise<void> {
   })
   const sync = async () => {
     if (!isAhead) return
-    const { kind, signedOut } = await client.call('sync.state', {})
-    if (!kind || signedOut) return
+    const { kind, signedOut, limitedUntil = 0 } = await client.call('sync.state', {})
+    if (!kind || signedOut || Date.now() < limitedUntil) return
     isAhead = false
     last = Date.now()
     await client.call('sync.now', { isAsked: false })
@@ -287,6 +291,7 @@ export async function startDesktop(): Promise<Client> {
         window: (wish) => void invoke('window', { wish }),
       },
       files: { save: (name, content) => invoke('save_file', { name, content }) },
+      rescue: damage.ask,
     })
 
   if (!isPhone) startWindow()
@@ -315,6 +320,8 @@ export async function startDesktop(): Promise<Client> {
     await goOn()
   }
 
+  // Its page comes before everything else, see Rescue.tsx.
+  if (damage.now()) throw damage.error()
   // iOS also starts the app to look for news. With its screens, that would count as a visit and ask the AI for a briefing.
   const early = isIphone && document.hidden ? startEngine() : undefined
   if (early) await isSeen()

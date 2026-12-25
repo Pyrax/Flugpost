@@ -131,6 +131,9 @@ const programs: Record<
   },
 }
 
+/** Linux starts no program with a longer argument than 131,072 bytes. The rest is for the end that it adds. */
+const mostInArgument = 130_000
+
 export async function askProgram(
   system: System,
   { provider, model }: Model,
@@ -148,12 +151,17 @@ export async function askProgram(
   const instructions = question.tools?.length
     ? `${question.system}\n\n${toolText(question.tools)}`
     : question.system
-  const separate = provider.id === 'claude-code'
+  const separate =
+    provider.id === 'claude-code' && new TextEncoder().encode(instructions).length < mostInArgument
   const transcript = question.messages.map(toText).join('\n\n')
   const input = separate ? transcript : `${instructions}\n\n---\n\n${transcript}`
   const output = await system.host.runProgram(
     provider.program,
-    program.args(model, instructions, version),
+    program.args(
+      model,
+      separate ? instructions : 'Follow the instructions at the beginning of the message.',
+      version,
+    ),
     input,
   )
   const { text, usage } = program.read(output)

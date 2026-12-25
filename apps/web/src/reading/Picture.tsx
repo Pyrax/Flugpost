@@ -1,7 +1,7 @@
 import { t } from '@flugpost/app/language'
 import { usePictures } from '@flugpost/app/pictures'
-import type { Element } from '@flugpost/core'
-import { isIcon } from '@flugpost/core/content/nodes'
+import type { Element, Output } from '@flugpost/core'
+import { isIcon, isInside } from '@flugpost/core/content/nodes'
 import { ImageDown } from 'lucide-react'
 import { createContext, type MouseEvent, type SyntheticEvent, use, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -9,13 +9,19 @@ import { isKnown, Spinner, soft } from '../ui/index.tsx'
 
 /** What someone decided about all pictures of a text, which then counts more than the settings. */
 export const AllPictures = createContext<'now' | 'none' | undefined>(undefined)
+/** Those that came with an email. They are on this device already, so nothing keeps them back. */
+export const OwnPictures = createContext<Output<'mail.pictures'> | undefined>(undefined)
 
 type Shown = Pick<Element, 'src' | 'alt' | 'title' | 'width' | 'height'>
 
 /** A picture inside an article. Where none may load, its description takes its place. */
 export function Picture(picture: Shown) {
   const all = use(AllPictures)
-  return all === 'none' ? picture.alt : <LoadedPicture {...picture} isWanted={all === 'now'} />
+  const own = use(OwnPictures)
+  const { src = '', alt = '' } = picture
+  if (isInside(src))
+    return own && (own[src] ? <img {...picture} src={own[src]} alt={alt} tabIndex={-1} /> : alt)
+  return all === 'none' ? alt : <LoadedPicture {...picture} isWanted={all === 'now'} />
 }
 
 /** Until it may load, a button takes its place and loads it anyway. */

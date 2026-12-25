@@ -13,7 +13,7 @@ Your devices stay the same without a server of ours. Choose a place that all of 
 
 ## What is synced
 
-Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries, texts an AI wrote, what you have read, and the versions of articles that a website edited. Never keys, passwords, plugins, chats with the assistant or [emails](privacy.md#emails). [Privacy](privacy.md) says who can read it.
+Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries, texts an AI wrote, where you chose the original title instead of theirs, what you have read, and the versions of articles that a website edited. Of plugins and of themes that you added, only the list: each device [offers what it lacks](plugins.md#on-your-other-devices) and installs nothing by itself. Never keys, passwords, the code and settings of plugins, chats with the assistant or [emails](privacy.md#emails). Each phone decides for itself whether it loads news only on Wi-Fi. [Privacy](privacy.md) says who can read it.
 
 What you have read goes to other devices for four months, and what an AI wrote for two weeks, or with its article for as long as that is a bookmark or has a note. A device that has it keeps it, but one that joins later does not get what is older. The same goes for summaries of more than four months ago, when the place is a server. In a storage or a folder, all of them are there. **Export everything**, under Settings, Import and export, has everything in one file.
 
@@ -21,17 +21,36 @@ The versions of an edited article go to your other devices when you have opened 
 
 Every device keeps files of its own and reads those of the others. So no device ever writes over another, and the order in which they sync does not matter. When the same thing was changed on two devices, the latest change wins. Only of a note, nothing gets lost: when two devices changed it before they knew of each other, it holds both texts, the earlier one first, until you edit it. A device syncs about every five minutes while Flugpost is open, and Android wakes it from time to time.
 
-`flugpost-….json` holds everything but the bookmarks and often has one or two megabytes. It is written again once a day, when anything in it is different. `flugpost-…new.json` holds what changed since, and usually has a few kilobytes. `flugpost-…b202612.json` holds the bookmarks and the articles with a note that appeared in December 2026, with their whole text and what an AI wrote about them. When that month is more than four months ago, it also holds its summaries. There is one for each month, and it is only written again when one of them comes or goes, or an AI writes about it. All have the same form, and you can open them in any editor.
+`flugpost-….json` holds everything but the bookmarks and often has one or two megabytes. It is written again once a day, when anything in it is different. `flugpost-…new.json` holds what changed since, and usually has a few kilobytes. `flugpost-…b202612.json` holds the bookmarks and the articles with a note that appeared in December 2026, with their whole text and what an AI wrote about them. When that month is more than four months ago, it also holds its summaries. There is one for each month, and it is only written again when one of them comes or goes, a device loads its whole text, or an AI writes about it. All have the same form, and you can open them in any editor.
+
+`flugpost.lock` is only there when more than one device has an AI, and says whose turn it is, see below. There is nothing about you in it, only the invented name of a device.
 
 When a storage refuses the large file or one of a month, for example because it is full, the device tries again after 10 minutes, then after 20 and so on, at most a day later. What is new still goes there every five minutes. **Sync now** tries at once.
 
+A server on the free plan of Cloudflare can reach [the limit of a day](cloudflare.md#limits). Its devices then try again once an hour, and lose nothing.
+
 When a storage or a server does not accept the password or the key, the device tries it only once a day, or the account could get locked. In a strange network, another device or a firewall may have said no in its place. So Flugpost also looks every five minutes who answers at the address, without the password. When that is one that has not said no in the last day, such as the storage at home, it syncs at once.
 
-With a server, devices exchange everything once a day, and in between only what changed in the last two days and the other side has not seen yet. Of the bookmarks, both first say which texts they have, and only the others are sent, a few megabytes at a time. So something that a device did while it was offline for longer can take a day to reach the others, and so can the whole text of an older bookmark.
+With a server, devices exchange everything once a day, and in between only what changed in the last two days and the other side has not seen yet. Of the bookmarks, both first say which texts they have, and only the others are sent, a few megabytes at a time. So something that a device did while it was offline for longer can take a day to reach the others. When a device loads the whole text of an article, that counts as a change of today, however old the bookmark or the edit is. A server with several accounts leaves such a text out for an article that one of its feeds brought, because the others would read it as well. Texts from the time when it had only one account stay. When Flugpost itself loads the texts of all your bookmarks, for a folder with Markdown files or another app, they go along with the next exchange of everything.
+
+When an older [backup](self-hosting.md#backup-and-updates) of the server was put back, each device notices it with its next sync and sends everything again, once. So what the devices know is there again within minutes, and what was deleted since stays deleted. For that, the server names each exchange and keeps the last 300 names. A device whose last one is missing there knows that the server is an older one. A restart, an update or another clock changes nothing about them.
+
+A storage or a folder needs no such names. Each device compares its own files there with what it wrote last, and writes them again when they are older.
 
 Deleted the files by accident? Every device writes its files again the next time.
 
 The files of a device that you no longer use stay there, with bookmarks and notes that you have deleted since. They bring nothing back, but a new device reads all of them once. To tidy up, delete all files of Flugpost in the storage, and every device writes its own again. The hidden folder of Google Drive is emptied in its settings, under “Manage apps”.
+
+## Several devices with an AI
+
+What an AI writes by itself, it writes for all your devices: titles, short summaries and the summaries at a time of day. So that you do not pay for it on each of them, only one device does it at a time. Before it begins, it asks for its turn at the place where you sync and takes over what the others have written. When it is done, it sends them the rest. The others look again a few minutes later and have little or nothing left to do. So a new title can come a few minutes later.
+
+- **Nothing waits for good.** The turn of a device that is switched off or loses its network ends after five minutes. When the place cannot be reached, every device works for itself. The clocks of the devices do not matter.
+- **What you ask for never waits**, such as a chat, an article to rewrite or a summary.
+- **Alerts do not wait either.** Each device tells you of its own ones, so when an alert has a question for the AI, each device with an AI asks it.
+- With an AI on only one device, there is nothing to wait for and nothing is asked. Otherwise a device asks at most every two minutes. A device counts for two days after the others last heard of it.
+- All devices and the server need a version of Flugpost that knows this. The others work for themselves, as before.
+- In a folder, two devices can still do the same work when the other program takes longer than a quarter of a minute to carry a file.
 
 ## Registration
 

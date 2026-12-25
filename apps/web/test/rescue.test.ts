@@ -1,0 +1,64 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { damage } from '../src/client/damage.ts'
+import { startWorker } from '../src/client/engine.ts'
+import { rescue } from '../src/client/rescue.ts'
+
+vi.hoisted(() => vi.stubGlobal('__BUILD__', 'test'))
+
+/** What Rust answers, and what was known about the damage by then. */
+const asked: [string, string | undefined][] = []
+let place = async () => '/data/flugpost-damaged-1.db'
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: (command: string) => {
+    asked.push([command, damage.now()])
+    return place()
+  },
+}))
+
+const workers: string[] = []
+beforeEach(() => {
+  const store = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => void store.set(key, value),
+    removeItem: (key: string) => void store.delete(key),
+  })
+  vi.stubGlobal(
+    'Worker',
+    class {
+      constructor(_: URL, { name }: { name: string }) {
+        workers.push(name)
+      }
+      addEventListener() {}
+      postMessage() {}
+    },
+  )
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  asked.length = 0
+  workers.length = 0
+})
+
+test('writes nothing into a database that is being rescued, also not in the background', async () => {
+  damage.keep('/data/flugpost-damaged-1.db')
+  await expect(startWorker('background', async () => {})).rejects.toThrow('malformed')
+  expect(workers).toEqual([])
+})
+
+test('finds the file again when the app ends right after it was moved', async () => {
+  // Nobody hears the answer any more.
+  place = () => new Promise(() => {})
+  void rescue()
+  expect(asked).toEqual([['db_aside', 'asked']])
+  // The next start leads back to this page, and Rust says the same place again, see db.rs.
+  expect(damage.now()).toBe('asked')
+  place = async () => '/data/flugpost-damaged-1.db'
+  void rescue()
+  await vi.waitFor(() => expect(workers).toEqual(['rescue']))
+  expect(damage.now()).toBe('/data/flugpost-damaged-1.db')
+  // From now on, it goes on with that file.
+  void rescue()
+  await vi.waitFor(() => expect(workers).toHaveLength(2))
+  expect(asked).toHaveLength(2)
+})

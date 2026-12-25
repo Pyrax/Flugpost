@@ -99,7 +99,7 @@ export async function articleItem(
 ): Promise<Item & { file: MarkdownFile }> {
   const { markdown, timeZone } = settings ?? (await readSettings(context.db, context.userId))
   const found = markdown.fullText
-    ? await wholeArticle(context, id)
+    ? await wholeArticle(context, id, false)
     : await articleCommands['articles.get'].run(context, { id })
   // The title belongs to the text.
   const isChoice = version && found.change?.content
@@ -166,7 +166,8 @@ export async function summaryItem(
   const summary = await getSummary(context, id)
   if (context.isForOthers) await assertAllOpen(context, summary.sources)
   const { title, topic, kind } = summary
-  const content = summary.model ? withoutAddresses(summary.content) : summary.content
+  // One without a model is a list of titles, and those can be by an AI as well.
+  const content = withoutAddresses(summary.content)
   const day = isoDay(summary.endsAt, timeZone)
   const tags = tagsOf(markdown.tags, ['summary'])
   const front = frontMatter({

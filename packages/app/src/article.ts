@@ -9,6 +9,7 @@ import {
 import { partsOf, teaserWords, withoutTitle } from '@flugpost/core/content/whole'
 import { useEffect, useMemo } from 'react'
 import { messageOf, patchArticles, queries, queryOf, useClient, useData, useMarks } from './data.ts'
+import { type Pairs, pairsFor } from './gallery.ts'
 import { t } from './language.ts'
 import { readsOriginal } from './original.ts'
 import { comicOf, withoutImage } from './photo.ts'
@@ -27,7 +28,7 @@ export function useReadOnOpen(id: string) {
     queries
       .ensureQueryData(queryOf(client, 'articles.get', { id }))
       .then((article) => {
-        if (!article.read) void marks.readStory(article)
+        if (!article.read) void marks.readStory(article, true, true)
       })
       .catch(() => {})
   }, [id])
@@ -114,7 +115,9 @@ export async function lookForEdits(client: Client, { id }: Article): Promise<voi
 const isMedia = (url: string) => /\/\/([\w-]+\.)*(youtube\.com|youtu\.be|vimeo\.com)\//.test(url)
 
 const read = (html: string, article: Article): Node[] => {
-  const nodes = withoutTitle(parseContent(html, article.url), article.title)
+  // Those that came inside of an email may stand in its text.
+  const mayShow = article.mail && (() => true)
+  const nodes = withoutTitle(parseContent(html, article.url, mayShow), article.title)
   const comic = isComic(article) ? comicOf(nodes) : undefined
   return comic ?? (article.imageUrl ? withoutImage(nodes, article.imageUrl) : nodes)
 }
@@ -136,15 +139,18 @@ interface Parts {
   start: Node[]
   rest: Node[]
   goesOn: boolean
+  pairs: Pairs
 }
 
 export function readParts(article: Article): Parts {
   const { teaser, content } = article
-  if (teaser === undefined) return { start: teaserOf(article), rest: [], goesOn: true }
-  const picture = isComic(article) ? read(teaser, article) : []
+  const isDrawn = isComic(article)
+  const pairs = pairsFor(article, isDrawn)
+  if (teaser === undefined) return { start: teaserOf(article), rest: [], goesOn: true, pairs }
+  const picture = isDrawn ? read(teaser, article) : []
   const words = teaserOf(article).slice(picture.length)
   const { start, rest, goesOn } = partsOf(article, words, read(content, article))
-  return { start: [...picture, ...start], rest, goesOn }
+  return { start: [...picture, ...start], rest, goesOn, pairs }
 }
 
 /** The text of an article in two parts, so that what someone has read stays where it is when the rest arrives. */
@@ -179,7 +185,7 @@ export async function readAloud(client: Client, article: Article): Promise<void>
   if (work || translateInto) wakeVoice()
   const text = t('Loading the article before reading aloud')
   const whole = (work && (await during(text, work, stop))) ?? article
-  const isReady = readsOriginal(id) || stop.signal.aborted
+  const isReady = readsOriginal(article) || stop.signal.aborted
   const shown = isReady ? whole : await translated(client, whole, stop)
   if (!stop.signal.aborted) await listenToArticle(shown)
 }

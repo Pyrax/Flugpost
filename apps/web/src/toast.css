@@ -93,8 +93,14 @@ body:has(.speech) .toasts {
   font-weight: 700;
 }
 @media (hover: hover) {
+  /* The accent would be too weak to read on a ground of its own color. */
   .toast-button:hover {
-    background: color-mix(in oklab, currentColor 12%, transparent);
+    background: color-mix(
+      in oklab,
+      var(--toast-hover, var(--toast-accent, var(--accent))) 12%,
+      transparent
+    );
+    color: inherit;
   }
 }
 /* How long there is still time to use the button. */
@@ -109,8 +115,9 @@ body:has(.speech) .toasts {
 [data-runs="false"] > .toast-time {
   display: none;
 }
-.toast:hover > .toast-time {
-  animation-play-state: paused;
+.toast[data-held="true"] > .toast-time {
+  /* Themes bring animations of their own, which would run on. */
+  animation-play-state: paused !important;
 }
 @keyframes run-out {
   to {

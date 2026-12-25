@@ -1,15 +1,17 @@
-import { checkArrival } from './address.ts'
-import { openCloud, SignedOutError } from './clouds/index.ts'
+import { LimitError, openCloud, SignedOutError } from './clouds/index.ts'
 import { type SharedFile, type SharedFolder, wholeFile } from './clouds/types.ts'
 import { webdavFolder } from './clouds/webdav.ts'
 import { type Context, UserError } from './context.ts'
 import { chunk } from './db.ts'
-import { hashId, newId } from './id.ts'
+import { tellExtras } from './extras.ts'
+import { hashId } from './id.ts'
+import { nextMoment } from './moments.ts'
 import { about, monthsOf, printOfMonth } from './months.ts'
 import { applyMutes } from './muting.ts'
-import { isHeldUp, isWebPage, signInFirst } from './online.ts'
+import { isHeldUp, signInFirst } from './online.ts'
 import { isEmpty, isLongAgo, lately, nameOf, namesOf, type Told, without } from './parts.ts'
 import {
+  deviceId,
   isResting,
   keep,
   type Place,
@@ -22,10 +24,12 @@ import {
   whoAnswers,
 } from './places.ts'
 import { markOldRead } from './readers.ts'
-import { readSettings, readValue, saveValue } from './settings.ts'
+import { askServer, type ServerPlace } from './server.ts'
+import { readSettings } from './settings.ts'
 import { checkSnapshot, readBookmarks, type Snapshot, sentDays, takeSnapshot } from './snapshot.ts'
 import { mergeSnapshot } from './sync.ts'
 import { firstTexts, type Kept, keptTexts, missingIn, partWith } from './texts.ts'
+import { noteThinker, otherThinker, ownThinker } from './thinkers.ts'
 
 export interface Round<Kind extends Place = Place> {
   context: Context
@@ -62,6 +66,7 @@ export async function exchange(round: Round): Promise<Progress> {
   const { context, place } = round
   const at = context.now()
   try {
+    await tellExtras(round.context)
     return {
       at,
       ...(place.kind === 'server'
@@ -82,6 +87,8 @@ interface Sent {
   kept?: Kept[]
   /** What the last answer had no room for. */
   texts?: string[]
+  /** The last one that the server has named. */
+  moment?: string
 }
 type Answer = Snapshot & {
   wanted?: string[]
@@ -89,11 +96,12 @@ type Answer = Snapshot & {
   more?: string[]
   /** Of bookmarks that came to the server lately. The device has them now and need not get them again. */
   names?: string[]
+  moment?: string
+  /** The server does not know the moment that the device has named. */
+  isRestored?: boolean
 }
 
-type ServerPlace = Extract<Place, { kind: 'server' }>
-
-type FilePlace = Exclude<Place, { kind: 'server' }>
+export type FilePlace = Exclude<Place, { kind: 'server' }>
 
 async function troubleOf(round: Round, error: unknown): Promise<Problem> {
   const { context, place, before, met } = round
@@ -128,21 +136,28 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
   const { context, place, before, isWanted, isAsked } = round
   const { db, userId } = context
   const now = context.now()
+  const thinker = await ownThinker(context)
   let isReached = false
+  let isRestored = false
   const tell = async (told?: Told): Promise<Told> => {
-    const recent = await takeSnapshot(db, userId, now, newHere(context, told))
+    let moment = told?.moment
+    const recent = sinceArrival(place, await takeSnapshot(db, userId, now, newHere(context, told)))
     const names = new Set([...(told?.names ?? []), ...namesOf(recent)])
     const ask = async (input: Sent) => {
-      const text = read(await askServer(context, place, input))
+      const sent = { ...input, data: { ...input.data, thinker }, moment }
+      const text = read(await askServer(context, place, 'exchange', sent, wholeFile))
       round.met = undefined
       const answer: Answer = check(text)
-      const { wanted, more = [], names: known = [] } = text as Partial<Answer>
-      if (await isWanted()) await bringIn(context, answer)
+      const { wanted, more = [], names: known = [], ...state } = text as Partial<Answer>
+      if (await isWanted()) await bringIn(context, sinceArrival(place, answer))
       isReached = true
+      // A restored server has to say so again each time, until it was told everything.
+      if (state.isRestored) isRestored = true
+      else moment = state.moment ?? moment
       // An older server always answers with everything.
       for (const name of answer.isPart ? namesOf(answer) : known) names.add(name)
       // Both have all of these by now, also when the next answer gets lost.
-      if (told) told.names = [...names]
+      if (told) Object.assign(told, { names: [...names], moment })
       return { answer, wanted, more }
     }
     /** What an answer had no room for comes with the next ones, so that a phone never has all texts in memory. */
@@ -162,7 +177,8 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
     }
     if (told) await sendPart(without(recent, told.names))
     else {
-      const data = await takeSnapshot(db, userId, now, { days: sentDays, bookmarks: 'none' })
+      const span = { days: sentDays, bookmarks: 'none' } as const
+      const data = sinceArrival(place, await takeSnapshot(db, userId, now, span))
       const kept = await keptTexts(context)
       const { wanted, bookmarks } = await send({ data, kept })
       const there = bookmarks.map(({ id }): Kept => [id, 2])
@@ -173,20 +189,30 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
         if (part.bookmarks.length > 0 && (await isWanted())) await sendPart(part, [])
       }
     }
-    return { at: told?.at ?? now, names: [...names] }
+    return { at: told?.at ?? now, names: [...names], moment }
   }
   // This also shows whether the server can be reached at all, before everything is collected for it.
   const told = before.told && (await tell(before.told))
-  if (told && !isLongAgo(told, now)) return { told, isReached }
+  if (told && !isRestored && !isLongAgo(told, now)) return { told, isReached }
   let { failed } = before
   if (isAsked || !isResting(before, now))
     try {
       return { told: await tell(), isReached }
     } catch (error) {
+      // Tomorrow it works again at once.
+      if (error instanceof LimitError) throw error
       failed = await failedNow(round, before, error, now)
     }
   return { told, failed, isReached, ...failed?.problem }
 }
+
+/** Leaves out which feeds were removed before this device came to the place, see `arrivedAt`. */
+const sinceArrival = <Data extends Snapshot>({ arrivedAt = 0 }: Place, data: Data): Data => ({
+  ...data,
+  feeds: data.feeds.map((feed) =>
+    (feed.removedAt ?? 0) > arrivedAt ? feed : { ...feed, removedAt: undefined },
+  ),
+})
 
 /** What the place may not know yet. A server passes on what came to it, and a device does not have to. */
 function newHere({ host, now }: Context, told: Told | undefined) {
@@ -212,7 +238,8 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   let { problem } = arrived
   const { told } = state
   const now = context.now()
-  const recent = await takeSnapshot(db, userId, now, newHere(context, told))
+  const thinker = await ownThinker(context)
+  const recent = sinceArrival(place, await takeSnapshot(db, userId, now, newHere(context, told)))
   // What came from the file of another device does not have to be in this one as well.
   const elsewhere = new Set([...(told?.names ?? []), ...names])
   for (const name of told?.own ?? []) elsewhere.delete(name)
@@ -235,15 +262,16 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   const waits = isDue && !isAsked && isResting(state, now)
   try {
     if (isDue && !waits) {
-      await writeAll(context, now, files, arrived, write)
-      state.told = { at: now, names: namesOf(recent) }
+      await writeAll(round, now, files, arrived, write)
+      state.told = { at: now, names: namesOf(recent), thinker }
       state.failed = undefined
       // All of it is in the others. An update that wants something gone from the storage must not leave it here.
       if (!told && files.some(({ name }) => name === own.small))
-        await write(own.small, without(recent, state.told.names))
-    } else if (told && !isEmpty(news)) {
-      await write(own.small, news)
+        await write(own.small, { ...without(recent, state.told.names), thinker })
+    } else if (told && hasNews(told, news, thinker)) {
+      await write(own.small, { ...news, thinker })
       told.own = namesOf(news)
+      told.thinker = thinker
     }
   } catch (error) {
     problem = error
@@ -260,6 +288,10 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   }
 }
 
+/** The others also have to hear when this device gets an AI, so that they take turns from then on. */
+const hasNews = (told: Told, news: Snapshot, thinker: string | undefined) =>
+  !isEmpty(news) || told.thinker !== thinker
+
 /** Whether it took something. When only the connection broke, files that came before show that it is the right place. */
 const wasReached = ({ told, seen }: Arrived['state'], written: Set<string>, problem: unknown) =>
   Boolean(told) ||
@@ -270,14 +302,14 @@ type Write = (name: string, data: Snapshot, print?: string) => Promise<void>
 
 /** The bookmarks go first, so that the large file never counts before they are there. */
 async function writeAll(
-  context: Context,
+  { context, place }: Round,
   now: number,
   files: SharedFile[],
   { own, state }: Pick<Arrived, 'own' | 'state'>,
   write: Write,
 ): Promise<void> {
   const span = { days: sentDays, bookmarks: 'brief' } as const
-  const whole = await takeSnapshot(context.db, context.userId, now, span)
+  const whole = sinceArrival(place, await takeSnapshot(context.db, context.userId, now, span))
   const old = files.flatMap(({ name }) => own.monthIn(name) ?? [])
   for (const month of await monthsOf(context, whole, old)) {
     const name = own.month(month.name)
@@ -286,14 +318,14 @@ async function writeAll(
     const data = await month.read()
     await write(name, data, printOfMonth(data))
   }
-  await write(own.large, { ...whole, bookmarks: [] })
+  await write(own.large, { ...whole, bookmarks: [], thinker: await ownThinker(context) })
 }
 
 type Arrived = NonNullable<Awaited<ReturnType<typeof readFiles>>>
 
 /** Takes over what other devices wrote. Undefined when the place is no longer in use. */
 async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: SharedFile[]) {
-  const { context, before, isWanted } = round
+  const { context, place, before, isWanted } = round
   const state = {
     told: before.told,
     prints: { ...before.prints },
@@ -348,7 +380,7 @@ async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: S
       else if (name === own.small && state.told) state.told.own = namesOf(snapshot)
       return
     }
-    await bringIn(context, snapshot)
+    await bringIn(context, sinceArrival(place, snapshot))
     // This database is a copy of another one, or an old one that came back. From now on, it has files of its own. The large
     // file shows that first. The print of a month may also differ because another version of the app made it.
     const isCopy = prints && !own.monthIn(name)
@@ -391,31 +423,8 @@ async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: S
   return { own, names, state, problem }
 }
 
-/** Without `seen`, the answer is everything of both. */
-async function askServer(
-  { http }: Context,
-  { url, token }: ServerPlace,
-  input: Sent,
-): Promise<string> {
-  const response = await http(`${url.replace(/\/+$/, '')}/api/call/sync.exchange`, {
-    method: 'POST',
-    own: true,
-    ...wholeFile,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify(input),
-  })
-  checkArrival(url, response)
-  if (response.status === 401)
-    throw new SignedOutError('The server does not accept the key of this device.')
-  if (!response.ok) throw new UserError(`The server answered with error ${response.status}.`)
-  if (isWebPage(response.text)) throw new UserError(noServer(url))
-  return response.text
-}
-
-export const noServer = (url: string) => `There is no Flugpost server at ${new URL(url).host}.`
-
 /** The folder where the devices meet, wherever it is. */
-async function openFolder(context: Context, place: FilePlace): Promise<SharedFolder> {
+export async function openFolder(context: Context, place: FilePlace): Promise<SharedFolder> {
   if (place.kind === 'folder') return localFolder(context, place)
   if (place.kind === 'webdav') return webdavFolder(context, place)
   return openCloud(context, place.kind, place.tokens, (tokens) =>
@@ -431,11 +440,7 @@ const isMonth = (name: string) => monthName.test(name)
 
 /** The names of the files of this device. `anew` gives it others. */
 async function ownFiles(context: Context, anew = false) {
-  let id = anew ? undefined : await readValue<string>(context.db, context.userId, 'device:id')
-  if (!id) {
-    id = newId(context.now())
-    await saveValue(context, 'device:id', id)
-  }
+  const id = await deviceId(context, anew)
   const [large, small] = [`flugpost-${id}.json`, `flugpost-${id}new.json`]
   const month = (name: string) => `flugpost-${id}${name}.json`
   /** Which month a file is for, when it is one of this device. */
@@ -457,30 +462,40 @@ export async function bringIn(
   restores = false,
 ): Promise<void> {
   const { db, userId, changed } = context
+  if (!restores) await noteThinker(context, snapshot.thinker)
   if (isEmpty(snapshot)) return
   // A feed that starts anew has not been visited, but may still have its articles.
   const filled = async () =>
     new Map(
       (
-        await db.all<{ id: string; folder: string | null }>(
-          `SELECT s.feed_id AS id, s.folder_id AS folder FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
-          WHERE s.user_id = ? AND s.deleted = 0 AND f.article_count > 0`,
+        await db.all<{ id: string; folder: string | null; addedAt: number; deleted: number }>(
+          `SELECT s.feed_id AS id, s.folder_id AS folder, s.added_at AS addedAt, s.deleted FROM subscriptions s
+          JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ? AND f.article_count > 0`,
           [userId],
         )
-      ).map(({ id, folder }) => [id, folder]),
+      ).map(({ id, ...row }) => [id, row]),
     )
   const known = await filled()
   const old = await readSettings(db, userId)
   const hasNews = await mergeSnapshot(context, snapshot, restores)
   const followed = await filled()
-  // Someone else on this server follows the feed for long, so its first visit is over.
+  // Someone else on this server follows the feed for long, so its first visit is over. Or it was followed again
+  // elsewhere, also without this device knowing that it was gone, and has its articles from before. Those of a feed that
+  // is gone count too, because someone may bring it back.
   if (hasNews)
-    for (const id of followed.keys()) if (!known.has(id)) await markOldRead(context, id, userId)
+    for (const [id, { addedAt, deleted }] of followed) {
+      const before = known.get(id)
+      if (before?.addedAt !== addedAt || before.deleted > deleted)
+        await markOldRead(context, id, userId)
+    }
   // Also without news, because the app may have been closed before this was done the last time.
   await applyMutes(context)
   if (!hasNews) return
   const { order, mergeStories } = await readSettings(db, userId)
-  const isMoved = [...known].some(([id, folder]) => followed.get(id) !== folder)
+  const isMoved = [...known].some(([id, { folder, deleted }]) => {
+    const there = followed.get(id)
+    return !deleted && (there?.deleted || there?.folder !== folder)
+  })
   if (isMoved || order !== old.order || mergeStories !== old.mergeStories) changed('lists')
   // What comes back is no recent change, so the other devices only learn of it when they are told everything.
   if (restores)
@@ -523,12 +538,24 @@ function localFolder(
 export async function receive(
   context: Context,
   data: unknown,
-  { seen, kept, texts }: Omit<Sent, 'data'>,
+  { moment, ...how }: Omit<Sent, 'data'>,
 ): Promise<Answer> {
-  const { db, userId } = context
   const problem = 'This device uses another version of Flugpost. Update both.'
   const sent = checkSnapshot(data, problem)
   await bringIn(context, sent)
+  await tellExtras(context)
+  const answer = await answerTo(context, sent, how)
+  // Last, so that a backup with this moment in it also has all that came by then.
+  const named = await nextMoment(context, moment, !isEmpty(sent) || !isEmpty(answer))
+  return { ...answer, thinker: await otherThinker(context, sent.thinker), ...named }
+}
+
+async function answerTo(
+  context: Context,
+  sent: Snapshot,
+  { seen, kept, texts }: Omit<Sent, 'data' | 'moment'>,
+): Promise<Answer> {
+  const { db, userId } = context
   const now = context.now()
   if (texts) return { ...about([], sent), savedAt: now, ...(await firstTexts(context, texts)) }
   if (seen) {

@@ -17,6 +17,7 @@ import { createHubs, type Hubs } from './hubs.ts'
 import { createMailer } from './mail.ts'
 import { createPush } from './push.ts'
 import { resetLink } from './reset.ts'
+import { answerStop } from './stopped.ts'
 
 /**
  * Flugpost in a Cloudflare account. One object holds the database and the engine, so everything works
@@ -56,7 +57,16 @@ const openMail: Host['openMail'] = async ({ host: hostname, port }) => {
 
 export default {
   // Files of the web app are served before this runs, see wrangler.jsonc.
-  fetch: (request: Request, env: Env) => env.FLUGPOST.getByName('main').fetch(request),
+  async fetch(request: Request, env: Env): Promise<Response> {
+    try {
+      return await env.FLUGPOST.getByName('main').fetch(request)
+    } catch (error) {
+      // After the last row that the free plan reads on a day, the object cannot even start.
+      const answer = answerStop(error)
+      if (!answer) throw error
+      return answer
+    }
+  },
 }
 
 export class Flugpost extends DurableObject<Env> {

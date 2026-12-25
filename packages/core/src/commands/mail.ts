@@ -21,6 +21,7 @@ import { domainOf, type MailServer, providerOf, serversOf } from '../mail/server
 import { atFirst, lookBack, looksAt, stillFits } from '../mail/visit.ts'
 import { folderName } from '../mail/words.ts'
 import { removals } from '../prune.ts'
+import { isReachable } from '../readers.ts'
 import { changeFeed, type FeedRow } from '../refresh.ts'
 
 /** All of this is for the person alone: no AI, plugin or script can connect a mailbox or look into one. */
@@ -320,6 +321,20 @@ const without = (table: string, userId: string, feedId: string) => ({
   params: [userId, `${feedId}-%`],
 })
 
+const pictures = command({
+  summary: 'Get the pictures that came inside of an email, by their numbers in its text',
+  effect: 'read',
+  access: 'person',
+  input: z.object({ id: z.string() }),
+  async run({ db, userId }, { id }): Promise<Record<string, string>> {
+    const rows = await db.all<{ number: number; src: string }>(
+      `SELECT p.number, p.src FROM articles a JOIN mail_pictures p ON p.article_id = a.id WHERE a.id = ? AND ${isReachable}`,
+      [id, userId, userId],
+    )
+    return Object.fromEntries(rows.map(({ number, src }) => [`cid:${number}`, src]))
+  },
+})
+
 const disconnect = command({
   summary:
     'Disconnect a mailbox. Forgets its password, its feeds and their emails, except for those with a bookmark or note.',
@@ -363,5 +378,6 @@ export const mailCommands = {
   'mail.folders': folders,
   'mail.look': look,
   'mail.follow': follow,
+  'mail.pictures': pictures,
   'mail.disconnect': disconnect,
 }

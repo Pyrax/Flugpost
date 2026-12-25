@@ -11,6 +11,7 @@ import { hostOf } from '../feed/parse.ts'
 import { fieldsOf, isRecord } from '../fields.ts'
 import { assertAllOpen } from '../mail/privacy.ts'
 import { isReachable } from '../readers.ts'
+import { inParts } from './reading.ts'
 
 export type Registry = Record<string, Command>
 type Feeds = { feeds: Feed[]; aside: Feed[]; folders: Folder[] }
@@ -35,7 +36,9 @@ export const commandsForAi = (registry: Registry) =>
 
 /** The same for the assistant. A question cannot show a whole file, so it adds feeds by their addresses. */
 export const chatCommands = (registry: Registry) =>
-  commandsForAi(registry).filter(([name]) => name !== 'feeds.import')
+  commandsForAi(registry)
+    .filter(([name]) => name !== 'feeds.import')
+    .map(([name, command]): [string, Command] => [name, inParts(name, command)])
 
 export const commandOf = (registry: Registry, name: string): Command | undefined =>
   new Map(chatCommands(registry)).get(name)

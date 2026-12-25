@@ -121,6 +121,27 @@ test('the assistant changes settings and folders only after a yes', async ({ pag
   await expect(page.getByRole('heading', { name: 'Computers' })).toBeVisible()
 })
 
+test('undoes a change of the assistant after a start, below a question that waits', async ({
+  page,
+}) => {
+  await page.goto('/#/chat')
+  await page.getByRole('textbox').fill('Make the app dark')
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Yes, do it' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark')
+  const undo = page.getByRole('button', { name: 'Undo: Changed your settings' })
+  await expect(undo).toBeVisible()
+  await page.getByRole('textbox').fill('And now')
+  await page.reload()
+  await expect(page.getByRole('textbox')).toHaveValue('And now')
+  await expect(page.getByRole('heading', { name: 'Make the app dark' })).toBeVisible()
+  await undo.click()
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'light')
+  // Whoever uses the keyboard goes on from there.
+  await expect(page.getByText('Changed your settings (undone)')).toBeVisible()
+  await expect(page.locator('li:focus')).toContainText('undone')
+})
+
 test('no word of an answer moves while the assistant writes on', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   await page.goto('/#/chat')
@@ -342,6 +363,45 @@ test('stays in the settings when the AI goes away beside the assistant', async (
   await expect(page.locator('#main').getByRole('button', connect)).toBeFocused()
 })
 
+test('says at a plugin what went wrong in it, until it works again', async ({ page }) => {
+  const plugin = {
+    ...{ flugpost: 1, id: 'wind', name: 'Wind', version: '1' },
+    hooks: { page: { title: 'Wind' } },
+    // It keeps something the first time, and then works.
+    code: `flugpost.on('page', async () => {
+      const { kept } = flugpost
+      await flugpost.keep('again')
+      if (!kept) throw new Error('No wind today')
+      flugpost.show('A light breeze')
+    })`,
+  }
+  await page.goto('/#/settings/plugins')
+  const choosing = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'From files' }).click()
+  const file = { name: 'wind.json', mimeType: 'application/json' }
+  await (await choosing).setFiles({ ...file, buffer: Buffer.from(JSON.stringify(plugin)) })
+  await page.getByRole('button', { name: 'Install' }).click()
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(page.getByText('Wind: No wind today')).toBeVisible()
+  await page.goto('/#/settings/plugins')
+  const problem = page.getByText(/^Did not work .*: No wind today$/)
+  await expect(problem).toBeVisible()
+  await page.goto('/#/plugin/wind')
+  await expect(page.frameLocator('iframe').getByText('A light breeze')).toBeVisible()
+  await page.goto('/#/settings/plugins')
+  await expect(page.getByRole('switch', { name: 'Wind' })).toBeVisible()
+  await expect(problem).toBeHidden()
+
+  // What an app leaves behind that code without an end has stopped. The next one switches the plugin off by itself.
+  const busy = JSON.stringify({ id: 'wind', place: 'page' })
+  await page.evaluate((busy) => localStorage.setItem('flugpost:plugin-busy', busy), busy)
+  const next = await page.context().newPage()
+  await next.goto('/#/settings/plugins')
+  await expect(next.getByText('Wind got stuck, so it is switched off.')).toBeVisible()
+  await expect(next.getByRole('switch', { name: 'Wind' })).not.toBeChecked()
+  await expect(next.getByText(/^Did not work .*: It got stuck/)).toBeVisible()
+})
+
 test('a screen reader goes on in the page that was opened', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   // The line of a feed that goes takes the focus with it, so the next one gets it.
@@ -350,11 +410,16 @@ test('a screen reader goes on in the page that was opened', async ({ page }) => 
   await page.getByRole('menuitem', { name: 'Unsubscribe' }).press('Enter')
   await expect(page.getByRole('button', { name: 'Options for Tech' })).toBeFocused()
   await page.goto('/#/settings')
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeFocused()
   const link = page.getByRole('link', { name: 'Muting and filters' })
   // It leaves with its page, and the focus with it.
   await link.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { level: 1, name: 'Muting and filters' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Muting and filters' })).toBeFocused()
+  await expect(page).toHaveTitle('Muting and filters · Settings · Flugpost')
+  await page.goBack()
+  await expect(link).toBeFocused()
+  await page.goto('/#/feeds')
   await expect(page.getByRole('main')).toBeFocused()
   // It reads a link as a whole, so the link has to tell the language of its title.
   await page.goto('/#/home')
@@ -838,7 +903,12 @@ test.describe('with a finger', () => {
     await page.getByText('Archive', { exact: true }).tap()
     await page.goto('/#/home')
     const bar = page.getByRole('slider', { name: 'Go back in time' })
-    await (await fingerOn(page, bar)).swipe(10, -200)
+    const finger = await fingerOn(page, bar)
+    await finger.down()
+    await finger.slide(10, -200)
+    // A finger that leaves at once can throw the page on, away from below the next one.
+    await page.waitForTimeout(150)
+    await finger.up()
     await expect
       .poll(() => page.locator('.home').evaluate((box) => box.scrollTop))
       .toBeGreaterThan(50)
@@ -1160,5 +1230,16 @@ test.describe('with a finger', () => {
     // The code scrolls in its own box, and nothing around it does.
     expect(await page.locator('.reader pre').evaluate(isTooWide)).toBe(true)
     expect(await page.locator('.reader').evaluate(isTooWide)).toBe(false)
+
+    // A picture that came inside of an email leads to a file. A tap shows the picture, and asks for no file.
+    const asked: string[] = []
+    page.on('request', (request) => asked.push(request.url()))
+    await page.locator('.reader .prose').evaluate((text) => {
+      const gif = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
+      text.innerHTML = `<a href="https://t.example/x.png"><img src="${gif}" width="200" height="200"></a>`
+    })
+    await page.locator('.reader .prose img').tap()
+    await expect(page.locator('dialog.large img')).toBeVisible()
+    expect(asked.filter((url) => url.includes('t.example'))).toEqual([])
   })
 })
