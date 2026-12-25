@@ -53,6 +53,10 @@ describe('the door of the server', () => {
     expect(first.headers.get('set-cookie')).toMatch(/HttpOnly.*SameSite=Lax/)
     expect((await post('/api/setup', { name: 'Eve', password, code: 'ABCD1234' })).status).toBe(403)
 
+    const other = await open()
+    const both = ['Ada', 'Eve'].map((name) => other.post('/api/setup', { name, password }))
+    expect((await Promise.all(both)).map(({ status }) => status).sort()).toEqual([200, 403])
+
     const me = await post('/api/call/accounts.me', {}, cookieOf(first))
     expect(await me.json()).toMatchObject({ name: 'Ada', role: 'owner', host: 'server' })
     expect((await post('/api/call/accounts.me', {})).status).toBe(401)

@@ -11,6 +11,7 @@ import {
   endSession,
   hasPassword,
   hasUsers,
+  isOccupied,
   login,
   pairDevice,
   readSession,
@@ -140,11 +141,11 @@ function addDoor(app: Hono<Env>, { engine: { system }, setupCode, addressOf }: A
   app.post('/api/setup', async (c) => {
     const { passed } = guard(c, 'setup')
     const { name, password, code } = await fields(c)
-    if (await hasUsers(system)) throw new UserError('This server already has an account.', 403)
+    if (await hasUsers(system)) throw isOccupied()
     if (setupCode && code.trim().toUpperCase() !== setupCode.toUpperCase())
       throw new UserError('This is not the code from the log of the server.', 403)
     passed()
-    return signIn(c, await createUser(system, { name, password, role: 'owner' }))
+    return signIn(c, await createUser(system, { name, password, role: 'owner', isFirst: true }))
   })
   app.post('/api/login', async (c) => {
     const { name, password } = await fields(c)
