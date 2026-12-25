@@ -355,6 +355,7 @@
   &:not([data-picture="false"]) .toast {
     --toast-accent: var(--on-scene-accent);
     --toast-edge: rgb(255 255 255 / 0.24);
+    --toast-hover: #000;
     --alert: #ffb4a6;
     background:
       linear-gradient(100deg, var(--scrim) 25%, color-mix(in oklab, var(--scrim) 60%, transparent)),
