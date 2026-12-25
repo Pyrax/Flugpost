@@ -35,11 +35,14 @@ function LoadedPicture({
   const [asked, setAsked] = useState(0)
   // Once it is there, the button stays until the picture can take its place, so nothing moves twice.
   const [hasButton, setHasButton] = useState(false)
+  /** It began to load by itself and failed. Its button is only a line, because it may not exist any more. */
+  const [isLost, setLost] = useState(false)
   const mayLoad = when === 'now' || asked > 0
+  // An icon between words is not worth a button.
+  const isIcon = Number(width) <= 48 && Number(height) <= 48
   if (!when && !isHere) return null
   if (!mayLoad && !isHere) {
-    // An icon between words is not worth a button.
-    if (Number(width) <= 48 && Number(height) <= 48) return alt
+    if (isIcon) return alt
     if (!hasButton) setHasButton(true)
   }
 
@@ -77,7 +80,7 @@ function LoadedPicture({
           aria-busy={asked > 0}
           // It keeps the room of the picture, but text alone needs none, and in a small one no word would fit.
           style={
-            when !== 'never' && Number(width) >= 120 && height
+            when !== 'never' && !isLost && Number(width) >= 120 && height
               ? { width: '100%', maxWidth: `${width}px`, aspectRatio: `${width} / ${height}` }
               : undefined
           }
@@ -104,6 +107,9 @@ function LoadedPicture({
             setBroken(true)
             setHere(false)
             setAsked(0)
+            if (hasButton || isIcon) return
+            setHasButton(true)
+            setLost(true)
           }}
         />
       )}

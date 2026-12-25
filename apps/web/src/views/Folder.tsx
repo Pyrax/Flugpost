@@ -9,6 +9,7 @@ import type { AiChoices, Feed, Folder } from '@flugpost/core'
 import { CheckCheck, Ellipsis, House, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { leavePage, navigate } from '../app/router.ts'
+import { Choices } from '../ui/Choices.tsx'
 import {
   Button,
   Checkbox,
@@ -228,9 +229,9 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
       <Field label={t('Name')} maxLength={80} {...name} />
       {data && data.feeds.length > 0 && (
         <fieldset className="min-w-0">
-          <legend className="mb-2 font-semibold text-[0.9375rem]">{t('Feeds in it')}</legend>
-          <div className="choices">
-            {data.feeds.toSorted(byPlace).map((feed) => (
+          <legend className="font-semibold text-[0.9375rem]">{t('Feeds in it')}</legend>
+          <Choices items={data.feeds.toSorted(byPlace)} nameOf={({ title }) => title}>
+            {(feed) => (
               <Checkbox
                 key={feed.id}
                 checked={feed.folderId === folder.id}
@@ -243,8 +244,8 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
                   </span>
                 )}
               </Checkbox>
-            ))}
-          </div>
+            )}
+          </Choices>
         </fieldset>
       )}
       <div>

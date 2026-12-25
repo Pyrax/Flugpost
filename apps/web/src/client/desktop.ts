@@ -72,7 +72,10 @@ async function startEngine(): Promise<Client> {
       await followTimeZone(client).catch(report)
       await work(isShort)
     })
-  await listen('tick', () => void (isAsleep() || work()))
+  const onTick = () => void (isAsleep() || work())
+  await listen('tick', onTick)
+  // A new connection may need a moment, and nobody should wait a minute for the news after a tunnel.
+  addEventListener('online', () => setTimeout(onTick, 1000))
   await listen('refresh', () => void client.call('feeds.refresh', {}).catch(() => {}))
   // What happened before this page was there is in what it loads anyway.
   takeChanges()
