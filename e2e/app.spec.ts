@@ -761,7 +761,12 @@ test.describe('with a finger', () => {
     await page.getByText('Archive', { exact: true }).tap()
     await page.goto('/#/home')
     const bar = page.getByRole('slider', { name: 'Go back in time' })
-    await (await fingerOn(page, bar)).swipe(10, -200)
+    const finger = await fingerOn(page, bar)
+    await finger.down()
+    await finger.slide(10, -200)
+    // A finger that leaves at once can throw the page on, away from below the next one.
+    await page.waitForTimeout(150)
+    await finger.up()
     await expect
       .poll(() => page.locator('.home').evaluate((box) => box.scrollTop))
       .toBeGreaterThan(50)
