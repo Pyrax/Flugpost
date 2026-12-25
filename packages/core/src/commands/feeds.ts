@@ -14,8 +14,10 @@ import {
   isEmail,
   nothingAt,
 } from '../feed/discover.ts'
+import { everyday } from '../feed/everyday.ts'
 import { isGone, tooFast } from '../feed/health.ts'
 import { sourceOfShort } from '../feed/sources.ts'
+import type { CatalogFeed } from '../feed/topics.ts'
 import { type Choice, readChoice } from '../mail/choice.ts'
 import { movingMarks, type Replacing, replacingKey } from '../moving.ts'
 import { applyMutes } from '../muting.ts'
@@ -156,7 +158,10 @@ const find = command({
         const feeds = catalog.filter(({ title }) =>
           words.every((word) => title.toLowerCase().includes(word)),
         )
-        if (feeds.length > 0)
+        // Many everyday ones are a part of an outlet, and someone who types "FAZ" does not mean "FAZ Reise".
+        const isMeant = (feed: CatalogFeed) =>
+          !everyday.includes(feed) || feed.title.toLowerCase() === words.join(' ')
+        if (feeds.some(isMeant))
           return { feeds: feeds.slice(0, 8).map((feed) => ({ ...feed, description: feed.about })) }
         throw new UserError(
           isEmail(url) ? nothingAt(url) : `Flugpost does not know this name. ${howToAdd}`,

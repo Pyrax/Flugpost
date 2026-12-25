@@ -39,11 +39,18 @@ const partsOf = (nodes: Node[]) =>
 const addressIn = (node: Node): string | undefined =>
   typeof node === 'string' ? undefined : (node.href ?? node.children.map(addressIn).find(Boolean))
 
-const linkCalled = (name: RegExp, nodes: Node[]) =>
-  partsOf(nodes.slice(-lastFew))
-    .filter((node) => name.test(nameOf(node)))
-    .map((node) => safeUrl(addressIn(node)))
-    .find(Boolean)
+const linksCalled = (name: RegExp, nodes: Node[]) => [
+  ...new Set(
+    partsOf(nodes.slice(-lastFew))
+      .filter((node) => name.test(nameOf(node)))
+      .flatMap((node) => safeUrl(addressIn(node)) ?? []),
+  ),
+]
+
+interface Ways {
+  url?: string
+  discussion?: string
+}
 
 /**
  * Where an article is, and where people discuss it when that is another page. `named` is what the feed gives as the
@@ -53,14 +60,26 @@ export function waysOf(
   url: string | undefined,
   named: string | null | undefined,
   nodes: Node[],
-): { url?: string; discussion?: string } {
+): Ways {
   // Reddit links to its own page and has the article only in the text. Its pictures and films belong to that page.
-  const elsewhere = communityOf(url) && linkCalled(/^\[link\]$/, nodes)
+  // Its link comes last, below what the author wrote.
+  const elsewhere = communityOf(url) && linksCalled(/^\[link\]$/, nodes).at(-1)
   if (elsewhere && !/^https?:\/\/(?:[\w-]+\.)*(?:reddit\.com|redd\.it)\//.test(elsewhere))
     return { url: elsewhere, discussion: url }
-  const discussion = safeUrl(named) ?? linkCalled(toComments, nodes)
+  // A list of several articles has such a link for each of them, and none is about the whole.
+  const [linked, another] = linksCalled(toComments, nodes)
+  const discussion = safeUrl(named) ?? (another ? undefined : linked)
   return { url, discussion: isOwnPage(discussion, url) ? undefined : discussion }
 }
+
+/**
+ * Reddit writes links to its other pages without their host. When the post is about an article elsewhere, `url` is no
+ * longer its address, and they would lead to the website of that article.
+ */
+export const withHost = (html: string, url: string | null | undefined, { discussion }: Ways) =>
+  url && discussion === url
+    ? html.replace(/(?<=\shref=")\/(?!\/)/g, `${new URL(url).origin}/`)
+    : html
 
 /** A text without the lines that only lead where the links beside it lead, and without the numbers that come with them. */
 export function withoutWays(nodes: Node[], ways: (string | null)[]): Node[] {

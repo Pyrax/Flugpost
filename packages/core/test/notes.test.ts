@@ -190,6 +190,14 @@ test('what an older version sends takes the place of a note only when it seems t
   )
   expect(text(newer('Read the book', 1), older('Read the long book', 2))).toBe('Read the long book')
   expect(text(newer('Read the book, then ask Anna', 1), older('Ask Anna', 2))).toBe('Ask Anna')
+  // Without spaces, and without any word.
+  for (const [before, after] of [
+    ['東京へ行く', '東京へ行く予定'],
+    ['⭐⭐⭐⭐', '⭐⭐⭐'],
+  ] as const)
+    expect(text(newer(before, 1), older(after, 2))).toBe(after)
+  const [later, errand] = ['あとで読む', 'あとで買い物に行くつもりです。それから母に電話する']
+  expect(text(newer(later, 1), older(errand, 2))).toBe(`${later}\n\n${errand}`)
   // Two from before the update, of which nobody knows which is the later one.
   expect(text(older('One', 1), older('Two', 1)).split('\n\n').sort()).toEqual(['One', 'Two'])
 })
