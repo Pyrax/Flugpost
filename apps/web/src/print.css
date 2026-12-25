@@ -18,6 +18,7 @@
     --accent: #111 !important;
     --ai: #555 !important;
     --on-scene: #111 !important;
+    --on-scene-muted: #555 !important;
     --alert: #111 !important;
   }
   *,
@@ -138,6 +139,10 @@
   .story * {
     background: none !important;
     color: var(--ink) !important;
+  }
+  .story-lead .story-text {
+    --fade: 1rem !important;
+    background: #fff !important;
   }
   .pane-head {
     padding: 0 !important;
