@@ -292,6 +292,20 @@ test('tells the assistant times as the person sees them, and what undoes a chang
   expect(JSON.parse(heard())).toEqual({ bookmarkedAt: saved.bookmarkedAt })
 })
 
+test('shows the assistant every service that can be connected, and says when there is nothing', async () => {
+  const { client, replies, bodies, ask } = await withAssistant(['Alpha'])
+  const heard = () => bodies.at(-1).messages.at(-1).content as string
+  const { connectors } = await client.call('connections.catalog', {})
+  replies.push([['connections.catalog', {}]], 'All of these.')
+  await ask()
+  const known = (JSON.parse(heard()) as { name: string }[]).map(({ name }) => name)
+  expect(known).toEqual(connectors.map(({ name }) => name))
+
+  replies.push([['summaries.teaser', {}]], 'None yet.')
+  await ask()
+  expect(heard()).toBe('There is none.')
+})
+
 test('shows the assistant every feed of someone who has hundreds', async () => {
   let seen = ''
   const { client, replies, ask } = await withAssistant(['Alpha'], [['feeds.list', {}]], (body) => {

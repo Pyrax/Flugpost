@@ -2,6 +2,7 @@ import type { Article } from '../commands/articles.ts'
 import type { Feed } from '../commands/feeds.ts'
 import { type Folder, isSameName } from '../commands/folders.ts'
 import type { Versions } from '../commands/whole.ts'
+import type { Connector } from '../connectors/types.ts'
 import { toMarkdown } from '../content/markdown.ts'
 import { parseContent } from '../content/nodes.ts'
 import { shownText } from '../content/whole.ts'
@@ -10,12 +11,7 @@ import { hostOf } from '../feed/parse.ts'
 import { readSettings } from '../settings.ts'
 
 /** Long lists only say what is true. Everywhere else, leaving it out would hide that something is off. */
-const manyRows = new Set([
-  'articles.list',
-  'articles.top',
-  'connections.catalog',
-  'discover.browse',
-])
+const manyRows = new Set(['articles.list', 'articles.top', 'discover.browse'])
 
 /** The beginning of an article. Without a word about the rest, the assistant would take it for the whole one. */
 function beginningOf(text: string, room: number): string {
@@ -40,6 +36,7 @@ export async function clockOf({ db, userId }: Context): Promise<Clock> {
 /** Articles come as Markdown, and long lists lose what the assistant does not need. */
 export function shorten(name: string, result: unknown, clock: Clock): string {
   if (result === undefined) return 'Done.'
+  if (result === null) return 'There is none.'
   // The time in here goes back as it is, to undo this or to go on from there.
   if (name === 'articles.mark' || name === 'markdown.changes')
     return cutAt(JSON.stringify(result), 24_000)
@@ -62,6 +59,7 @@ export function shorten(name: string, result: unknown, clock: Clock): string {
     const { ids, at } = result as { ids: string[]; at: number }
     return JSON.stringify({ count: ids.length, at })
   }
+  if (name === 'connections.catalog') return JSON.stringify(servicesOf(result as Catalog))
   const text = JSON.stringify(
     name === 'feeds.list' ? inRows(result as FeedList, clock) : result,
     (key, value) =>
@@ -104,6 +102,18 @@ function versionsText({ versions, knownAt }: Versions, clock: Clock): string {
     ...(!isWhole && { note: 'These are the texts of the feed, which may be only the beginning.' }),
   })
 }
+
+type Catalog = { connectors: Pick<Connector, 'name' | 'group' | 'help' | 'fields' | 'takes'>[] }
+
+/** All services that can be connected. With everything about their fields, there would be room for half of them. */
+const servicesOf = ({ connectors }: Catalog) =>
+  connectors.map(({ name, group, help, fields, takes }) => ({
+    name,
+    group,
+    help,
+    needs: fields.map(({ label, optional }) => (optional ? `${label} (optional)` : label)).join(),
+    takes: takes?.join(),
+  }))
 
 type FeedList = { feeds: Feed[]; aside: Feed[]; folders: Folder[]; unread: number }
 
