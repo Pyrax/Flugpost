@@ -93,6 +93,7 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
   const { context, place, before, isWanted, isAsked } = round
   const { db, userId } = context
   const now = context.now()
+  let isReached = false
   const tell = async (told?: Told): Promise<Told> => {
     const recent = await takeSnapshot(db, userId, now, newHere(context, told))
     const names = new Set([...(told?.names ?? []), ...namesOf(recent)])
@@ -102,6 +103,7 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
       const text = read(await askServer(context, place, { ...input, ...(seen && { seen }) }))
       const answer = check(text)
       if (await isWanted()) await bringIn(context, answer)
+      isReached = true
       // An older server always answers with everything.
       if (answer.isPart) for (const name of namesOf(answer)) names.add(name)
       return { ...answer, wanted: (text as Partial<Answer>).wanted }
@@ -122,15 +124,15 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
   }
   // This also shows whether the server can be reached at all, before everything is collected for it.
   const told = before.told && (await tell(before.told))
-  if (told && !isLongAgo(told, now)) return { told }
+  if (told && !isLongAgo(told, now)) return { told, isReached }
   let { failed } = before
   if (isAsked || !isResting(before, now))
     try {
-      return { told: await tell() }
+      return { told: await tell(), isReached }
     } catch (error) {
       failed = failedNow(place, before, error, now)
     }
-  return { told, failed, ...failed?.problem }
+  return { told, failed, isReached, ...failed?.problem }
 }
 
 /** What the place may not know yet. A server passes on what came to it, and a device does not have to. */
@@ -197,8 +199,18 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   const sent = written.size > 0 ? await folder.list().catch(() => []) : []
   for (const { id, name, version } of sent)
     if (version && written.has(name)) state.seen[id] = version
-  return { ...state, ...(problem ? problemOf(place, problem) : waits && state.failed?.problem) }
+  return {
+    ...state,
+    isReached: wasReached(state, written, problem),
+    ...(problem ? problemOf(place, problem) : waits && state.failed?.problem),
+  }
 }
+
+/** Whether it took something. When only the connection broke, files that came before show that it is the right place. */
+const wasReached = ({ told, seen }: Arrived['state'], written: Set<string>, problem: unknown) =>
+  Boolean(told) ||
+  written.size > 0 ||
+  (!(problem instanceof UserError) && Object.keys(seen).length > 0)
 
 type Write = (name: string, data: Snapshot, print?: string) => Promise<void>
 

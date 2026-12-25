@@ -19,10 +19,14 @@ import { inTurn } from './turns.ts'
 
 const openKey = 'secret:sync-open'
 
-/** The new place counts as soon as a first round worked there. Until then the old one stays. */
+/**
+ * The new place counts as soon as it was reached. Until then the old one stays. A first round can take hundreds of
+ * requests, and what got lost on the way comes with the next one. Settings say so until then.
+ */
 export async function connect(context: Context, place: Place): Promise<SyncState> {
   const progress = await exchange({ context, place, before: { at: 0 }, isWanted: async () => true })
-  if (progress.error) throw new (progress.signedOut ? SignedOutError : UserError)(progress.error)
+  const { error, signedOut, isReached } = progress
+  if (error && (signedOut || !isReached)) throw new (signedOut ? SignedOutError : UserError)(error)
   await writePlace(context, place, progress)
   return syncState(context)
 }

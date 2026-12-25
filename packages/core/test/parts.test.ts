@@ -453,6 +453,31 @@ test('what two devices change at the same time stays in the files', async () => 
   expect(marks.some(([article, isRead, at]) => article === id && isRead && at)).toBe(true)
 })
 
+test('a new storage counts when the connection breaks on the way, and the next round goes on from there', async () => {
+  const { storage, laptop, phone, network, titles } = await withMonths()
+  await laptop.client.call('sync.connect', place)
+  network.end = () => Promise.reject(new TypeError('fetch failed'))
+  const { client, pass } = await phone()
+  // Nothing says yet that this is the right place.
+  network.left = 1
+  await expect(client.call('sync.connect', place)).rejects.toThrow('could not be reached')
+  expect((await client.call('sync.state', {})).kind).toBeUndefined()
+  network.left = 9
+  expect((await client.call('sync.connect', place)).error).toContain('could not be reached')
+  network.left = Number.POSITIVE_INFINITY
+  const before = storage.log.length
+  pass(5)
+  expect((await client.call('sync.now', {})).error).toBeUndefined()
+  // The laptop has 13 files, and 8 of them had arrived.
+  expect(storage.log.slice(before).filter((line) => line.startsWith('GET'))).toHaveLength(5)
+  expect((await client.call('data.export', {})).bookmarks).toHaveLength(titles.length)
+
+  // A place that only shows its files is of no use.
+  const other = await setup({}, { kind: 'phone' }, storage.http)
+  storage.trouble = { status: 403, text: '', method: 'PUT' }
+  await expect(other.client.call('sync.connect', place)).rejects.toThrow('may not write')
+})
+
 /** A server and devices that sync with it. `older` is one that only knows how to answer with everything. */
 async function withServer(older = false, serverPages = pages) {
   const server = await setup(serverPages)
