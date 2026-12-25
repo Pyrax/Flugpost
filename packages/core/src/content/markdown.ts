@@ -23,7 +23,9 @@ const mayStayOpen = new Set('p li dt dd tr td th thead tbody tfoot caption optio
  */
 function wordsIn(markdown: string): (html: string, isInSentence?: boolean) => boolean {
   // An example in code closes nothing outside of it. To look for the end of an endless mark would take as long.
-  const ends = markdown.matchAll(/(?<![`~])(`{1,50}|~{3,50})(?![`~])[\s\S]*?\1|<\/([a-z][\w-]*)/gi)
+  const ends = markdown.matchAll(
+    /((?<!`)`{1,50}(?!`)|(?<!~)~{3,50}(?!~))[\s\S]*?\1|<\/([a-z][\w-]*)/gi,
+  )
   const closed = new Set(Array.from(ends, ([, , name = '']) => name.toLowerCase()))
   const hasComments = markdown.includes('-->')
   return (html, isInSentence = false) => {
@@ -44,7 +46,7 @@ export function withoutElements(markdown: string): string {
   return markdown
     .replace(boldOrCode, signsOutside)
     .replace(
-      /(?<![`~])(`{1,50}|~{3,50})(?![`~])[\s\S]*?\1|<(?=[a-z/!?])(?!https?:|mailto:)/gi,
+      /((?<!`)`{1,50}(?!`)|(?<!~)~{3,50}(?!~))[\s\S]*?\1|<(?=[a-z/!?])(?!https?:|mailto:)/gi,
       (found, code: string | undefined, at: number) =>
         code || !isWord(markdown.slice(at), true) ? found : '&lt;',
     )
@@ -62,7 +64,7 @@ const signsBehind = (text: string) => /(?<![\p{P}\p{S}])[\p{P}\p{S}]*$/u.exec(te
 
 /** Finds the same bold text as above. The end of one must not be taken for the beginning of the next. */
 const boldOrCode =
-  /(?<![`~])(`{1,50}|~{3,50})(?![`~])[\s\S]*?\1|(?<!\\)\*\*(?![\s*])((?:\\.|`[^`\n]*`|\*(?!\*)|[^*`\\\n])+?)(?<![\s\p{Ps}\p{Pi}])\*\*(?!\*)/gu
+  /((?<!`)`{1,50}(?!`)|(?<!~)~{3,50}(?!~))[\s\S]*?\1|(?<!\\)\*\*(?![\s*])((?:\\.|`[^`\n]*`|\*(?!\*)|[^*`\\\n])+?)(?<![\s\p{Ps}\p{Pi}])\*\*(?!\*)/gu
 
 function signsOutside(found: string, code: string, words: string, at: number, all: string): string {
   if (code) return found
@@ -117,13 +119,15 @@ export function fromMarkdown(markdown: string): Node[] {
 export function withoutAddresses(markdown: string): string {
   // A picture without a usable address is none in the app, but a website may complete one such as //a.example/b.png.
   let isChanged = /<[a-z!/?]|!\[|```|~~~|`\s*\$?=/i.test(markdown)
+  // An address that says where it leads stays as it is. To write the text anew would break its formulas.
+  const hasNamedLinks = /\][(:]/.test(markdown)
   const clean = (nodes: Node[]): Node[] =>
     nodes.flatMap((node) => {
       if (typeof node === 'string') return [node]
       const { tag, children } = node
       const isLink = tag === 'a'
       const isFile = /^(img|video|audio|embed)$/.test(tag)
-      isChanged ||= isLink || isFile
+      isChanged ||= isFile || (isLink && hasNamedLinks)
       if (isFile) return []
       return isLink ? clean(children) : [{ ...node, children: clean(children) }]
     })

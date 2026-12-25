@@ -119,6 +119,14 @@ test('reads the name of an HTML element in Markdown as a word, and never as that
     '- The &lt;dialog> in `<dialog>` at <https://a.example>, <b>so</b>',
   )
 
+  // A sign beside another kind of sign begins code as well, such as in the name of a folder.
+  expect(withoutElements('In `~/.a` a `List<T>`, ~`<b>` and <dialog>')).toBe(
+    'In `~/.a` a `List<T>`, ~`<b>` and &lt;dialog>',
+  )
+  expect(toHtml(fromMarkdown('Edit `~/.a`, press <kbd>R</kbd>, run `b`'))).toBe(
+    '<p>Edit <code>~/.a</code>, press <code>R</code>, run <code>b</code></p>',
+  )
+
   expect(
     withoutElements('新**「量子」**は `**「a」**は` **a** と**概要：**x, **「b」** f(**c) g(**d)'),
   ).toBe('新「**量子**」は `**「a」**は` **a** と**概要**：x, **「b」** f(**c) g(**d)')
