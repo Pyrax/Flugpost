@@ -1,11 +1,11 @@
 import { createEngine, type Db, type Host, httpOver, UserError, type Value } from '@flugpost/core'
 import { answerFor, type Question } from '@flugpost/core/apart'
 import { invoke } from '@tauri-apps/api/core'
-import { fetch as fetchOverTauri } from '@tauri-apps/plugin-http'
 import type { Place } from './engine.ts'
 import { mailOver } from './mail.ts'
 import { fetchOver, loadPage } from './page.ts'
 import { deviceAi, files, isAndroid, push } from './phone-native.ts'
+import { fetchOut } from './proxy.ts'
 
 /**
  * The engine of the desktop app, in a worker, so that the window can answer while feeds are read. Only the window can
@@ -114,7 +114,7 @@ const host: Host = {
     : { kind: 'phone', files, push: isAndroid ? push : undefined }),
   // It answers only while the app is on the screen.
   deviceAi: place === 'phone' ? deviceAi : undefined,
-  fetch: place === 'background' ? fetchOver(invoke) : (url, init) => fetchOverTauri(url, init),
+  fetch: place === 'background' ? fetchOver(invoke) : fetchOut,
   openMail: mailOver(invoke),
   clouds: __CLOUDS__,
   wakesRarely: place === 'background' || isIphone,

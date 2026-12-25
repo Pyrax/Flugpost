@@ -159,7 +159,8 @@ function where(input: Scope, userId: string, put: Put, a = 'a', m = 'm'): string
     findsKept(input) &&
       `(s_${a}.feed_id IS NOT NULL OR ${m}.bookmarked_at IS NOT NULL OR ${m}.note IS NOT NULL)`,
     view === 'unread' && `ifnull(${m}.read, 0) = 0`,
-    view === 'bookmarks' && `${m}.bookmarked_at IS NOT NULL`,
+    // The same as IS NOT NULL, but with that SQLite would go through all articles, because of the LEFT JOIN.
+    view === 'bookmarks' && `${m}.bookmarked_at >= 0`,
     view === 'alerts' &&
       `${a}.id IN (SELECT article_id FROM notices WHERE user_id = ${put(userId)} AND kind = 'alert' AND status IN ('new', 'seen', 'held', 'unsure'))`,
     feedId && `${a}.feed_id = ${put(feedId)}`,

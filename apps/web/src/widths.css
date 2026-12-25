@@ -110,7 +110,7 @@
   .top {
     container: top / inline-size;
   }
-  @container top (max-width: 50rem) {
+  @container top (max-width: 51.5rem) {
     .nav {
       gap: 1rem;
     }
@@ -147,6 +147,11 @@
       .tools .icon-button {
         min-width: 2.25rem;
       }
+    }
+  }
+  @container top (max-width: 32rem) {
+    .tools > :is(.check-all, .bell-off) {
+      display: none;
     }
   }
   @container top (max-width: 29.5rem) {

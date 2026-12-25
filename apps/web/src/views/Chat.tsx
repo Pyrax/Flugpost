@@ -36,7 +36,7 @@ const Chat = ({ page }: { page?: boolean }) => (
 )
 
 function Talk({ page }: { page?: boolean }) {
-  const { send: waiting } = chatPanel.use()
+  const { send: waiting, open } = chatPanel.use()
   const { chatId, about, turns, isLoading, isBusy, unanswered } = useChat()
   const { data: ai } = useData('ai.state')
   const { data: article } = useData(
@@ -77,11 +77,11 @@ function Talk({ page }: { page?: boolean }) {
     talk.current?.scrollTo({ top, behavior: isNew ? smooth() : 'instant' })
   }, [chatId, turns.length])
 
-  // Whoever has a keyboard writes on, also after a button took the focus with it.
+  // Whoever has a keyboard writes on, also after a button took the focus with it, or a key asked for the assistant.
   // biome-ignore lint/correctness/useExhaustiveDependencies: every new chat, question and answer to one
   useEffect(() => {
     if (!isTouch()) field.current?.focus()
-  }, [chatId, about, turns.length, ready, isBusy])
+  }, [chatId, about, turns.length, ready, isBusy, open])
 
   if (ai && !ready) return <WithoutAi />
   return (

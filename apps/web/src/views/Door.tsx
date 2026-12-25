@@ -11,6 +11,8 @@ export interface DoorState {
   /** On a public address the first account needs the code from the server log. */
   needsCode: boolean
   signedIn: boolean
+  /** Who that is. */
+  name?: string
 }
 
 export const askDoor = async (): Promise<DoorState> => {
@@ -52,8 +54,17 @@ async function whoIs(code: string): Promise<Guest | 'used' | undefined> {
   }
 }
 
-/** The pages in front of the app: first setup, sign in, and the page behind an invitation link. */
-export function Door({ state, onOpen }: { state: DoorState; onOpen: () => void }) {
+/**
+ * The pages in front of the app: first setup, sign in, and the page behind an invitation link. `onOpen` returns what
+ * still went wrong.
+ */
+export function Door({
+  state,
+  onOpen,
+}: {
+  state: DoorState
+  onOpen: () => Promise<string | undefined>
+}) {
   const { view, id } = useRoute()
   const invitation = view === 'invite' ? id : undefined
   const [guest, setGuest] = useState<Guest | 'used'>()
@@ -62,7 +73,7 @@ export function Door({ state, onOpen }: { state: DoorState; onOpen: () => void }
   }, [invitation])
   const enter = () => {
     navigate({ view: 'home' }, { replace: true })
-    onOpen()
+    return onOpen()
   }
   const content = () => {
     if (guest === 'used' && state.signedIn)
@@ -163,7 +174,7 @@ function Form({
     password: string
     code?: string
   }) => Promise<string | undefined>
-  onDone: () => void
+  onDone: () => Promise<string | undefined>
 }) {
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
@@ -175,10 +186,10 @@ function Form({
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setBusy(true)
-    const error = await onSubmit({ name, password, code: withCode ? code : undefined })
+    const error =
+      (await onSubmit({ name, password, code: withCode ? code : undefined })) ?? (await onDone())
     setBusy(false)
     setProblem(error)
-    if (!error) onDone()
   }
   return (
     <form className="grid gap-4" onSubmit={submit}>

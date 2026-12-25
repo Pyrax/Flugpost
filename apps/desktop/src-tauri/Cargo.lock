@@ -1033,6 +1033,7 @@ dependencies = [
 name = "flugpost"
 version = "0.1.0"
 dependencies = [
+ "gio",
  "jni",
  "notify-rust",
  "rusqlite",
@@ -1049,6 +1050,7 @@ dependencies = [
  "tauri-utils",
  "tokio",
  "tokio-rustls",
+ "webkit2gtk",
  "webpki-roots",
 ]
 

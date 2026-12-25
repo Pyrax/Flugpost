@@ -8,10 +8,12 @@ use std::{
     sync::{
         OnceLock,
         atomic::{AtomicU64, Ordering},
+        mpsc::{Receiver, channel},
     },
-    thread::{self, JoinHandle},
+    thread,
     time::{Duration, Instant},
 };
+use tokio::task::block_in_place;
 
 /// The options each program may get, and those it must get so that it cannot touch this computer.
 const PROGRAMS: [(&str, &[&str], &[&str]); 3] = [
@@ -136,12 +138,28 @@ fn find(program: &str) -> Option<PathBuf> {
 }
 
 /// Reads on a thread of its own, because a program stops when nobody takes what it writes.
-fn read_aside(mut pipe: impl Read + Send + 'static) -> JoinHandle<String> {
+fn read_aside(mut pipe: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
+    let (sender, parts) = channel();
     thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let _ = pipe.read_to_end(&mut bytes);
-        String::from_utf8_lossy(&bytes).into_owned()
-    })
+        let mut part = [0; 8192];
+        while let Ok(size @ 1..) = pipe.read(&mut part)
+            && sender.send(part[..size].to_vec()).is_ok()
+        {}
+    });
+    parts
+}
+
+/// What a program wrote until it ended. Something that it left running, such as a service in the start files of a shell,
+/// can keep the pipe open for good, so the end of it is only waited for a moment.
+fn all_of(parts: Receiver<Vec<u8>>) -> String {
+    let end = Instant::now() + Duration::from_secs(1);
+    let mut bytes = Vec::new();
+    while let Some(left) = end.checked_duration_since(Instant::now())
+        && let Ok(part) = parts.recv_timeout(left)
+    {
+        bytes.extend(part);
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 fn finish(mut command: Command, input: &str, limit: Duration) -> Result<String, String> {
@@ -159,10 +177,10 @@ fn finish(mut command: Command, input: &str, limit: Duration) -> Result<String, 
     let start = Instant::now();
     loop {
         match child.try_wait().map_err(|error| error.to_string())? {
-            Some(status) if status.success() => return Ok(output.join().unwrap_or_default()),
+            Some(status) if status.success() => return Ok(all_of(output)),
             Some(_) => {
                 // Claude Code and OpenCode say in their answer what went wrong.
-                let answer = output.join().unwrap_or_default();
+                let answer = all_of(output);
                 if [r#""is_error":true"#, r#""type":"error""#]
                     .iter()
                     .any(|sign| answer.contains(sign))
@@ -170,7 +188,7 @@ fn finish(mut command: Command, input: &str, limit: Duration) -> Result<String, 
                     return Ok(answer);
                 }
                 // Codex writes its settings and the whole question there first. The reason comes last.
-                let problem = problems.join().unwrap_or_default();
+                let problem = all_of(problems);
                 let reason = problem
                     .lines()
                     .rev()
@@ -216,9 +234,14 @@ impl Drop for EmptyFolder {
     }
 }
 
+/// Commands share a few threads, one for each core. An AI can think for minutes, and meanwhile another thread takes over.
 #[tauri::command(async)]
 pub fn run_program(program: &str, args: Vec<String>, input: &str) -> Result<String, String> {
     check(program, &args)?;
+    block_in_place(|| run(program, args, input))
+}
+
+fn run(program: &str, args: Vec<String>, input: &str) -> Result<String, String> {
     let path =
         find(program).ok_or_else(|| format!("{program} is not installed on this computer."))?;
     let folder = EmptyFolder::new().map_err(|error| error.to_string())?;
@@ -231,11 +254,6 @@ pub fn run_program(program: &str, args: Vec<String>, input: &str) -> Result<Stri
         command.env("PATH", joined);
     }
     finish(command, input, LIMIT)
-}
-
-#[tauri::command(async)]
-pub fn has_program(program: &str) -> bool {
-    PROGRAMS.iter().any(|(name, ..)| *name == program) && find(program).is_some()
 }
 
 #[cfg(test)]
@@ -299,5 +317,15 @@ mod tests {
         let mut sleep = Command::new("sleep");
         sleep.arg("5");
         assert!(finish(sleep, "", Duration::from_millis(100)).is_err());
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn does_not_wait_for_what_a_program_leaves_running() {
+        let mut shell = Command::new("sh");
+        shell.args(["-c", "sleep 9 & echo news"]);
+        let start = Instant::now();
+        assert_eq!(finish(shell, "", LIMIT).unwrap(), "news\n");
+        assert!(start.elapsed() < Duration::from_secs(5));
     }
 }

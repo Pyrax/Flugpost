@@ -24,7 +24,7 @@ function howToBookmark() {
 
 /** Says why a list is empty, and what to do about it. */
 export function NothingHere({ route }: { route: Route }) {
-  const { isWaiting, isEmptyFolder, isLeft, broken } = useEmptyReason(route)
+  const { isWaiting, isEmptyFolder, isLeft, isGone, broken } = useEmptyReason(route)
   const isFiltered = onlyUnread.use()
   const { data } = useData('feeds.list')
   if (data?.feeds.length === 0 && ['unread', 'all', 'folder'].includes(route.view))
@@ -40,6 +40,7 @@ export function NothingHere({ route }: { route: Route }) {
         {t('Follow a few websites, and their new articles appear here.')}
       </Empty>
     )
+  if (isGone) return <GoneFolder />
   if (isEmptyFolder)
     return (
       <Empty
@@ -132,6 +133,13 @@ const NothingFound = ({ search }: { search: string }) => (
   <Empty title={t('Nothing found')}>
     {useSearchHint(search) ?? t('Try fewer or shorter words.')}
   </Empty>
+)
+
+const GoneFolder = () => (
+  <Empty
+    title={t('This folder is gone')}
+    action={<Button onClick={() => navigate({ view: 'feeds' })}>{t('Show all feeds')}</Button>}
+  />
 )
 
 const SearchHelp = () => (

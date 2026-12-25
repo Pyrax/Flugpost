@@ -1,5 +1,5 @@
-import { useChatEvents } from '@flugpost/app/chat'
-import { queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
+import { closeChat, useChatEvents } from '@flugpost/app/chat'
+import { prepareData, queries, useClient, useData, useLiveUpdates } from '@flugpost/app/data'
 import { editedFolder } from '@flugpost/app/folders'
 import { checkHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
@@ -243,9 +243,13 @@ function Main({ theme }: { theme: ThemeModule }) {
     void drawn()
       .then(prepare)
       .catch(() => {})
-    const timer = setTimeout(loadParts, 3000)
+    const timer = setTimeout(() => {
+      void loadParts()
+      // The settings begin with it, also when they are opened without a connection.
+      void prepareData(client, 'accounts.me')
+    }, 3000)
     return () => clearTimeout(timer)
-  }, [])
+  }, [client])
   usePageTitle(titleOf(route))
   const isHome = route.view === 'home' && !route.article
   // Behind an article or another page, Home stays as it is. So whoever comes back finds the same place at once.
@@ -290,7 +294,7 @@ function Main({ theme }: { theme: ThemeModule }) {
       </main>
       <Tabs route={route} />
       <SpeechBar />
-      <Assistant />
+      <Assistant isPage={route.view === 'chat' && !route.article} />
       <ArticleMenu />
       <AtWindow />
       {isRule && (
@@ -359,14 +363,21 @@ function Screen({ route, theme }: { route: Route; theme: ThemeModule }): ReactNo
 }
 
 /** On its own, so that the page does not have to be made again when it comes. */
-const Assistant = () =>
-  isAsking.use() && (
+function Assistant({ isPage }: { isPage: boolean }) {
+  const isOpen = isAsking.use()
+  // The page of the assistant shows the same chat. The panel closes, so that it does not come back on the next page.
+  useEffect(() => {
+    if (isPage && isOpen) closeChat()
+  }, [isPage, isOpen])
+  if (!isOpen || isPage) return null
+  return (
     <Careful place="assistant">
       <Suspense>
         <ChatPanel />
       </Suspense>
     </Careful>
   )
+}
 
 function useFolderSaving() {
   const client = useClient()

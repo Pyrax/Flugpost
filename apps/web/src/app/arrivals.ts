@@ -23,7 +23,7 @@ function readServer(path: string) {
   return /^https?:\/\//.test(url) && token ? { url, token } : undefined
 }
 
-/** Goes where a notification, a link or another app wants to, see Arrival.kt and Arrival.swift in apps/desktop. */
+/** Goes where a notification, a link or another app wants to, see Arrival.kt, Arrival.swift and computer.rs. */
 export function arrive(path: string): void {
   if (!path) return
   closeLayers()

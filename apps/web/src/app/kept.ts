@@ -1,3 +1,18 @@
+/** Where a browser refuses it, even a look at the storage is an error. The window then has one until it is closed. */
+export function allowStorage(name: 'localStorage' | 'sessionStorage'): void {
+  try {
+    window[name].getItem('')
+  } catch {
+    const values = new Map<string, string>()
+    const value = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, text: string) => values.set(key, text),
+      removeItem: (key: string) => values.delete(key),
+    }
+    Object.defineProperty(window, name, { value })
+  }
+}
+
 const open = (name: string) =>
   new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(name, 1)
