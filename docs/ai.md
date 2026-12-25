@@ -72,7 +72,7 @@ You can set a limit for each month. Flugpost shows what was used and stops at th
 
 ## What AI changes
 
-- Titles can be rewritten always, only when they are clickbait, or never. Texts in other languages are rewritten rather than translated word by word.
+- Titles can be rewritten always, only when they are clickbait, or never. Texts in other languages are rewritten rather than translated word by word. When an outlet corrects its title or the beginning of its text, the original comes back and AI reads the article once more.
 - With **Translate whole articles too** under Settings, AI, an article in another language is translated as soon as you open it. It is off at first, because it uses more than titles and summaries do. The paragraphs appear one after the other, and nothing moves that is already there. Original is one tap away from the first moment. When you leave the article or the connection breaks, it goes on later where it stopped. When the website edits an article, it is translated again the next time you open it, and while you are reading only when you ask for it. An article stays as it is when Flugpost is not sure about its language, for example because it has hardly any whole sentences and the feed does not name one.
 - Every folder and feed can have choices and instructions of its own.
 - Everything AI wrote is marked. “Show the changes” below a title has the original, how the length differs, the reason, which model did it and with which instructions.

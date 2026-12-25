@@ -363,10 +363,14 @@ const limitShared = command({
 async function save(
   context: Context,
   { id, full, teaser, editedAt }: Article,
-  { title, content, model, prompt }: Omit<Rewritten, 'content'> & { content: string | null },
+  { content, model, prompt, ...written }: Omit<Rewritten, 'content'> & { content: string | null },
 ): Promise<void> {
   const { db, userId, now } = context
   const { editedAt: newest } = await articleCommands['articles.get'].run(context, { id })
+  const isEdited = newest !== null && newest !== editedAt
+  // Lists would show a title that the website may just have taken back.
+  const title = isEdited ? null : written.title
+  if (title === null && content === null) return
   await db.run(
     `INSERT INTO ai_texts (user_id, article_id, title, model, prompt, content, content_model, content_prompt, content_is_start, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET title = coalesce(excluded.title, title),
@@ -384,7 +388,7 @@ async function save(
       ...[userId, id, title, model, prompt, content, content && model, content && prompt],
       Number(!full && teaser === undefined),
       // What the website has edited in the meantime is not in it.
-      newest === null || newest === editedAt ? now() : newest - 1,
+      isEdited ? newest - 1 : now(),
     ],
   )
 }

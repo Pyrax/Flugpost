@@ -59,6 +59,12 @@ const lettersOf = (lines: Line[]) => lines.map(gistOfLine).join('')
 /** Two texts with the same one differ only in what is no edit. */
 export const gistOf = (nodes: Node[]) => lettersOf(linesOf(nodes))
 
+/** What an AI reads of an article for a title and a summary has about as many letters. */
+const startOf = (nodes: Node[]) => gistOf(nodes).slice(0, 1500)
+
+/** Whether someone changed the beginning of a text, and not only what stands further down. */
+export const isOtherStart = (before: Node[], after: Node[]) => startOf(before) !== startOf(after)
+
 /**
  * The same for a title. The lists of some websites have "2 hours ago" or a date before or after it. Any other number
  * may be what the title is about.

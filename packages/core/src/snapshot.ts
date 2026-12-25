@@ -9,8 +9,11 @@ import { pluginsKey } from './plugins.ts'
 import { changedVersions, sentVersions } from './versions.ts'
 
 const phoneModels = providers.flatMap(({ kind, name }) => (kind === 'device' ? [`'${name}'`] : []))
-/** SQL for articles that the small AI of a phone left alone. A larger one on another device may still improve them. */
-export const isLeftAlone = `(prompt = '' AND content IS NULL AND model IN (${phoneModels}))`
+/**
+ * SQL for articles that the small AI of a phone left alone, or whose title and summary were forgotten, see
+ * ai/forgotten.ts. Another device may still improve them.
+ */
+export const isLeftAlone = `(prompt = '' AND content IS NULL AND model IN (${["''", ...phoneModels]}))`
 
 /**
  * A snapshot is everything personal: no fetched articles except bookmarked ones, and never a password, an API key or

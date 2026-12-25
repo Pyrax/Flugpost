@@ -1,3 +1,4 @@
+import { isForgotten } from './ai/forgotten.ts'
 import { breathe } from './breathe.ts'
 import { htmlToText } from './content/text.ts'
 import { teaserWords } from './content/whole.ts'
@@ -367,20 +368,32 @@ async function articlesHere(db: Db, ids: string[]) {
   return new Map(rows.map((row) => [row.id, row]))
 }
 
-async function aiTextStatements(
-  db: Db,
-  userId: string,
-  texts: Snapshot['aiTexts'],
-): Promise<Statement[]> {
-  const rows = await db.all<{ id: string; isWhole: number }>(
-    `SELECT article_id AS id, content IS NOT NULL AND content_model IS NOT NULL AND content_prompt IS NOT NULL AS isWhole
-      FROM ai_texts WHERE user_id = ? AND article_id IN (SELECT value FROM json_each(?)) AND NOT ${isLeftAlone}`,
-    [userId, JSON.stringify(texts.map(({ id }) => id))],
-  )
+type SentText = Snapshot['aiTexts'][number]
+
+async function aiTextStatements(db: Db, userId: string, texts: SentText[]): Promise<Statement[]> {
+  const ids = JSON.stringify(texts.map(({ id }) => id))
+  const [rows, edits] = await Promise.all([
+    db.all<{ id: string; isWhole: number }>(
+      `SELECT article_id AS id, content IS NOT NULL AND content_model IS NOT NULL AND content_prompt IS NOT NULL AS isWhole
+        FROM ai_texts WHERE user_id = ? AND article_id IN (SELECT value FROM json_each(?)) AND NOT ${isLeftAlone}`,
+      [userId, ids],
+    ),
+    db.all<{ id: string; at: number }>(
+      `SELECT id, iif(EXISTS (SELECT 1 FROM ai_texts t WHERE t.user_id = ? AND t.article_id = a.id AND t.hidden = 1
+        AND ${isForgotten('t')}), ${Number.MAX_SAFE_INTEGER}, edited_at) AS at
+        FROM articles a WHERE edited_at IS NOT NULL AND id IN (SELECT value FROM json_each(?))`,
+      [userId, ids],
+    ),
+  ])
   const here = new Map(rows.map(({ id, isWhole }) => [id, isWhole === 1]))
-  const adds = ({ id, content, contentModel, contentPrompt }: Snapshot['aiTexts'][number]) =>
+  const editedAt = new Map(edits.map(({ id, at }) => [id, at]))
+  const adds = ({ id, content, contentModel, contentPrompt }: SentText) =>
     !here.has(id) || (!here.get(id) && (content ?? contentModel ?? contentPrompt) !== null)
-  const news = texts.filter(adds)
+  const news = texts.filter(adds).flatMap((text) => {
+    if (text.createdAt >= (editedAt.get(text.id) ?? 0)) return [text]
+    // The other device may have read another title and other words than those that are here by now.
+    return text.content === null ? [] : [{ ...text, title: null, excerpt: null, reason: null }]
+  })
   return [
     {
       // What another AI says about them is better.
@@ -393,7 +406,8 @@ async function aiTextStatements(
       content_is_start = CASE WHEN content IS NULL THEN excluded.content_is_start ELSE content_is_start END,
       content = coalesce(content, excluded.content), content_model = coalesce(content_model, excluded.content_model),
       content_prompt = coalesce(content_prompt, excluded.content_prompt),
-      created_at = max(created_at, excluded.created_at)`,
+      -- It tells whether the content is from before an edit.
+      created_at = iif(content IS NULL AND excluded.content IS NOT NULL, excluded.created_at, max(created_at, excluded.created_at))`,
       params: [
         userId,
         text.id,

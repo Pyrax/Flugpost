@@ -1,5 +1,6 @@
+import { forgetStatement } from './ai/forgotten.ts'
 import { breathe } from './breathe.ts'
-import { isOtherText, isOtherTitle } from './content/edits.ts'
+import { isOtherStart, isOtherText, isOtherTitle } from './content/edits.ts'
 import { parseContent } from './content/nodes.ts'
 import { beginning, htmlToText } from './content/text.ts'
 import { teaserWords, textOf as textThatCounts } from './content/whole.ts'
@@ -39,6 +40,8 @@ interface Changed {
   article: Incoming
   /** Someone changed the words of the title or of the text. Else it is only another date, counter or link. */
   isEdit: boolean
+  /** What else than the text far below is edited. An AI wrote its title and summary from that, and may be wrong now. */
+  retold?: 'title' | 'start'
   /** The whole text that was loaded from the website belongs to the text before. */
   isOutdated: boolean
   /** From now on the feed sends only the beginning, and what is here becomes the whole text. */
@@ -296,6 +299,8 @@ const wholeOf = (db: Db, id: string) =>
 interface Difference extends Changed {
   isTitle: boolean
   isText: boolean
+  /** The other words are among the first ones. */
+  isStart: boolean
   /** What the feed sent before. */
   before: string
   whole: Whole | undefined
@@ -316,16 +321,18 @@ async function differenceOf(
   const isOwn = !isMoved && !old.isCopy
   const whole = old.hasWhole ? await wholeOf(db, article.id) : undefined
   const isTitle = isOtherTitle(old.title, article.title)
+  const [before, after] = [textOf(old.content), textOf(content)]
   const isText =
-    isOtherText(textOf(old.content), textOf(content)) &&
+    isOtherText(before, after) &&
     // The feed may only have begun to send what the website already brought.
-    !(whole && !whole.isOutdated && !isOtherText(parseContent(whole.html), textOf(content)))
+    !(whole && !whole.isOutdated && !isOtherText(parseContent(whole.html), after))
   const isShort = !old.hasWhole && old.words >= teaserWords && article.words < teaserWords
   return {
     // A teaser from the website stays where the feed has none.
     article: { ...article, excerpt: article.excerpt || (isMoved ? '' : old.excerpt) },
     isTitle: isOwn && isTitle,
     isText: isOwn && isText,
+    isStart: isOtherStart(before, after),
     isEdit: false,
     isOutdated: isMoved || (old.isCopy === 1 && !isSame && !isShort),
     isCut: isShort,
@@ -354,10 +361,16 @@ async function changesOf(
     return count < manyEdits || count <= known.size / 2
   }
   const counts = { isTitle: isRare('isTitle'), isText: isRare('isText') }
-  return found.map(({ isTitle, isText, before, whole, ...change }) => {
-    const isEdit = (isTitle && counts.isTitle) || (isText && counts.isText)
+  return found.map(({ isTitle, isText, isStart, before, whole, ...change }) => {
+    const [isNewTitle, isNewText] = [isTitle && counts.isTitle, isText && counts.isText]
+    const isEdit = isNewTitle || isNewText
+    const retold: Changed['retold'] = isNewTitle
+      ? 'title'
+      : isNewText && isStart
+        ? 'start'
+        : undefined
     // The text from before is among the versions now, and may say what the website took back.
-    const settled = isEdit ? { ...change, isEdit, isOutdated: true, isCut: false } : change
+    const settled = isEdit ? { ...change, isEdit, retold, isOutdated: true, isCut: false } : change
     const longer = textThatCounts({
       content: '',
       full: settled.isCut ? before : (whole?.html ?? null),
@@ -440,7 +453,7 @@ function insertion(
 }
 
 function correction(
-  { article, isEdit, isOutdated, isCut, isNew }: Changed,
+  { article, isEdit, retold, isOutdated, isCut, isNew }: Changed,
   feedId: string,
   now: number,
 ): Statement[] {
@@ -489,6 +502,7 @@ function correction(
         article.id,
       ],
     },
+    ...(retold ? [forgetStatement(feedId, article.id, retold === 'title')] : []),
     indexStatement(article.id, article.title, article.excerpt, article.text),
   ]
 }

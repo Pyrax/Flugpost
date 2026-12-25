@@ -2,13 +2,16 @@ import { expect, test } from 'vitest'
 import { readDecisions } from '../src/ai/decide.ts'
 import { readCalls } from '../src/ai/program.ts'
 import { type Host, UserError } from '../src/index.ts'
-import { fakeAi, rss, setup } from './setup.ts'
+import { fakeAi, type Item, rss, setup } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
 
 async function withAi(
   reply: Parameters<typeof fakeAi>[0],
-  items = [{ title: 'You will not believe this phone' }, { title: 'Parliament passes budget' }],
+  items: Item[] = [
+    { title: 'You will not believe this phone' },
+    { title: 'Parliament passes budget' },
+  ],
 ) {
   const ai = fakeAi(reply)
   const world = await setup({ [feed]: rss('Alpha', items) }, { fetch: ai.fetch })
@@ -55,6 +58,77 @@ test('rewrites clickbait, keeps the original and never pays twice', async () => 
   expect((await client.call('articles.list', {})).articles.map(({ title }) => title)).toContain(
     'You will not believe this phone',
   )
+})
+
+test('gives a title back when the outlet corrects it, and writes it anew once', async () => {
+  const story = Array.from({ length: 100 }, (_, n) => `<p>The harbour master said ${n} more.</p>`)
+  const wall = (title: string, first: string, last = '') => ({
+    title,
+    guid: 'wall',
+    text: `<p>${first}</p><p>${last.length} comments</p>${story.join('')}<p>${last}</p>`,
+  })
+  const { client, engine, bodies, pages, pass } = await withAi(
+    ({ messages }) => {
+      const list: { id: string; title: string }[] = JSON.parse(messages[1].content)
+      return JSON.stringify(list.map(({ id, title }) => ({ id, title: `AI: ${title}` })))
+    },
+    [wall('Twelve are dead', 'Twelve people died.')],
+  )
+  const visit = async (...item: Parameters<typeof wall>) => {
+    pages[feed] = rss('Alpha', [wall(...item)])
+    pass(120)
+    await client.call('feeds.refresh', {})
+  }
+  const title = async () => (await client.call('articles.list', {})).articles[0]?.title
+  const work = async () => {
+    await engine.tick()
+    await engine.tick()
+    return [await title(), bodies.length]
+  }
+  await client.call('settings.update', { digests: { daily: false } })
+  expect(await work()).toEqual(['AI: Twelve are dead', 1])
+
+  // Neither a counter nor what stands far below was read for the title.
+  await visit('Twelve are dead', 'Twelve people died.', 'Nobody wants to build it again.')
+  expect((await client.call('articles.list', {})).articles[0]?.editedAt).toBeGreaterThan(0)
+  expect(await work()).toEqual(['AI: Twelve are dead', 1])
+
+  await visit('Nobody is hurt', 'Nobody was hurt.')
+  expect(await title()).toBe('Nobody is hurt')
+  expect(await work()).toEqual(['AI: Nobody is hurt', 2])
+
+  // Whoever wants the original has no use for another one.
+  const id = (await client.call('articles.list', {})).articles[0]?.id ?? ''
+  await client.call('articles.showOriginal', { id, original: true })
+  await visit('One is hurt', 'One person was hurt.')
+  expect(await work()).toEqual(['One is hurt', 2])
+})
+
+test('takes no title from another device that is from before an edit here', async () => {
+  const { client, engine, pages, pass } = await withAi(
+    ({ messages }) => {
+      const [{ id, title }] = JSON.parse(messages[1].content)
+      return JSON.stringify([{ id, title: `AI: ${title}` }])
+    },
+    [{ title: 'Twelve are dead', guid: 'wall' }],
+  )
+  const title = async () => (await client.call('articles.list', {})).articles[0]?.title
+  await engine.tick()
+  await engine.tick()
+  const data = await client.call('data.export', {})
+  const [text] = data.aiTexts
+  expect(text).toMatchObject({ title: 'AI: Twelve are dead' })
+
+  pages[feed] = rss('Alpha', [{ title: 'Nobody is hurt', guid: 'wall' }])
+  pass(120)
+  await client.call('feeds.refresh', {})
+  expect((await client.call('data.export', {})).aiTexts).toEqual([])
+  await client.call('data.import', { data })
+  expect(await title()).toBe('Nobody is hurt')
+  const createdAt = engine.system.now() + 1
+  const aiTexts = [{ ...text, title: 'All are well', createdAt }]
+  await client.call('data.import', { data: { ...data, aiTexts } })
+  expect(await title()).toBe('All are well')
 })
 
 test('applies rules to what the AI wrote, once', async () => {
