@@ -1,7 +1,7 @@
 import { t } from '@flugpost/app/language'
 import { Check, Minus, Plus } from 'lucide-react'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { isNarrow, isTouch } from '../app/platform.ts'
+import { isNarrow, isTouch, platform } from '../app/platform.ts'
 import { useLayer } from '../app/router.ts'
 import { cx } from './index.tsx'
 import { usePull } from './pull.ts'
@@ -258,6 +258,22 @@ export function Menu({
 }) {
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
+  /** Where the mouse is, when its right button has opened the menu. */
+  const [mouse, setMouse] = useState<Place>()
+  // In the desktop app, that works anywhere on the line of a feed or a folder.
+  useEffect(() => {
+    const line = button.current?.closest<HTMLElement>('.whole-line')
+    if (platform().kind !== 'desktop' || !line) return
+    const onMenu = (event: MouseEvent) => {
+      const { target, clientX: x, clientY: y } = event
+      if (target instanceof Element && target.closest('dialog')) return
+      event.preventDefault()
+      setMouse({ left: x, right: x, top: y, bottom: y })
+      setOpen(true)
+    }
+    line.addEventListener('contextmenu', onMenu)
+    return () => line.removeEventListener('contextmenu', onMenu)
+  }, [])
   return (
     <>
       <button
@@ -268,7 +284,10 @@ export function Menu({
         aria-label={label}
         title={label}
         className={className}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setMouse(undefined)
+          setOpen(true)
+        }}
       >
         {trigger}
       </button>
@@ -276,7 +295,8 @@ export function Menu({
         label={label}
         items={items}
         open={open}
-        place={() => button.current?.getBoundingClientRect()}
+        place={() => mouse ?? button.current?.getBoundingClientRect()}
+        align={mouse && 'start'}
         onClose={() => setOpen(false)}
       />
     </>
