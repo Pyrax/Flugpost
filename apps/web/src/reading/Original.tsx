@@ -5,6 +5,7 @@ import type { Article, Element, Node } from '@flugpost/core'
 import { isIcon } from '@flugpost/core/content/nodes'
 import { playersOnlyIn } from '@flugpost/core/content/whole'
 import { type ReactNode, useMemo } from 'react'
+import { Remark } from '../ui/Remark.tsx'
 import { useChoice } from './Change.tsx'
 import { Content } from './Content.tsx'
 
@@ -69,15 +70,8 @@ export const RestInOriginal = ({ article }: { article: Article }) => (
 function ToOriginal({ article, children }: { article: Article; children: ReactNode }) {
   const choose = useChoice(article)
   return (
-    <p className="text-[0.9375rem] text-muted">
-      {children}{' '}
-      <button
-        type="button"
-        className="ms-1 text-accent underline-offset-4 hover:underline"
-        onClick={() => choose(true)}
-      >
-        {t('Read the original')}
-      </button>
-    </p>
+    <Remark label={t('Read the original')} run={() => choose(true)}>
+      {children}
+    </Remark>
   )
 }

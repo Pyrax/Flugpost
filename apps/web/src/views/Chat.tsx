@@ -25,6 +25,7 @@ import { AiText } from '../reading/Content.tsx'
 import { isPrivate, PrivateEmail } from '../reading/Email.tsx'
 import { Button, cx, IconButton, Spinner, useConfirm } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
+import { Remark } from '../ui/Remark.tsx'
 
 /** What someone has typed. It stays when they close the assistant, or go to the settings after an error. */
 const draft = store('')
@@ -126,16 +127,9 @@ function Talk({ page }: { page?: boolean }) {
           // biome-ignore lint/suspicious/noArrayIndexKey: turns are only ever added
           <TurnView key={index} turn={turn}>
             {unanswered && index === turns.length - 1 && (
-              <p className="text-[0.9375rem] text-muted" role="status">
-                {t('This question has no answer.')}{' '}
-                <button
-                  type="button"
-                  className="ms-1 text-accent underline-offset-4 hover:underline"
-                  onClick={() => void submit(unanswered)}
-                >
-                  {t('Ask again')}
-                </button>
-              </p>
+              <Remark role="status" label={t('Ask again')} run={() => void submit(unanswered)}>
+                {t('This question has no answer.')}
+              </Remark>
             )}
           </TurnView>
         ))}
