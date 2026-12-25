@@ -199,14 +199,14 @@
     width: auto;
     max-height: 60vh;
   }
-  /* The end of an article is only its address there. */
+  /* The end of an article is only its address there, and that of its discussion. */
   .reader-end {
     position: static;
     display: block;
     padding: 0;
     border: 0;
     > a {
-      display: inline;
+      display: block;
       overflow-wrap: anywhere;
     }
     > a::after {

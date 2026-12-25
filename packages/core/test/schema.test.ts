@@ -12,6 +12,6 @@ test('no step of the database changes once devices may have taken it', () => {
     createHash('sha256').update(step.join('\n')).digest('hex').slice(0, 8),
   )
   expect(marks.join(' ')).toMatchInlineSnapshot(
-    `"c5a687b1 1bd9c344 58f73dc1 65bf3fd1 f527d1b9 c86b51a9 82901f38 9b1d42b0 96082f0a f7e6b7d8 6adfe3d1 6a3ef0bd 89fe66b3 3493d7de b482ddf1 ca6d437d 85a9aa98 65ae8df7 3b783290 d372d0f4 3f20df4a c25e70b7 c5427e1d edd67c3f"`,
+    `"c5a687b1 1bd9c344 58f73dc1 65bf3fd1 f527d1b9 c86b51a9 82901f38 9b1d42b0 96082f0a f7e6b7d8 6adfe3d1 6a3ef0bd 89fe66b3 3493d7de b482ddf1 ca6d437d 85a9aa98 65ae8df7 3b783290 d372d0f4 3f20df4a c25e70b7 c5427e1d edd67c3f 090de5f1"`,
   )
 })

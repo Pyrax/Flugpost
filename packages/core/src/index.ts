@@ -36,7 +36,7 @@ export {
 } from './engine.ts'
 export type { FeedCandidate } from './feed/discover.ts'
 export type { Hub } from './feed/hub.ts'
-export { hostOf } from './feed/parse.ts'
+export { hostOf, placeOf } from './feed/parse.ts'
 export { languages, topics } from './feed/topics.ts'
 export { type Http, httpOver, type Limits } from './http.ts'
 export type { Manifest, Plugin } from './plugins.ts'

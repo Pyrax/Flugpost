@@ -148,7 +148,8 @@ function Embed({ src }: { src: string }) {
 /** The article itself. Its HTML was turned into a small tree of known elements, so nothing in it can run. */
 export const Content = memo(function Content({ nodes, lang }: { nodes: Node[]; lang?: string }) {
   return (
-    <div className="prose" lang={lang} dir="auto">
+    // Some feeds send no text at all. Then there must be no gap above what comes from the website.
+    <div className="prose empty:hidden" lang={lang} dir="auto">
       {render(nodes, { trusted: true })}
     </div>
   )
