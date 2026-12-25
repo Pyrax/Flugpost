@@ -247,6 +247,37 @@ test('the texts of bookmarks travel once, and not every day', async () => {
   expect([...storage.files.values()].some(({ text }) => text.includes('Two.'))).toBe(false)
 })
 
+test('a translation of an old bookmark reaches a new device, by sync and in an export', async () => {
+  const { laptop, device, place, pass, written } = await inStorage()
+  const id = await idOf(laptop, 'Two')
+  await laptop.client.call('articles.mark', { ids: [id], bookmarked: true })
+  pass(day)
+  expect(await written(laptop)).toHaveLength(2)
+  await laptop.engine.system.db.run(
+    `INSERT INTO ai_texts (user_id, article_id, title, model, prompt, content, content_model, content_prompt, created_at)
+      VALUES ('local', ?, 'Zwei', 'm', 'p', 'Der ganze Text.', 'm', 'p', ?)`,
+    [id, laptop.engine.system.now()],
+  )
+  pass(day)
+  const names = (await written(laptop)).map(({ name }) => name)
+  expect(names).toContain('flugpost b202612')
+  pass(100 * day)
+  // It is with the bookmark. The large file no longer has it, and nothing is sent twice.
+  expect((await written(laptop)).map(({ name, has }) => [name, has.aiTexts])).toEqual([
+    ['flugpost large', undefined],
+  ])
+
+  const [tablet, other] = [await device(), await device()]
+  for (const { client, pages: web, pass } of [tablet, other]) {
+    web[feed] = rss('Alpha', [])
+    pass(103 * day)
+    if (client === tablet.client) await client.call('sync.connect', place)
+    else await client.call('data.import', { data: await laptop.client.call('data.export', {}) })
+    const { title, change } = await client.call('articles.get', { id })
+    expect([title, change?.content]).toEqual(['Zwei', 'Der ganze Text.'])
+  }
+})
+
 test('a device that has just joined reads no text of a bookmark that it already told', async () => {
   const { laptop, device, place, pass } = await inStorage()
   await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Two')], bookmarked: true })

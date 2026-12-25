@@ -23,6 +23,19 @@ export const isLeftAlone = `(prompt = '' AND content IS NULL AND model IN (${["'
  * entry, so the order in which devices sync does not matter.
  */
 const stamp = z.number().int().nonnegative()
+const aiText = z.object({
+  title: z.string().nullable(),
+  excerpt: z.string().nullable(),
+  reason: z.string().nullable(),
+  model: z.string(),
+  prompt: z.string(),
+  content: z.string().nullable(),
+  contentModel: z.string().nullable(),
+  contentPrompt: z.string().nullable(),
+  /** It covers what the feed sent, and the website may have more. */
+  contentIsStart: z.boolean().optional(),
+  createdAt: stamp,
+})
 const snapshotSchema = z.object({
   format: z.literal('flugpost'),
   version: z.literal(1),
@@ -110,6 +123,8 @@ const snapshotSchema = z.object({
       imageUrl: z.string().nullable(),
       words: z.number(),
       publishedAt: stamp,
+      /** What an AI wrote about it, however long ago. Older versions leave it out. */
+      ai: aiText.optional(),
     }),
   ),
   /** Texts that articles had before and after an edit, see versions.ts. Older files have none. */
@@ -127,23 +142,8 @@ const snapshotSchema = z.object({
     .optional(),
   /** For articles with versions: since when the text is known that was read last. */
   readTexts: z.array(z.tuple([z.string(), stamp])).optional(),
-  /** What an AI wrote, so that a phone shows the work of a computer or server. */
-  aiTexts: z.array(
-    z.object({
-      id: z.string(),
-      title: z.string().nullable(),
-      excerpt: z.string().nullable(),
-      reason: z.string().nullable(),
-      model: z.string(),
-      prompt: z.string(),
-      content: z.string().nullable(),
-      contentModel: z.string().nullable(),
-      contentPrompt: z.string().nullable(),
-      /** It covers what the feed sent, and the website may have more. */
-      contentIsStart: z.boolean().optional(),
-      createdAt: stamp,
-    }),
-  ),
+  /** What an AI wrote lately, so that a phone shows the work of a computer or server. */
+  aiTexts: z.array(aiText.extend({ id: z.string() })),
   summaries: z.array(
     z.object({
       id: z.string(),
@@ -171,6 +171,12 @@ const snapshotSchema = z.object({
 })
 export type Snapshot = z.infer<typeof snapshotSchema>
 
+/** What an AI wrote, also about the bookmarks. */
+export const aiTextsIn = ({ aiTexts, bookmarks }: Snapshot): Snapshot['aiTexts'] => [
+  ...aiTexts,
+  ...bookmarks.flatMap(({ id, ai }) => (ai ? [{ id, ...ai }] : [])),
+]
+
 /** What came from elsewhere. `problem` tells the person what is wrong when it does not have this form. */
 export function checkSnapshot(data: unknown, problem: string): Snapshot {
   const parsed = snapshotSchema.safeParse(data)
@@ -196,7 +202,7 @@ export const isPrivate = (key: string) =>
  */
 export const addedTime = (addedAt: number) => Math.floor((4e12 - addedAt) / 10)
 
-/** For so long, devices tell each other what was read. */
+/** For so long, devices tell each other what was read, and the summaries. An export has all of both. */
 export const sentDays = 120
 /** How long a device can be away and still learns what was removed in the meantime. */
 export const traceDays = 730
@@ -254,9 +260,17 @@ export async function readBookmarks(
   const content = isBrief
     ? "''"
     : `CASE WHEN ${isFullText('a')} THEN a.full_content ELSE a.content END`
+  // Between two whole snapshots, what an AI wrote travels on its own.
+  const ai =
+    since < 0
+      ? `(SELECT json_object('title', t.title, 'excerpt', t.excerpt, 'reason', t.reason, 'model', t.model, 'prompt', t.prompt,
+        'content', ${isBrief ? 'NULL' : 't.content'}, 'contentModel', t.content_model, 'contentPrompt', t.content_prompt,
+        'contentIsStart', json(iif(t.content_is_start = 1, 'true', 'false')), 'createdAt', t.created_at)
+        FROM ai_texts t WHERE t.user_id = m.user_id AND t.article_id = m.article_id AND NOT ${isLeftAlone})`
+      : 'NULL'
   const rows = await db.all<Row>(
     `SELECT a.id, f.url AS feed_url, a.guid, a.url, a.title, a.excerpt, a.author, a.image_url, a.words, a.published_at,
-      ${content} AS content FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
+      ${content} AS content, ${ai} AS ai FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
       WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND ${keptAfter('m', { isOwn })}
       AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) AND a.published_at BETWEEN ? AND ? ORDER BY a.published_at, a.id`,
     [userId, since, ...(isOwn ? [since] : []), ...between],
@@ -273,6 +287,7 @@ export async function readBookmarks(
     imageUrl: row.image_url,
     words: row.words,
     publishedAt: row.published_at,
+    ...(row.ai && { ai: JSON.parse(row.ai) }),
   }))
 }
 
