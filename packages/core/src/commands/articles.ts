@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isTranslation } from '../ai/rewrite.ts'
+import { type Style, styleOf } from '../ai/rewrite.ts'
 import { restOf, translationFor } from '../ai/translate.ts'
 import { toHtml } from '../content/html.ts'
 import { parseContent } from '../content/nodes.ts'
@@ -80,6 +80,8 @@ export interface AiChange {
   prompt: string
   contentModel: string | null
   contentPrompt: string | null
+  /** What was asked for. */
+  style?: Style
   /** It says the same as the article in another language. */
   isTranslation: boolean
   /** The whole article came after its beginning was translated. */
@@ -433,7 +435,7 @@ async function changeOf(
   userId: string,
   id: string,
 ): Promise<{ change: Omit<AiChange, 'lacksRest' | 'isOutdated'>; isStart: boolean } | undefined> {
-  type Row = Omit<AiChange, 'hidden' | 'isTranslation' | 'lacksRest' | 'isOutdated'> & {
+  type Row = Omit<AiChange, 'hidden' | 'style' | 'isTranslation' | 'lacksRest' | 'isOutdated'> & {
     hidden: number
     isStart: number
   }
@@ -446,10 +448,12 @@ async function changeOf(
   )
   if (!row || (row.title === null && row.excerpt === null && row.content === null)) return undefined
   const { isStart, ...rest } = row
+  const style = styleOf(row.contentPrompt)
   const change = {
     ...rest,
     hidden: row.hidden === 1,
-    isTranslation: isTranslation(row.contentPrompt),
+    style,
+    isTranslation: style === 'translate',
   }
   return { change, isStart: isStart === 1 && change.isTranslation }
 }

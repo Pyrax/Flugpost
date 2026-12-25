@@ -197,11 +197,15 @@ export async function compare(id: string, isWanted: boolean): Promise<void> {
   })
 }
 
+export const isFromBeforeEdit = ({ change, editedAt }: Article) =>
+  Boolean(change?.content) && (change?.createdAt ?? 0) < (editedAt ?? 0)
+
 /** The text of an article, and when AI has rewritten it, both versions and the difference between them. */
 export function ArticleText({
   article,
   version,
   coming,
+  start,
   end,
   children: content,
 }: {
@@ -211,6 +215,8 @@ export function ArticleText({
    * A version that is still being written: what is there of it, and what to show until its first paragraph comes.
    */
   coming?: { text: string; until?: ReactNode }
+  /** What there is to know before one reads the AI version. */
+  start?: ReactNode
   /** What follows below the AI version. */
   end?: ReactNode
   /** The original. */
@@ -235,7 +241,7 @@ export function ArticleText({
         {end}
       </div>
     )
-  const isOld = (change?.createdAt ?? 0) < (article.editedAt ?? 0)
+  const isOld = !start && isFromBeforeEdit(article)
   // They are about the version that is there, and not about one that takes its place.
   const isAnew = change?.isOutdated && text !== change.content
   const size = change?.lacksRest ? t('only the beginning') : length
@@ -263,7 +269,7 @@ export function ArticleText({
           {facts ?? '\u00a0'}
         </span>
       </div>
-      {version === 'original' && <div data-version>{content}</div>}
+      {version === 'original' ? <div data-version>{content}</div> : start}
       {version === 'ai' && (
         <div className={cx('written', wasComing && 'coming')} data-version>
           <AiText text={text} />

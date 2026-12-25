@@ -2,32 +2,52 @@ import { useParts, type useWholeArticle } from '@flugpost/app/article'
 import { langOf } from '@flugpost/app/content'
 import { t } from '@flugpost/app/language'
 import { inVersion } from '@flugpost/app/original'
-import { useTranslation } from '@flugpost/app/translation'
+import { type Translation, useTranslation } from '@flugpost/app/translation'
 import type { Article } from '@flugpost/core'
 import { isFromBefore } from '@flugpost/core/content/whole'
 import { ChevronsDown } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Button, cx, Spinner } from '../ui/index.tsx'
-import { ArticleText, useChoice, useVersion, WithEdits } from './Change.tsx'
+import { ArticleText, isFromBeforeEdit, useChoice, useVersion, WithEdits } from './Change.tsx'
 import { Content } from './Content.tsx'
 import { EmailPictures } from './Email.tsx'
-import { Translating } from './Translating.tsx'
+import { Outdated, Translating } from './Translating.tsx'
 
 type Whole = ReturnType<typeof useWholeArticle>
+
+const isComing = (translation?: Translation) =>
+  Boolean(translation && !translation.problem && !translation.isWaiting)
+
+/** What there is to say about the AI version of an article, above it or below it. */
+function useNotes(article: Article, translation?: Translation) {
+  const { change, editedAt } = article
+  const [openedAt] = useState(Date.now)
+  const isOld =
+    isFromBeforeEdit(article) &&
+    !isComing(translation) &&
+    (!translation || translation.text === change?.content)
+  const note = translation ? (
+    <Translating {...translation} isOld={isOld} />
+  ) : (
+    isOld && <Outdated article={article} />
+  )
+  // One should know it before reading. But when the edit comes in the meantime, the text must not move.
+  const isFirst = isOld && ((editedAt ?? 0) <= openedAt || Boolean(translation?.problem))
+  return isFirst ? { above: note } : { below: note }
+}
 
 /** The text of an article in the version that someone wants, and what the rest of the page has to know about it. */
 export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
   const version = useVersion(article.id)
   const isOriginal = version === 'original'
   const translation = useTranslation(article, !whole.isBusy && !isOriginal)
-  const note = translation && <Translating {...translation} />
   /** Without a single paragraph, there is only the original to read. Whoever reads it already is not disturbed. */
   const hasFailed = Boolean(translation?.problem && !translation.text && !isOriginal)
-  const isWriting = translation && !translation.problem && !translation.isWaiting
-  const isGrowing = whole.isComing || Boolean(isWriting && !isOriginal)
+  const isGrowing = whole.isComing || (isComing(translation) && !isOriginal)
   const [before] = useState(article)
   const { start } = useParts(before)
   const { change } = article
+  const { above, below } = useNotes(article, translation)
   // Its language was in doubt until the whole article came. By then, someone is reading what was there, so that stays.
   const until = !before.translateInto && !before.change?.content && (
     <EmailPictures article={before}>
@@ -49,8 +69,9 @@ export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
           article={article}
           version={version}
           coming={translation && !hasFailed ? { text: translation.text, until } : undefined}
+          start={above}
           end={
-            note ??
+            below ||
             (change?.lacksRest ? (
               <RestInOriginal article={article} />
             ) : (
@@ -58,10 +79,10 @@ export function useText(article: Article, whole: Whole, showsMinutes: boolean) {
             ))
           }
         >
-          {hasFailed && !until && note}
+          {hasFailed && !until && below}
           <EmailPictures article={article}>
             <Text article={article} whole={whole} showsMinutes={showsMinutes}>
-              {hasFailed && until && note}
+              {hasFailed && until && below}
             </Text>
           </EmailPictures>
         </ArticleText>

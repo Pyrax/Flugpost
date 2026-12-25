@@ -68,9 +68,19 @@ export async function rewriteArticle(
 export const isWrittenIn = (language: string, prompt = '') =>
   prompt.toLowerCase().includes(`write in ${language.toLowerCase()}.`)
 
-/** Whether these instructions ask for a translation, and not for the main points or a shorter text. */
-export const isTranslation = (prompt: string | null = '') =>
-  /^(Rewrite|Translate) the article in(to)? the language below/.test(prompt ?? '')
+/** How the instructions for each style begin, for a large and for a small model. */
+const beginnings: [Style, RegExp][] = [
+  ['translate', /^(Rewrite|Translate) the article in(to)? the language below/],
+  ['shorten', /^Rewrite the article at about/],
+  ['simplify', /^Rewrite the article in simple words/],
+  ['points', /^List the main points/],
+]
+
+/** What these instructions ask for. */
+export const styleOf = (prompt: string | null = ''): Style | undefined =>
+  beginnings.find(([, beginning]) => beginning.test(prompt ?? ''))?.[0]
+
+export const isTranslation = (prompt: string | null = '') => styleOf(prompt) === 'translate'
 
 const rulesFor = ({ language, wishes }: Wish) => [
   language ? `Write in ${language}.` : 'Write in the language of the article.',

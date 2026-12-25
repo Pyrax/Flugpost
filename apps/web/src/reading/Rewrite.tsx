@@ -25,13 +25,13 @@ function tellAbout(article: Article): void {
   toast(t('Rewritten by AI: {title}', { title }), { action: { label: t('Open'), run } })
 }
 
-export function Rewrite({ article }: { article: Article }) {
+/** Lets AI write a version of an article, and shows it. */
+export function useRewrite(article: Article) {
   const { id } = article
   const run = useRun()
-  const openUp = useOpenUp(article)
   const { data: settings } = useData('settings.get')
   const { data: ai } = useData('ai.state')
-  const busy = rewriting.use()
+  const isBusy = rewriting.use() === id
   const rewrite = async (style: Input<'articles.rewrite'>['style']) => {
     if (!ai?.ready.texts) return navigate({ view: 'settings', id: 'ai' })
     rewriting.set(id)
@@ -55,7 +55,15 @@ export function Rewrite({ article }: { article: Article }) {
     }
     rewriting.set((now) => (now === id ? undefined : now))
   }
-  const trigger = busy === id ? <Spinner /> : <WandSparkles className="size-[1.15rem]" />
+  return { rewrite, isBusy }
+}
+
+export function Rewrite({ article }: { article: Article }) {
+  const openUp = useOpenUp(article)
+  const { data: settings } = useData('settings.get')
+  const { data: ai } = useData('ai.state')
+  const { rewrite, isBusy } = useRewrite(article)
+  const trigger = isBusy ? <Spinner /> : <WandSparkles className="size-[1.15rem]" />
   if (isPrivate(article))
     return (
       <Menu
