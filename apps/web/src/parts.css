@@ -56,7 +56,7 @@
 [data-keys] .article:has(> .reader:focus-visible) {
   position: relative;
 }
-[data-keys] .article:has(> .reader:focus-visible)::before {
+[data-keys] .article:has(> .reader:focus-visible)::after {
   content: "";
   position: absolute;
   z-index: 3;
