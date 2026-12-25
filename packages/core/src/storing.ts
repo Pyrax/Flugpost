@@ -122,9 +122,11 @@ export async function storeArticles(
   const judged = [...fresh, ...edited.map(({ article }) => article)].map(({ id }) => id)
   // Not while the feed waits for its turn, because someone may change them in the meantime.
   const rules = judged.length > 0 ? await rulesFor(db, feed.id) : []
-  // All at once, because a story of both is one alert.
+  // Reading a long article takes a while, so not without a rule.
+  const edits = rules.length > 0 ? edited.map(withBefore) : []
   const rulings = Map.groupBy(
-    await ruleStatements(db, feed, rules, [...news, ...edited.map(withBefore)], now, past),
+    // All at once, because a story of both is one alert.
+    await ruleStatements(db, feed, rules, [...news, ...edits], now, past),
     ({ articleId }) => articleId,
   )
   const statements = [
