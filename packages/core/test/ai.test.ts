@@ -105,6 +105,35 @@ test('gives a title back when the outlet corrects it, and writes it anew once', 
   expect(await work()).toEqual(['One is hurt', 2])
 })
 
+test('keeps the title of a read article when only its text is corrected', async () => {
+  const wall = (title: string, text: string) => ({ title, guid: 'wall', text: `<p>${text}</p>` })
+  const { client, engine, bodies, pages, pass } = await withAi(
+    ({ messages }) => {
+      const [{ id, title }] = JSON.parse(messages[1].content)
+      return JSON.stringify([{ id, title: `AI: ${title}` }])
+    },
+    [wall('Eine Mauer fiel', 'Sie war altt.')],
+  )
+  await client.call('settings.update', { digests: { daily: false } })
+  await engine.tick()
+  await engine.tick()
+  const id = (await client.call('articles.list', {})).articles[0]?.id ?? ''
+  await client.call('articles.mark', { ids: [id], read: true, bookmarked: true })
+  const visit = async (title: string, text: string) => {
+    pages[feed] = rss('Alpha', [wall(title, text)])
+    pass(120)
+    await client.call('feeds.refresh', {})
+    await engine.tick()
+    await engine.tick()
+    const { editedAt, ...article } = await client.call('articles.get', { id })
+    return [article.title, editedAt === engine.system.now(), bodies.length]
+  }
+  // Nothing would write it again, and the bookmark would be in a language that nobody here reads.
+  expect(await visit('Eine Mauer fiel', 'Sie war alt.')).toEqual(['AI: Eine Mauer fiel', true, 1])
+  // The words of a title may be what the outlet takes back.
+  expect(await visit('Keine Mauer fiel', 'Sie war alt.')).toEqual(['Keine Mauer fiel', true, 1])
+})
+
 test('writes no more titles when an outlet tries out two of its own in turn', async () => {
   const story = (title: string) => ({ title, guid: 'wall', text: '<p>The harbour is closed.</p>' })
   const { client, engine, bodies, pages, pass } = await withAi(
