@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { saveValue } from '../src/settings.ts'
 import { fakePost, type Letter, password } from './post.ts'
 import { fakeAi, setup, start } from './setup.ts'
 
@@ -257,12 +258,15 @@ describe('a feed of emails', () => {
     const kept = articles.find(({ title }) => title === 'Kept')
     await client.call('articles.mark', { ids: [kept?.id ?? ''], bookmarked: true })
     await client.call('feeds.setAside', { id })
+    const { db, now } = engine.system
+    // A part of a translation that never became finished.
+    await saveValue({ db, now, userId: 'local' }, 'device:draft', { texts: ['Sesame Teil 1'] })
     await client.call('mail.disconnect', { id: mailbox })
     expect(await client.call('feeds.list', {})).toMatchObject({ feeds: [], aside: [] })
     expect(await titles()).toEqual([])
     const saved = await client.call('articles.list', { view: 'bookmarks' })
     expect(saved.articles.map(({ title }) => title)).toEqual(['Kept'])
-    const secrets = await engine.system.db.all("SELECT * FROM settings WHERE value LIKE '%sesame%'")
+    const secrets = await db.all("SELECT * FROM settings WHERE value LIKE '%sesame%'")
     expect(secrets).toEqual([])
   })
 })

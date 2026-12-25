@@ -1,4 +1,5 @@
 import type { Context } from '../context.ts'
+import type { Statement } from '../db.ts'
 import { hashId } from '../id.ts'
 import { readValue, saveValue } from '../settings.ts'
 import { parseJson } from './answer.ts'
@@ -19,6 +20,18 @@ const drafts = new Map<string, Draft>()
 
 /** Android may end the app in the middle of a long text. A new start still knows the parts of the last one. */
 const lastDraft = 'device:draft'
+
+/** Nobody comes back to a text after this time. */
+export const staleDrafts = (now: number): Statement => ({
+  sql: 'DELETE FROM settings WHERE key = ? AND updated_at < ?',
+  params: [lastDraft, now - 7 * 86_400_000],
+})
+
+/** It may be a part of a private email, which must not outlive the email. */
+export const forgetDraft = (userId: string): Statement => ({
+  sql: 'DELETE FROM settings WHERE user_id = ? AND key = ?',
+  params: [userId, lastDraft],
+})
 
 /** The draft of a text, which only `keep` changes for others. */
 export async function draftFor(context: Context, ...about: string[]) {
