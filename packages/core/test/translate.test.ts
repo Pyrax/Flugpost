@@ -1,8 +1,9 @@
 import { expect, test, vi } from 'vitest'
 import type { DeviceAi } from '../src/ai/device.ts'
-import { fieldIn, goOn } from '../src/ai/draft.ts'
+import { draftFor, fieldIn, goOn } from '../src/ai/draft.ts'
 import { isForeign } from '../src/ai/language.ts'
 import { restOf } from '../src/ai/translate.ts'
+import type { Context } from '../src/context.ts'
 import type { EngineEvent, Host } from '../src/index.ts'
 import { type Item, rss, setup } from './setup.ts'
 
@@ -251,6 +252,25 @@ test('goes on when a model reaches its longest answer, and never saves half an a
     title: 'Strecke gesperrt',
     change: { content: 'Eins.\n\nZwei.' },
   })
+})
+
+test('a new start of the app still knows the finished parts of a long text', async () => {
+  const { engine } = await setup({})
+  const context = { ...engine.system, userId: 'me' } as Context
+  const { draft, keep, store } = await draftFor(context, 'Write in German.', 'Pool', 'Long text')
+  draft.texts.push('Erster Teil.')
+  keep()
+  await store()
+  vi.resetModules()
+  const started = await import('../src/ai/draft.ts')
+  const open = (text: string) => started.draftFor(context, 'Write in German.', 'Pool', text)
+  // An edit makes it another text.
+  await (await open('Edited text')).drop()
+  expect((await open('Edited text')).draft.texts).toEqual([])
+  const again = await open('Long text')
+  expect(again.draft.texts).toEqual(['Erster Teil.'])
+  await again.drop()
+  expect((await open('Long text')).draft.texts).toEqual([])
 })
 
 test('leaves out what a model says a second time in other words', () => {

@@ -119,7 +119,7 @@ async function rewriteWhole(
     parts.length > 1 && 'You get one part of the article at a time.',
     'Answer with JSON: {"title": string, "text": string}. The text is Markdown without the title, images or links.',
   ])
-  const { draft, keep, drop } = draftFor(context.userId, prompt, wish.title, wish.text)
+  const { draft, keep, store, drop } = await draftFor(context, prompt, wish.title, wish.text)
   const takesTitle = wish.style === 'translate' && !wish.keepsTitle
   const show = () => follower?.onText(paragraphs([...draft.texts, draft.begun]))
   const setTitle = (title: string) => {
@@ -179,9 +179,11 @@ async function rewriteWhole(
     draft.texts.push(await write(part))
     draft.begun = undefined
     keep()
-    if (draft.texts.length < parts.length) show()
+    if (draft.texts.length >= parts.length) break
+    show()
+    await store()
   }
-  drop()
+  await drop()
   return {
     title: (takesTitle && draft.title) || null,
     content: paragraphs(draft.texts),
@@ -288,7 +290,7 @@ async function rewriteInParts(
       throw problemOfDevice('refused')
     return { content, model: answer.model }
   }
-  const { draft, keep, drop } = draftFor(context.userId, prompt, wish.title, wish.text)
+  const { draft, keep, store, drop } = await draftFor(context, prompt, wish.title, wish.text)
   const takesTitle = wish.style === 'translate' && !wish.keepsTitle
   if (takesTitle && draft.title === undefined) {
     draft.title = await ask(titlePrompt(wish.language), wish.title).then(
@@ -311,8 +313,9 @@ async function rewriteInParts(
     if (answer.model !== model) return rewriteArticle(context, wish)
     draft.texts.push(answer.content)
     keep()
+    if (draft.texts.length < parts.length) await store()
   }
-  drop()
+  await drop()
   const content = draft.texts.join(wish.style === 'points' ? '\n' : '\n\n')
   return { title, content, model, prompt }
 }

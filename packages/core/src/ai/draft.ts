@@ -1,3 +1,6 @@
+import type { Context } from '../context.ts'
+import { hashId } from '../id.ts'
+import { readValue, saveValue } from '../settings.ts'
 import { parseJson } from './answer.ts'
 
 /** What is finished of a text. When its writer breaks off, the next try goes on from here. */
@@ -14,10 +17,17 @@ export interface Draft {
 const mostDrafts = 50
 const drafts = new Map<string, Draft>()
 
+/** Android may end the app in the middle of a long text. A new start still knows the parts of the last one. */
+const lastDraft = 'device:draft'
+
 /** The draft of a text, which only `keep` changes for others. */
-export function draftFor(...about: string[]) {
-  const key = JSON.stringify(about)
-  const draft: Draft = structuredClone(drafts.get(key)) ?? { texts: [] }
+export async function draftFor(context: Context, ...about: string[]) {
+  const { db, userId } = context
+  const key = JSON.stringify([userId, ...about])
+  const name = hashId(key)
+  const last = await readValue<{ name: string; draft: Draft }>(db, userId, lastDraft)
+  const known = drafts.get(key) ?? (last?.name === name ? last.draft : undefined)
+  const draft: Draft = structuredClone(known) ?? { texts: [] }
   return {
     draft,
     keep() {
@@ -26,7 +36,17 @@ export function draftFor(...about: string[]) {
       const [oldest] = drafts.keys()
       if (drafts.size > mostDrafts && oldest) drafts.delete(oldest)
     },
-    drop: () => drafts.delete(key),
+    /** Each part is paid for, so it is worth more than the memory of the app. */
+    store: () =>
+      saveValue(context, lastDraft, { name, draft: { title: draft.title, texts: draft.texts } }),
+    async drop() {
+      drafts.delete(key)
+      await db.run("DELETE FROM settings WHERE user_id = ? AND key = ? AND value ->> 'name' = ?", [
+        userId,
+        lastDraft,
+        name,
+      ])
+    },
   }
 }
 
