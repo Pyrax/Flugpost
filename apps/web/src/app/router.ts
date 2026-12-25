@@ -120,6 +120,7 @@ addEventListener('click', (event) => {
   const row = target instanceof Element && target.closest('.row')
   if (!row || !current.article || defaultPrevented || ctrlKey || metaKey || shiftKey) return
   event.preventDefault()
+  closeLayers()
   navigate(parseRoute(row.getAttribute('href') ?? ''), { replace: true })
 })
 

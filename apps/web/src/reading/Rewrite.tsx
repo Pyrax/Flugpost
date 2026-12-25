@@ -1,10 +1,12 @@
 import { queries, useData, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
-import { preferOriginal } from '@flugpost/app/original'
+import { inVersion, preferOriginal } from '@flugpost/app/original'
 import { store } from '@flugpost/app/store'
+import { toast } from '@flugpost/app/toast'
 import type { Article, Input } from '@flugpost/core'
+import { excerpt } from '@flugpost/core/content/text'
 import { WandSparkles } from 'lucide-react'
-import { navigate, readRoute } from '../app/router.ts'
+import { closeLayers, navigate, readRoute } from '../app/router.ts'
 import { Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { hideEdits } from './Change.tsx'
@@ -12,6 +14,16 @@ import { isPrivate, useOpenUp } from './Email.tsx'
 
 /** The article whose rewrite is being written right now. */
 const rewriting = store<string | undefined>(undefined)
+
+/** For whoever reads something else by now. */
+function tellAbout(article: Article): void {
+  const title = excerpt(inVersion(article, false).title, 60)
+  const run = () => {
+    closeLayers()
+    navigate({ ...readRoute(), article: article.id })
+  }
+  toast(t('Rewritten by AI: {title}', { title }), { action: { label: t('Open'), run } })
+}
 
 export function Rewrite({ article }: { article: Article }) {
   const { id } = article
@@ -33,8 +45,9 @@ export function Rewrite({ article }: { article: Article }) {
       queries.setQueryData(['articles.get', { id }], done)
       preferOriginal(id, false)
       hideEdits(id)
+      if (readRoute().article !== id) tellAbout(done)
       // Whoever was far down in the article would be at the end of the shorter one.
-      if (style !== 'translate' && readRoute().article === id)
+      else if (style !== 'translate')
         requestAnimationFrame(() =>
           document.querySelector('.versions')?.scrollIntoView({ block: 'nearest' }),
         )

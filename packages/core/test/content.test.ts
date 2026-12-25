@@ -284,3 +284,28 @@ test('takes what a text by an AI begins with as its preview, without marks and s
   expect(firstLine('')).toBe('')
   expect(firstLine('word '.repeat(80))).toMatch(/^(word )+word…$/)
 })
+
+test('keeps the names of places to which a link in the same article leads', () => {
+  const url = 'https://a.example/post?from=feed'
+  const read = (html: string) => parseContent(html, url)
+  const html = `<p id="top">Words<sup id="ref:1"><a href="#fn:1">1</a></sup>, <a href="https://b.example/post#fn:1">more</a></p>
+    <div id="note-2"><p>Two <a href="https://a.example/post/#ref:1">back</a> <a href="#gone">gone</a></p></div>
+    <ol><li><p id="fn:1">One <a href="#note-2">two</a> <a href="#%C3%BCber">three</a></p></li></ol><p><span id="über">Three</span></p>`
+  const nodes = read(html)
+  const clean = toHtml(nodes)
+  expect(clean).toContain(
+    '<p>Words<sup id="ref:1"><a href="https://a.example/post?from=feed#fn:1">',
+  )
+  // A tag that is not kept leaves its name to what comes next.
+  expect(clean).toContain('<p id="note-2">Two')
+  expect(clean).toContain('<li id="fn:1">One')
+  expect(clean).toContain('<p><a id="über"></a>Three</p>')
+  expect(read(clean)).toEqual(nodes)
+  // The website may lead from the address in the feed to another one.
+  const long = `<html><body>${html}${`<p>${'word '.repeat(80)}</p>`.repeat(5)}</body></html>`
+  const page = extractArticle(long, 'https://a.example/9')
+  expect(toHtml(read(page?.html ?? ''))).toContain('from=feed#fn:1">')
+  expect(JSON.stringify(nodes).match(/"goal":"[^"]+"/g)).toEqual(
+    ['fn:1', 'ref:1', 'gone', 'note-2', 'über'].map((goal) => `"goal":"${goal}"`),
+  )
+})

@@ -1,5 +1,6 @@
-import type { Article } from '@flugpost/core'
 import { store } from './store.ts'
+
+export { inVersion } from '@flugpost/core/content/version'
 
 /** The rewritten articles whose original someone liked better, on this device. */
 const originals = store<string[]>([], 'originals')
@@ -11,17 +12,7 @@ export const preferOriginal = (id: string, isPreferred: boolean) =>
 export const useIsOriginal = (id: string) => originals.use().includes(id)
 export const isOriginal = (id: string) => originals.get().includes(id)
 
-/** An article with the title and the summary that belong to one version of its text. */
-export function inVersion(article: Article, hidden: boolean): Article {
-  const { change } = article
-  if (!change) return article
-  const title = hidden ? null : change.title
-  const excerpt = hidden ? null : change.excerpt
-  return {
-    ...article,
-    title: title ?? change.originalTitle,
-    excerpt: excerpt ?? change.originalExcerpt,
-    ai: { title: title !== null, excerpt: excerpt !== null },
-    change: { ...change, hidden },
-  }
-}
+/** The article whose versions someone compares right now. The one by AI is large there, below its title. */
+export const comparing = store<string | undefined>(undefined)
+/** Whether the original is what someone reads right now. */
+export const readsOriginal = (id: string) => isOriginal(id) && comparing.get() !== id

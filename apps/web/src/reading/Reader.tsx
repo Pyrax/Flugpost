@@ -38,7 +38,7 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { smooth } from '../app/platform.ts'
-import { goBack, pathOf, type Route } from '../app/router.ts'
+import { closeLayers, goBack, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
 import { usePlugins } from '../plugins/enabled.ts'
@@ -49,6 +49,7 @@ import { canShare, useArticleActions } from './actions.ts'
 import { compare, Edited, TitleChange, useIsComparing } from './Change.tsx'
 import { AiText } from './Content.tsx'
 import { isPrivate } from './Email.tsx'
+import { useJumps } from './jumps.ts'
 import { LargePicture } from './LargePicture.tsx'
 import { type Hero, noteEditor, sendTo, useTextSize } from './open.tsx'
 import { PullForMore } from './Pulls.tsx'
@@ -80,6 +81,7 @@ export function Reader({
   usePageTitle(known?.title)
   useTracking(id)
   usePrefetchNext(id)
+  useJumps(scroller, id)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: another article starts at its top
   useEffect(() => {
@@ -468,6 +470,7 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                 icon: <MailOpen />,
                 run: () => {
                   void actions.readStory(article, false)
+                  closeLayers()
                   goBack(list)
                 },
               },

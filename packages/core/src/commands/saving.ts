@@ -24,9 +24,13 @@ const note = command({
 
 const get = command({
   summary:
-    'Get an article or a summary as a Markdown file with title, source, author, date and tags at the top',
+    'Get an article or a summary as a Markdown file with title, source, author, date and tags at the top. When AI has rewritten the text of an article, "version" chooses between both, with the title that belongs to it.',
   effect: 'read',
-  input: z.object({ articleId: z.string().optional(), summaryId: z.string().optional() }),
+  input: z.object({
+    articleId: z.string().optional(),
+    summaryId: z.string().optional(),
+    version: z.enum(['ai', 'original']).optional(),
+  }),
   run: async (context, input) => (await namedItem(context, input)).file,
 })
 

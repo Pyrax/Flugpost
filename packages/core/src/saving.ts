@@ -5,6 +5,7 @@ import { paragraphs } from './connectors/texts.ts'
 import type { Item } from './connectors/types.ts'
 import { escapeText, firstLine, toMarkdown } from './content/markdown.ts'
 import { parseContent } from './content/nodes.ts'
+import { inVersion } from './content/version.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
 import { assertAllOpen, isMail, mayLeave, mayTell } from './mail/privacy.ts'
@@ -69,18 +70,27 @@ function aiNote({ ai, change }: Article): Pick<Item, 'ai' | 'originalTitle'> {
   }
 }
 
-/** One article in every form that files and connections need. */
+/** Which of two texts someone sees, when AI has written an article anew. */
+export type TextVersion = 'ai' | 'original'
+
+/** One article in every form that files and connections need. Its text is the original, unless someone wants another. */
 export async function articleItem(
   context: Context,
   id: string,
   settings?: Settings,
+  version?: TextVersion,
 ): Promise<Item & { file: MarkdownFile }> {
   const { markdown, timeZone } = settings ?? (await readSettings(context.db, context.userId))
-  const article = markdown.fullText
+  const found = markdown.fullText
     ? await wholeArticle(context, id)
     : await articleCommands['articles.get'].run(context, { id })
+  // The title belongs to the text.
+  const isChoice = version && found.change?.content
+  const article = isChoice ? inVersion(found, version === 'original') : found
+  const byAi = isChoice && version === 'ai' ? article.change : null
   const { title, url, author, feedTitle, publishedAt, noteText, change } = article
-  const body = markdown.fullText ? toMarkdown(parseContent(article.content, url)) : article.excerpt
+  const text = byAi?.content ?? toMarkdown(parseContent(article.content, url))
+  const body = markdown.fullText ? text : article.excerpt
   const tags = tagsOf(markdown.tags, article.tags.slice(0, 5))
   const day = isoDay(publishedAt, timeZone)
   const front = frontMatter({
@@ -92,7 +102,8 @@ export async function articleItem(
     published: day,
     saved: isoDay(article.bookmarkedAt ?? context.now(), timeZone),
     tags,
-    ai_model: article.ai.title || article.ai.excerpt ? change?.model : undefined,
+    ai_model:
+      byAi?.contentModel ?? (article.ai.title || article.ai.excerpt ? change?.model : undefined),
   })
   const name = `Articles/${day} ${fileName(title)}`
   return {
@@ -178,9 +189,13 @@ export async function summaryItem(
 /** What someone names by one of two ids. */
 export async function namedItem(
   context: Context,
-  { articleId, summaryId }: { articleId?: string; summaryId?: string },
+  {
+    articleId,
+    summaryId,
+    version,
+  }: { articleId?: string; summaryId?: string; version?: TextVersion },
 ) {
-  if (articleId) return articleItem(context, articleId)
+  if (articleId) return articleItem(context, articleId, undefined, version)
   if (summaryId) return summaryItem(context, summaryId)
   throw new UserError('Name an article or a summary.')
 }

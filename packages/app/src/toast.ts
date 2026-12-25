@@ -1,3 +1,4 @@
+import { t } from './language.ts'
 import { store } from './store.ts'
 
 interface Toast {
@@ -78,17 +79,27 @@ export function keepToast(id: number): void {
   timers.delete(id)
 }
 
-/** Says what is going on, as soon as it takes longer than a moment. */
-export async function during<Result>(text: string, work: Promise<Result>): Promise<Result> {
+/** Says what is going on, as soon as it takes longer than a moment. What has a `stop` can be cancelled there. */
+export async function during<Result>(
+  text: string,
+  work: Promise<Result>,
+  stop?: AbortController,
+): Promise<Result> {
   const id = next++
+  const action = stop && { label: t('Cancel'), run: () => stop.abort() }
   const timer = setTimeout(() => {
-    toasts.set((list) => [...list, { id, text, tone: 'busy', at: Date.now(), stay: 0 }])
+    toasts.set((list) => [...list, { id, text, tone: 'busy', action, at: Date.now(), stay: 0 }])
   }, 400)
+  const end = () => {
+    clearTimeout(timer)
+    dismiss(id)
+  }
+  if (stop?.signal.aborted) end()
+  stop?.signal.addEventListener('abort', end)
   try {
     return await work
   } finally {
-    clearTimeout(timer)
-    dismiss(id)
+    end()
   }
 }
 
