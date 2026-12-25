@@ -118,21 +118,24 @@ export const isFromBefore = ({
 
 const spoken = (nodes: Node[]) => lettersOf(nodes.filter((node) => !isSilent(node)))
 
+/** Whether an article begins like a teaser, but lacks some of its words. Then one of the two was corrected. */
+export function lacksWords(whole: Node[], teaser: Node[]): boolean {
+  const { start, goesOn } = continueTeaser(teaser, whole)
+  return goesOn && !spoken(start).startsWith(spoken(teaser))
+}
+
 /**
- * The two parts of an article as the page shows them. A whole text from before an edit often begins like the teaser, and
- * lacks just the words that were corrected. Then the teaser stays as it is, and all of the old text follows below it.
+ * The two parts of an article as the page shows them. Where a whole text from before an edit lacks the corrected words,
+ * the teaser stays as it is, and all of the old text follows below it.
  */
-export function partsOf(
+export const partsOf = (
   article: Pick<Shown, 'teaser' | 'full' | 'editedAt'>,
   teaser: Node[],
   whole: Node[],
-): ReturnType<typeof continueTeaser> {
-  const parts = continueTeaser(teaser, whole)
-  const lacksWords = parts.goesOn && !spoken(parts.start).startsWith(spoken(teaser))
-  return lacksWords && isFromBefore(article)
+): ReturnType<typeof continueTeaser> =>
+  isFromBefore(article) && lacksWords(whole, teaser)
     ? { start: teaser, rest: whole, goesOn: false, isCut: false }
-    : parts
-}
+    : continueTeaser(teaser, whole)
 
 /** All that the page shows of an article. A whole text from before an edit lacks what the feed has corrected since. */
 export function shownText(article: Shown): string {

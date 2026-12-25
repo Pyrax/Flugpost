@@ -1,9 +1,9 @@
 import { forgetStatement } from './ai/forgotten.ts'
 import { breathe } from './breathe.ts'
 import { isOtherStart, isOtherText, isOtherTitle } from './content/edits.ts'
-import { parseContent } from './content/nodes.ts'
+import { type Node, parseContent } from './content/nodes.ts'
 import { beginning, htmlToText } from './content/text.ts'
-import { teaserWords, textOf as textThatCounts } from './content/whole.ts'
+import { lacksWords, teaserWords, textOf as textThatCounts } from './content/whole.ts'
 import type { System } from './context.ts'
 import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
 import { isPage } from './feed/page.ts'
@@ -296,6 +296,14 @@ const wholeOf = (db: Db, id: string) =>
     [id],
   )
 
+/** Whether the website has brought these words already. Then the feed may only have begun to send them. */
+function hasBrought(whole: Whole | undefined, { words }: Incoming, text: Node[]): boolean {
+  if (!whole || whole.isOutdated) return false
+  const page = parseContent(whole.html)
+  // A corrected teaser still begins like the article.
+  return !isOtherText(page, text) && !(words < teaserWords && lacksWords(page, text))
+}
+
 /** What is other than before, still without the knowledge of what happened to the other articles. */
 interface Difference extends Changed {
   isTitle: boolean
@@ -323,10 +331,7 @@ async function differenceOf(
   const whole = old.hasWhole ? await wholeOf(db, article.id) : undefined
   const isTitle = isOtherTitle(old.title, article.title)
   const [before, after] = [textOf(old.content), textOf(content)]
-  const isText =
-    isOtherText(before, after) &&
-    // The feed may only have begun to send what the website already brought.
-    !(whole && !whole.isOutdated && !isOtherText(parseContent(whole.html), after))
+  const isText = isOtherText(before, after) && !hasBrought(whole, article, after)
   const isShort = !old.hasWhole && old.words >= teaserWords && article.words < teaserWords
   return {
     // A teaser from the website stays where the feed has none.
