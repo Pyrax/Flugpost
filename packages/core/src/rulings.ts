@@ -19,7 +19,14 @@ export interface Fresh {
   storyId: string
 }
 
-type Judged = Fresh & { before?: Fresh }
+/** What an AI wrote for one person instead. */
+export interface Written {
+  userId: string
+  title: string | null
+  excerpt: string | null
+}
+
+export type Judged = Fresh & { before?: Fresh; written?: Written[] }
 
 interface Feed {
   id: string
@@ -51,7 +58,7 @@ export const rulesFor = (db: Db, feedId: string, userId?: string) =>
 const order = ['mute', 'save', 'alert']
 
 /** What a rule does with an article. */
-export type Ruling = Statement & { articleId: string }
+type Ruling = Statement & { articleId: string }
 
 /** Hides muted articles, bookmarks wanted ones and raises alerts for each reader of the feed, except about their `past`. */
 export async function ruleStatements(
@@ -109,14 +116,22 @@ async function notMuted(db: Db, rule: Rule, hits: Fresh[]): Promise<Fresh[]> {
 async function hitsOf(
   spec: RuleSpec,
   feed: Feed,
-  { folder_id: folderId }: Rule,
+  { folder_id: folderId, user_id: userId, kind }: Rule,
   fresh: Judged[],
 ): Promise<Judged[]> {
   const isHit = ({ excerpt, text, ...article }: Fresh) =>
     matches(spec, { ...article, text: `${excerpt}\n${text}`, feedId: feed.id, folderId })
   const hits: Judged[] = []
+  /** Filters count for both, as in `muting.ts`. */
+  const isHitAsWritten = ({ written, ...article }: Judged) => {
+    const mine = kind === 'mute' && written?.find((text) => text.userId === userId)
+    if (!mine) return false
+    const title = `${article.title}\n${mine.title ?? ''}`
+    return isHit({ ...article, title, excerpt: `${mine.excerpt ?? ''}\n${article.excerpt}` })
+  }
   for (const article of fresh) {
-    if (isHit(article) && !(article.before && isHit(article.before))) hits.push(article)
+    const isMeant = isHit(article) || isHitAsWritten(article)
+    if (isMeant && !(article.before && isHit(article.before))) hits.push(article)
     await breathe()
   }
   return hits
