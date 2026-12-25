@@ -39,7 +39,7 @@ export const isLongAgo = ({ at }: Told, now: number): boolean => at > now || now
 export const lately = (now: number) => ({ since: now - 2 * day })
 
 // Should two entries ever share such a short name, one of them arrives a day later.
-const nameOf = (entry: unknown) => hashId(JSON.stringify(entry)).slice(0, 8)
+export const nameOf = (entry: unknown) => hashId(JSON.stringify(entry)).slice(0, 8)
 
 /** All entries with their names, list by list. */
 function named(snapshot: Snapshot): [list: (typeof lists)[number], entries: [string, unknown][]][] {

@@ -23,7 +23,7 @@ Every device keeps files of its own and reads those of the others. So no device 
 
 When a storage refuses the large file or one of a month, for example because it is full, the device tries again after 10 minutes, then after 20 and so on, at most a day later. What is new still goes there every five minutes. **Sync now** tries at once.
 
-With a server, devices exchange everything once a day, and in between only what changed in the last two days and the other side has not seen yet. Of the bookmarks, both first say which texts they have, and only the others are sent. So something that a device did while it was offline for longer can take a day to reach the others, and so can the whole text of an older bookmark.
+With a server, devices exchange everything once a day, and in between only what changed in the last two days and the other side has not seen yet. Of the bookmarks, both first say which texts they have, and only the others are sent, a few megabytes at a time. So something that a device did while it was offline for longer can take a day to reach the others, and so can the whole text of an older bookmark.
 
 Deleted the files by accident? Every device writes its file again the next time.
 

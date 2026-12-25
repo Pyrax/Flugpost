@@ -7,7 +7,7 @@ import type { Http } from '../src/index.ts'
 import type { Snapshot } from '../src/snapshot.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
 import { createWebdav } from './services.ts'
-import { rss, setup } from './setup.ts'
+import { rss, setup, start } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
 const pages = {
@@ -485,9 +485,9 @@ async function withServer(older = false, serverPages = pages) {
   /** What happens on a device while it waits for an answer. */
   const meanwhile: (() => Promise<unknown>)[] = []
   const service: Http = async (url, { body = '' } = {}) => {
-    const { data, seen, kept } = JSON.parse(body)
-    const input = older ? { data } : { data, seen, kept }
-    const answer = await server.client.call('sync.exchange', input)
+    const input = JSON.parse(body)
+    const { data, seen } = input
+    const answer = await server.client.call('sync.exchange', older ? { data } : input)
     requests.push({ data, seen, answer })
     await meanwhile.pop()?.()
     return { ok: true, status: 200, url, text: JSON.stringify(answer), headers: new Headers() }
@@ -516,7 +516,7 @@ async function withServer(older = false, serverPages = pages) {
   const pass = (minutes: number) => {
     for (const one of [server, laptop, phone]) one.pass(minutes)
   }
-  return { server, laptop, phone, pass, traffic, meanwhile, requests }
+  return { server, laptop, phone, pass, traffic, meanwhile, requests, service }
 }
 
 test('exchanges only what changed with a server', async () => {
@@ -638,6 +638,43 @@ test('a whole text takes the place of a teaser on the server, but not where othe
     await createUser(server.engine.system, { name, role: 'member' })
   await save('Three')
   expect(await sent()).toEqual([])
+})
+
+test('a new device gets more texts than one answer holds, and none of them twice', async () => {
+  const { server, pass, requests, service } = await withServer()
+  const { db } = server.engine.system
+  const { feeds } = await server.client.call('feeds.list', {})
+  const saved = Array.from({ length: 120 }, (_, index) => `saved-${index}`)
+  await db.run(
+    `INSERT INTO articles (id, feed_id, guid, title, excerpt, content, words, published_at, fetched_at, story_id)
+      SELECT value, ?, value, value, '', ?, 9000, ?, ?, value FROM json_each(?)`,
+    [feeds[0]?.id as string, 'harbour '.repeat(12_500), start, start, JSON.stringify(saved)],
+  )
+  await db.run(
+    "INSERT INTO articles_fts (rowid, title, excerpt, content) SELECT n, title, '', '' FROM articles WHERE id LIKE 'saved-%'",
+  )
+  await server.client.call('articles.mark', { ids: saved, bookmarked: true })
+  let left = 1
+  const phone = await setup({ ...pages }, { kind: 'phone' }, (url, options) => {
+    if (!url.startsWith('https://news.example/')) return undefined
+    return left-- > 0 ? service(url, options) : Promise.reject(new TypeError('fetch failed'))
+  })
+  const count = async () => (await phone.client.call('data.export', {})).bookmarks.length
+  const token = 'the key of this device'
+  const place = { kind: 'server', url: 'https://news.example', token } as const
+  // The connection breaks after the first answer. What was in it stays, and so does the place.
+  expect((await phone.client.call('sync.connect', place)).error).toContain('could not be reached')
+  expect(await count()).toBe(50)
+  left = Number.POSITIVE_INFINITY
+  phone.pass(20)
+  const before = requests.length
+  for (let round = 0; round < 3; round++) {
+    await sync(phone)
+    pass(day)
+    phone.pass(day)
+  }
+  expect(await count()).toBe(120)
+  expect(requests.slice(before).flatMap(({ answer }) => answer.bookmarks)).toHaveLength(70)
 })
 
 test('a server that lost something gets it back within a day', async () => {
@@ -762,9 +799,9 @@ test('finishes a bookmark that is not in the search index because the app was cl
   await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Two')], bookmarked: true })
   for (const one of [laptop, phone]) await sync(one)
   const { db } = phone.engine.system
-  await db.run(
-    "DELETE FROM articles_fts WHERE rowid = (SELECT n FROM articles WHERE title = 'Two')",
-  )
+  const missIt = () =>
+    db.run("DELETE FROM articles_fts WHERE rowid = (SELECT n FROM articles WHERE title = 'Two')")
+  await missIt()
   const found = async () =>
     (await phone.client.call('articles.list', { query: 'Two' })).articles.length
   expect(await found()).toBe(0)

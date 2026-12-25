@@ -37,13 +37,25 @@ export function missingIn(here: Kept[], there: Kept[]): string[] {
   })
 }
 
-export async function readTexts({ db, userId }: Context, ids: string[]) {
+const readTexts = ({ db, userId }: Context, ids: string[]) =>
+  readBookmarks(db, userId, { only: ids.flatMap((id) => [id, copyId(id, userId)]) })
+
+/** In characters. All texts of a person can be more than an app takes at once. */
+const answerSize = 5_000_000
+
+/** As many of them as one answer holds, and which are left. What came stays, also when the next answer gets lost. */
+export async function firstTexts(context: Context, ids: string[]) {
   const bookmarks: Snapshot['bookmarks'] = []
-  for (const part of chunk(ids, 1000)) {
-    const only = part.flatMap((id) => [id, copyId(id, userId)])
-    bookmarks.push(...(await readBookmarks(db, userId, { only })))
+  let size = 0
+  let count = 0
+  for (const part of chunk(ids, 50)) {
+    if (size >= answerSize) break
+    const texts = await readTexts(context, part)
+    bookmarks.push(...texts)
+    count += part.length
+    size += texts.reduce((sum, { content }) => sum + content.length, 0)
   }
-  return bookmarks
+  return { bookmarks, more: ids.slice(count) }
 }
 
 /** These bookmarks, and all that `whole` says about their articles. */

@@ -5,9 +5,9 @@ import { webdavFolder } from './clouds/webdav.ts'
 import { type Context, UserError } from './context.ts'
 import { chunk } from './db.ts'
 import { hashId, newId } from './id.ts'
-import { monthsOf, printOfMonth } from './months.ts'
+import { about, monthsOf, printOfMonth } from './months.ts'
 import { applyMutes } from './muting.ts'
-import { isEmpty, isLongAgo, lately, namesOf, type Told, without } from './parts.ts'
+import { isEmpty, isLongAgo, lately, nameOf, namesOf, type Told, without } from './parts.ts'
 import {
   isResting,
   keep,
@@ -20,9 +20,9 @@ import {
 } from './places.ts'
 import { markOldRead } from './readers.ts'
 import { readSettings, readValue, saveValue } from './settings.ts'
-import { checkSnapshot, type Snapshot, sentDays, takeSnapshot } from './snapshot.ts'
+import { checkSnapshot, readBookmarks, type Snapshot, sentDays, takeSnapshot } from './snapshot.ts'
 import { mergeSnapshot } from './sync.ts'
-import { type Kept, keptTexts, missingIn, partWith, readTexts } from './texts.ts'
+import { firstTexts, type Kept, keptTexts, missingIn, partWith } from './texts.ts'
 
 export interface Round<Kind extends Place = Place> {
   context: Context
@@ -74,8 +74,16 @@ interface Sent {
   seen?: string[]
   /** Of which saved articles the device has the text. Those that the server lacks are the `wanted` ones. */
   kept?: Kept[]
+  /** What the last answer had no room for. */
+  texts?: string[]
 }
-type Answer = Snapshot & { wanted?: string[] }
+type Answer = Snapshot & {
+  wanted?: string[]
+  /** The bookmarks that did not fit into this answer. */
+  more?: string[]
+  /** Of bookmarks that came to the server lately. The device has them now and need not get them again. */
+  names?: string[]
+}
 
 type ServerPlace = Extract<Place, { kind: 'server' }>
 
@@ -97,18 +105,24 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
   const tell = async (told?: Told): Promise<Told> => {
     const recent = await takeSnapshot(db, userId, now, newHere(context, told))
     const names = new Set([...(told?.names ?? []), ...namesOf(recent)])
-    const send = async (input: Omit<Sent, 'seen'>) => {
-      if (input.data.isPart) for (const name of namesOf(input.data)) names.add(name)
-      const seen = input.data.isPart && [...names]
-      const text = read(await askServer(context, place, { ...input, ...(seen && { seen }) }))
-      const answer = check(text)
+    const send = async (input: Sent): Promise<Answer> => {
+      const text = read(await askServer(context, place, input))
+      const answer: Answer = check(text)
+      const { wanted, more = [], names: known = [] } = text as Partial<Answer>
       if (await isWanted()) await bringIn(context, answer)
       isReached = true
       // An older server always answers with everything.
-      if (answer.isPart) for (const name of namesOf(answer)) names.add(name)
-      return { ...answer, wanted: (text as Partial<Answer>).wanted }
+      for (const name of answer.isPart ? namesOf(answer) : known) names.add(name)
+      const isLess = more.length < (input.texts?.length ?? Number.POSITIVE_INFINITY)
+      if (more.length > 0 && isLess && (await isWanted()))
+        await send({ data: about([], answer), texts: more })
+      return { ...answer, wanted }
     }
-    if (told) await send({ data: without(recent, told.names) })
+    const sendPart = (data: Snapshot) => {
+      for (const name of namesOf(data)) names.add(name)
+      return send({ data, seen: [...names] })
+    }
+    if (told) await sendPart(without(recent, told.names))
     else {
       const data = await takeSnapshot(db, userId, now, { days: sentDays, bookmarks: 'none' })
       const kept = await keptTexts(context)
@@ -117,7 +131,7 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
       // Each part that arrived is there, also when the next one gets lost.
       for (const ids of chunk(wanted ?? missingIn(there, kept), 100)) {
         const part = await partWith(context, data, ids)
-        if (part.bookmarks.length > 0 && (await isWanted())) await send({ data: part })
+        if (part.bookmarks.length > 0 && (await isWanted())) await sendPart(part)
       }
     }
     return { at: told?.at ?? now, names: [...names] }
@@ -448,23 +462,32 @@ function localFolder(
 
 /**
  * With the names of what the other device has seen, only the rest of the latest changes comes back. When it says which
- * texts it has, it learns which others are wanted.
+ * texts it has, it learns which others are wanted. It asks for `texts` when an answer had no room for all of them.
  */
 export async function receive(
   context: Context,
   data: unknown,
-  { seen, kept }: Pick<Sent, 'seen' | 'kept'>,
+  { seen, kept, texts }: Omit<Sent, 'data'>,
 ): Promise<Answer> {
   const { db, userId } = context
   const problem = 'This device uses another version of Flugpost. Update both.'
-  await bringIn(context, checkSnapshot(data, problem))
+  const sent = checkSnapshot(data, problem)
+  await bringIn(context, sent)
   const now = context.now()
-  if (seen) return without(await takeSnapshot(db, userId, now, lately(now)), seen)
+  if (texts) return { ...about([], sent), savedAt: now, ...(await firstTexts(context, texts)) }
+  if (seen) {
+    const news = without(await takeSnapshot(db, userId, now, lately(now)), seen)
+    const ids = news.bookmarks.map(({ id }) => id)
+    return { ...news, ...(await firstTexts(context, ids)) }
+  }
   if (!kept) return takeSnapshot(db, userId, now)
+  // Before the rest, so that none is named that came too late for this answer.
+  const names = (await readBookmarks(db, userId, lately(now))).map(nameOf)
   const here = await keptTexts(context)
   return {
     ...(await takeSnapshot(db, userId, now, { days: sentDays, bookmarks: 'none' })),
-    bookmarks: await readTexts(context, missingIn(kept, here)),
+    ...(await firstTexts(context, missingIn(kept, here))),
     wanted: missingIn(here, kept),
+    names,
   }
 }
