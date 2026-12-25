@@ -318,6 +318,10 @@ textarea.input {
 .setting + .setting {
   border-top: 1px solid var(--line);
 }
+/* Alone between the fields of a window, it keeps the distance that they have. */
+.dialog form > .setting:not(.setting + *, :has(+ .setting)) {
+  padding-block: 0;
+}
 .setting > .min-w-0 {
   flex: 1 1 15rem;
 }

@@ -408,6 +408,7 @@ function Create({
           <span className="font-semibold text-[0.9375rem]">{t('Time')}</span>
           <Segments
             label={t('Time')}
+            className="segments-tabs max-[520px]:justify-self-stretch"
             value={period}
             options={lengths()}
             onChange={(period) => change({ period })}
