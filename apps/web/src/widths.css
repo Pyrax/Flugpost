@@ -192,12 +192,12 @@
   }
 }
 
-/* The last entry of a list can be reached above the bar of the voice. */
-.app:has(> .speech) .list > .pane-scroll {
+/* The end of a list or page can be reached above the bar of the voice, and so can the field of the assistant. */
+.app:has(> .speech) :is(.list > .pane-scroll, .page-inner, .page-fill) {
   padding-bottom: 5rem;
 }
-/* The field for the next question could not be scrolled up from below the bar, which may have a second row, see toast.css. */
-.app:has(> .speech) .page-fill {
+/* Nobody can scroll that field up. The bar grows with the letters, and may have a second row, see toast.css. */
+.app:has(> .speech) > .main .page-fill {
   padding-bottom: calc(2.3rem + 2.2rem * var(--zoom) + clamp(0rem, (21rem - 100vw) * 99, 2.5rem));
 }
 
@@ -340,7 +340,7 @@ body:has([data-kind="welcome"]) .toasts {
   :root[data-buttons] .app[data-alone="text"] .reader {
     border-bottom: var(--inset-bottom) solid var(--bg);
   }
-  /* There are no tabs below it. */
+  /* No tabs are below it there. */
   :root[data-keyboard] .speech,
   .app[data-alone="text"] > .speech {
     inset-block-end: calc(0.75rem + var(--inset-bottom));
