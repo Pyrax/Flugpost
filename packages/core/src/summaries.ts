@@ -225,8 +225,9 @@ export async function makeSummary(
     endsAt: period.to,
     createdAt: now(),
   }
+  // The background of a phone may have written the same one while this one waited for the AI, and someone reads it.
   await db.run(
-    `INSERT OR REPLACE INTO summaries (id, user_id, kind, topic, title, content, sources, model, prompt, articles, starts_at, ends_at,
+    `INSERT OR IGNORE INTO summaries (id, user_id, kind, topic, title, content, sources, model, prompt, articles, starts_at, ends_at,
       created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
@@ -245,7 +246,13 @@ export async function makeSummary(
     ],
   )
   changed('summaries')
-  return summary
+  const stored = await first<{ createdAt: number; content: string }>(
+    db,
+    'SELECT created_at AS createdAt, content FROM summaries WHERE user_id = ? AND id = ?',
+    [userId, id],
+  )
+  const isMine = stored?.createdAt === summary.createdAt && stored.content === summary.content
+  return isMine ? summary : undefined
 }
 
 async function write(
