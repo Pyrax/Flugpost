@@ -247,8 +247,10 @@ test('looks at once what an update of the app reads differently, and misses no e
   await client.call('feeds.add', { url: alpha })
   // As the first versions of the app have stored it.
   await engine.system.db.run('UPDATE feeds SET print = substr(print, 3)')
+  await engine.system.db.run("UPDATE articles SET excerpt = 'By Ada'")
   pass(day)
   await engine.tick()
+  expect((await client.call('articles.list', {})).articles[0]?.excerpt).toMatch(first.slice(0, 20))
   page = rss('Alpha', [story(second)])
   pass(day)
   await engine.tick()

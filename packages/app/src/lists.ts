@@ -59,6 +59,12 @@ export function useVisit() {
   }
 }
 
+/** Without a network the feeds are not to blame. */
+export const offlineLine = () =>
+  navigator.onLine
+    ? undefined
+    : t('This device is offline. Your feeds load again as soon as it is back online.')
+
 /**
  * Checks one feed or all of them, and says what came of it. Some feeds are always down for a while, so among many only
  * their own page tells about it. It is worth an error when most of them failed, such as without a connection. Those that
@@ -91,20 +97,22 @@ export function useRefresh(
             : t('Nothing new'),
       )
     toast(
-      count === 1
-        ? t('{name} could not be loaded: {problem}', { name: first.title, problem: first.error })
-        : broken.length === count
-          ? t('None of your feeds could be loaded.')
-          : plural(
-              broken.length,
-              '{n} feed could not be loaded.',
-              '{n} feeds could not be loaded.',
-            ),
+      offlineLine() ??
+        (count === 1
+          ? t('{name} could not be loaded: {problem}', { name: first.title, problem: first.error })
+          : broken.length === count
+            ? t('None of your feeds could be loaded.')
+            : plural(
+                broken.length,
+                '{n} feed could not be loaded.',
+                '{n} feeds could not be loaded.',
+              )),
       {
         tone: 'error',
         // The next check takes it away, whatever that one says.
         of: 'feeds.refresh',
-        action: showBroken && !id ? { label: t('Show'), run: showBroken } : undefined,
+        action:
+          showBroken && !id && navigator.onLine ? { label: t('Show'), run: showBroken } : undefined,
       },
     )
   }

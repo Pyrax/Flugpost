@@ -352,6 +352,21 @@ test('gives each summary of a day a file of its own, once for all devices', asyn
   expect(await addSecond()).toEqual(names.slice(0, 1))
 })
 
+test('writes the bookmarks of a long time into a new folder at once', async () => {
+  const { disk, files } = sharedFiles()
+  const items = Array.from({ length: 45 }, (_, index) => ({ title: `Day ${index}` }))
+  const { client, engine } = await setup({ [feed]: rss('Alpha', items) }, { files })
+  await client.call('feeds.add', { url: feed })
+  const { articles } = await client.call('articles.list', { limit: 100 })
+  await client.call('articles.mark', { ids: articles.map(({ id }) => id), bookmarked: true })
+  await client.call('settings.update', {
+    markdown: { folder: 'vault', fullText: false },
+    digests: { daily: false },
+  })
+  await engine.tick()
+  expect(disk.size).toBe(45)
+})
+
 test('sends bookmarks and alerts to a connection and tries again after a failure', async () => {
   const app = await setup(pages())
   const { client, engine, pages: web, requests, pass } = app

@@ -271,6 +271,13 @@ async function recognize(db: Db, feed: Target, incoming: Incoming[], strange: In
   })
 }
 
+/** An update of the app may find a better teaser in the same text. */
+function newTeaser({ id, excerpt }: Incoming, known: Map<string, Known>): Statement[] {
+  const old = known.get(id)
+  if (!old || !excerpt || excerpt === old.excerpt) return []
+  return [{ sql: 'UPDATE articles SET excerpt = ? WHERE id = ?', params: [excerpt, id] }]
+}
+
 /** Tells apart what is new, what was edited and what needs no work. */
 async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, round: Round) {
   const lists = await Promise.all(
@@ -308,7 +315,10 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
       .filter(({ id, changedAt = 0 }) => changedAt > (known.get(id)?.wholeAt ?? Infinity))
       .map(({ id }) => id)
       .filter((id) => !edited.includes(id)),
-    versions: await keepVersions(db, edited),
+    versions: [
+      ...(await keepVersions(db, edited)),
+      ...(feed.isParserNew ? incoming.flatMap((article) => newTeaser(article, known)) : []),
+    ],
   }
 }
 

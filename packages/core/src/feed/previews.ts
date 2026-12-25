@@ -100,10 +100,12 @@ interface Row {
 export async function fillGaps(system: System, limit = 48): Promise<boolean> {
   const { db, http, host, now } = system
   const begin = now()
+  // The pages of Google News say nothing about an article, and those of Reddit only count its votes.
   const rows = await db.all<Row>(
     `SELECT a.id, a.feed_id, a.url, f.url AS feed_url, a.excerpt, coalesce(a.full_content, a.content) AS content, a.image_url, a.image_small
       FROM articles a JOIN feeds f ON f.id = a.feed_id
       WHERE a.looked_up = 0 AND a.published_at > ? AND a.url IS NOT NULL AND a.url NOT LIKE 'https://news.google.com/%'
+      AND a.url NOT LIKE 'https://www.reddit.com/%'
       AND (a.image_url IS NULL OR a.image_small = 1 OR a.excerpt = '')
       AND EXISTS (SELECT 1 FROM subscriptions s LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'previews'
         WHERE s.feed_id = a.feed_id AND s.deleted = 0 AND coalesce(x.value, 'true') = 'true')

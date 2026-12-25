@@ -1,5 +1,5 @@
 import { compareQuestion, openChat } from '@flugpost/app/chat'
-import { guessLanguage, langOf } from '@flugpost/app/content'
+import { guessLanguage, langOf, wordsBelow } from '@flugpost/app/content'
 import { useData } from '@flugpost/app/data'
 import type { HomeModel, PlacedSection } from '@flugpost/app/home'
 import { dayName, plural, since, t } from '@flugpost/app/language'
@@ -58,9 +58,9 @@ export function Story({
           {article.title || article.excerpt || t('Untitled')}
         </span>
         {article.read && <span className="sr-only">{t('Already read')}</span>}
-        {excerpt && article.excerpt && (
+        {excerpt && wordsBelow(article) && (
           <span className="story-excerpt" dir="auto" lang={langOf(article, 'excerpt')}>
-            {article.excerpt}
+            {wordsBelow(article)}
           </span>
         )}
         <Meta

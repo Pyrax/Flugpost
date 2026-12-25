@@ -325,12 +325,15 @@ interface FeedActions {
   feed: Feed
   onEdit: () => void
   onLook: () => void
+  /** Checks it in the way of the list that stands below. */
+  onCheck?: () => void
   /** After it was removed or set aside. */
   onGone?: () => void
 }
 
-function FeedMenu({ feed, onEdit, onLook, onGone }: FeedActions) {
+function FeedMenu({ feed, onEdit, onLook, onCheck, onGone }: FeedActions) {
   const refresh = useRefresh()
+  const check = onCheck ?? (() => void refresh(feed.id))
   const remove = useUnsubscribe()
   const setAside = useSetAside()
   const markAll = useMarkAll()
@@ -346,7 +349,7 @@ function FeedMenu({ feed, onEdit, onLook, onGone }: FeedActions) {
           disabled: feed.unread === 0,
           run: () => void markAll({ feedId: feed.id }),
         },
-        { label: t('Check now'), icon: <RefreshCw />, run: () => void refresh(feed.id) },
+        { label: t('Check now'), icon: <RefreshCw />, run: check },
         Boolean(feed.error && !feed.groupId && !feed.mail) && {
           label: t('Look for a new address'),
           icon: <Search />,
@@ -380,7 +383,7 @@ function FeedMenu({ feed, onEdit, onLook, onGone }: FeedActions) {
 }
 
 /** The same menu on the page of a feed, because there someone notices that they no longer want it. */
-export function FeedTools({ id }: { id: string }) {
+export function FeedTools({ id, onCheck }: { id: string; onCheck?: () => void }) {
   const { data } = useData('feeds.list')
   const [open, setOpen] = useState<'edit' | 'look'>()
   const feed = data?.feeds.find((feed) => feed.id === id)
@@ -392,6 +395,7 @@ export function FeedTools({ id }: { id: string }) {
         feed={feed}
         onEdit={() => setOpen('edit')}
         onLook={() => setOpen('look')}
+        onCheck={onCheck}
         onGone={() => leavePage(id)}
       />
       {open === 'edit' && <EditFeed feed={feed} folders={data.folders} onClose={close} />}

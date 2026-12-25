@@ -95,10 +95,17 @@ async function startEngine(): Promise<Client> {
   const onTick = () => void (isAsleep() || work())
   // While a podcast goes on out of sight, Android keeps the clock but not the page. Then all missed minutes come at once.
   let lastTick = 0
+  let cleanedAt = Number.POSITIVE_INFINITY
+  const clean = () => {
+    cleanedAt = Date.now()
+    void prune().catch(() => {})
+  }
   await listen('tick', () => {
     if (Math.abs(Date.now() - lastTick) < 30_000) return
     lastTick = Date.now()
     onTick()
+    // A computer or a phone may keep the app open for weeks.
+    if (lastTick - cleanedAt > 86_400_000) clean()
   })
   // A new connection may need a moment, and nobody should wait a minute for the news after a tunnel.
   addEventListener('online', () => setTimeout(onTick, 1000))
@@ -120,7 +127,7 @@ async function startEngine(): Promise<Client> {
   })
   if (!isPhone) await handOver(client)
   setTimeout(() => void (isAsleep() || work()), 2_000)
-  setTimeout(() => void prune().catch(() => {}), 60_000)
+  setTimeout(clean, 60_000)
   return client
 }
 

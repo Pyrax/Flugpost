@@ -5,7 +5,7 @@ import { useClient, useData, useRun } from './data.ts'
 import { useAttempt, useKept } from './drafts.ts'
 import { plural, t } from './language.ts'
 import { numbers } from './settings.ts'
-import { toast } from './toast.ts'
+import { settle, toast } from './toast.ts'
 
 export type RuleKind = Rule['kind']
 
@@ -200,7 +200,7 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
         })
         forget()
         if (result.hidden + result.back === 0) toast(t('Saved'))
-        else tellMuted(result, rule ? undefined : () => void remove(result))
+        else tellMuted(result.id, result, rule ? undefined : () => void remove(result))
       }),
   }
 }
@@ -212,11 +212,20 @@ export const perDayChoices = (now: number) =>
     String,
   )
 
-/** Says how many articles a change of the mute rules has hidden or brought back. */
-function tellMuted({ hidden, back }: { hidden: number; back: number }, undo?: () => void): void {
+/**
+ * Says how many articles a change of a mute rule has hidden or brought back. What was said about the same rule before is
+ * over with that, and so is its "Undo".
+ */
+function tellMuted(
+  id: string,
+  { hidden, back }: { hidden: number; back: number },
+  undo?: () => void,
+): void {
+  const of = `rule ${id}`
+  settle(of)
   if (hidden > 0)
-    toast(plural(hidden, '{n} article is hidden now', '{n} articles are hidden now'), { undo })
-  else if (back > 0) toast(plural(back, '{n} article is back', '{n} articles are back'))
+    toast(plural(hidden, '{n} article is hidden now', '{n} articles are hidden now'), { undo, of })
+  else if (back > 0) toast(plural(back, '{n} article is back', '{n} articles are back'), { of })
 }
 
 const looking = () => t('Looking through your articles')
@@ -226,11 +235,11 @@ export function useRuleActions() {
   return {
     async pause(rule: Rule) {
       const result = await run('rules.save', { ...rule, enabled: !rule.enabled }, looking())
-      if (result) tellMuted(result)
+      if (result) tellMuted(rule.id, result)
     },
     async remove({ id }: Pick<Rule, 'id'>) {
       const result = await run('rules.remove', { id }, looking())
-      if (result) tellMuted(result)
+      if (result) tellMuted(id, result)
     },
   }
 }

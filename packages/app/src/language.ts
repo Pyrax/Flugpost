@@ -87,8 +87,7 @@ export function shortTime(time: number): string {
   const days = daysAgo(time)
   if (days <= 0 || Date.now() - time < halfDay) return clock(time)
   if (days === 1) return t('Yesterday')
-  const sameYear = new Date(time).getFullYear() === new Date().getFullYear()
-  return write(sameYear ? 'day' : 'year', time)
+  return shortDate(time)
 }
 
 export function longTime(time: number): string {
@@ -98,8 +97,12 @@ export function longTime(time: number): string {
   return write('long', time)
 }
 
-/** 12 Dec */
-export const shortDate = (time: number) => write('day', time)
+/** In January, everybody knows which December is meant. */
+export const needsYear = (time: number) =>
+  daysAgo(time) > 60 && new Date(time).getFullYear() !== new Date().getFullYear()
+
+/** 12 Dec, or 12 Dec 2024. */
+export const shortDate = (time: number) => write(needsYear(time) ? 'year' : 'day', time)
 
 export const fullDate = (time: number) => write('date', time)
 
