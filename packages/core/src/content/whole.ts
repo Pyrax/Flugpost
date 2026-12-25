@@ -71,6 +71,15 @@ function withoutPlayers(nodes: Node[], files: Set<string | undefined>): Node[] {
   })
 }
 
+/** Above the first line, many websites have the date, the place or the topic in a few words. */
+function withoutLead(nodes: Node[], known: string): { lead: Node[]; text: Node[] } {
+  const start = known.slice(0, 24)
+  const at = nodes.slice(0, 4).findIndex((node) => lettersOf([node]).startsWith(start))
+  const lead = nodes.slice(0, Math.max(0, at))
+  const isLead = start.length === 24 && lead.every((node) => lettersOf([node]).length < 80)
+  return isLead ? { lead, text: nodes.slice(lead.length) } : { lead: [], text: nodes }
+}
+
 /**
  * Puts the whole article below what the feed sent, so that nothing someone has read moves or changes. Most teasers are
  * the first lines of the article: then the text goes on where the teaser stopped. Others are a summary of their own,
@@ -95,7 +104,9 @@ export function continueTeaser(
   // Pictures above the first line would push it down. They follow after it.
   const first = whole.findIndex((node) => !isSilent(node))
   const above = first > 0 ? whole.slice(0, first) : []
-  const text = first > 0 ? whole.slice(first) : whole
+  const { lead, text } = withoutLead(first > 0 ? whole.slice(first) : whole, known)
+  // Below a picture, it can be the caption.
+  const kept = above.length > 0 ? lead : lead.filter((node) => /[.!?…。]\W*$/u.test(toText([node])))
 
   let same = 0
   let count = 0
@@ -119,7 +130,7 @@ export function continueTeaser(
   return {
     start: [...sounds, ...text.slice(0, count)],
     // The player of a website is often made by a script and missing in `whole`. Then the one from the feed stays.
-    rest: [...playersOnlyIn(teaser.slice(opening), whole), ...above, ...text.slice(count)],
+    rest: [...playersOnlyIn(teaser.slice(opening), whole), ...above, ...kept, ...text.slice(count)],
     goesOn: true,
     isCut,
   }

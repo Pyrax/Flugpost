@@ -318,6 +318,15 @@ test('goes on where a teaser stopped, or keeps a summary above the article', () 
   )
   expect(continueTeaser(other, whole).goesOn).toBe(false)
   expect(continueTeaser([], whole)).toMatchObject({ start: [], rest: whole, goesOn: true })
+
+  // Many websites begin with the place or the date, which no feed has.
+  const line = '<p>The council met on Monday and agreed on a plan for the old harbour.</p>'
+  const goOn = (lead: string) => {
+    const { start, rest, goesOn } = continueTeaser(read(line), read(`${lead}${line}<p>So.</p>`))
+    return [toHtml(start) === line, goesOn, toHtml(rest)]
+  }
+  expect(goOn('<p>New York CNN —</p><p>Updated 10:14</p>')).toEqual([true, true, '<p>So.</p>'])
+  expect(goOn('<p>It rained.</p>')).toEqual([true, true, '<p>It rained.</p><p>So.</p>'])
 })
 
 test('shows a corrected teaser above the old text, also when both begin alike', () => {
