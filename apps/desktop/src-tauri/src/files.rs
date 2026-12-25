@@ -25,7 +25,11 @@ fn place(options: &Options, folder: &str, path: &str) -> Result<PathBuf, String>
 }
 
 fn text(error: io::Error) -> String {
-    error.to_string()
+    if error.kind() == io::ErrorKind::StorageFull {
+        "The disk is full. Free some space and try again.".into()
+    } else {
+        "Flugpost cannot write there. Choose another place.".into()
+    }
 }
 
 /// Only the dialog of the system can add a folder, so no page or article can do it.

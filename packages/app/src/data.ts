@@ -260,13 +260,14 @@ export function useRun() {
   }
 }
 
-/** What SQLite says about the file with everything in it, in words that help. */
-const fileProblems: [RegExp, string][] = [
+/** What SQLite says about the file with everything in it, and what Linux says about notifications, in words that help. */
+const knownProblems: [RegExp, string][] = [
   [/disk is full/, 'The disk is full. Free some space and try again.'],
   [
     /readonly database|unable to open database/,
     'Flugpost may not write to the folder of its data.',
   ],
+  [/org\.freedesktop\.Notifications/, 'This desktop has no service that shows notifications.'],
   [
     /malformed|not a database/,
     'The file flugpost.db with your data is damaged. Put a copy of it back, or move it away to start again.',
@@ -274,9 +275,10 @@ const fileProblems: [RegExp, string][] = [
 ]
 
 export function messageOf(error: unknown): string {
-  const text = error instanceof Error && error.message
+  // The commands of the app give a text alone.
+  const text = error instanceof Error ? error.message : typeof error === 'string' && error
   if (!text) return t('Something went wrong. Try it again.')
-  const known = fileProblems.find(([words]) => words.test(text))
+  const known = knownProblems.find(([words]) => words.test(text))
   return known ? t(known[1]) : text
 }
 
