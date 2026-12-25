@@ -1,7 +1,4 @@
-import { queries, useRun } from '@flugpost/app/data'
-import { t } from '@flugpost/app/language'
-import { toast } from '@flugpost/app/toast'
-import type { Output } from '@flugpost/core'
+import { useMoveFeed } from '@flugpost/app/folders'
 import { type RefObject, useEffect, useRef } from 'react'
 import { platform } from '../app/platform.ts'
 import { parseRoute } from '../app/router.ts'
@@ -14,9 +11,9 @@ const feedAt = (target: EventTarget | null) => {
 
 /** Drags a feed into another folder of the tree, or out of all folders. */
 export function useDrag(tools: RefObject<HTMLElement | null>): void {
-  const run = useRun()
-  const latest = useRef(run)
-  latest.current = run
+  const move = useMoveFeed()
+  const latest = useRef(move)
+  latest.current = move
   useEffect(() => {
     const box = tools.current?.parentElement
     if (!box) return
@@ -26,18 +23,6 @@ export function useDrag(tools: RefObject<HTMLElement | null>): void {
       goal?.removeAttribute('data-goal')
       goal = next
       next?.setAttribute('data-goal', '')
-    }
-    const move = async (id: string, folderId: string | null, isUndo = false) => {
-      const list = queries.getQueryData<Output<'feeds.list'>>(['feeds.list', {}])
-      const feed = list?.feeds.find((feed) => feed.id === id)
-      const before = feed?.folderId ?? null
-      if (!feed || before === folderId) return
-      if ((await latest.current('feeds.update', { id, folderId })) === false || isUndo) return
-      const folder = list?.folders.find((folder) => folder.id === folderId)?.name
-      const text = folder
-        ? t('{feed} is now in {folder}', { feed: feed.title, folder })
-        : t('{feed} is now in no folder', { feed: feed.title })
-      toast(text, { undo: () => void move(id, before, true) })
     }
     let scrolling: ReturnType<typeof setInterval> | undefined
     /** Scrolls while a feed is held at the upper or lower edge. Browsers do that by themselves, but not a bare WebKit. */
@@ -63,7 +48,7 @@ export function useDrag(tools: RefObject<HTMLElement | null>): void {
     const onDrop = (event: DragEvent) => {
       if (!dragged || !goal) return
       event.preventDefault()
-      void move(dragged, goal.dataset.folder || null)
+      void latest.current(dragged, goal.dataset.folder || null)
     }
     const onEnd = () => {
       mark()

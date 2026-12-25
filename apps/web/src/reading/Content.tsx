@@ -1,6 +1,7 @@
 import { guessLanguage, linkCitations, readLink } from '@flugpost/app/content'
 import { t } from '@flugpost/app/language'
 import { type Element, fromMarkdown, type Node, type Source, toText } from '@flugpost/core'
+import { withoutEndless } from '@flugpost/core/content/endless'
 import { ExternalLink, Play } from 'lucide-react'
 import { createElement, Fragment, memo, type ReactNode, useMemo } from 'react'
 import { pathOf, readRoute } from '../app/router.ts'
@@ -148,7 +149,8 @@ function Embed({ src }: { src: string }) {
 /** The article itself. Its HTML was turned into a small tree of known elements, so nothing in it can run. */
 export const Content = memo(function Content({ nodes, lang }: { nodes: Node[]; lang?: string }) {
   return (
-    <div className="prose" lang={lang} dir="auto">
+    // Some feeds send no text at all. Then there must be no gap above what comes from the website.
+    <div className="prose empty:hidden" lang={lang} dir="auto">
       {render(nodes, { trusted: true })}
     </div>
   )
@@ -174,7 +176,11 @@ export const AiText = memo(function AiText({
   sources?: Source[]
   small?: boolean
 }) {
-  const nodes = useMemo(() => fromMarkdown(linkCitations(text, sources)), [text, sources])
+  // An answer from before, or from another device, may hold an endless row of the same signs.
+  const nodes = useMemo(
+    () => fromMarkdown(linkCitations(withoutEndless(text), sources)),
+    [text, sources],
+  )
   const link: LinkFor = (href) => {
     const target = readLink(href, sources)
     if (target && 'page' in target) return { href: pathOf(target.page) }

@@ -42,10 +42,10 @@ function useNav({ view }: Route) {
 }
 
 /** With Ctrl it opens another tab of the browser, and the page that is open already goes to its top, see router.ts. */
-const switchOn = (event: MouseEvent, to: Route) => {
+const switchOn = (event: MouseEvent, to: Route, isForAll?: boolean) => {
   if (event.ctrlKey || event.metaKey || event.shiftKey || pathOf(to) === pathOf(readRoute())) return
   event.preventDefault()
-  switchTo(to)
+  switchTo(to, isForAll)
 }
 
 /** The bar at the top. A phone has the pages in the bar at its bottom instead. */
@@ -170,7 +170,7 @@ export function Tabs({ route }: { route: Route }) {
             if (on && uncover()) return event.preventDefault()
             const isDown = document.querySelector('.list > .pane-scroll')?.scrollTop
             const isAtTop = on && isList && !route.article && !isDown
-            switchOn(event, isAtTop ? { view: 'home' } : to)
+            switchOn(event, isAtTop ? { view: 'home' } : to, true)
           }}
         >
           <Icon aria-hidden />

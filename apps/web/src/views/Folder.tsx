@@ -83,13 +83,11 @@ export function AiOptions({
 
 /** What can be done with a folder. `more` comes before the last entry. */
 export function FolderMenu({
-  folder: { id, name, options },
+  folder: { id, name, options, unread },
   more = [],
-  onGone,
 }: {
   folder: Folder
   more?: MenuEntry[]
-  onGone?: () => void
 }) {
   const run = useRun()
   const { data } = useData('feeds.list')
@@ -121,7 +119,7 @@ export function FolderMenu({
     toast(t('Folder {name} deleted. Its feeds stay.', { name }), {
       undo: () => void run('folders.restore', { id, ...left }),
     })
-    onGone?.()
+    leavePage(id)
   }
   return (
     <Menu
@@ -132,7 +130,7 @@ export function FolderMenu({
         {
           label: t('Mark all as read'),
           icon: <CheckCheck />,
-          disabled: !data?.feeds.some(({ folderId, unread }) => folderId === id && unread > 0),
+          disabled: unread === 0,
           run: () => void markAll({ folderId: id }),
         },
         {
@@ -160,7 +158,7 @@ export function FolderTools({ id }: { id: string }) {
   const { data } = useData('feeds.list')
   const folder = data?.folders.find((folder) => folder.id === id)
   if (!folder) return null
-  return <FolderMenu folder={folder} onGone={() => leavePage(id)} />
+  return <FolderMenu folder={folder} />
 }
 
 /** Makes a folder or changes one, wherever someone asked for it. */

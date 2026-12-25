@@ -53,13 +53,14 @@ async function pair() {
       address = undefined
     },
   }
+  /** What the phone has asked with its key. */
   const asked: string[] = []
   const phone = await setup(pages, { kind: 'phone', push }, (url, options) => {
     if (!/^https:\/\/(old|new)\.example\/api/.test(url)) return
     const answer = async () => {
       if (net.isOff) throw new Error('No network')
       const name = url.split('/').at(-1) ?? ''
-      asked.push(`${new URL(url).host} ${name}`)
+      if (options?.headers?.Authorization) asked.push(`${new URL(url).host} ${name}`)
       if (net.isClosed) throw new UserError('Sign in first.', 401)
       if (name === net.broken) throw new Error('No answer')
       const { userId, id } = known.get(options?.headers?.Authorization?.slice(7) ?? '') ?? ada

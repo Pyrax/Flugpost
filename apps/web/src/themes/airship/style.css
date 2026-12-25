@@ -286,6 +286,10 @@
     isolation: isolate;
     overflow: hidden;
     height: clamp(210px, 46vh, 470px);
+    /* Below it, one still sees how the article begins, see widths.css. */
+    @media (max-height: 500px) and (pointer: coarse) {
+      height: 34vh;
+    }
   }
   .airship-hero .scene img {
     --x: 0.6;

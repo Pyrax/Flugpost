@@ -30,18 +30,24 @@ function keepMarks({ ids, ...patch }: { ids: string[] }): void {
 }
 
 /** An answer from before as it would be now, also with the marks and notes that the server does not have yet. */
-function renewed(answer: string, keptAt: number): unknown {
+async function renewed(answer: string, keptAt: number): Promise<unknown> {
   const marks = readMarks()
   const at = Number.POSITIVE_INFINITY
   for (const [name, input] of readWaiting()) {
     const { ids, id, text, ...patch } = input as Input<'articles.mark'> & Input<'articles.note'>
     if (name === 'articles.mark') addMarks(marks, ids, { ...patch, at })
-    if (name === 'articles.note') addMarks(marks, [id], { note: text !== '', noteText: text, at })
+    if (name === 'articles.note') {
+      const { noted } = await import('@flugpost/core/content/note')
+      addMarks(marks, [id], { ...noted(text), at })
+    }
   }
   // Every answer holds its articles in another place, but nothing else can have a bookmark.
   return JSON.parse(answer, (_, value) => {
     const mark = typeof value?.bookmarked === 'boolean' && marks[value.id]
-    return mark && mark.at > keptAt ? { ...value, ...mark } : value
+    if (!mark || mark.at <= keptAt) return value
+    // Only some lists show what is in the note.
+    const { noteLine = value.noteLine } = mark
+    return { ...value, ...mark, noteLine: value.noteLine === undefined ? undefined : noteLine }
   })
 }
 

@@ -9,6 +9,9 @@ import { saveFile, toClipboard } from '../ui/index.tsx'
 /** Whether the system has a place to choose where something goes. */
 export const canShare = () => 'share' in navigator
 
+/** Opens a website. The apps give it to the browser of the person. */
+export const openPage = (url: string) => void window.open(url, '_blank', 'noopener,noreferrer')
+
 /** Everything one can do with an article, used by the reader, the lists and the keyboard. */
 export function useArticleActions() {
   const client = useClient()
@@ -20,7 +23,7 @@ export function useArticleActions() {
     /** Reading on the website counts as reading, like here. */
     openOriginal(article: Pick<ArticleRow, 'id' | 'url' | 'read' | 'others'>) {
       if (!article.url) return
-      window.open(article.url, '_blank', 'noopener,noreferrer')
+      openPage(article.url)
       if (!article.read) void marks.readStory(article)
       void client.call('articles.track', { id: article.id }).catch(() => {})
     },

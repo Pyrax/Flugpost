@@ -341,10 +341,16 @@ function changeRows(
   update<Output<'articles.get'>>(['articles.get'], change)
 }
 
+/** Only a row that shows the note goes on with the one of now. Without one it is empty, and the article is there again. */
+const lineFor = (row: ArticleRow, line = '') => (row.noteLine === undefined ? undefined : line)
+
 /** Changes rows in every loaded list at once, before the engine has answered. */
 export function patchArticles(ids: string[], patch: Partial<Article>): void {
   const changed = new Set(ids)
-  changeRows((row) => (changed.has(row.id) ? { ...row, ...patch } : row))
+  changeRows((row) => {
+    if (!changed.has(row.id)) return row
+    return { ...row, ...patch, noteLine: lineFor(row, patch.noteLine ?? row.noteLine) }
+  })
 }
 
 /** Takes over what was read or changed elsewhere. Which articles a list holds and where they are stays the same. */
@@ -360,7 +366,10 @@ export async function checkRows(client: Client): Promise<void> {
   changeRows((row) => {
     const now = found.get(row.id)
     // A row that was opened or marked in the meantime is another object by now, and newer than the answer.
-    return now && before.has(row) ? { ...row, ...now, others: row.others } : row
+    if (!now || !before.has(row)) return row
+    // The one of a search can be from the middle of the note.
+    const noteLine = now.noteAt === row.noteAt ? row.noteLine : lineFor(row, now.noteLine)
+    return { ...row, ...now, noteLine, others: row.others }
   })
 }
 

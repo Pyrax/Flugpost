@@ -15,7 +15,11 @@ import { httpOver, wantsFeed } from '../src/http.ts'
 const month = 30 * 24 * 3_600_000
 const http = httpOver(fetch)
 
-const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+const reasonOf = (error: unknown) => {
+  const { cause } = error as Error
+  const reason = cause instanceof Error && ((cause as { code?: string }).code ?? cause.message)
+  return `${error instanceof Error ? error.message : error}${reason ? ` (${reason})` : ''}`
+}
 const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10)
 const addresses = process.argv.slice(2)
 for (const address of addresses) {
@@ -23,35 +27,43 @@ for (const address of addresses) {
   const lines =
     typeof feeds === 'string'
       ? [feeds]
-      : feeds.map(({ url, title, articles, latest }) => {
+      : feeds.map(({ url, title, articles, latest, perDay }) => {
           const time = latest?.[0]?.publishedAt
-          return `${url} (${title}, ${articles} articles, newest ${time ? dayOf(time) : 'unknown'})`
+          const amount = perDay ? `, about ${perDay} a day` : ''
+          return `${url} (${title}, ${articles} articles${amount}, newest ${time ? dayOf(time) : 'unknown'})`
         })
   console.log([address, ...lines].join('\n  '))
 }
 if (addresses.length > 0) process.exit()
 
-const problems = await Promise.all(
-  catalog.map(async ({ title, url, perDay }) => {
-    try {
-      const { ok, status, url: end, text } = await http(url)
-      if (!ok) return `${title}: ${url} answers with ${status}`
-      const { articles } = parseFeed(text, end)
-      const newest = Math.max(0, ...articles.map(({ publishedAt }) => publishedAt ?? 0))
-      if (articles.length === 0) return `${title}: ${url} has no articles`
-      if (newest < Date.now() - 4 * month)
-        return `${title}: ${url} is silent since ${dayOf(newest)}`
-      if (end !== url) console.log(`${title} moved to ${end}`)
-      const now = articlesPerDay(
-        articles.map(({ publishedAt }) => publishedAt),
-        Date.now(),
-      )
-      if (now && (!perDay || Math.max(now / perDay, perDay / now) >= 2))
-        console.log(
-          `${title} sends about ${now} a day, and the catalog says ${perDay ?? 'nothing'}`,
-        )
-    } catch (error) {
-      return `${title}: ${url} fails with ${reasonOf(error)}`
+async function visit({ title, url, perDay }: (typeof catalog)[number]) {
+  try {
+    const { ok, status, url: end, text } = await http(url)
+    if (!ok) return `${title}: ${url} answers with ${status}`
+    const { articles } = parseFeed(text, end)
+    const newest = Math.max(0, ...articles.map(({ publishedAt }) => publishedAt ?? 0))
+    if (articles.length === 0) return `${title}: ${url} has no articles`
+    if (newest < Date.now() - 4 * month) return `${title}: ${url} is silent since ${dayOf(newest)}`
+    if (end !== url) console.log(`${title} moved to ${end}`)
+    const now = articlesPerDay(
+      articles.map(({ publishedAt }) => publishedAt),
+      Date.now(),
+    )
+    if (now && (!perDay || Math.max(now / perDay, perDay / now) >= 2))
+      console.log(`${title} sends about ${now} a day, and the catalog says ${perDay ?? 'nothing'}`)
+  } catch (error) {
+    return `${title}: ${url} fails with ${reasonOf(error)}`
+  }
+}
+
+const waiting = [...catalog]
+const problems: string[] = []
+/** All of them at once would take too long to connect, and the last ones would seem to be gone. */
+await Promise.all(
+  Array.from({ length: 16 }, async () => {
+    for (let feed = waiting.shift(); feed; feed = waiting.shift()) {
+      const problem = await visit(feed)
+      if (problem) problems.push(problem)
     }
   }),
 )
@@ -72,7 +84,7 @@ const failures = await Promise.all(
   }),
 )
 console.log(`${failures.filter((text) => !text).length} of ${sources.length} services work.`)
-console.log(`${problems.filter((text) => !text).length} of ${catalog.length} feeds work.`)
+console.log(`${catalog.length - problems.length} of ${catalog.length} feeds work.`)
 
 const found = [...problems, ...failures].filter(Boolean)
 if (found.length > 0) {

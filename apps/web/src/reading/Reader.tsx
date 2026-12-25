@@ -17,12 +17,14 @@ import {
   useData,
   useRun,
 } from '@flugpost/app/data'
+import { discussionOf } from '@flugpost/app/discussion'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rule-about'
 import { rememberPlace, shown } from '@flugpost/app/shown'
 import { canListen } from '@flugpost/app/speech'
 import { toast } from '@flugpost/app/toast'
 import type { Article, ArticleRow, Client } from '@flugpost/core'
+import { noted, withLines } from '@flugpost/core/content/note'
 import {
   ArrowLeft,
   ArrowRight,
@@ -36,6 +38,7 @@ import {
   Link,
   Mail,
   MessageCircle,
+  MessagesSquare,
   NotebookPen,
   Puzzle,
   RefreshCw,
@@ -55,9 +58,10 @@ import { usePlugins } from '../plugins/enabled.ts'
 import { ArticlePanels, runArticleAction } from '../plugins/host.tsx'
 import { Button, cx, Empty, IconButton, Loading, Problem } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
-import { canShare, useArticleActions } from './actions.ts'
+import { canShare, openPage, useArticleActions } from './actions.ts'
 import { compare, Edited, TitleChange, useIsComparing } from './Change.tsx'
 import { AiText } from './Content.tsx'
+import { Discussion } from './Discussion.tsx'
 import { isPrivate } from './Email.tsx'
 import { useJumps } from './jumps.ts'
 import { LargePicture } from './LargePicture.tsx'
@@ -193,6 +197,7 @@ function Known({ article, children }: { article: ArticleRow; children: ReactNode
           {longTime(article.publishedAt)}
         </time>
       </div>
+      <Discussion article={article} />
       <div className="prose mt-7" lang={langOf(article, 'excerpt')} dir="auto">
         <p>{article.excerpt}</p>
       </div>
@@ -210,6 +215,7 @@ function Body({ article, list }: { article: Article; list: Route }) {
   const [minutes] = useState(article.minutes)
 
   const { head, hasSwitch, isGrowing, text } = useText(article, whole, !minutes && !isLate)
+  const discussion = discussionOf(article)
 
   return (
     <>
@@ -236,6 +242,7 @@ function Body({ article, list }: { article: Article; list: Route }) {
             )}
             <Edited article={article} />
           </div>
+          <Discussion article={article} />
           <TitleChange article={head} hasSwitch={hasSwitch} />
           <Others article={article} list={list} />
         </header>
@@ -246,9 +253,14 @@ function Body({ article, list }: { article: Article; list: Route }) {
         <Note article={article} />
         {!isGrowing && (
           <footer className="reader-end flex flex-wrap items-center gap-x-6 border-line border-t pt-2 text-[0.9375rem] text-muted">
-            {article.url && (
+            {article.url && !discussion?.isItself && (
               <a href={article.url} target="_blank" rel="noopener noreferrer" className={way}>
                 {t('Read on the website')} <ExternalLink />
+              </a>
+            )}
+            {discussion && (
+              <a href={discussion.url} target="_blank" rel="noopener noreferrer" className={way}>
+                {discussion.label} <ExternalLink />
               </a>
             )}
             {settings?.markdown.vault && (
@@ -271,7 +283,7 @@ function Body({ article, list }: { article: Article; list: Route }) {
 
 /** Where to go after reading. It is there for whoever looks for it, and does not call for attention. */
 const way =
-  'inline-flex min-h-12 items-center gap-1.5 underline-offset-4 hover:text-ink hover:underline [&_svg]:size-3.5'
+  'wrap-anywhere inline-flex min-h-12 items-center gap-1.5 underline-offset-4 hover:text-ink hover:underline [&_svg]:size-3.5 [&_svg]:flex-none'
 
 function Next() {
   shown.use()
@@ -383,7 +395,7 @@ function Note({ article }: { article: Article }) {
     if (done === false) return false
     // Without a connection, there is no answer yet. With one, it also has what another device wrote in the meantime.
     const noteText = done?.text ?? text.trim()
-    patchArticles([article.id], { note: noteText !== '', noteText })
+    patchArticles([article.id], noted(noteText))
     return true
   }
   const keep = async () => {
@@ -410,6 +422,9 @@ function Note({ article }: { article: Article }) {
   }, [open, article.id])
   if (!open && !article.noteText) return null
   const save = () => {
+    // Whoever saves both texts as they are is fine with them.
+    if (article.isNoteJoined && text.trim() === article.noteText)
+      void write(article.noteText, article.noteText)
     noteEditor.set(undefined)
     requestAnimationFrame(() => {
       // The keys j, k and s work again without a click.
@@ -421,6 +436,13 @@ function Note({ article }: { article: Article }) {
   return (
     <section className="note">
       <h2 className="mb-2 font-semibold text-sm">{t('Your note')}</h2>
+      {article.isNoteJoined && (
+        <p className="hint mb-3">
+          {t(
+            'You wrote this note in more than one place, such as on two devices. All of it is here, the earliest text first.',
+          )}
+        </p>
+      )}
       {open ? (
         <div className="grid gap-2">
           <textarea
@@ -450,7 +472,7 @@ function Note({ article }: { article: Article }) {
         </div>
       ) : (
         <>
-          <AiText text={article.noteText} />
+          <AiText text={withLines(article.noteText)} />
           <Button small className="mt-3" onClick={() => noteEditor.set(article.id)}>
             {t('Edit the note')}
           </Button>
@@ -483,6 +505,7 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
   const textSize = useTextSize()
   const plugins = usePlugins()
   const client = useClient()
+  const discussion = article && discussionOf(article)
 
   return (
     <div className="reader-tools">
@@ -530,11 +553,17 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
             items={[
               textSize,
               'line',
-              !article.mail && {
-                label: t('Open the website'),
-                icon: <ExternalLink />,
-                disabled: !article.url,
-                run: () => actions.openOriginal(article),
+              !article.mail &&
+                !discussion?.isItself && {
+                  label: t('Open the website'),
+                  icon: <ExternalLink />,
+                  disabled: !article.url,
+                  run: () => actions.openOriginal(article),
+                },
+              discussion && {
+                label: discussion.label,
+                icon: <MessagesSquare />,
+                run: () => openPage(discussion.url),
               },
               wholeText(client, article),
               canListen() && {

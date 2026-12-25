@@ -13,6 +13,7 @@ import { extraCommandsOf } from './commands/extras.ts'
 import { feedCommands } from './commands/feeds.ts'
 import { folderCommands } from './commands/folders.ts'
 import { mailCommands } from './commands/mail.ts'
+import { markingCommands } from './commands/marking.ts'
 import { packageCommands } from './commands/packages.ts'
 import { personalCommands } from './commands/personal.ts'
 import { pluginCommandsOf } from './commands/plugins.ts'
@@ -53,6 +54,7 @@ const registry = (): Record<string, Command> => commands as unknown as Record<st
 
 export const commands = {
   ...articleCommands,
+  ...markingCommands,
   ...wholeCommands,
   ...feedCommands,
   ...folderCommands,

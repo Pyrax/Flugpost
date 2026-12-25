@@ -71,3 +71,17 @@ test('keeps a picture where it is when the website has a text for it', () => {
   const { start, rest } = readParts(article)
   expect(toHtml([...start, ...rest])).toBe(`${picture}${line}<p>It opens again soon.</p>`)
 })
+
+test('does not say the title again when a website has it below the date', () => {
+  const line = '<p>The council met on Monday and agreed on a plan for the old harbour.</p>'
+  const article = {
+    title: 'Harbour plan agreed',
+    url: 'https://a.example/1',
+    excerpt: 'The council met on Monday.',
+    teaser: line,
+    content: `<p>Politics</p><h2>Harbour plan agreed</h2><h2>What happened</h2>${line}<p>So.</p>`,
+    full: true,
+    editedAt: null,
+  } as unknown as Article
+  expect(toHtml(readParts(article).rest)).toBe('<h2>What happened</h2><p>So.</p>')
+})

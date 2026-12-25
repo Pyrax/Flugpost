@@ -134,7 +134,8 @@ async function tellGone(context: Context, { url, endpoint }: Joined): Promise<bo
 async function renew(context: Context): Promise<void> {
   const joined = await readJoined(context)
   // The key of this phone no longer counts. Asking again and again could get it locked out.
-  if (!joined || (await readStatus(context))?.signedOut) return
+  const { signedOut, refusals } = (await readStatus(context)) ?? {}
+  if (!joined || signedOut || refusals) return
   const server = await serverOf(context)
   const address = await context.host.push?.current()
   // The push service was removed, or this phone no longer belongs to that server.

@@ -5,7 +5,7 @@ import { toast } from './toast.ts'
 
 /**
  * Nobody looks into the settings while all seems well. So this tells when only the person can make syncing work again:
- * at the start, and after each try to sign in, which is once a day. Not where that is shown anyway.
+ * at the start, and after each try to sign in, which is mostly once a day. Not where that is shown anyway.
  */
 export function useSyncStopped(isShown: boolean, open: () => void) {
   const { at, error, signedOut, isFull } = useData('sync.state').data ?? {}

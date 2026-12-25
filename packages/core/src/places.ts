@@ -1,6 +1,6 @@
 import { clouds, FullError, SignedOutError } from './clouds/index.ts'
 import type { CloudKind, Tokens } from './clouds/types.ts'
-import { type Context, UserError } from './context.ts'
+import { type Context, type System, UserError } from './context.ts'
 import { isUntrusted, noTrust } from './http.ts'
 import { newId } from './id.ts'
 import type { Told } from './parts.ts'
@@ -32,7 +32,10 @@ export interface SyncState {
   isFull?: boolean
 }
 
-export type Problem = Pick<SyncState, 'error' | 'signedOut' | 'isFull'>
+export type Problem = Pick<SyncState, 'error' | 'signedOut' | 'isFull'> & {
+  /** Who did not let the device in, see `whoAnswers`, and when. */
+  refusals?: Record<string, number>
+}
 
 export interface Progress extends Problem {
   at: number
@@ -136,6 +139,32 @@ export async function syncState(context: Context): Promise<SyncState> {
     error,
     signedOut,
     isFull,
+  }
+}
+
+/**
+ * Who is at the address of a place, asked without the password. In a strange network, that can be another device or the
+ * network itself, and then its no says nothing about the password. Undefined without a clear answer, such as when nobody
+ * is there or it is busy.
+ */
+export async function whoAnswers({ http }: System, place: Place): Promise<string | undefined> {
+  if (!('url' in place)) return undefined
+  const [method, path, clear] =
+    place.kind === 'server'
+      ? (['POST', '/api/call/sync.exchange', [401]] as const)
+      : (['PROPFIND', '/', [207, 401, 403]] as const)
+  const glance = { own: true, onlyStart: true, maxBytes: 1000, timeout: 10_000 }
+  try {
+    const { status, headers } = await http(place.url.replace(/\/+$/, '') + path, {
+      ...glance,
+      method,
+      headers: { Depth: '0' },
+    })
+    if (!clear.some((one) => one === status)) return undefined
+    const realm = /realm="?([^",]*)/i.exec(headers.get('www-authenticate') ?? '')?.[1] ?? ''
+    return `${status} ${realm}`
+  } catch {
+    return undefined
   }
 }
 
