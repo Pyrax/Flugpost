@@ -96,6 +96,36 @@ const missed: EngineEvent = {
   ],
 }
 
+/** Milliseconds until a server that says nothing counts as gone. */
+const patience = 20_000
+class NoAnswer extends TypeError {}
+
+/** Sends one question to the server. */
+async function ask(base: string, name: string, input: unknown, person: string | null) {
+  const body = JSON.stringify(input ?? {})
+  const ending = new AbortController()
+  // Every server is quick with these. What asks a website or an AI may take its time.
+  const isQuick = kept.has(name) || later.has(name)
+  const timer = isQuick && setTimeout(() => ending.abort(new NoAnswer()), patience)
+  const response = await fetch(`${base}/call/${name}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(person && { 'X-Flugpost-Person': encodeURIComponent(person) }),
+    },
+    body,
+    signal: ending.signal,
+    // What someone was writing when they closed the page. Browsers allow only little of it.
+    keepalive: globalThis.document?.hidden && body.length < 60_000,
+    // How long the answer itself takes depends on the connection.
+  }).finally(() => timer && clearTimeout(timer))
+  const { ok, status } = response
+  // The server itself sends JSON. What stands in front of it answers in another way while the server does not.
+  const isOurs = response.headers.get('Content-Type')?.includes('json')
+  if (!isOurs && (ok || status >= 500)) throw new TypeError(response.statusText)
+  return { ok, status, answer: isOurs ? await response.json() : undefined }
+}
+
 /** Talks to a Flugpost server. Reading works without a connection from what was loaded before. */
 export function httpClient(base: string, onSignedOut: () => void): Client {
   const listeners = new Set<(event: EngineEvent) => void>()
@@ -127,24 +157,16 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
 
   /** Whom this window is for. The server takes nothing from it any more once someone else has signed in beside it. */
   let person: string | null = null
+  /** In a bad network, a browser can wait for minutes. Then nobody waits for an answer that was kept, until one comes. */
+  let isStuck = false
   const post = async (name: string, input: unknown) => {
-    const body = JSON.stringify(input ?? {})
     person ??= localStorage.getItem(personKey)
-    const response = await fetch(`${base}/call/${name}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(person && { 'X-Flugpost-Person': encodeURIComponent(person) }),
-      },
-      body,
-      // What someone was writing when they closed the page. Browsers allow only little of it.
-      keepalive: globalThis.document?.hidden && body.length < 60_000,
+    const { ok, status, answer } = await ask(base, name, input, person).catch((error) => {
+      if (error instanceof NoAnswer) isStuck = true
+      throw error
     })
-    const { ok, status } = response
-    // The server itself sends JSON. What stands in front of it answers in another way while the server does not.
-    const isOurs = response.headers.get('Content-Type')?.includes('json')
-    if (!isOurs && (ok || status >= 500)) throw new TypeError(response.statusText)
-    const answer = isOurs ? await response.json() : undefined
+    if (isStuck) tell(missed)
+    isStuck = false
     if (status === 401) {
       signedOut()
       throw new SignedOut(t('Please sign in again.'))
@@ -152,6 +174,15 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
     const problem = status === 413 ? t('This is too large.') : t('The server had a problem.')
     if (!ok) throw new UserError(answer?.error ?? problem, status)
     return answer
+  }
+  const load = (name: string, input: unknown) => {
+    if (!kept.has(name)) return post(name, input)
+    const key = keyOf(name, input)
+    const asked = post(name, input).then((answer) => {
+      void remember(key, answer)
+      return answer
+    })
+    return isStuck ? soon(asked, key) : asked
   }
 
   /** Whoever has to sign in again finds there what they were writing, but nobody else who does it here. */
@@ -186,27 +217,23 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
 
   return {
     async call(name, input) {
-      const isRead = kept.has(name)
-      const key = `${name} ${JSON.stringify(input)}`
       // In their order. Otherwise a bookmark that waits would come back after it was removed.
-      if (later.has(name) && readWaiting().length > 0) {
+      if (later.has(name) && (isStuck || readWaiting().length > 0)) {
         wait(name, input)
         void sendWaiting()
         return undefined as never
       }
       try {
-        const answer = await post(name, input)
-        if (isRead) void remember(key, answer)
-        if (renewing.has(name))
-          void remember(`articles.get ${JSON.stringify({ id: answer.id })}`, answer)
+        const answer = await load(name, input)
+        if (renewing.has(name)) void remember(keyOf('articles.get', { id: answer.id }), answer)
         void sendWaiting()
         return answer
       } catch (error) {
         if (mayWait(name, error)) wait(name, input)
         // fetch() fails with a TypeError when there is no connection.
         if (!(error instanceof TypeError)) throw error
-        if (isRead) {
-          const old = await recall(key)
+        if (kept.has(name)) {
+          const old = await recall(keyOf(name, input))
           if (old !== undefined) return old as never
         }
         if (later.has(name)) return undefined as never
@@ -252,6 +279,18 @@ const later = new Set([
   'notices.see',
   'summaries.mark',
 ])
+
+/** What was kept, when there is something and no newer answer comes within a second. */
+const soon = async (asked: Promise<unknown>, key: string) => {
+  const isLate = new Promise((done) => setTimeout(done, 1000)).then(() => recall(key))
+  // Only the first of them counts. Someone still hears of a problem when nothing was kept.
+  const old: unknown = await Promise.race([isLate, asked.then(() => undefined)])
+  if (old === undefined) return asked
+  asked.catch(() => {})
+  return old
+}
+
+const keyOf = (name: string, input: unknown) => `${name} ${JSON.stringify(input)}`
 
 const cacheName = 'flugpost-answers'
 const timeHeader = 'X-Kept-At'
