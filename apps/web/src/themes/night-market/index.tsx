@@ -44,7 +44,7 @@ function Home({ home }: { home: HomeModel }) {
       </div>
       <Sections home={home} sections={folders} panel="cut" />
       <div className="market-rest">
-        <div className="market-told" hidden={home.briefing === null && !home.teaser}>
+        <div className="hold-side" hidden={home.briefing === null && !home.teaser}>
           {home.briefing !== null && (
             <section className="cut machine">
               <Briefing home={home} />

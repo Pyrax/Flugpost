@@ -144,12 +144,6 @@
     -webkit-line-clamp: 4;
   }
 }
-/* With the briefing above it, it would stay below the edge of a low window. */
-@media (max-height: 860px) {
-  .hold-side:has(.teaser) {
-    position: static;
-  }
-}
 @media (hover: hover) {
   .teaser:hover {
     border-color: var(--ai);
