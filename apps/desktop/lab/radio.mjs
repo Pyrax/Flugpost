@@ -309,7 +309,11 @@ await step('waits for a connection, and says so', async () => {
   await sleep(6000)
   log('is online', await ask(() => navigator.onLine))
   await ask(() => {
-    const sound = Object.assign(document.createElement('audio'), { controls: true })
+    // As in Content.tsx. Another one would load by itself, and so fail again and again.
+    const sound = Object.assign(document.createElement('audio'), {
+      controls: true,
+      preload: 'none',
+    })
     sound.src = 'http://10.0.2.2:8081/radio.wav?later'
     document.querySelector('.reader-text').prepend(sound)
     sound.play().catch(() => {})
