@@ -43,7 +43,7 @@ apps/desktop      Tauri around the web app, for Linux, Android and iPhones
 
 ## Online demo
 
-The demo is the web app with the engine and two weeks of [invented news](../apps/web/src/client/demo) in the browser. At the end of its [check](../.github/workflows/check.yml), every push to main puts it on GitHub Pages. For that, "GitHub Actions" has to be chosen once as the source under Settings, Pages of the repository. Until then, nothing goes online.
+The [demo](https://pyrax.github.io/Flugpost/) is the web app with the engine and two weeks of [invented news](../apps/web/src/client/demo) in the browser. At the end of its [check](../.github/workflows/check.yml), every push to main that changes more than texts puts it on GitHub Pages. In a copy of the repository, "GitHub Actions" has to be chosen once as the source under Settings, Pages. Until then, nothing goes online there.
 
 What visitors change is kept in their own browser, as one file in IndexedDB, and can be reset under Settings, Demo. Between two visits, the time of this file stands still, so its news does not get old. When the invented news or its photos change, a kept demo begins anew and takes only its settings along. After any other change it goes on, and the engine brings an older file up to date like any other database.
 

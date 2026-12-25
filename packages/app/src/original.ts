@@ -1,4 +1,5 @@
 import type { Article } from '@flugpost/core'
+import { patchArticles } from './data.ts'
 import { store } from './store.ts'
 
 /** The rewritten articles whose original someone liked better, on this device. */
@@ -24,4 +25,11 @@ export function inVersion(article: Article, hidden: boolean): Article {
     ai: { title: title !== null, excerpt: excerpt !== null },
     change: { ...change, hidden },
   }
+}
+
+/** Shows the title and the summary of one version, also in the lists that are open already. */
+export function showVersion(article: Article, original: boolean): void {
+  const { title, excerpt, ai, change } = inVersion(article, original)
+  const patch = { title, excerpt, ai, change }
+  patchArticles([article.id], patch)
 }

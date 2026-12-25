@@ -31,7 +31,7 @@ async function place(
   )
   // The rules may have changed while it was away.
   if (isFollowed) await applyMutes(context)
-  changed('feeds', 'articles')
+  changed('feeds', 'articles', 'lists')
 }
 
 export const remove = command({

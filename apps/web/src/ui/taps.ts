@@ -17,7 +17,7 @@ for (const kind of ['pointerdown', 'keydown'] as const)
   )
 
 /**
- * Makes the next tap after a swipe count. The browser takes it for the tap that stops a rolling page and makes no click
+ * Makes the next tap count after a finger has slid. The browser takes it for the tap that stops a rolling page and makes no click
  * of it, so for a moment every link and button gets its click from here.
  */
 export function keepTaps() {

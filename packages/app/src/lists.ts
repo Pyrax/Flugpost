@@ -62,19 +62,15 @@ export function useVisit() {
 /**
  * Checks one feed or all of them, and says what came of it. Some feeds are always down for a while, so among many only
  * their own page tells about it. It is worth an error when most of them failed, such as without a connection. Those that
- * were checked a moment ago were not asked again.
+ * were checked a moment ago were not asked again. `takeIn` brings what came to the page.
  */
-export function useRefresh(showBroken?: () => void) {
+export function useRefresh(showBroken?: () => void, takeIn?: () => Promise<void>) {
   const visit = useVisit()
   return async (id?: string) => {
     if (refreshing.get()) return
     const result = await visit(id)
     if (!result) return
-    await Promise.all([
-      queries.invalidateQueries({ queryKey: ['articles.list'] }),
-      queries.invalidateQueries({ queryKey: ['articles.top'] }),
-      queries.invalidateQueries({ queryKey: ['articles.sections'] }),
-    ])
+    await takeIn?.()
     const { added, broken } = result
     const count = id
       ? 1

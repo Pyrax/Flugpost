@@ -1068,6 +1068,21 @@ test('a rule reaches every article, however many there are', async () => {
   // Takes a second alone, but much longer while a busy machine does other work too.
 }, 20_000)
 
+test('lists the articles before and after a point in time', async () => {
+  const { client } = await setup({
+    [alpha]: rss('Alpha', [
+      { title: 'New', age: 10 },
+      { title: 'Older', age: 60 },
+      { title: 'Oldest', age: 300 },
+    ]),
+  })
+  await client.call('feeds.add', { url: alpha })
+  const list = async (input: object) => (await client.call('articles.list', input)).articles
+  const time = (await list({}))[1]?.publishedAt
+  expect((await list({ until: time })).map(({ title }) => title)).toEqual(['Older', 'Oldest'])
+  expect((await list({ since: time })).map(({ title }) => title)).toEqual(['New'])
+})
+
 test('lists what was saved lately, and understands words in a search', async () => {
   const url = 'https://alpha.example/feed'
   const { client, engine, pass } = await setup({

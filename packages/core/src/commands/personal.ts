@@ -126,6 +126,7 @@ const updateSettings = command({
     if (statements.length > 0) await db.batch(statements)
     if (input.ai || input.digests) await forgetTrouble(context)
     changed('settings', 'articles')
+    if (input.order || input.mergeStories !== undefined) changed('lists')
     return readSettings(db, userId)
   },
 })
@@ -304,6 +305,7 @@ const importData = command({
     const snapshot = checkSnapshot(data, 'This is not a Flugpost export.')
     const before = await countKept(context)
     await bringIn(context, snapshot, true)
+    context.changed('lists')
     const after = await countKept(context)
     return {
       feeds: after.feeds - before.feeds,

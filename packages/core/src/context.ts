@@ -92,6 +92,8 @@ export type Role = 'owner' | 'member'
 
 export type Topic =
   | 'articles'
+  /** Which articles belong into the lists, or in which order, because someone chose something else. */
+  | 'lists'
   | 'feeds'
   | 'settings'
   | 'rules'

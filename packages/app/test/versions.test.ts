@@ -1,5 +1,8 @@
-import type { Version } from '@flugpost/core'
-import { expect, test } from 'vitest'
+import type { Article, ArticleRow, Client, Version } from '@flugpost/core'
+import { expect, test, vi } from 'vitest'
+import { queries } from '../src/data.ts'
+import { showVersion } from '../src/original.ts'
+import { translated } from '../src/translation.ts'
 import { editsBetween, knownVersion } from '../src/versions.ts'
 
 const url = 'https://site.example/storm'
@@ -70,4 +73,34 @@ test('compares the whole texts, or what the feed sent when only one of them is k
   expect(summary.isFeed).toBe('same')
   // Such as a feed that had nothing but titles before.
   expect(words(editsBetween(version(1, ''), version(2, news), url))).toEqual([['all']])
+})
+
+test('an article that got another title has it in the lists, too', async () => {
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }))
+  const list = ['articles.list', { view: 'unread' }]
+  const title = () =>
+    queries.getQueryData<{ pages: { articles: ArticleRow[] }[] }>(list)?.pages[0]?.articles[0]
+      ?.title
+  const open = {
+    id: 'pool',
+    title: 'Pool closes',
+    excerpt: 'For long.',
+    translateInto: 'German',
+  } as Article
+  const change = {
+    title: 'Schwimmbad schließt',
+    originalTitle: 'Pool closes',
+    excerpt: null,
+    originalExcerpt: 'For long.',
+    content: 'Für lange Zeit.',
+    hidden: false,
+  }
+  const done = { ...open, title: change.title, translateInto: undefined, change } as Article
+  const client = { call: async () => done, subscribe: () => () => {} } as unknown as Client
+  queries.setQueryData(list, { pages: [{ articles: [open] }], pageParams: [undefined] })
+  await translated(client, open)
+  expect(title()).toBe('Schwimmbad schließt')
+  showVersion(done, true)
+  expect(title()).toBe('Pool closes')
+  vi.unstubAllGlobals()
 })

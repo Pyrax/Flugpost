@@ -119,7 +119,8 @@ test('websites that are gone are not asked all the time', async () => {
   const [first, second, third] = await states()
   expect([first?.failures, second?.failures]).toEqual([6, 6])
   expect(third?.failures).toBe(0)
-})
+  // Takes two seconds alone, but much longer while a busy machine does other work too.
+}, 20_000)
 
 test('a network that ends in the middle of a round breaks no feed', async () => {
   let left = Number.POSITIVE_INFINITY
