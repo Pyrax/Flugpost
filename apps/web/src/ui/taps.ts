@@ -4,14 +4,15 @@ const rolling = 1200
 let stop: (() => void) | undefined
 
 // The page puts the focus on an article that someone comes back to. After a swipe, browsers take that for the work of a
-// key and draw a frame around it, so the styles know whether it was a finger.
+// key and draw a frame around it, so the styles know whether it was a finger. A menu wants to know it too, and a pen is in
+// the same hand.
 for (const kind of ['pointerdown', 'keydown'] as const)
   addEventListener(
     kind,
     (event) =>
       document.documentElement.toggleAttribute(
         'data-touch',
-        event instanceof PointerEvent && event.pointerType === 'touch',
+        event instanceof PointerEvent && event.pointerType !== 'mouse',
       ),
     { capture: true, passive: true },
   )
