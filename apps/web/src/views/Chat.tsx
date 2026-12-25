@@ -208,18 +208,26 @@ function turnPage(event: React.KeyboardEvent, talk: HTMLElement | null): void {
   talk.scrollBy({ top: pages * talk.clientHeight, behavior: smooth() })
 }
 
-const ConnectAi = () => (
-  <Button
-    look="solid"
-    className="justify-self-start"
-    onClick={() => {
-      chatPanel.set({ open: false })
-      navigate({ view: 'settings', id: 'ai' })
-    }}
-  >
-    {t('Connect an AI')}
-  </Button>
-)
+function ConnectAi() {
+  const button = useRef<HTMLButtonElement>(null)
+  // Without an AI, there is no field that could take the focus.
+  useEffect(() => {
+    if (!isTouch()) button.current?.focus()
+  }, [])
+  return (
+    <Button
+      ref={button}
+      look="solid"
+      className="justify-self-start"
+      onClick={() => {
+        chatPanel.set({ open: false })
+        navigate({ view: 'settings', id: 'ai' })
+      }}
+    >
+      {t('Connect an AI')}
+    </Button>
+  )
+}
 
 /** Leads to the article that the chat is about. From a list, the same one may be open already. */
 function About({ article }: { article: Article }) {

@@ -73,6 +73,11 @@ export function Filters({ route }: { route: Route }) {
       onWheel={({ currentTarget, deltaY }) => {
         if (view !== 'home') currentTarget.scrollLeft += deltaY
       }}
+      // For the keys: a browser moves nothing when the edge of a choice is in sight already.
+      onFocus={({ target }) => {
+        if (target.matches(':focus-visible'))
+          target.scrollIntoView({ block: 'nearest', inline: 'center' })
+      }}
     >
       {choices.map(({ to, label, count }) => (
         <a

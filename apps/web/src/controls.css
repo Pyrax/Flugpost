@@ -77,10 +77,10 @@ form[aria-busy] [type="submit"] {
   border-radius: var(--radius);
   transition: background-color 120ms;
 }
-.icon-button:hover:not(:disabled) {
+.icon-button:hover:not(:disabled, [aria-disabled="true"]) {
   background: color-mix(in oklab, currentColor 11%, transparent);
 }
-.icon-button:disabled {
+.icon-button:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.4;
 }
 .icon-button[aria-pressed="true"] {
