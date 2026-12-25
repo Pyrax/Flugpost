@@ -43,6 +43,8 @@ const snapshotSchema = z.object({
   savedAt: stamp,
   /** Only what is new, see parts.ts. */
   isPart: z.boolean().optional(),
+  /** The device that says this, or that a server knows of, when its AI works by itself. See thinkers.ts. */
+  thinker: z.string().max(60).optional(),
   folders: z.array(
     z.object({
       id: z.string(),

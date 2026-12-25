@@ -19,6 +19,8 @@ export interface Service {
   pause?: Promise<void>
   /** Takes files, but the connection breaks before the answer. */
   losesAnswer?: boolean
+  /** A WebDAV storage that writes over a file whatever If-Match and If-None-Match say. */
+  isCareless?: boolean
   /** Of a WebDAV storage. */
   password: string
   files: Map<string, { id: string; text: string; version: number }>
@@ -250,10 +252,15 @@ export function createDropbox(): Service & { code: string; open(url: string): vo
       return { status: 400, text: 'Bad HTTP "Content-Type" header' }
     const { path, mode } = JSON.parse(headers['Dropbox-API-Arg'] ?? '{}') as {
       path: string
-      mode?: string
+      mode?: string | { '.tag': 'update'; update: string }
     }
     if (url.endsWith('/2/files/upload')) {
-      if (!path.startsWith('/') || mode !== 'overwrite')
+      const old = self.files.get(path.slice(1))
+      const isWanted =
+        typeof mode === 'object'
+          ? `rev${old?.version}` === mode.update
+          : mode === 'overwrite' || (mode === 'add' && (!old || old.text === body))
+      if (!path.startsWith('/') || !isWanted)
         return { status: 409, json: { error_summary: 'path/conflict/file/' } }
       save(self.files, path.slice(1), body)
       return { json: {} }
@@ -382,11 +389,14 @@ export function createWebdav(prefix = 'd'): Service {
         ].join('\n')}</${prefix}:multistatus>`,
       }
     }
+    const found = self.files.get(name)
     if (method === 'PUT') {
+      const { 'If-Match': same, 'If-None-Match': none } = headers
+      const isOther = same !== undefined && same !== (found && `"${name}-${found.version}"`)
+      if (!self.isCareless && (isOther || (none === '*' && found))) return { status: 412 }
       save(self.files, name, body)
       return { status: 201 }
     }
-    const found = self.files.get(name)
     return found ? { text: found.text } : { status: 404 }
   })
 }

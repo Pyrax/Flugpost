@@ -30,6 +30,8 @@ export interface Told {
   names: string[]
   /** Of these, what is in the small file of this device. It stays there, even when another device has it as well. */
   own?: string[]
+  /** What the files of this device say about its AI, see thinkers.ts. */
+  thinker?: string
 }
 
 /** Once a day, and when the clock was ahead that time. */

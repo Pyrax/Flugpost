@@ -416,7 +416,11 @@ it('keeps two devices of one person in step', async () => {
     const client = engine.client()
     const connect = () =>
       client.call('sync.connect', { kind: 'server', url: 'https://news.example', token: key })
-    return { client, connect }
+    const lock = async () =>
+      (
+        await post('/api/call/sync.lock', { device: name }, { Authorization: `Bearer ${key}` })
+      ).json()
+    return { client, connect, lock }
   }
   const laptop = await device('Laptop')
   const phone = await device('Phone')
@@ -430,6 +434,8 @@ it('keeps two devices of one person in step', async () => {
   await phone.client.call('sync.now', {})
   await laptop.client.call('sync.now', {})
   expect(await laptop.client.call('articles.get', { id })).toMatchObject({ bookmarked: true })
+  // Only the AI of one of them works by itself at a time.
+  expect([await laptop.lock(), await phone.lock()]).toEqual([{ isMine: true }, { isMine: false }])
   await expect(
     phone.client.call('sync.connect', {
       kind: 'server',

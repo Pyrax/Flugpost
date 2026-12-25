@@ -33,13 +33,21 @@ export async function connect(context: Context, place: Place): Promise<SyncState
   return syncState(context)
 }
 
+/** Only one at a time uses a place. Whoever did so before may have brought new tokens. */
+export const inRound = <Result>(
+  context: Context,
+  id: string | undefined,
+  run: (place: Place) => Promise<Result>,
+): Promise<Result | undefined> =>
+  inTurn(context, `round ${id}`, async () => {
+    const place = await readPlace(context)
+    // Otherwise the person chose another one.
+    return place && place.id === id ? run(place) : undefined
+  })
+
 /** `isAsked` when a person wants it. Then it also tries again what has failed before. */
 export async function syncNow(context: Context, isAsked = true): Promise<SyncState> {
-  const id = (await readPlace(context))?.id
-  await inTurn(context, `round ${id}`, async () => {
-    // The round before may have brought new tokens, or the person chose another place.
-    const place = await readPlace(context)
-    if (!place || place.id !== id) return
+  await inRound(context, (await readPlace(context))?.id, async (place) => {
     const before = (await readProgress(context)) ?? { at: 0 }
     // On Android, the background may have done a round of its own while the window slept in the middle of this one.
     const isWanted = async () =>

@@ -23,11 +23,24 @@ Every device keeps files of its own and reads those of the others. So no device 
 
 `flugpost-….json` holds everything but the bookmarks and often has one or two megabytes. It is written again once a day, when anything in it is different. `flugpost-…new.json` holds what changed since, and usually has a few kilobytes. `flugpost-…b202612.json` holds the bookmarks and the articles with a note that appeared in December 2026, with their whole text and what an AI wrote about them. When that month is more than four months ago, it also holds its summaries. There is one for each month, and it is only written again when one of them comes or goes, or an AI writes about it. All have the same form, and you can open them in any editor.
 
+`flugpost.lock` is only there when more than one device has an AI, and says whose turn it is, see below. There is nothing about you in it, only the invented name of a device.
+
 When a storage refuses the large file or one of a month, for example because it is full, the device tries again after 10 minutes, then after 20 and so on, at most a day later. What is new still goes there every five minutes. **Sync now** tries at once.
 
 With a server, devices exchange everything once a day, and in between only what changed in the last two days and the other side has not seen yet. Of the bookmarks, both first say which texts they have, and only the others are sent, a few megabytes at a time. So something that a device did while it was offline for longer can take a day to reach the others, and so can the whole text of an older bookmark.
 
 Deleted the files by accident? Every device writes its files again the next time.
+
+## Several devices with an AI
+
+What an AI writes by itself, it writes for all your devices: titles, short summaries and the summaries at a time of day. So that you do not pay for it on each of them, only one device does it at a time. Before it begins, it asks for its turn at the place where you sync and takes over what the others have written. When it is done, it sends them the rest. The others look again a few minutes later and have little or nothing left to do. So a new title can come a few minutes later there.
+
+- **Nothing waits for good.** The turn of a device that is switched off or loses its network ends after five minutes. When the place cannot be reached, every device works for itself. The clocks of the devices do not matter.
+- **What you ask for never waits**, such as a chat, an article to rewrite or a summary.
+- **Alerts do not wait either.** Each device tells you of its own ones, so when an alert has a question for the AI, each device with an AI asks it.
+- With an AI on only one device, there is nothing to wait for and nothing is asked. A device counts for two days after the others last heard of it.
+- All devices and the server need a version of Flugpost that knows this. The others work for themselves, as before.
+- In a folder, two devices can still do the same work when the other program takes longer than a quarter of a minute to carry a file.
 
 The files of a device that you no longer use stay there, with bookmarks and notes that you have deleted since. They bring nothing back, but a new device reads all of them once. To tidy up, delete all files of Flugpost in the storage, and every device writes its own again. The hidden folder of Google Drive is emptied in its settings, under “Manage apps”.
 

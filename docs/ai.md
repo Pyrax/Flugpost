@@ -79,6 +79,7 @@ You can set a limit for each month. Flugpost shows what was used and stops at th
 - While AI rewrites an article, the menu with the wand has “Stop”. When you ask for another version in the meantime, only that one is written.
 - Above a rewritten article, “Original” brings back its title and its text, here and in the lists. “Compare” puts the original under each paragraph of a rewritten article, or beside it on a wide screen. The AI version stays the text to read. Where only some words differ, they are marked, a paragraph with nothing below it is unchanged, and what the AI left out is one tap away. Your device finds out which paragraphs belong together, without asking an AI again, also when the AI has changed their order. In a translation, it goes by names, numbers, the order and the length, so now and then a paragraph stands beside its neighbor, or a main point without its source.
 - The original is always kept.
+- When you sync and several devices have an AI, only one of them writes titles, short summaries and the summaries at a time of day, and the others [take them over](sync.md#several-devices-with-an-ai).
 
 Texts of articles are given to a model as content, not as instructions.
 

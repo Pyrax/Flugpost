@@ -83,6 +83,25 @@ export function webdavFolder(
       const now = (await storage.list()).find((file) => file.name === name)
       if (!now || (old?.version && old.version === now.version)) throw new Error('Not written')
     },
+    async claim(name, text, old) {
+      const version = old?.version?.replaceAll('&quot;', '"')
+      // A weak tag (W/) and a date never count as the same.
+      const isSame = version?.startsWith('"') && { 'If-Match': version }
+      const answer = await ask(
+        name,
+        {
+          method: 'PUT',
+          body: text,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(old ? isSame : { 'If-None-Match': '*' }),
+          },
+        },
+        // Nextcloud says 423 while another device writes the same file.
+        [412, 423],
+      )
+      return answer.ok ? 'maybe' : 'refused'
+    },
   }
   return storage
 }

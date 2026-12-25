@@ -9,6 +9,7 @@ import { chunk, type Db, runAll, type Statement } from './db.ts'
 import { feedId } from './feed/parse.ts'
 import { mayOpen } from './http.ts'
 import { realId } from './id.ts'
+import { judgeTaken } from './judging.ts'
 import { rulesToTake } from './mail/rules.ts'
 import { hasMutes, muteAgain } from './muting.ts'
 import { withoutKnown } from './parts.ts'
@@ -78,6 +79,7 @@ export async function mergeSnapshot(
       context,
       titled.map(({ id }) => id),
     )
+  if (!restores) await judgeTaken(context, titled)
   return (await newest(db, userId, news)) !== before
 }
 

@@ -322,5 +322,5 @@ export function createApp(options: AppOptions) {
 /** A key works for reading and syncing, not for managing people, passwords, plugins or connections. */
 const allowedForKeys = (name: string) => {
   const access = Object.hasOwn(commands, name) ? commands[name as CommandName].access : undefined
-  return !access || name === 'sync.exchange' || name === 'accounts.me'
+  return !access || ['sync.exchange', 'sync.lock', 'accounts.me'].includes(name)
 }

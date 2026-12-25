@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { inOwnTurn } from './ai/lock.ts'
 import { assertWorks, commandsForAi, isChange } from './ai/permission.ts'
 import { monthOf } from './ai/usage.ts'
 import { readForPerson } from './ai/work.ts'
@@ -46,6 +47,7 @@ import { refreshDue } from './refresh.ts'
 import { migrate } from './schema.ts'
 import { readTrouble, saveValue, type Trouble, troubleKey, troubleOf } from './settings.ts'
 import { writeDueSummaries } from './summaries.ts'
+import { isDoneIn } from './turns.ts'
 
 const registry = (): Record<string, Command> => commands as unknown as Record<string, Command>
 
@@ -277,25 +279,13 @@ function afterStart(system: System) {
   }
 }
 
-/** A failure counts as done, and whoever waits for the work itself hears of it. */
-async function isDoneIn(work: Promise<unknown>, time: number): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const isLate = new Promise<false>((done) => {
-    timer = setTimeout(done, time, false)
-  })
-  const isDone = work.then(
-    () => true,
-    () => true,
-  )
-  return Promise.race([isDone, isLate]).finally(() => clearTimeout(timer))
-}
-
 /** Tells whether there is something new to send. */
-async function thinkFor(context: Context): Promise<boolean> {
-  const asked = await quietly(context, 'ai', () => readForPerson(context))
-  const wrote = await quietly(context, 'summaries', () => writeDueSummaries(context))
-  return Boolean(asked || wrote)
-}
+const thinkFor = (context: Context): Promise<boolean> =>
+  inOwnTurn(context, async (turn) => {
+    const asked = await quietly(context, 'ai', () => readForPerson(context, turn))
+    const wrote = await quietly(context, 'summaries', () => writeDueSummaries(context, turn))
+    return Boolean(asked || wrote)
+  })
 
 const minute = 60_000
 

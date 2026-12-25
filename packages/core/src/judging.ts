@@ -1,9 +1,18 @@
+import { modelFor } from './ai/connections.ts'
+import { awaitedSince, isAwaited } from './ai/forgotten.ts'
 import { isTranslation } from './ai/rewrite.ts'
 import { htmlToText } from './content/text.ts'
-import { forUser, type System } from './context.ts'
-import type { Db } from './db.ts'
+import { type Context, forUser, type System } from './context.ts'
+import { chunk, type Db } from './db.ts'
 import { muteAgain } from './muting.ts'
-import { type Fresh, type Judged, type Rule, rulesFor, type Written } from './rulings.ts'
+import {
+  type Fresh,
+  type Judged,
+  judgeRewritten,
+  type Rule,
+  rulesFor,
+  type Written,
+} from './rulings.ts'
 
 interface Text {
   title: string
@@ -44,6 +53,29 @@ export async function announceRulings(
   // On a server, the lists of everyone else stay as they are.
   for (const [userId, rows] of Map.groupBy(hidden, ({ userId }) => userId))
     emit({ type: 'changed', topics: ['lists'], userId, hidden: rows.map(({ id }) => id) })
+}
+
+/**
+ * An alert that finds its word only in a title by an AI rings on the device whose AI wrote it. While that one had its
+ * turn, see ai/lock.ts, the AI of this device waited. It would have found the same, so this one rings as well.
+ */
+export async function judgeTaken(
+  context: Context,
+  texts: { id: string; title: string | null; excerpt: string | null }[],
+) {
+  const { db, userId, now } = context
+  if (texts.length === 0 || !(await modelFor(context, userId, 'texts'))) return
+  const rows = await db.all<{ id: string }>(
+    `SELECT a.id FROM articles a LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id
+      WHERE a.id IN (SELECT value FROM json_each(?)) AND ${isAwaited}
+      AND EXISTS (SELECT 1 FROM rules WHERE user_id = ? AND kind <> 'mute' AND enabled = 1 AND deleted = 0)`,
+    [userId, JSON.stringify(texts.map(({ id }) => id)), ...awaitedSince(now()), userId],
+  )
+  const wanted = new Set(rows.map(({ id }) => id))
+  for (const part of chunk(texts.filter(({ id }) => wanted.has(id)))) {
+    const written = part.map(({ id, title, excerpt }) => ({ id, title, summary: excerpt }))
+    await announceRulings(context, await judgeRewritten(context, written), userId)
+  }
 }
 
 /**
