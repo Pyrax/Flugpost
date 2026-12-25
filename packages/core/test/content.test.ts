@@ -192,7 +192,12 @@ test('finds patterns in the time it takes to read the text once', () => {
     expect(compilePattern(pattern)).toBeUndefined()
 })
 
-test('reads the title of a version with a long number at once', () => {
+test('reads what was made to keep the app busy at once', () => {
+  // Each of these copies once looked through everything above it, which took a quarter of a minute.
+  const copies = `<p>${'<b>a</b>'.repeat(40_000)}${'<i class="katex-html">a</i>'.repeat(20_000)}</p>`
+  expect(toText(parseContent(copies))).toHaveLength(60_000)
+  // An AI that gets stuck repeats itself until its answer is full.
+  expect(toText(fromMarkdown(`${'- '.repeat(5000)}so`))).toMatch(/^- .* so$/)
   // A pattern once tried every way to cut the number into pieces, and the app stood still for minutes or for good.
   const title = 'v2.0.0-dev20261225abcdef0123456789 for testers'
   const feed = `<rss version="2.0"><channel><title>Rocket</title><item><title>${title}</title></item></channel></rss>`

@@ -165,8 +165,9 @@ export const isDropped = (name: string) => dropped.has(name)
 /** The same formula once more, drawn with letters or as a picture for old browsers. */
 const isCopyOfFormula = ({ class: name = '' }: Record<string, string>, { children }: Element) =>
   /\b(katex-html|mwe-math-fallback-image)/.test(name) &&
-  // Some feeds send only this one.
-  children.some((node) => typeof node === 'object' && node.tag === 'math')
+  // Some feeds send only this one. A formula stands right before its copy, and to look at all that is above it takes
+  // very long in a text made for that.
+  children.slice(-8).some((node) => typeof node === 'object' && node.tag === 'math')
 /**
  * Buttons to subscribe or share, which Substack, Ghost and WordPress also put into their feeds. Where Ghost shows a link
  * as a card, the icon of its website has no size and would be as large as a photo.

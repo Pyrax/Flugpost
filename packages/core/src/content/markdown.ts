@@ -135,8 +135,10 @@ function inline(node: Node): string {
   if (tag === 'a') return node.href ? `[${text.trim()}](${address(node.href)})` : text
   const mark = { strong: '**', em: '*', s: '~~', mark: '==' }[tag as string]
   if (!mark) return text
-  const [, before = '', inner = '', after = ''] = /^(\s*)([\s\S]*?)(\s*)$/.exec(text) ?? []
-  return `${before}${mark}${inner}${mark}${after}`
+  // Spaces stay outside of the marks.
+  const inner = text.trim()
+  const start = text.indexOf(inner)
+  return `${text.slice(0, start)}${mark}${inner}${mark}${text.slice(start + inner.length)}`
 }
 
 function list(node: Element, depth: number): string {
