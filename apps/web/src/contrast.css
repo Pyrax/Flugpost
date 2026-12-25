@@ -26,7 +26,7 @@
     color: HighlightText;
   }
   .row[aria-current] {
-    /* A read one names its color for each part, and more precisely than this. */
+    /* In a read one, the rule in read.css is more precise than this. */
     --read: HighlightText !important;
     --ai: HighlightText;
   }

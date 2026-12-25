@@ -60,7 +60,7 @@
     /* Behind the assistant, nobody could stop the voice. */
     > .speech {
       right: calc(var(--chat) + 1.25rem + var(--inset-right));
-      max-width: min(34rem, 100vw - var(--chat) - 2.5rem);
+      max-width: min(34rem, 100vw - var(--chat) - 2.5rem - var(--inset-left) - var(--inset-right));
     }
     .tree-toggle {
       display: none;
