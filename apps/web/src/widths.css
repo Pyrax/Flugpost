@@ -202,7 +202,7 @@
 }
 
 /* The end of a list or page can be reached above the bar of the voice, and so can the field of the assistant. */
-.app:has(> .speech) :is(.list > .pane-scroll, .page-inner, .page-fill) {
+.app:has(> .speech) :is(.list > .pane-scroll, .page-inner) {
   padding-bottom: 5rem;
 }
 /* Nobody can scroll that field up. The bar grows with the letters, and may have a second row, see toast.css. */
