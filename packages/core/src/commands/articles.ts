@@ -7,7 +7,7 @@ import { readingMinutes } from '../content/text.ts'
 import { teaserWords, textOf } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { type Db, first, type Put, parameters } from '../db.ts'
-import { withoutWays } from '../feed/discussion.ts'
+import { communityOf, withoutWays } from '../feed/discussion.ts'
 import { mayShow } from '../http.ts'
 import { allowedBy, isMail, isNoMail, mayLeave } from '../mail/privacy.ts'
 import { isReachable } from '../readers.ts'
@@ -406,8 +406,9 @@ const get = command({
       full: isFull,
       stale: isFull && isOutdated === 2,
       textAt,
+      // Beside a question on Hacker News, its page only has what others say about it.
       more:
-        isFull || isWhole === 1 || !rest.url
+        isFull || isWhole === 1 || !rest.url || communityOf(rest.url)
           ? 'no'
           : withoutMore >= enoughWithoutMore
             ? 'unlikely'

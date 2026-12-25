@@ -53,6 +53,8 @@ test('finds where people discuss an article', () => {
   // A blog names its own page, and that may even be all it says.
   for (const end of ['#comments', '/#respond', '?utm_source=rss#comments'])
     expect(waysOf({ comments: `http://www.site.example/story${end}` })).toEqual([story, undefined])
+  for (const link of [`${story}?ref=rss`, 'https://site.example/?p=12'])
+    expect(waysOf({ link, comments: `${story}/#comments` })).toEqual([link, undefined])
   expect(waysOf({ comments: 'https://forum.site.example/t/8' })[1]).toBe(
     'https://forum.site.example/t/8',
   )
@@ -74,6 +76,12 @@ test('finds where people discuss an article', () => {
     'Lobsters',
     'a.example',
   ])
+})
+
+test('leaves the link to the comments out of a teaser', () => {
+  const text = `<p>Trains that sleep.</p> <p>${a(onLobsters, 'Comments')}</p>`
+  const [article] = parseFeed(feedOf([{ comments: onLobsters, text }]), story).articles
+  expect(article?.excerpt).toBe('Trains that sleep.')
 })
 
 test('names the discussion once, and hands it on with the article', async () => {
@@ -111,6 +119,7 @@ test('names the discussion once, and hands it on with the article', async () => 
     url: `${onHackerNews}2`,
     discussion: null,
     content: '<p>I look for one.</p><p>Points: to the west</p>',
+    more: 'no',
   })
   // The same story from a newspaper, which knows nothing about it.
   expect(await client.call('articles.get', { id: other })).toMatchObject({
@@ -146,29 +155,37 @@ test('an update finds the discussions of articles that are here already', async 
   for (const sql of migrations.slice(0, step).flat()) await db.run(sql)
   await db.run('CREATE TABLE schema_version (version INTEGER NOT NULL)')
   await db.run('INSERT INTO schema_version (version) VALUES (?)', [step])
-  const feeds = ['https://hnrss.org/newest', 'https://lobste.rs/rss', 'https://golem.example/rss']
-  const texts = [
-    `<p>Article URL: ${a(story)}</p> ${counts(onHackerNews)}`,
-    `<p>${a(onLobsters, 'Comments')}</p>`,
-    `<p>${a(onLobsters, 'Someone else')} writes about it.</p>`,
+  const earlier = `<p>Our first try: ${a('https://news.ycombinator.com/item?id=7')}</p>`
+  const rows: [feed: string, guid: string, text: string, url?: string][] = [
+    ['https://hnrss.org/newest', onHackerNews, `${earlier}<hr>${counts(onHackerNews)}`],
+    ['https://hnrss.org/ask', onHackerNews, counts(onHackerNews), onHackerNews],
+    [
+      'https://lobste.rs/rss',
+      'https://lobste.rs/s/abc123',
+      `<p>${a('https://lobste.rs/s/zzz')}</p><p>${a(onLobsters, 'Comments')}</p>`,
+    ],
+    ['https://lobste.rs/t/ask.rss', 'https://lobste.rs/s/abc123', a(onLobsters), onLobsters],
+    ['https://news.ycombinator.com/rss', story, a(onHackerNews, 'Comments')],
+    ['https://golem.example/rss', onLobsters, `${a(onLobsters, 'Someone else')} writes about it.`],
   ]
-  for (const [index, url] of feeds.entries()) {
-    await db.run('INSERT INTO feeds (id, url, fetch_url, title) VALUES (?, ?, ?, ?)', [
-      url,
-      url,
-      url,
-      'News',
-    ])
+  for (const [index, [feed, guid, text, url = story]] of rows.entries()) {
+    await db.run('INSERT INTO feeds (id, url, fetch_url, title) VALUES (?1, ?1, ?1, ?1)', [feed])
     await db.run(
       `INSERT INTO articles (id, feed_id, guid, url, title, excerpt, content, published_at, fetched_at, story_id)
-        VALUES (?, ?, 'x', ?, 'One', '', ?, 1, 1, ?)`,
-      [`${index}`, url, story, texts[index] ?? '', `${index}`],
+        VALUES (?1, ?, ?, ?, 'One', '', ?, 1, 1, ?1)`,
+      [`${index}`, feed, guid, url, text],
     )
   }
   await setup({}, {}, undefined, db)
-  expect(await db.all('SELECT discussion FROM articles ORDER BY id')).toEqual(
-    [onHackerNews, onLobsters, null].map((discussion) => ({ discussion })),
-  )
+  const found = await db.all<{ discussion: string }>('SELECT discussion FROM articles ORDER BY id')
+  expect(found.map(({ discussion }) => discussion)).toEqual([
+    onHackerNews,
+    null,
+    onLobsters,
+    null,
+    onHackerNews,
+    null,
+  ])
 })
 
 test('learns about a discussion later, without an edit or a new article', async () => {

@@ -18,6 +18,13 @@ const pageOf = (url: string | null | undefined) =>
     ?.replace(/^https?:\/\/(?:www\.)?/, '')
     .replace(/#.*|[?&]utm_[^#]*/g, '')
     .replace(/\/$/, '')
+const siteOf = (url: string | null | undefined) => pageOf(url)?.replace(/[/?].*/, '')
+/**
+ * Many blogs name their own page, such as "https://blog.example/story/#comments". The address of the article may have
+ * other marks for statistics or be a short one.
+ */
+const isOwnPage = (page: string | undefined, url: string | undefined) =>
+  pageOf(page) === pageOf(url) || (page?.includes('#') && siteOf(page) === siteOf(url))
 
 /** How hnrss.org, Hacker News, Lobsters and Reddit write these links and numbers, always at the end of a text. */
 const toComments = /^(?:Comments URL: \S+|Comments|\[comments\])$/
@@ -40,7 +47,7 @@ const linkCalled = (name: RegExp, nodes: Node[]) =>
 
 /**
  * Where an article is, and where people discuss it when that is another page. `named` is what the feed gives as the
- * address of the comments. Many blogs give their own page there, with "#comments" behind it.
+ * address of the comments.
  */
 export function waysOf(
   url: string | undefined,
@@ -52,7 +59,7 @@ export function waysOf(
   if (elsewhere && !/^https?:\/\/(?:[\w-]+\.)*(?:reddit\.com|redd\.it)\//.test(elsewhere))
     return { url: elsewhere, discussion: url }
   const discussion = safeUrl(named) ?? linkCalled(toComments, nodes)
-  return { url, discussion: pageOf(discussion) === pageOf(url) ? undefined : discussion }
+  return { url, discussion: isOwnPage(discussion, url) ? undefined : discussion }
 }
 
 /** A text without the lines that only lead where the links beside it lead, and without the numbers that come with them. */

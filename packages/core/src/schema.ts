@@ -272,12 +272,17 @@ export const migrations: string[][] = [
   // Where people discuss an article, when that is another page. Here the texts from Hacker News and Lobsters know it.
   [
     'ALTER TABLE articles ADD COLUMN discussion TEXT',
-    ...['https://news.ycombinator.com/item?id=', 'https://lobste.rs/s/'].map((place) => {
-      const rest = `substr(content, instr(content, '"${place}') + 1)`
-      return `UPDATE articles SET discussion = substr(${rest}, 1, instr(${rest}, '"') - 1)
-        WHERE feed_id IN (SELECT id FROM feeds WHERE url LIKE '%//hnrss.org/%' OR url LIKE '%//news.ycombinator.com/%' OR url LIKE '%//lobste.rs/%')
-        AND url NOT LIKE '${place}%' AND instr(content, '"${place}') > 0`
-    }),
+    // A text may also link to older discussions. The right address begins like the id of the article.
+    `UPDATE articles SET discussion = substr(content, instr(content, '"' || guid) + 1,
+        instr(substr(content, instr(content, '"' || guid) + 1), '"') - 1)
+      WHERE feed_id IN (SELECT id FROM feeds WHERE url LIKE '%//hnrss.org/%' OR url LIKE '%//lobste.rs/%')
+      AND (guid LIKE 'https://news.ycombinator.com/item?id=%' OR guid LIKE 'https://lobste.rs/s/%')
+      AND url NOT LIKE guid || '%' AND instr(content, '"' || guid) > 0`,
+    // The feed of Hacker News itself has no ids, and nothing but this link.
+    `UPDATE articles SET discussion = substr(content, 10, instr(content, '">') - 10)
+      WHERE feed_id IN (SELECT id FROM feeds WHERE url LIKE '%//news.ycombinator.com/%')
+      AND content LIKE '<a href="https://news.ycombinator.com/item?id=%">Comments</a>'
+      AND url NOT LIKE 'https://news.ycombinator.com/item?id=%'`,
   ],
 ]
 

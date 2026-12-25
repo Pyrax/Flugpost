@@ -532,6 +532,7 @@ function correction(
       sql: `UPDATE articles SET url = ?, title = ?, excerpt = ?, content = ?, tags = ?,
         author = CASE WHEN feed_id = ? THEN coalesce(?, author) ELSE ? END,
         image_url = CASE WHEN feed_id = ? THEN coalesce(?, image_url) ELSE ? END,
+        discussion = CASE WHEN feed_id = ? THEN coalesce(?, discussion) ELSE ? END,
         full_content = CASE WHEN feed_id = ? THEN coalesce(full_content, CASE WHEN ? THEN content END) END,
         words = CASE WHEN ? OR (? AND (full_content IS NULL OR full_outdated = 1)) THEN ? ELSE words END,
         full_outdated = CASE WHEN ? THEN 1 WHEN ? THEN 2 ELSE full_outdated END,
@@ -545,7 +546,7 @@ function correction(
         article.excerpt,
         beginning(article.content, maxContent),
         JSON.stringify(article.tags),
-        ...[article.author, article.imageUrl].flatMap((value) => [
+        ...[article.author, article.imageUrl, article.discussion].flatMap((value) => [
           feedId,
           value ?? null,
           value ?? null,
