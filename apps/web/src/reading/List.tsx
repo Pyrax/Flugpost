@@ -4,8 +4,9 @@ import { inputOf, onlyUnread, useNewer } from '@flugpost/app/lists'
 import { plainRow } from '@flugpost/app/settings'
 import { shown } from '@flugpost/app/shown'
 import type { ArticleRow } from '@flugpost/core'
-import { Fragment, Suspense, useEffect, useMemo, useRef } from 'react'
+import { Fragment, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { StoppedFeed } from '../app/parts.tsx'
+import { platform } from '../app/platform.ts'
 import {
   cameBack,
   forgetListPlace,
@@ -67,6 +68,7 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
     if (settings?.readOnScroll !== false) forgetListPlace()
   }, [route.view, route.id])
 
+  useFarRows(scroller, route, articles.length)
   useReturnToRow(scroller, route.article)
 
   const { hasNextPage, fetchNextPage } = list
@@ -208,6 +210,34 @@ function portionsOf(articles: ArticleRow[], showDays: boolean): Portion[] {
   return portions
 }
 
+/**
+ * WebKit goes through all rows with each step of the wheel, so after a thousand of them the list of the Linux app
+ * stuttered. It passes over what is hidden. In a browser, its own search still finds every row.
+ */
+function useFarRows(
+  scroller: React.RefObject<HTMLDivElement | null>,
+  { view, id }: Route,
+  count: number,
+) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another list or a longer one has other portions
+  useLayoutEffect(() => {
+    if (platform().kind !== 'desktop') return
+    const portions = scroller.current?.querySelectorAll('.rows') ?? []
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const { target, isIntersecting } of entries)
+          target.toggleAttribute('data-far', !isIntersecting)
+      },
+      { root: scroller.current, rootMargin: '3000px' },
+    )
+    for (const portion of portions) observer.observe(portion)
+    return () => {
+      observer.disconnect()
+      for (const portion of portions) portion.removeAttribute('data-far')
+    }
+  }, [view, id, count, scroller])
+}
+
 /** Closing an article leads back to its row, for the eyes and for the keyboard. */
 function useReturnToRow(
   scroller: React.RefObject<HTMLDivElement | null>,
@@ -221,6 +251,8 @@ function useReturnToRow(
       last && !article
         ? scroller.current?.querySelector<HTMLElement>(`.row[data-id="${CSS.escape(last)}"]`)
         : undefined
+    // What is hidden cannot take the focus.
+    row?.closest('.rows')?.removeAttribute('data-far')
     row?.focus({ preventScroll: true })
     if (!isToReturn('list')) row?.scrollIntoView({ block: 'nearest' })
   }, [article, scroller])
