@@ -1,7 +1,7 @@
 import type { System } from './context.ts'
 import { chunk, type Db, first, marks } from './db.ts'
 import { isPage, pageMark } from './feed/page.ts'
-import { type Http, type HttpOptions, isAtHome, wantsFeed } from './http.ts'
+import { type Http, type HttpOptions, type HttpResponse, isAtHome, wantsFeed } from './http.ts'
 import { troubleKey } from './settings.ts'
 
 const day = 86_400_000
@@ -20,7 +20,7 @@ export async function isOnline(
   silent: Set<string | undefined>,
 ): Promise<boolean | undefined> {
   const sign = await askLast(system, silent)
-  return sign && sign === 'feed'
+  return sign && isThere(sign)
 }
 
 /**
@@ -30,7 +30,8 @@ export async function isOnline(
 export async function isHeldUp(system: System, url: string): Promise<boolean> {
   const asked = new Set([hostIn(url)])
   const sign = await askLast(system, asked)
-  return sign === 'page' || (sign === 'silent' && (await isNoneThere(system, asked)))
+  if (sign === undefined || sign === 'feed') return false
+  return sign === 'page' || isNoneThere(system, asked)
 }
 
 export const signInFirst =
@@ -81,7 +82,7 @@ async function isAnyThere({ db, http }: System): Promise<boolean> {
     db,
     'SELECT url, fetch_url FROM feeds WHERE mail IS NULL AND error IS NOT NULL ORDER BY random() LIMIT 1',
   )
-  return feed !== undefined && (await lookAt(http, feed)) === 'feed'
+  return feed !== undefined && isThere(await lookAt(http, feed))
 }
 
 /** A feed that can say whether the network is there. */
@@ -90,18 +91,27 @@ interface Witness {
   fetch_url: string
 }
 
-/** What comes where a feed was the last time. A web page in its place belongs to the network, see `isHeldUp`. */
-type Sign = 'feed' | 'page' | 'silent'
+/**
+ * What comes where a feed was the last time. A web page in its place belongs to the network, see `isHeldUp`. A refusal
+ * can be from either of them. When all are refused, it is the network.
+ */
+type Sign = 'feed' | 'page' | 'refused' | 'silent'
+
+const isThere = (sign: Sign) => sign === 'feed' || sign === 'refused'
+
+const isRefusal = ({ status }: HttpResponse) => status === 401 || status === 403 || status === 511
 
 async function lookAt(http: Http, { url, fetch_url }: Witness): Promise<Sign> {
   // Asked like at any other visit. Open RSS has a page for everyone else.
   const look = { ...glance, headers: wantsFeed(fetch_url) }
   try {
-    const { ok, headers } = await http(fetch_url, look)
-    if (!ok || isPage(url) || !headers.get('content-type')?.includes('html')) return 'feed'
-    // Some websites call their feeds that too.
-    const { text } = await http(fetch_url, { ...look, method: 'GET' })
-    return isWebPage(text) ? 'page' : 'feed'
+    const start = await http(fetch_url, look)
+    const isHtml = start.ok && !isPage(url) && start.headers.get('content-type')?.includes('html')
+    if (!isHtml && !isRefusal(start)) return 'feed'
+    // Some websites call their feeds that too, and some only refuse this short question.
+    const whole = await http(fetch_url, { ...look, method: 'GET' })
+    if (isRefusal(whole)) return 'refused'
+    return whole.ok && !isPage(url) && isWebPage(whole.text) ? 'page' : 'feed'
   } catch {
     return 'silent'
   }

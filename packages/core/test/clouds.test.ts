@@ -398,6 +398,117 @@ test('a new password is enough, and a wrong one changes nothing', async () => {
   expect(await client.call('sync.state', {})).toMatchObject({ error: undefined })
 })
 
+/** A phone whose storage has an address at home, where something else may answer in another network. */
+async function away() {
+  const storage = createWebdav()
+  const home = 'http://192.168.1.5/dav'
+  /** Every request to this address, and whether it had the password. */
+  const asked: string[] = []
+  const world = {
+    /** What answers in place of the storage, or of all addresses that fit. */
+    stranger: undefined as { status: number; realm?: string; places?: RegExp } | undefined,
+    isOffline: false,
+  }
+  const { client, engine, pass, pages } = await setup({}, { kind: 'phone' }, (url, options) => {
+    if (world.isOffline) return Promise.reject(new TypeError('fetch failed'))
+    const { status = 0, realm, places = /192/ } = world.stranger ?? {}
+    const isHome = url.startsWith(home)
+    if (isHome) asked.push(options?.headers?.Authorization ? 'with password' : 'without')
+    if (status && places.test(url))
+      return Promise.resolve({
+        ok: false,
+        status,
+        url,
+        text: '<html><title>No</title></html>',
+        headers: new Headers(realm ? { 'WWW-Authenticate': `Basic realm="${realm}"` } : {}),
+      })
+    if (!isHome) return undefined
+    const answer = storage.http(url.replace(home, 'https://cloud.example/dav'), options)
+    return answer?.then((response) => ({ ...response, url }))
+  })
+  await client.call('sync.connect', {
+    kind: 'webdav',
+    user: 'ada',
+    password: 'app password',
+    url: home,
+  })
+  /** The app stays open for so long. Returns how often the password was sent meanwhile. */
+  const wait = async (minutes: number) => {
+    asked.length = 0
+    for (let minute = 0; minute < minutes; minute++) {
+      pass(1)
+      await engine.tick()
+    }
+    return asked.filter((line) => line === 'with password').length
+  }
+  const state = () => client.call('sync.state', {})
+  return { storage, world, client, pages, wait, state, asked }
+}
+
+test.each([
+  { name: 'another device', stranger: { status: 401, realm: 'Printer' } },
+  { name: 'a firewall', stranger: { status: 403 } },
+])('syncs again soon after $name refused the password', async ({ stranger }) => {
+  const { world, wait, state } = await away()
+  expect(await wait(6)).toBe(1)
+  world.stranger = stranger
+  // It is a stranger, so it gets the password once and not every five minutes.
+  expect(await wait(3 * 60)).toBe(1)
+  expect(await state()).toMatchObject({ signedOut: true })
+  world.isOffline = true
+  await wait(30)
+  expect(await state()).toMatchObject({ signedOut: true })
+  Object.assign(world, { isOffline: false, stranger: undefined })
+  await wait(5)
+  expect(await state()).toMatchObject({ signedOut: undefined, error: undefined })
+})
+
+test('does not take a network that refuses everything for a wrong password', async () => {
+  const { world, client, pages, wait, state } = await away()
+  const names = ['alpha', 'beta']
+  for (const name of names) {
+    const url = `http://${name}.example/feed`
+    pages[url] = rss(name, [{ title: 'One' }])
+    await client.call('feeds.add', { url })
+  }
+  await wait(6)
+  world.stranger = { status: 403, places: /^http:/ }
+  await wait(6)
+  expect(await state()).toMatchObject({
+    signedOut: undefined,
+    error: expect.stringContaining('sign in first'),
+  })
+  world.stranger = undefined
+  await wait(6)
+  expect((await state()).error).toBeUndefined()
+  // One website that refuses the device as well says nothing about the network.
+  for (const name of names) {
+    world.stranger = { status: 403, places: new RegExp(`192|${name}`) }
+    await wait(6)
+    expect(await state()).toMatchObject({ signedOut: true })
+    world.stranger = undefined
+    await wait(6)
+  }
+})
+
+test('sends a wrong password to its own storage once a day, wherever the phone was meanwhile', async () => {
+  const { storage, world, wait, state, asked } = await away()
+  storage.password = 'another one'
+  expect(await wait(6)).toBe(1)
+  expect(await wait(day - 10)).toBe(0)
+  // It only looks who is there, and not more often than it would sync.
+  expect(asked.length).toBeLessThanOrEqual(day / 5)
+  expect(await wait(10)).toBe(1)
+  // A storage that has a problem or no time is still the same one.
+  for (const status of [429, 503]) {
+    world.stranger = { status }
+    expect(await wait(20)).toBe(0)
+  }
+  world.stranger = undefined
+  expect(await wait(20)).toBe(0)
+  expect(await state()).toMatchObject({ signedOut: true })
+})
+
 /** Two devices that share a storage, and a round on each of them that sees what the other one did. */
 async function pair() {
   const storage = createWebdav()

@@ -14,6 +14,7 @@ import {
   readStatus,
   type SyncState,
   syncState,
+  whoAnswers,
   writePlace,
 } from './places.ts'
 import { readValue, saveValue } from './settings.ts'
@@ -106,17 +107,37 @@ async function keyFor(
 
 const minute = 60_000
 
+/** When each place was last asked who answers there. */
+const looks = new Map<string | undefined, number>()
+
+/** Whether another one answers now than the one that refused. So the device has come home from a strange network. */
+async function isAnother(
+  context: Context,
+  place: Place,
+  refusedBy: string,
+  pause: number,
+): Promise<boolean> {
+  const now = context.now()
+  if (Math.abs(now - (looks.get(place.id) ?? 0)) < pause) return false
+  looks.set(place.id, now)
+  const who = await whoAnswers(context, place)
+  return who !== undefined && who !== refusedBy
+}
+
 export async function syncIfDue(context: Context, pause = 5 * minute): Promise<void> {
   // Whoever said yes and then closed the screen with the code is waiting for this.
   const open = await readOpen(context)
   if (open?.code && context.now() < open.until)
     await finishCloud(context, open.kind, undefined, true).catch(() => {})
-  if (!(await readPlace(context))) return
-  const { at = 0, signedOut } = (await readStatus(context)) ?? {}
+  const place = await readPlace(context)
+  if (!place) return
+  const { at = 0, signedOut, refusedBy } = (await readStatus(context)) ?? {}
   // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
   const every = signedOut ? 24 * 60 * minute : pause
   // A time that lies ahead is from a clock that was wrong for a moment.
-  if (Math.abs(context.now() - at) >= every) await syncNow(context, false)
+  const isDue = Math.abs(context.now() - at) >= every
+  if (isDue || (refusedBy && (await isAnother(context, place, refusedBy, pause))))
+    await syncNow(context, false)
 }
 
 /** A sign-in that is not finished yet. */

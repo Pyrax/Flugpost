@@ -19,6 +19,7 @@ import {
   problemOf,
   readStatus,
   stateKey,
+  whoAnswers,
 } from './places.ts'
 import { markOldRead } from './readers.ts'
 import { readSettings, readValue, saveValue } from './settings.ts'
@@ -92,10 +93,12 @@ type ServerPlace = Extract<Place, { kind: 'server' }>
 type FilePlace = Exclude<Place, { kind: 'server' }>
 
 /** In a hotel, a page of the network looks like the wrong answer of a storage or a server. */
-const troubleOf = async (context: Context, place: Place, error: unknown): Promise<Problem> =>
-  error instanceof UserError && 'url' in place && (await isHeldUp(context, place.url))
-    ? { error: signInFirst }
-    : problemOf(place, error)
+async function troubleOf(context: Context, place: Place, error: unknown): Promise<Problem> {
+  if (error instanceof UserError && 'url' in place && (await isHeldUp(context, place.url)))
+    return { error: signInFirst }
+  const problem = problemOf(place, error)
+  return problem.signedOut ? { ...problem, refusedBy: await whoAnswers(context, place) } : problem
+}
 
 /** Telling everything did not work. */
 const failedNow = async (
