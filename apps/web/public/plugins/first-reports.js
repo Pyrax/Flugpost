@@ -45,7 +45,7 @@ async function show(days) {
     <h1>Who was first</h1>
     <div class="muted">${
       stories.size > 0
-        ? `${stories.size} stories that more than one of your feeds reported`
+        ? `${stories.size} ${stories.size === 1 ? 'story' : 'stories'} that more than one of your feeds reported`
         : 'No story was reported by more than one of your feeds in this time.'
     }</div>
     <nav>${[1, 7, 30].map(
@@ -70,7 +70,7 @@ async function show(days) {
         <strong>${reports[0].title}</strong>
         <ol>${reports.slice(0, 6).map(
           ({ id, feedId, publishedAt }, index) => html`<li>
-            <span class="muted">${index === 0 ? new Date(publishedAt).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : later(publishedAt - reports[0].publishedAt)}</span>
+            <span class="muted">${index === 0 ? new Date(publishedAt).toLocaleString(flugpost.locale, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : later(publishedAt - reports[0].publishedAt)}</span>
             <a data-article="${id}">${names.get(feedId)}</a>
           </li>`,
         )}</ol>

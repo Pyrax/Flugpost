@@ -14,11 +14,10 @@ import { openPost, type Post } from './mail/post.ts'
 import { isMail } from './mail/privacy.ts'
 import { visitMail } from './mail/visit.ts'
 import { NoServer } from './mail/wire.ts'
-import { hostIn, isOnline } from './online.ts'
+import { cutOff, hostIn, isOnline } from './online.ts'
 import { longestKeep } from './prune.ts'
 import { forgetOldNames, oldRead, type Reader, readersOf } from './readers.ts'
 import { askedToWait, cachedFor, type Hearing, habit, isTold, pauseAfter } from './rhythm.ts'
-import { troubleKey } from './settings.ts'
 import { compareArticles, type Found, type Round, storeArticles } from './storing.ts'
 import { inTurn } from './turns.ts'
 
@@ -76,8 +75,6 @@ interface Desk {
 }
 
 const desks = new WeakMap<Db, Desk>()
-/** The feeds that got no answer because there was no network, until it is back. */
-const cutOff = new WeakMap<Db, Set<string>>()
 
 async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Promise<T> {
   const { db, host, now } = system
@@ -124,8 +121,11 @@ async function judge(system: System, desk: Desk): Promise<void> {
   const hasAnswer = desk.isOnline
   const websites = new Set(silent.map((feed) => hostIn(feed.fetch_url)))
   const isThere = silent.length > 0 ? await isOnline(system, websites) : undefined
-  if (isThere === false)
-    cutOff.set(db, new Set([...(cutOff.get(db) ?? []), ...silent.map(({ id }) => id)]))
+  // Where nothing has ever answered, nobody can say it. But a feed that fails again is probably to blame itself.
+  const isUnsure = isThere === undefined && !hasAnswer
+  const cut = silent.filter(({ failures }) => isThere === false || (isUnsure && failures === 0))
+  if (cut.length > 0)
+    cutOff.set(db, new Set([...(cutOff.get(db) ?? []), ...cut.map(({ id }) => id)]))
   const longest = isThere || hasAnswer ? day : 30 * minute
   await runAll(
     db,
@@ -147,28 +147,6 @@ async function judge(system: System, desk: Desk): Promise<void> {
       ...ids,
     ])
   emit({ type: 'changed', topics: ['feeds'] })
-}
-
-/**
-/**
- * After a round without a network, the feeds wait for some minutes, and so does what needs an AI or another service.
- * One small question tells whether the network is back, and then everything is due at once.
- */
-export async function lookForNetwork(system: System): Promise<void> {
-  const { db, now } = system
-  const put = cutOff.get(db)
-  if (!put || !(await isOnline(system, new Set()))) return
-  cutOff.delete(db)
-  await db.batch([
-    ...chunk([...put]).map((ids) => ({
-      sql: `UPDATE feeds SET next_fetch_at = min(next_fetch_at, ?) WHERE id IN (${marks(ids.length)})`,
-      params: [now(), ...ids],
-    })),
-    {
-      sql: `UPDATE settings SET value = json_set(value, '$.until', 0) WHERE key LIKE ? AND value <> 'null'`,
-      params: [troubleKey('%')],
-    },
-  ])
 }
 
 /**
@@ -532,8 +510,8 @@ async function take(
 
 async function saveIcon({ db, http, emit }: System, feed: FeedRow, parsed: ParsedFeed) {
   const { siteUrl, logoUrl } = parsed
-  const found = siteUrl && mayOpen(siteUrl, feed.url) ? await findIcon(http, siteUrl) : undefined
-  const icon = found ?? logoUrl
+  const isOpen = siteUrl && mayOpen(siteUrl, feed.url)
+  const icon = isOpen ? await findIcon(http, siteUrl, logoUrl) : logoUrl
   if (!icon) return
   await db.run('UPDATE feeds SET icon_url = ? WHERE id = ? AND icon_url IS NULL', [icon, feed.id])
   emit({ type: 'changed', topics: ['feeds'] })

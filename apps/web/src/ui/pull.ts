@@ -57,8 +57,9 @@ export function usePull({ sign, box: find, of, edge, run, weight = 0.5 }: Pull):
       const free = Math.max(0.1, moved * weight)
       show(free > enough ? enough + (free - enough) * Math.min(1, weight * 0.4) : free)
     }
-    const onEnd = () => {
-      if (by >= enough) latest.current?.()
+    const onEnd = ({ type }: TouchEvent) => {
+      // The phone may take the finger away, for example for its own gestures. That is not letting go.
+      if (type === 'touchend' && by >= enough) latest.current?.()
       from = undefined
       if (by > 0) show(0)
     }

@@ -38,3 +38,12 @@ test('a link that cannot be read breaks nothing', () => {
   expect(readLink('https://article.invalid/100%', [])).toEqual({ article: '100%' })
   expect(linkCitations('[x](article:\ud83d)', [])).toContain('https://article.invalid/')
 })
+
+test('the names of several sources stand apart', () => {
+  const source = { id: 'a', title: 'Night trains', url: 'https://a.example', outlet: 'Hafenpost' }
+  const shown = (text: string) =>
+    linkCitations(text, [source, source]).replace(/\(https:[^)]+\)/g, '')
+  expect(shown('Trains.[1][2]')).toBe('Trains. [1] [2]')
+  expect(shown('Trains [1, 2].')).toBe('Trains [1] [2].')
+  expect(shown('Trains ([1]) and [3]')).toBe('Trains ([1]) and [3]')
+})

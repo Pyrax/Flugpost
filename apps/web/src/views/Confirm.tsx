@@ -31,7 +31,7 @@ export function Confirm({ chatId, pending }: { chatId: string; pending: Pending[
     setBusy(false)
   }
   return (
-    <div ref={box} className="grid scroll-m-4 rounded-ui border border-accent px-4 pt-4">
+    <div ref={box} className="grid scroll-m-4 rounded-ui border border-accent bg-panel px-4 pt-4">
       <p className="flex items-center gap-2 font-semibold">
         <ShieldQuestion className="size-5 text-accent" /> {t('May I do this?')}
       </p>

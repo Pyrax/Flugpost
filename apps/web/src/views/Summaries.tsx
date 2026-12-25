@@ -95,7 +95,12 @@ export function Summaries({ id }: { id?: string }) {
           />
           {settings && hasFeeds && (
             <p className="pt-2.5 pb-1.5 text-muted text-sm">
-              {scheduleLine(settings.digests, filter)}{' '}
+              {scheduleLine(
+                settings.digests,
+                filter,
+                Date.now(),
+                data?.map(({ id }) => id),
+              )}{' '}
               <a
                 className="link reach inline-block"
                 href={pathOf({ view: 'settings', id: 'summaries' })}
@@ -306,7 +311,7 @@ function Sources({ summary }: { summary: Summary }) {
   const show = (sources: Source[]) => (
     <ol className="mt-2 text-[0.9375rem]">
       {sources.map((source) => (
-        <li key={source.id} className="outside" lang={guessLanguage(source.title)}>
+        <li key={source.id} className="outside wrap-anywhere" lang={guessLanguage(source.title)}>
           <a
             className="block pointer-coarse:py-[0.7rem] py-1.5 hover:underline"
             href={pathOf({ view: 'summaries', id: summary.id, article: source.id })}
@@ -330,7 +335,7 @@ function Sources({ summary }: { summary: Summary }) {
       </summary>
       {named.length > 0 && show(named)}
       {named.length > 0 && others.length > 0 && (
-        <h2 className="mt-5 text-muted text-sm">{t('Read, but not mentioned')}</h2>
+        <h2 className="mt-5 text-muted text-sm">{t('Not mentioned in the summary')}</h2>
       )}
       {others.length > 0 && show(others)}
     </details>
@@ -400,6 +405,7 @@ function Create({
           <span className="font-semibold text-[0.9375rem]">{t('Time')}</span>
           <Segments
             label={t('Time')}
+            className="segments-tabs max-[520px]:justify-self-stretch"
             value={period}
             options={lengths()}
             onChange={(period) => change({ period })}

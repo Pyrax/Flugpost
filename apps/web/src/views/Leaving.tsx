@@ -1,5 +1,5 @@
 import { useData, useRun } from '@flugpost/app/data'
-import { useNewAddress, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
+import { useBringBack, useNewAddress, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
 import { plural, shortTime, t } from '@flugpost/app/language'
 import { useRefresh, useVisit } from '@flugpost/app/lists'
 import type { Feed } from '@flugpost/core'
@@ -9,7 +9,7 @@ import { leavePage } from '../app/router.ts'
 import { FeedIcon } from '../reading/Tree.tsx'
 import { Button, Dialog, Empty, Field, Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
-import { FoundFeeds } from './Sources.tsx'
+import { FoundFeeds, Trouble } from './Sources.tsx'
 
 export const lastArticle = ({ lastArticleAt }: Feed) =>
   lastArticleAt
@@ -39,7 +39,7 @@ export function BrokenFeeds({ feeds }: { feeds: Feed[] }) {
         actions={
           <>
             <Button small onClick={() => setOpen(true)}>
-              {t(gone > 0 ? 'Clean up' : 'Show them')}
+              {t('Show')}
             </Button>
             <Button small onClick={() => void refresh()}>
               {t('Try again')}
@@ -48,8 +48,11 @@ export function BrokenFeeds({ feeds }: { feeds: Feed[] }) {
         }
       >
         {gone > 0 && plural(gone, '{n} feed no longer exists.', '{n} feeds no longer exist.')}{' '}
+        {/* Without a network the feeds are not to blame. */}
         {others > 0 &&
-          plural(others, '{n} feed could not be loaded.', '{n} feeds could not be loaded.')}
+          (navigator.onLine
+            ? plural(others, '{n} feed could not be loaded.', '{n} feeds could not be loaded.')
+            : t('This device is offline. Your feeds load again as soon as it is back online.'))}
       </Notice>
       {isOpen && <CleanUp feeds={feeds} onClose={() => setOpen(false)} />}
     </>
@@ -137,7 +140,7 @@ function CleanUp({ feeds, onClose }: { feeds: Feed[]; onClose: () => void }) {
           <label className="flex items-start gap-3 border-line border-b pb-2">
             <input
               type="checkbox"
-              className="mt-1 size-4 flex-none accent-accent"
+              className="mt-1 size-4 flex-none accent-accent pointer-coarse:mt-0.5 pointer-coarse:size-5"
               disabled={free.length === 0}
               checked={free.length > 0 && free.every(({ id }) => chosen.has(id))}
               onChange={(event) => choose(free, event.target.checked)}
@@ -151,7 +154,7 @@ function CleanUp({ feeds, onClose }: { feeds: Feed[]; onClose: () => void }) {
             <label key={feed.id} className="flex items-start gap-3 py-2">
               <input
                 type="checkbox"
-                className="mt-1 size-4 flex-none accent-accent"
+                className="mt-1 size-4 flex-none accent-accent pointer-coarse:mt-0.5 pointer-coarse:size-5"
                 disabled={Boolean(feed.groupId)}
                 checked={chosen.has(feed.id)}
                 onChange={(event) => choose([feed], event.target.checked)}
@@ -200,9 +203,10 @@ function CleanUp({ feeds, onClose }: { feeds: Feed[]; onClose: () => void }) {
   )
 }
 
-/** The feeds that wait for a new address. */
+/** The feeds that have a pause or wait for a new address. */
 export function AsideFeeds({ feeds, onLook }: { feeds: Feed[]; onLook: (feed: Feed) => void }) {
   const remove = useUnsubscribe()
+  const bringBack = useBringBack()
   if (feeds.length === 0) return null
   return (
     <section>
@@ -217,7 +221,8 @@ export function AsideFeeds({ feeds, onLook }: { feeds: Feed[]; onLook: (feed: Fe
             <div className="truncate font-medium">{feed.title}</div>
             <div className="truncate text-muted text-sm">{feed.error ?? lastArticle(feed)}</div>
           </div>
-          <Button small onClick={() => onLook(feed)}>
+          {/* One that worked until its pause needs no new address. */}
+          <Button small onClick={() => (feed.error ? onLook(feed) : void bringBack(feed))}>
             {t('Bring back')}
           </Button>
           <Menu
@@ -240,7 +245,7 @@ export function AsideFeeds({ feeds, onLook }: { feeds: Feed[]; onLook: (feed: Fe
 
 /** Looks for the feed on its own, and takes an address that someone found elsewhere. */
 export function NewAddress({ feed, onClose }: { feed: Feed; onClose: () => void }) {
-  const { found, busy, bringBack, use } = useNewAddress(feed, (moved) => {
+  const { found, busy, problem, bringBack, use } = useNewAddress(feed, (moved) => {
     onClose()
     if (moved) leavePage(feed.id, moved.id)
   })
@@ -287,6 +292,7 @@ export function NewAddress({ feed, onClose }: { feed: Feed; onClose: () => void 
           {t('Use')}
         </Button>
       </form>
+      {problem && <Trouble text={problem} />}
       <div className="flex flex-wrap justify-end gap-2">
         <a className="button button-line" href={website} target="_blank" rel="noopener noreferrer">
           <ExternalLink className="size-4" /> {t('Open the website')}

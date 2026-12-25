@@ -51,9 +51,12 @@ function Words({
     return isSaved
   }
   const field = useDraft('', async (text) => {
-    const words = new Set([...latest.current, ...text.split(',').map((word) => word.trim())])
-    words.delete('')
-    return words.size === latest.current.length || change([...words])
+    const words = [...latest.current]
+    // "coffee" is there already with "Coffee".
+    const isNew = (word: string) =>
+      word && !words.some((one) => one.toLowerCase() === word.toLowerCase())
+    for (const word of text.split(',').map((word) => word.trim())) if (isNew(word)) words.push(word)
+    return words.length === latest.current.length || change(words)
   })
   return (
     <div className="field py-3">
@@ -62,13 +65,13 @@ function Words({
         {value.map((word) => (
           <span
             key={word}
-            className="inline-flex items-center rounded-ui bg-raised ps-3 text-[0.9375rem]"
+            className="wrap-anywhere inline-flex max-w-full items-center rounded-ui bg-raised ps-3 text-[0.9375rem]"
           >
             {word}
             <button
               type="button"
               aria-label={t('Remove {name}', { name: word })}
-              className="grid size-8 place-items-center"
+              className="grid size-8 flex-none place-items-center"
               onClick={() => void change(latest.current.filter((entry) => entry !== word))}
             >
               <X className="size-3.5" />
@@ -76,7 +79,7 @@ function Words({
           </span>
         ))}
         <input
-          className="input !w-52 max-w-full"
+          className="input !w-52 max-w-full max-md:grow"
           aria-label={label}
           placeholder={placeholder}
           {...field}
@@ -187,7 +190,7 @@ export function MarkdownSettings() {
         title={t('Save as Markdown files')}
         about={t(
           canSave
-            ? 'Bookmarks, notes and summaries become plain files with title, source, date and tags at the top. Obsidian and other programs read them directly.'
+            ? 'Bookmarks, notes and summaries become plain text files with title, source, date and tags at the top. Obsidian and other programs read them directly.'
             : 'Flugpost cannot write into a folder here. What you choose counts for single files and for your connections.',
         )}
       >
@@ -253,7 +256,7 @@ export function MarkdownSettings() {
         <Field
           className="py-3"
           label={t('Name of your vault')}
-          hint={t('Adds an "Open in Obsidian" button to every article and summary.')}
+          hint={t('Adds the button “Open in Obsidian” to every article and summary.')}
           maxLength={200}
           {...vault}
         />
@@ -337,7 +340,9 @@ export function Data() {
     <>
       <Section
         title={t('Feeds')}
-        about={t('OPML is the format that every feed reader understands.')}
+        about={t(
+          'Bring your feeds from another reader, or take them there. All readers understand this kind of file, which is called OPML.',
+        )}
       >
         <div className="flex flex-wrap gap-2 py-3">
           <Button onClick={() => void opml.load()}>{t('Import feeds')}</Button>
@@ -347,7 +352,7 @@ export function Data() {
       <Section
         title={t('Everything')}
         about={t(
-          'Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries and what you have read, in one file. Connections, plugins, chats with the assistant and all keys are left out.',
+          'Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries and what you have read, in one file. Keep it as a backup, or import it on another device. Connections, plugins, chats with the assistant and all keys are left out.',
         )}
       >
         <div className="flex flex-wrap gap-2 py-3">
@@ -377,6 +382,7 @@ export function Data() {
                   'It is added to what is here, and what you removed since then comes back. Where both know the same thing, the newer one wins.',
                 ),
                 action: t('Import'),
+                isSafe: true,
               })
               if (yes) await importAll(data)
             }}
@@ -406,7 +412,7 @@ export const shortcuts: [string[], string][] = [
   [['c'], 'Compare with the original'],
   [['e'], 'What the website has changed'],
   [['a'], 'Ask the assistant'],
-  [['.'], 'Everything one can do with it'],
+  [['.'], 'Everything you can do with it'],
   [['/'], 'Search'],
   [['r'], 'Check for new articles'],
   [['Shift', 'A'], 'Mark all as read'],

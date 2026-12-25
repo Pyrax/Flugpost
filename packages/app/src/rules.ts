@@ -23,25 +23,26 @@ export const ruleKinds: Record<
 > = {
   alert: {
     title: 'Alerts',
-    about: 'You are told at once when an article matches, up to a limit for each day.',
+    about:
+      'Choose words or feeds, and Flugpost tells you at once when a new article fits, up to a limit for each day.',
     add: 'New alert',
-    example: 'your town, night trains',
+    example: 'your town, trains',
     remove: 'Delete the alert {name}?',
     removed: 'What it found stays under Alerts.',
   },
   mute: {
     title: 'Muted',
-    about: 'Matching articles are hidden, also those that are already here.',
+    about: 'Articles with the words you choose are hidden, also those that are already here.',
     add: 'Mute something',
-    example: 'horoscope, transfer rumours',
+    example: 'horoscope, football',
     remove: 'Delete the filter {name}?',
     removed: 'The articles it hid come back.',
   },
   save: {
     title: 'Bookmarked automatically',
-    about: 'Matching articles become bookmarks, and Markdown files if you save those.',
-    add: 'New filter',
-    example: 'SQLite',
+    about: 'New articles with the words you choose become bookmarks.',
+    add: 'Bookmark something',
+    example: 'recipe, solar power',
     remove: 'Delete the filter {name}?',
     removed: 'The bookmarks it made stay.',
   },
@@ -82,11 +83,11 @@ export function useRules(kind: RuleKind) {
   }
   const describe = ({ name, spec, enabled }: Rule) => {
     const where = placesOf(spec)
+    // Most rules are named after their words. Saying them twice helps nobody.
+    const words = spec.terms.join(spec.match === 'all' ? ` ${t('and')} ` : ', ')
     const parts = [
       !enabled && t('Paused'),
-      // Most rules are named after their words. Saying them twice helps nobody.
-      spec.terms.join(', ') !== name &&
-        spec.terms.join(spec.match === 'all' ? ` ${t('and')} ` : ', '),
+      words !== name && words,
       where !== name && where,
       spec.question !== name && spec.question,
       kind === 'alert' && t('At most {n} a day', { n: spec.maxPerDay }),

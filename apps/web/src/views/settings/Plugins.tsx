@@ -117,7 +117,7 @@ export function Plugins() {
       setOpen(plugin.id)
       return true
     }
-    toast(t('{name} is ready', { name: plugin.name }), {
+    toast(t('{name} installed', { name: plugin.name }), {
       action: plugin.hooks?.page && {
         label: t('Open'),
         run: () => leadTo({ view: 'plugin', id: plugin.id }),
@@ -229,7 +229,7 @@ function Gallery({
     <Section
       title={t('Add plugins')}
       about={t(
-        'Each one runs in a closed frame. It reads your articles only if it says so, and reaches only the sites it names.',
+        'Small extras for Flugpost. Each one reads your articles only if it says so, and reaches only the websites it names.',
       )}
     >
       {[...new Set(cards.map(({ group }) => group))].map((group) => (

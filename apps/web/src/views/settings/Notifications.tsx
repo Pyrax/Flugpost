@@ -11,6 +11,7 @@ import { choices, useSettings } from '@flugpost/app/settings'
 import { toast } from '@flugpost/app/toast'
 import type { Settings } from '@flugpost/core'
 import { useEffect, useState } from 'react'
+import { signUpForPush } from '../../app/alerts.ts'
 import { askToNotify, mayNotify, useNoticeState } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
 import { pathOf } from '../../app/router.ts'
@@ -283,11 +284,7 @@ function Push({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }
           userVisibleOnly: true,
           applicationServerKey: key,
         })
-        const { endpoint, keys } = subscription.toJSON()
-        await client.call('push.add', {
-          endpoint: endpoint ?? '',
-          keys: { p256dh: keys?.p256dh ?? '', auth: keys?.auth ?? '' },
-        })
+        await signUpForPush(client, subscription)
         if (!on) onChange(true)
       } else {
         const subscription = await worker.pushManager.getSubscription()

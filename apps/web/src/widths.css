@@ -192,14 +192,14 @@
   }
 }
 
-/* The last entry of a list can be reached above the bar of the voice. */
-.app:has(> .speech) .list > .pane-scroll {
+/* The end of a list or page can be reached above the bar of the voice, and so can the field of the assistant. */
+.app:has(> .speech) :is(.list > .pane-scroll, .page-inner, .page-fill) {
   padding-bottom: 5rem;
 }
 
 /* On the first start, the fields and buttons that one needs next are at the lower edge. */
 body:has([data-kind="welcome"]) .toasts {
-  inset-block: calc(var(--top) + var(--inset-top)) auto;
+  inset-block: calc(var(--top) + var(--inset-top) + 0.5rem) auto;
 }
 
 @media (max-width: 820px) {
@@ -276,6 +276,13 @@ body:has([data-kind="welcome"]) .toasts {
   .page {
     padding-bottom: 2rem;
   }
+  /* A page with little on it reaches down to the tabs, like the lists. On Home, the place of the theme is below it. */
+  .app:not([data-kind="home"]) .page:has(> .page-inner) {
+    padding-bottom: 0;
+    > .page-inner {
+      min-height: 100%;
+    }
+  }
   /* What one needs every day stays at the edge under the thumb, also where a folder has one button more. */
   .pane-head [data-mark-all] {
     order: 2;
@@ -325,6 +332,7 @@ body:has([data-kind="welcome"]) .toasts {
     align-content: start;
     justify-content: start;
     height: 2.5rem;
+    border-block: 0;
     padding-block: 0;
     overflow: hidden;
     line-height: calc(2.5rem / var(--zoom));
@@ -336,6 +344,8 @@ body:has([data-kind="welcome"]) .toasts {
   :root[data-buttons] .app[data-alone="text"] .reader {
     border-bottom: var(--inset-bottom) solid var(--bg);
   }
+  /* No tabs are below it there. */
+  :root[data-keyboard] .speech,
   .app[data-alone="text"] > .speech {
     inset-block-end: calc(0.75rem + var(--inset-bottom));
   }

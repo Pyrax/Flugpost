@@ -256,6 +256,7 @@ form[aria-busy] [type="submit"] {
   color: var(--muted);
   font-size: 0.875rem;
   line-height: 1.45;
+  text-wrap: pretty;
 }
 .input,
 .select select {
@@ -322,9 +323,14 @@ textarea.input {
   justify-content: space-between;
   gap: 0.4rem 1.5rem;
   padding-block: 0.85rem;
+  text-wrap: pretty;
 }
 .setting + .setting {
   border-top: 1px solid var(--line);
+}
+/* Alone between the fields of a window, it keeps the distance that they have. */
+.dialog form > .setting:not(.setting + *, :has(+ .setting)) {
+  padding-block: 0;
 }
 .setting > .min-w-0 {
   flex: 1 1 15rem;
@@ -364,6 +370,8 @@ textarea.input {
 .choices {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  /* Otherwise a name of three lines runs into the next one as soon as the list has to scroll. */
+  grid-auto-rows: max-content;
   gap: 0.25rem;
   max-height: 14rem;
   padding: 0.75rem;

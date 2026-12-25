@@ -1,10 +1,9 @@
 import { messageOf, useClient } from '@flugpost/app/data'
-import { t } from '@flugpost/app/language'
-import { textOfHtml } from '@flugpost/app/texts'
+import { locale, t } from '@flugpost/app/language'
+import { textOfArticle } from '@flugpost/app/texts'
 import { during, toast } from '@flugpost/app/toast'
 import type { Client, CommandName, Input, Output, Plugin } from '@flugpost/core'
 import { complete } from '@flugpost/core/address'
-import { shownText } from '@flugpost/core/content/whole'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { asData } from '../app/photos.ts'
 import { navigate } from '../app/router.ts'
@@ -170,6 +169,7 @@ function connect(
         ...addressesOf(plugin),
       },
       memory,
+      locale: locale(),
       mode: mode.get(),
       colors,
       font: style.getPropertyValue('--body'),
@@ -258,7 +258,7 @@ async function describe(client: Client, plugin: Plugin, id: string) {
   return {
     ...{ id, title, url, excerpt, author, publishedAt, feedTitle, lang, words, tags },
     markdown: file.content,
-    text: textOfHtml(shownText(article)),
+    text: textOfArticle(article),
   }
 }
 

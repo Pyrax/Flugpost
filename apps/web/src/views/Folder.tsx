@@ -57,7 +57,7 @@ export function AiOptions({
         onChange={(next) => onChange({ summaries: fromAnswer(next) })}
       />
       <Field
-        className="mt-3"
+        className="my-1"
         label={t('Translate titles and summaries into')}
         placeholder={options.language || t('Never')}
         maxLength={40}
@@ -71,7 +71,7 @@ export function AiOptions({
         onChange={(next) => onChange({ articles: fromAnswer(next) })}
       />
       <TextArea
-        className="mt-3"
+        className="mt-1"
         label={t('Extra instructions')}
         placeholder={t('For example: Always name the version number.')}
         maxLength={2000}
@@ -191,7 +191,7 @@ function NewFolder({ feed }: { feed?: string }) {
       <Field
         className="min-w-0 flex-1"
         label={t('Name')}
-        placeholder={t('Like Cooking')}
+        placeholder={t('For example Cooking')}
         value={name}
         required
         maxLength={80}
@@ -262,8 +262,8 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
           checked={folder.options.notify ?? true}
           onChange={(notify) => set({ notify })}
         />
-        <AiOptions value={folder.options.ai ?? {}} onChange={(ai) => set({ ai })} />
       </div>
+      <AiOptions value={folder.options.ai ?? {}} onChange={(ai) => set({ ai })} />
       <div className="dialog-end">
         <Button look="solid" onClick={() => !isTooSoon() && onClose()}>
           {t('Done')}

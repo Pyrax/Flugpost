@@ -273,8 +273,10 @@ test('begins with the first articles, also after a step back', async ({ page }) 
   await expect(page.getByRole('heading', { name: 'Choose a look' })).toBeVisible()
   await page.goBack()
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.mouse.wheel(0, 300)
   await page.getByRole('button', { name: 'Start reading' }).click()
   await expect(page.getByRole('link', { name: /Night trains return/ }).first()).toBeVisible()
+  expect(await page.locator('.home').evaluate((home) => home.scrollTop)).toBe(0)
 })
 
 for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'])
@@ -532,6 +534,14 @@ test.describe('with a finger', () => {
     const finger = await fingerOn(page, row)
     await finger.swipe(-120)
     await expect(row.getByRole('img', { name: 'Bookmarked' })).toBeVisible()
+
+    // The logo takes the place of the way back, and a second tap there does not count.
+    await row.tap()
+    const { x = 0, y = 0 } = (await page.getByRole('button', { name: 'Back' }).boundingBox()) ?? {}
+    await page.touchscreen.tap(x + 20, y + 20)
+    await page.waitForTimeout(80)
+    await page.touchscreen.tap(x + 20, y + 20)
+    await expect(page).toHaveURL(/unread$/)
 
     await tabs.getByRole('link', { name: 'Bookmarks' }).tap()
     await expect(page).toHaveURL(/bookmarks$/)

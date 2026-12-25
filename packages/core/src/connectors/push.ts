@@ -18,7 +18,7 @@ export const push = inGroup({ group: 'push', suggests: { alerts: true } }, [
   {
     id: 'email',
     name: 'Email',
-    help: 'Summaries arrive as a newsletter, alerts as a short mail. Many services also have an address that takes mails, such as Kindle or Evernote.',
+    help: 'Summaries arrive as a newsletter, alerts as a short email. Many services also have an address that takes emails, such as Kindle or Evernote.',
     fields: [{ id: 'to', label: 'Email address', placeholder: 'name@example.org' }],
     suggests: { alerts: true, summaries: true },
     isAvailable: ({ host }) => Boolean(host.sendMail),

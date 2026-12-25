@@ -60,7 +60,10 @@ export function LargePicture({ photo }: { photo: string | null }) {
     // The keyboard and a screen reader find the pictures too, as soon as they are here.
     const offer = (image: EventTarget | null) => {
       const found =
-        image instanceof HTMLImageElement && !image.closest('a') && largeOf(image, photo)
+        image instanceof HTMLImageElement &&
+        // Archive mirrors the photo in its floor, and nobody needs to go through it twice.
+        !image.closest('a, [aria-hidden]') &&
+        largeOf(image, photo)
       if (!found) return
       image.tabIndex = 0
       image.role = 'button'

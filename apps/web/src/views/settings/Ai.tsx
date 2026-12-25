@@ -57,7 +57,7 @@ const privacyIcons: Record<Provider['privacy'], ReactNode> = {
 
 const Privacy = ({ kind }: { kind: Provider['privacy'] }) => (
   <span
-    className={`inline-flex items-center gap-1.5 text-sm [&_svg]:size-4 [&_svg]:flex-none ${kind === 'training' ? 'text-alert' : 'text-muted'}`}
+    className={`inline-flex items-start gap-1.5 text-sm [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:flex-none ${kind === 'training' ? 'text-alert' : 'text-muted'}`}
   >
     {privacyIcons[kind]} {t(privacyTexts[kind])}
   </span>
@@ -103,9 +103,10 @@ export function Ai() {
             <Section title={t('Limit')}>
               <Choice
                 label={t('Stop for the month after')}
-                hint={t('{n} tokens used this month. A long article is a few thousand.', {
-                  n: number(ai.used),
-                })}
+                hint={t(
+                  '{n} tokens used this month. AI services count text in tokens, and a long article has a few thousand.',
+                  { n: number(ai.used) },
+                )}
                 value={settings.ai.monthlyTokens}
                 options={choices.tokens(settings.ai.monthlyTokens)}
                 onChange={(monthlyTokens) => void set({ ai: { monthlyTokens } })}

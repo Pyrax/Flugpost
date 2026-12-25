@@ -46,7 +46,7 @@ async function show(minutes) {
   const total = plan.reduce((sum, article) => sum + minutesOf(article), 0)
   const main = flugpost.show(html`
     <h1>Reading plan</h1>
-    <div class="muted">${plan.length > 0 ? `${plan.length} articles, about ${total} minutes` : 'How much time do you have?'}</div>
+    <div class="muted">${plan.length > 0 ? `${plan.length} ${plan.length === 1 ? 'article' : 'articles'}, about ${total} min` : 'How much time do you have?'}</div>
     <nav>${[5, 10, 20, 45].map(
       (option) =>
         html`<button data-minutes="${option}" aria-pressed="${option === minutes}">${option} minutes</button>`,
@@ -70,8 +70,11 @@ async function show(minutes) {
     const button = target.closest('button')
     if (!button) return
     if ('other' in button.dataset) for (const { id } of plan) skipped.add(id)
-    void show(Number(button.dataset.minutes ?? minutes))
+    const next = Number(button.dataset.minutes ?? minutes)
+    // The page starts again when somebody comes back from an article of the plan.
+    if (next !== minutes) void flugpost.keep(next)
+    void show(next)
   }
 }
 
-flugpost.on('page', () => show(10))
+flugpost.on('page', () => show(flugpost.kept ?? 10))

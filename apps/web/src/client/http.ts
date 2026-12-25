@@ -90,11 +90,22 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
       if (news.type === 'changed' && news.marks) keepMarks(news.marks)
       tell(news)
     } else {
-      // Whatever happened while the connection was gone is loaded again.
+      // Whatever happened while the connection was gone is loaded again. Only open lists stay as they are.
       if (isBehind)
         tell({
           type: 'changed',
-          topics: ['articles', 'feeds', 'notices', 'summaries', 'settings', 'chats', 'ai'],
+          topics: [
+            'articles',
+            'feeds',
+            'notices',
+            'summaries',
+            'settings',
+            'chats',
+            'ai',
+            'rules',
+            'accounts',
+            'connections',
+          ],
         })
       isBehind = false
       void sendWaiting()

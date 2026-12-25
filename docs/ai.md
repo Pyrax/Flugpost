@@ -11,7 +11,7 @@ AI is off until you connect one under Settings, AI. Feeds, alerts by words, sear
 | Ollama, LM Studio                   | desktop, server     | nothing                               | nothing                                              |
 | Claude Code, Codex, OpenCode        | desktop, server     | what your subscription or model costs | the text goes to the provider of the program         |
 | OpenRouter                          | everywhere          | many free models                      | the provider of a free model may learn from the text |
-| Google Gemini                       | everywhere          | has a free tier                       | on the free tier Google may learn from the text      |
+| Google Gemini                       | everywhere          | has a free plan                       | on the free plan Google may learn from the text      |
 | Mistral                             | everywhere          | has a free plan                       | on the free plan Mistral may learn from the text     |
 | Cloudflare Workers AI               | everywhere          | a free allowance each day             | the text goes to Cloudflare                          |
 | Anthropic, OpenAI                   | everywhere          | by use                                | the text goes to the provider                        |

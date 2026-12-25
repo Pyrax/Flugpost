@@ -16,7 +16,7 @@ async function build(ids, title) {
   const texts = articles
     .map(
       (article, index) => `<article id="a${index}"><h1>${plain(article.title)}</h1>
-<p><small>${plain([article.feedTitle, article.author, new Date(article.publishedAt).toLocaleDateString()].filter(Boolean).join(', '))}</small></p>
+<p><small>${plain([article.feedTitle, article.author, new Date(article.publishedAt).toLocaleDateString(flugpost.locale)].filter(Boolean).join(', '))}</small></p>
 ${article.content}</article>`,
     )
     .join('\n')
@@ -64,7 +64,7 @@ async function show() {
     event.preventDefault()
     const ids = [...main.querySelectorAll('input:checked')].map(({ value }) => value)
     if (ids.length === 0) return flugpost.toast('Choose at least one article.')
-    const title = `Flugpost, ${new Date().toLocaleDateString()}`
+    const title = `Flugpost, ${new Date().toLocaleDateString(flugpost.locale)}`
     flugpost.save(`${title.replace(/[/,.\s]+/g, ' ')}.html`, await build(ids, title))
   }
 }

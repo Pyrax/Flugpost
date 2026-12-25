@@ -46,7 +46,7 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { smooth } from '../app/platform.ts'
-import { closeLayers, goBack, pathOf, type Route } from '../app/router.ts'
+import { goBack, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
 import { usePlugins } from '../plugins/enabled.ts'
@@ -273,7 +273,7 @@ function Others({ article, list }: { article: Article; list: Route }) {
             >
               <span className="wrap-anywhere text-muted text-sm">{names.get(other.feedId)}</span>
               <span
-                className="outside font-medium leading-snug"
+                className="outside wrap-anywhere font-medium leading-snug"
                 lang={guessLanguage(other.title) ?? langOf(article)}
                 dir="auto"
               >
@@ -487,7 +487,6 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
                 icon: <MailOpen />,
                 run: () => {
                   void actions.readStory(article, false)
-                  closeLayers()
                   goBack(list)
                 },
               },

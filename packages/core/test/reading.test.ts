@@ -183,6 +183,27 @@ test('mutes, bookmarks and alerts, with a daily maximum', async () => {
   expect((await client.call('articles.list', { view: 'alerts' })).articles).toHaveLength(2)
 })
 
+test('nobody is told about what a filter hides, unless another one bookmarks it', async () => {
+  const { client, pages: web, pass } = await setup({ [alpha]: rss('Alpha', [{ title: 'Start' }]) })
+  await client.call('feeds.add', { url: alpha })
+  const rule = (kind: 'alert' | 'mute' | 'save', ...terms: string[]) =>
+    client.call('rules.save', { kind, name: kind, spec: { terms, maxPerDay: 1 } })
+  await rule('alert', 'zeppelin')
+  await rule('mute', 'horoscope', 'crossword')
+  await rule('save', 'crossword')
+  const titlesOf = async () => (await client.call('notices.list', {})).map(({ title }) => title)
+
+  web[alpha] = rss('Alpha', [{ title: 'Your zeppelin horoscope' }, { title: 'A zeppelin lands' }])
+  pass(60)
+  await client.call('feeds.refresh', {})
+  expect(await titlesOf()).toEqual(['A zeppelin lands'])
+
+  web[alpha] = rss('Alpha', [{ title: 'A zeppelin crossword' }])
+  pass(60)
+  await client.call('feeds.refresh', {})
+  expect(await titlesOf()).toContain('A zeppelin crossword')
+})
+
 test('an article in two feeds of one outlet is shown once, however short its title is', async () => {
   const items = ['Endspiel!', '北京大学宣布新的研究计划'].map((title) => ({ title }))
   const { client } = await setup({ [alpha]: rss('Top', items), [beta]: rss('Sports', items) })
@@ -387,9 +408,11 @@ test('keeps the names that people gave their feeds in another reader', async () 
 })
 
 test('tells how many feeds were visited while someone waits', async () => {
-  const { client, pass } = await setup(pages())
+  const { client, pass, pages: web } = await setup(pages())
   for (const url of [alpha, beta]) await client.call('feeds.add', { url })
   pass(5)
+  // Another file takes a moment longer than one that is known.
+  web[beta] += ' '
   const seen: string[] = []
   client.subscribe((event) => {
     if (event.type === 'refresh') seen.push(`${event.done}/${event.total}`)
@@ -455,6 +478,50 @@ test('reads a file that did not change only when something else did', async () =
   const all = await visit()
   expect(all).toHaveLength(30)
   expect(all).not.toContain('Spoiled')
+})
+
+test('asks a website for its icon again only while it may still answer', async () => {
+  const home = 'https://alpha.example/'
+  let status = 503
+  const { client, engine, pass, requests } = await setup(
+    { [alpha]: rss('Alpha', [{ title: 'One' }]) },
+    {},
+    (url) =>
+      url === home
+        ? Promise.resolve({ ok: false, status, url, text: '', headers: new Headers() })
+        : undefined,
+  )
+  await client.call('feeds.add', { url: alpha })
+  const visits = async () => {
+    for (let day = 0; day < 3; day++) {
+      pass(24 * 60)
+      await engine.tick()
+    }
+    return requests.splice(0).filter(({ url }) => url === home).length
+  }
+  expect(await visits()).toBeGreaterThan(2)
+  // Many websites show their page only to people, and their icon to everybody.
+  status = 403
+  expect(await visits()).toBe(1)
+  const { feeds } = await client.call('feeds.list', {})
+  expect(feeds[0]?.iconUrl).toBe('https://alpha.example/favicon.ico')
+})
+
+test('takes the picture that a feed names for itself when its website shows its page only to people', async () => {
+  const logo = 'https://alpha.example/logo.png'
+  const { client } = await setup(
+    { [alpha]: rss('Alpha', [{ title: 'One' }], `<image><url>${logo}</url></image>`) },
+    {},
+    (url) =>
+      url === 'https://alpha.example/'
+        ? Promise.resolve({ ok: false, status: 403, url, text: '', headers: new Headers() })
+        : undefined,
+  )
+  await client.call('feeds.add', { url: alpha })
+  await vi.waitFor(async () => {
+    const { feeds } = await client.call('feeds.list', {})
+    expect(feeds[0]?.iconUrl).toBe(logo)
+  })
 })
 
 test('old articles that come back are neither unread nor news', async () => {

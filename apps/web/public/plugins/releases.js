@@ -40,7 +40,7 @@ flugpost.on('page', async () => {
       ${isBig && html`<strong class="big">Major version</strong>`}
       <div class="muted">${feed}</div>
     </div>
-    <span class="muted">${new Date(publishedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
+    <span class="muted">${new Date(publishedAt).toLocaleDateString(flugpost.locale, { day: 'numeric', month: 'short' })}</span>
   </div>`
   flugpost.show(html`
     <style>
