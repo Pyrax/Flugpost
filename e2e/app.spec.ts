@@ -949,6 +949,41 @@ test.describe('with a finger', () => {
     await expect(paragraph).toBeInViewport({ ratio: 1 })
   })
 
+  test('the end of Home can be read above the bar that reads aloud, however high it is', async ({
+    page,
+  }) => {
+    // The Chrome of a test has no voices. This one begins and never ends.
+    await page.addInitScript(() => {
+      const voice = { lang: 'en-GB', localService: true } as SpeechSynthesisVoice
+      speechSynthesis.getVoices = () => [voice]
+      speechSynthesis.speak = () => {}
+      Object.assign(globalThis, { SpeechSynthesisUtterance: class {} })
+    })
+    await page.setViewportSize({ width: 320, height: 568 })
+    await page.goto('/#/unread')
+    await page.getByRole('link', { name: /Night trains return/ }).tap()
+    await page.getByRole('button', { name: 'More' }).tap()
+    await page.getByRole('menuitem', { name: 'Read aloud' }).tap()
+    const bar = page.getByRole('region', { name: 'Reading aloud' })
+    await expect(bar).toBeVisible()
+    await page.goto('/#/home')
+    const isFree = () =>
+      page.locator('.home').evaluate((home) => {
+        home.scrollTop = home.scrollHeight
+        const last = [...home.querySelectorAll('.latest .row .meta')].at(-1)
+        const bar = document.querySelector('.speech')
+        if (!last || !bar) return false
+        const isEnd = home.scrollTop + home.clientHeight >= home.scrollHeight - 1
+        return isEnd && last.getBoundingClientRect().bottom < bar.getBoundingClientRect().top
+      })
+    for (const size of ['medium', 'huge']) {
+      await page.evaluate((size) => {
+        document.documentElement.dataset.text = size
+      }, size)
+      await expect.poll(isFree).toBe(true)
+    }
+  })
+
   test('shows what a website has changed in an article since it was read', async ({ page }) => {
     await page.goto('/#/all')
     await page.getByRole('link', { name: /Fake updates.*Edited/ }).tap()

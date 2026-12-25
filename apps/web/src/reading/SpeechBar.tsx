@@ -5,6 +5,14 @@ import { pathOf, useRoute } from '../app/router.ts'
 import { IconButton } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 
+/** The bar has one or two rows and grows with the letters. Each page leaves as much room at its end, see widths.css. */
+function tellHeight(bar: HTMLElement) {
+  const { style } = document.documentElement
+  const observer = new ResizeObserver(() => style.setProperty('--speech', `${bar.offsetHeight}px`))
+  observer.observe(bar)
+  return () => observer.disconnect()
+}
+
 /** Stays on every page while something is read out. */
 export function SpeechBar() {
   const now = speech.use()
@@ -13,7 +21,7 @@ export function SpeechBar() {
   if (!now) return null
   const { title, place } = now
   return (
-    <section className="speech" aria-label={t('Reading aloud')}>
+    <section ref={tellHeight} className="speech" aria-label={t('Reading aloud')}>
       <a href={pathOf('view' in place ? place : { ...route, ...place })} className="speech-title">
         <span className="line-clamp-2">{title}</span>
       </a>

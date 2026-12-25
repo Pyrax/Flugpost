@@ -57,6 +57,8 @@
   --inset-left: env(safe-area-inset-left);
   /* What the bar at the bottom of a narrow window takes, together with the edge of the phone. */
   --bar: 0px;
+  /* How high the bar is that reads aloud, see SpeechBar.tsx. */
+  --speech: 0px;
   /* How much larger Android makes all letters. A size that depends on the screen has to leave room for that. */
   --zoom: 1;
   font-size: 16px;
