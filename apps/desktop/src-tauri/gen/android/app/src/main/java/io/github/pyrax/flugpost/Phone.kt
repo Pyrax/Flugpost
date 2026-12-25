@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
 import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
@@ -241,6 +242,19 @@ class Phone(private val activity: Activity) : Plugin(activity) {
             if (isOn) window.addFlags(flag) else window.clearFlags(flag)
         }
         invoke.resolve()
+    }
+
+    /**
+     * How many milliseconds a message has to stay for this person, and one with a button. It is 0 unless they chose a
+     * "Time to take action", which Android has since version 10.
+     */
+    @Command
+    fun patience(invoke: Invoke) {
+        val needs = activity.getSystemService(AccessibilityManager::class.java)
+        fun least(content: Int) =
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) 0 else needs.getRecommendedTimeoutMillis(0, content)
+        val text = AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_ICONS
+        invoke.resolveObject(listOf(least(text), least(text or AccessibilityManager.FLAG_CONTENT_CONTROLS)))
     }
 
     /** The engine waits for every answer, so there always has to be one. */

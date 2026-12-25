@@ -115,8 +115,9 @@ body:has(.speech) .toasts {
 [data-runs="false"] > .toast-time {
   display: none;
 }
-.toast:hover > .toast-time {
-  animation-play-state: paused;
+.toast[data-held="true"] > .toast-time {
+  /* Themes bring animations of their own, which would run on. */
+  animation-play-state: paused !important;
 }
 @keyframes run-out {
   to {
