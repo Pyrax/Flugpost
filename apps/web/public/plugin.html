@@ -120,15 +120,22 @@
           event.preventDefault()
           flugpost.open(link.dataset.article ?? link.href)
         })
-        // The keys of the app work here as well, unless someone writes. After a click below an article they go back to its
-        // text, which scrolls. A page scrolls itself, so it keeps the focus.
-        const isWriting = () => document.activeElement.matches('input:not([type="checkbox"]), textarea, select')
+        // The keys of the app work here as well, unless someone writes or the code takes them. A page scrolls itself, so it
+        // keeps the focus. After a click below an article, the focus goes back to the article, which scrolls.
+        const isWriting = () => {
+          const field = document.activeElement
+          return field.isContentEditable || field.matches('input:not([type="checkbox"]), textarea, select')
+        }
         addEventListener('click', ({ detail }) => {
-          const isPanel = document.body.className === 'panel'
-          if (isPanel && detail && !isWriting() && getSelection().isCollapsed) send({ type: 'leave' })
+          if (!detail || document.body.className !== 'panel') return
+          // The name of a field gives it the focus only after this.
+          setTimeout(() => {
+            if (!isWriting() && getSelection().isCollapsed) send({ type: 'leave' })
+          })
         })
-        addEventListener('keydown', ({ key, ctrlKey, altKey, metaKey }) => {
-          if (!isWriting() && !ctrlKey && !altKey && !metaKey) send({ type: 'key', key })
+        addEventListener('keydown', ({ key, ctrlKey, altKey, metaKey, defaultPrevented }) => {
+          const isTaken = defaultPrevented || ctrlKey || altKey || metaKey
+          if (!isTaken && !isWriting()) send({ type: 'key', key })
         })
         // A link without an address is not reached by the keyboard.
         new MutationObserver(() => {

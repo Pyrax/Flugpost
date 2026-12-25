@@ -23,8 +23,12 @@ const addressesOf = ({ settings, values }: Plugin) =>
 
 // This code may come with a click, such as the one that opens the plugin.
 let touchedAt = Date.now()
+const touch = ({ isTrusted }: Event) => {
+  // A key that a frame hands on was pressed inside of it.
+  if (isTrusted) touchedAt = Date.now()
+}
 for (const kind of ['pointerdown', 'keydown'])
-  addEventListener(kind, () => (touchedAt = Date.now()), { capture: true, passive: true })
+  addEventListener(kind, touch, { capture: true, passive: true })
 
 /**
  * Whether the person just clicked inside of the frame. The browser only tells that they clicked somewhere, and for five
