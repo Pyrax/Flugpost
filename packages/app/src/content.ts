@@ -78,11 +78,12 @@ export const linkCitations = (text: string, sources: Source[]) =>
       /\]\((article|page):([^)\s]+)\)/g,
       (_, kind, id) => `](https://${kind}.invalid/${encodeURIComponent(id.toWellFormed())})`,
     )
-    .replace(/\[(\d+(?:\s*,\s*\d+)*)\](?!\()/g, (match, list: string) => {
+    .replace(/\[(\d+(?:\s*,\s*\d+)*)\](?!\()/g, (match, list: string, at: number, whole) => {
       const numbers = list.split(',').map((entry) => Number(entry.trim()))
-      return numbers.every((entry) => sources[entry - 1])
-        ? numbers.map((entry) => `[${entry}](https://cite.invalid/${entry})`).join('')
-        : match
+      if (!numbers.every((entry) => sources[entry - 1])) return match
+      const links = numbers.map((entry) => `[${entry}](https://cite.invalid/${entry})`).join(' ')
+      // Each number becomes a name, and names need a space between them.
+      return /[^\s(]/.test(whole.charAt(at - 1)) ? ` ${links}` : links
     })
 
 /** Where a link in a text by AI leads: to a source, another article or a page, and nowhere the AI made up. */

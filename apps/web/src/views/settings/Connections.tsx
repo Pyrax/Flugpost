@@ -186,7 +186,7 @@ export function Services({
       {!only && (
         <input
           type="search"
-          className="input mt-2 max-w-xs"
+          className="input mt-2 md:max-w-xs"
           aria-label={t('Find a service')}
           placeholder={t('Find a service')}
           value={query}

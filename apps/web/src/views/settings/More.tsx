@@ -79,7 +79,7 @@ function Words({
           </span>
         ))}
         <input
-          className="input !w-52 max-w-full"
+          className="input !w-52 max-w-full max-md:grow"
           aria-label={label}
           placeholder={placeholder}
           {...field}

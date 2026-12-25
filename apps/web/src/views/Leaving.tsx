@@ -140,7 +140,7 @@ function CleanUp({ feeds, onClose }: { feeds: Feed[]; onClose: () => void }) {
           <label className="flex items-start gap-3 border-line border-b pb-2">
             <input
               type="checkbox"
-              className="mt-1 size-4 flex-none accent-accent"
+              className="mt-1 size-4 flex-none accent-accent pointer-coarse:mt-0.5 pointer-coarse:size-5"
               disabled={free.length === 0}
               checked={free.length > 0 && free.every(({ id }) => chosen.has(id))}
               onChange={(event) => choose(free, event.target.checked)}
@@ -154,7 +154,7 @@ function CleanUp({ feeds, onClose }: { feeds: Feed[]; onClose: () => void }) {
             <label key={feed.id} className="flex items-start gap-3 py-2">
               <input
                 type="checkbox"
-                className="mt-1 size-4 flex-none accent-accent"
+                className="mt-1 size-4 flex-none accent-accent pointer-coarse:mt-0.5 pointer-coarse:size-5"
                 disabled={Boolean(feed.groupId)}
                 checked={chosen.has(feed.id)}
                 onChange={(event) => choose([feed], event.target.checked)}
