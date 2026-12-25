@@ -46,6 +46,9 @@ const locale = () => {
 
 const formats = new Map<string, Intl.DateTimeFormat>()
 
+/** Each format stays in the time zone in which it was made, also when the device moves on to another one. */
+export const forgetTimes = () => formats.clear()
+
 /** Writes a date the way this person is used to. */
 function write(name: DateFormat, time: number): string {
   const key = `${language}:${name}`
