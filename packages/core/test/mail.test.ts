@@ -194,6 +194,8 @@ describe('a feed of emails', () => {
     ])
     expect(emails.map(({ subject }) => subject)).toEqual(['Second', 'First'])
     expect(found).toBe(2)
+    const from = ['friend.example', 'friend', 'jo']
+    expect((await client.call('mail.look', { mailbox, from })).unknown).toEqual(['friend'])
     const many = await withFeed(Array.from({ length: 60 }, (_, index) => letter(`${index}`, index)))
     const all = await many.client.call('mail.look', { mailbox: many.mailbox })
     expect(all.found).toBe(60)

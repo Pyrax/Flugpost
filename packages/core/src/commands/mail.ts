@@ -178,6 +178,8 @@ const look = command({
           .filter((head) => fits(choice, head))
           .toSorted(byDate),
       )
+    const isUnknown = (from: string) =>
+      ![...newest, ...found].some((head) => fits({ from: [from], subject: [] }, head))
     return {
       /** Those who wrote last come first. */
       senders: [...senders].map(([address, all]) => ({
@@ -185,6 +187,8 @@ const look = command({
         name: all.find(({ from }) => from.name)?.from.name ?? '',
         count: all.length,
       })),
+      /** What was asked for under `from` and stands for nobody who wrote lately. */
+      unknown: choice.from.filter(isUnknown),
       emails: found.slice(0, shown).map(({ subject, from, sentAt }) => ({
         subject,
         from: from.name || from.address,

@@ -411,10 +411,10 @@ function Senders({
 
 /** The newest emails that the feed would have. */
 function Preview({
-  form: { found, error, isLooking, retry },
+  form: { found, error, isLooking, isPart, retry },
   isNew,
 }: {
-  form: Pick<ReturnType<typeof useMailChoice>, 'found' | 'error' | 'isLooking' | 'retry'>
+  form: Pick<ReturnType<typeof useMailChoice>, 'found' | 'error' | 'isLooking' | 'isPart' | 'retry'>
   /** The feed begins with these emails. */
   isNew: boolean
 }) {
@@ -430,9 +430,18 @@ function Preview({
         {!found
           ? t('Looking into the mailbox')
           : found.found === 0
-            ? t('No email fits yet. New ones appear as soon as they arrive.')
+            ? t(
+                isPart
+                  ? 'No email fits yet.'
+                  : 'No email fits yet. New ones appear as soon as they arrive.',
+              )
             : plural(found.found, '{n} email fits', '{n} emails fit')}
       </p>
+      {isPart && (
+        <p className="text-sm">
+          {t('Choose the sender from the list, or type a whole address or domain.')}
+        </p>
+      )}
       {found && isNew && found.found > found.atFirst && (
         <p className="text-muted text-sm">
           {t('The feed begins with the newest {n}.', { n: found.atFirst })}

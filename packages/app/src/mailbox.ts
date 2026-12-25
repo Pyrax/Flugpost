@@ -109,6 +109,9 @@ const withTyped = (list: string[], typed: string) => {
   return text.length < 2 || list.includes(text) ? list : [...list, text]
 }
 
+/** People also paste a whole sender, such as The Paper <news@paper.example>. */
+const senderIn = (typed: string) => (/<([^<>\s]+@[^<>\s]+)>\s*$/.exec(typed)?.[1] ?? typed).trim()
+
 /** A name that tells feeds apart, also when several of them come from the same sender. */
 export function nameOf({ from, subject }: MailChoice, senders: Sender[], folder?: string): string {
   const known = senders.find(({ address }) => address === from[0])
@@ -124,7 +127,8 @@ export function useMailChoice(mailbox: string, feed?: Feed) {
   const [choice, setChoice] = useState<MailChoice>(
     feed?.mail ?? { mailbox, folder: 'INBOX', from: [], subject: [] },
   )
-  const [sender, setSender] = useState('')
+  const [typedSender, setSender] = useState('')
+  const sender = senderIn(typedSender)
   const [words, setWords] = useState('')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -140,9 +144,14 @@ export function useMailChoice(mailbox: string, feed?: Feed) {
   const { data: found, error, isPlaceholderData } = look
   const isSettled = JSON.stringify(settled) === JSON.stringify(whole)
   const folder = folders.data?.find(({ id }) => id === choice.folder)
-  const typed = sender.trim().toLowerCase()
+  /** Who sent something to this folder and is not chosen yet. */
+  const senders = (found?.senders ?? []).filter(
+    ({ address, name }) =>
+      !choice.from.includes(address) &&
+      `${name} ${address}`.toLowerCase().includes(sender.toLowerCase()),
+  )
   return {
-    ...{ choice, sender, setSender, words, setWords, name, setName, busy, problem },
+    ...{ choice, sender: typedSender, setSender, words, setWords, name, setName, busy, problem },
     folders: folders.data,
     found,
     error,
@@ -157,11 +166,9 @@ export function useMailChoice(mailbox: string, feed?: Feed) {
     /** A feed that is here already gets other emails than before. */
     isChanged: Boolean(feed?.mail) && JSON.stringify(whole) !== JSON.stringify(feed?.mail),
     usualName: nameOf(whole, found?.senders ?? [], folder?.name),
-    /** Who sent something to this folder and is not chosen yet. */
-    senders: (found?.senders ?? []).filter(
-      ({ address, name }) =>
-        !choice.from.includes(address) && `${name} ${address}`.toLowerCase().includes(typed),
-    ),
+    senders,
+    /** A part of an address was typed. The list finds it, but no email fits before the address is whole. */
+    isPart: senders.length > 0 && Boolean(found?.unknown.includes(sender)),
     change: (patch: Partial<MailChoice>) => setChoice((now) => ({ ...now, ...patch })),
     addSender(address = sender) {
       setSender('')
