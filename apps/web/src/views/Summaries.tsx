@@ -306,7 +306,7 @@ function Sources({ summary }: { summary: Summary }) {
   const show = (sources: Source[]) => (
     <ol className="mt-2 text-[0.9375rem]">
       {sources.map((source) => (
-        <li key={source.id} className="outside" lang={guessLanguage(source.title)}>
+        <li key={source.id} className="outside wrap-anywhere" lang={guessLanguage(source.title)}>
           <a
             className="block pointer-coarse:py-[0.7rem] py-1.5 hover:underline"
             href={pathOf({ view: 'summaries', id: summary.id, article: source.id })}
