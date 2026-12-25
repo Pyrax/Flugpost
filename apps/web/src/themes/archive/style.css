@@ -453,6 +453,7 @@
     }
     .front-photo {
       grid-row: 1 / span 9;
+      width: 100%;
       margin-bottom: 0;
     }
   }
