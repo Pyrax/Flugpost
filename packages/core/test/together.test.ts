@@ -1,5 +1,12 @@
 import { expect, test } from 'vitest'
-import { createSession, createUser, login, readSession, setPassword } from '../src/accounts.ts'
+import {
+  createSession,
+  createUser,
+  login,
+  readSession,
+  removeUser,
+  setPassword,
+} from '../src/accounts.ts'
 import type { FileLog } from '../src/careful.ts'
 import { connectors } from '../src/connectors/index.ts'
 import { forUser, type Host } from '../src/context.ts'
@@ -646,6 +653,35 @@ test('nobody writes into the bookmarks of someone else through sync', async () =
   expect(await titles(ada)).toEqual(['One'])
   expect(await titles()).toEqual(['One'])
   expect((await ben?.call('sync.exchange', { data: snapshots[1] }))?.bookmarks).toHaveLength(1)
+})
+
+test('nothing is left of a person who was removed while their phone was syncing', async () => {
+  const { engine } = await setup(pages())
+  const { system } = engine
+  const add = async (name: string) => {
+    const id = await createUser(system, { name, role: 'member' })
+    return { id, client: engine.client(id, 'member') }
+  }
+  const [ada, ben] = [await add('Ada'), await add('Ben')]
+  const phone = await setup(pages())
+  await phone.client.call('feeds.add', { url: feed })
+  await bookmark(phone, 'One')
+  const data = await phone.client.call('data.export', {})
+  await ada.client.call('sync.exchange', { data })
+  // The server let the phone in before the person was removed, and stores what it sent after that.
+  await removeUser(forUser(system, ada.id), ben.id)
+  await ben.client.call('sync.exchange', { data })
+  await engine.prune()
+  const count = async (id: string) =>
+    (
+      await system.db.all<{ count: number }>(
+        `SELECT (SELECT count(*) FROM marks WHERE user_id = ?1) + (SELECT count(*) FROM subscriptions WHERE user_id = ?1)
+          + (SELECT count(*) FROM settings WHERE user_id = ?1) AS count`,
+        [id],
+      )
+    )[0]?.count
+  expect(await count(ben.id)).toBe(0)
+  expect(await count(ada.id)).toBeGreaterThan(1)
 })
 
 test('what was read on a phone is read in the browser, also with its longer text for only one of two people', async () => {

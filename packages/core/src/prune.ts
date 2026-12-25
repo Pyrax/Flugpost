@@ -1,3 +1,4 @@
+import { forgetRemoved, hasUsers } from './accounts.ts'
 import { staleDrafts } from './ai/draft.ts'
 import { isKept } from './aside.ts'
 import { connectionsKey } from './connectors/connections.ts'
@@ -44,6 +45,7 @@ export function removals(ids: string[]): Statement[] {
 export async function prune(system: System): Promise<void> {
   const { db, now } = system
   const time = now()
+  if (await hasUsers(system)) await db.batch(forgetRemoved)
   const keep = `(ifnull(x.value, 90) + 0)`
   const keepUnread = `(ifnull(y.value, 365) + 0)`
   const isWanted = `(${isKept('s')} OR s.updated_at > ? - ${day})`
