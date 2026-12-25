@@ -300,6 +300,26 @@ test('a clock that was ahead for a while stops no news and no alerts', async () 
   expect((await told('news')).length).toBeGreaterThan(before)
 })
 
+test('visits go on after a clock that was some hours ahead, but not every minute', async () => {
+  const [here, gone] = [site('alpha'), site('beta')]
+  const { client, engine, pages, pass, requests } = await setup({
+    [here]: rss('Alpha', [{ title: 'One' }]),
+    [gone]: rss('Beta', [{ title: 'Two' }]),
+  })
+  pass(day / 2)
+  for (const url of [here, gone]) await client.call('feeds.add', { url })
+  pass(-day / 2)
+  delete pages[gone]
+  requests.length = 0
+  await client.call('feeds.refresh', {})
+  for (let i = 0; i < 9; i++) {
+    pass(1)
+    await engine.tick()
+  }
+  const visits = requests.map(({ url }) => url).filter((url) => url === here || url === gone)
+  expect(visits.sort()).toEqual([here, gone].sort())
+})
+
 test('asks no website again and again while nothing can be stored', async () => {
   const { client, engine, pass, requests } = await setup({
     [site('alpha')]: rss('Alpha', [{ title: 'One' }]),

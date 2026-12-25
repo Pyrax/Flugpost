@@ -155,19 +155,20 @@ export async function refreshDue(
   limit: number,
   onVisit?: (done: number, total: number) => void,
 ): Promise<number> {
-  // No pause is much longer than a day. A later time is from a clock that was ahead for a while. New feeds go first, and
-  // those with news according to their hub, unless it says so all the time. When there are too many for the host, all
-  // other pauses grow by the same factor. The time since the last good visit is no pause when a website is down. Only
-  // for the first in this line, the database looks whether someone still follows them, because Cloudflare counts every
-  // row that it reads.
+  // No pause is much longer than a day. A later time is from a clock that was ahead for a while, and so is a last visit
+  // in the future. A rest that came after that visit still counts. New feeds go first, and those with news according to
+  // their hub, unless it says so all the time. When there are too many for the host, all other pauses grow by the same
+  // factor. The time since the last good visit is no pause when a website is down. Only for the first in this line, the
+  // database looks whether someone still follows them, because Cloudflare counts every row that it reads.
   const time = system.now()
   const due = await system.db.all<FeedRow>(
     `SELECT * FROM (SELECT * FROM feeds WHERE next_fetch_at <= ? OR next_fetch_at > ?
+          OR (fetched_at > ? AND rest_until IS NULL)
         ORDER BY next_fetch_at > ifnull(fetched_at, next_fetch_at)
           AND (ifnull(told_at, 0) <= fetched_at OR fetched_at > ?),
           abs((? - next_fetch_at) * 1.0 / min(next_fetch_at - fetched_at, ${day})) DESC NULLS FIRST LIMIT -1) f
       WHERE EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = f.id AND s.deleted = 0) LIMIT ?`,
-    [time, time + day + hour, time - 5 * minute, time, limit],
+    [time, time + day + hour, time + 5 * minute, time - 5 * minute, time, limit],
   )
   if (due.length === 0) return 0
   return atDesk(system, async (desk) => {
