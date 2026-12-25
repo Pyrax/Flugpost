@@ -141,7 +141,7 @@ export function useRuleForm(kind: RuleKind, rule: Rule | undefined, about?: Arti
     feeds: form.where.filter((id) => !folderIds.has(id)),
     folders: form.where.filter((id) => folderIds.has(id)),
   }
-  const found = useTry(spec)
+  const found = useTry(kind, spec)
   return {
     ...form,
     change,
@@ -237,7 +237,19 @@ export function useRuleActions() {
 
 type Spec = Input<'rules.try'>['spec']
 
-function useTry(spec: Spec): string {
+/** One sentence for no, one and several articles. What is muted is hidden, except for bookmarks and notes. */
+const matching: [none: string, one: string, many: string] = [
+  'No match in the last 7 days. Only whole words count.',
+  'Matches 1 article of the last 7 days: {title}',
+  'Matches {n} articles of the last 7 days, such as: {title}',
+]
+const hiding: typeof matching = [
+  'Nothing to hide in the last 7 days. Only whole words count.',
+  'Hides 1 article of the last 7 days: {title}',
+  'Hides {n} articles of the last 7 days, such as: {title}',
+]
+
+function useTry(kind: RuleKind, spec: Spec): string {
   const client = useClient()
   const [text, setText] = useState('')
   const key = JSON.stringify(spec)
@@ -246,25 +258,18 @@ function useTry(spec: Spec): string {
     if (!spec.terms?.length && !spec.feeds?.length && !spec.folders?.length) return setText('')
     let old = false
     const timer = setTimeout(async () => {
-      const found = await client.call('rules.try', { spec }).catch(() => undefined)
+      const found = await client.call('rules.try', { spec, kind }).catch(() => undefined)
       if (old) return
       const [first] = found?.titles ?? []
+      const [none, one, many] = kind === 'mute' ? hiding : matching
       setText(
-        !found
-          ? ''
-          : !first
-            ? t('No match in the last 7 days. Only whole words count.')
-            : plural(
-                found.count,
-                'Matches 1 article of the last 7 days: {title}',
-                'Matches {n} articles of the last 7 days, such as: {title}',
-              ).replace('{title}', first),
+        !found ? '' : !first ? t(none) : plural(found.count, one, many).replace('{title}', first),
       )
     }, 400)
     return () => {
       old = true
       clearTimeout(timer)
     }
-  }, [client, key])
+  }, [client, key, kind])
   return text
 }

@@ -84,7 +84,8 @@ const arrive = (event: PopStateEvent | HashChangeEvent) => {
     afterwards = undefined
     return go()
   }
-  isReturn = true
+  // Closing something on top of a page is no way back to it. Home would keep still, also right after the first start.
+  if (address !== location.hash) isReturn = true
   let closed = false
   for (let top = layers.at(-1); top && top.step > to.step; top = layers.at(-1)) {
     layers.pop()

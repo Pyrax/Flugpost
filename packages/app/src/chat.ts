@@ -220,6 +220,7 @@ const done: Record<string, string> = {
   'feeds.update': 'Changed a feed',
   'folders.add': 'Created a folder',
   'folders.remove': 'Deleted a folder',
+  'folders.restore': 'Brought a folder back',
   'folders.sort': 'Sorted your folders',
   'folders.update': 'Changed a folder',
   'home.get': 'Looked at your home page',

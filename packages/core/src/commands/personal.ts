@@ -208,9 +208,12 @@ const saveRule = command({
 const tryOutRule = command({
   summary: 'Tell which articles of the last week a rule would have found, without saving it',
   effect: 'read',
-  input: z.object({ spec: ruleSpec }),
-  run: (context, { spec }) =>
-    isEmpty(spec) ? Promise.resolve({ count: 0, titles: [] }) : tryRule(context, spec),
+  input: z.object({
+    spec: ruleSpec,
+    kind: ruleKind.optional().describe('With mute, only what the rule would really hide'),
+  }),
+  run: (context, { spec, kind }) =>
+    isEmpty(spec) ? Promise.resolve({ count: 0, titles: [] }) : tryRule(context, spec, kind),
 })
 
 const removeRule = command({

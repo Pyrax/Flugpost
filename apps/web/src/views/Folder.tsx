@@ -17,7 +17,6 @@ import {
   Field,
   Switch,
   TextArea,
-  useConfirm,
   useDraft,
 } from '../ui/index.tsx'
 import { Menu, type MenuEntry } from '../ui/menu.tsx'
@@ -91,7 +90,6 @@ export function FolderMenu({
   const run = useRun()
   const { data } = useData('feeds.list')
   const markAll = useMarkAll()
-  const [dialog, confirm] = useConfirm()
   const show = async () => {
     const home = !options.home
     if ((await run('folders.update', { id, options: { home } })) === false || !home) return
@@ -110,45 +108,42 @@ export function FolderMenu({
     })
   }
   const remove = async () => {
-    const yes = await confirm({
-      title: t('Delete the folder {name}?', { name }),
-      text: t('Its feeds stay. They move out of the folder.'),
-      action: t('Delete the folder'),
+    const left = await run('folders.remove', { id })
+    if (left === false) return
+    toast(t('Folder {name} deleted. Its feeds stay.', { name }), {
+      undo: () => void run('folders.restore', { id, ...left }),
     })
-    if (yes && (await run('folders.remove', { id })) !== false) onGone?.()
+    onGone?.()
   }
   return (
-    <>
-      <Menu
-        label={t('Options for {name}', { name })}
-        trigger={<Ellipsis className="size-5" />}
-        items={[
-          { label: t('Edit'), icon: <Pencil />, run: () => editedFolder.set({ id }) },
-          {
-            label: t('Mark all as read'),
-            icon: <CheckCheck />,
-            disabled: !data?.feeds.some(({ folderId, unread }) => folderId === id && unread > 0),
-            run: () => void markAll({ folderId: id }),
-          },
-          {
-            label: t('Show on Home'),
-            hint: t('A section with what is unread in it'),
-            icon: <House />,
-            checked: options.home ?? false,
-            run: () => void show(),
-          },
-          ...more,
-          'line',
-          {
-            label: t('Delete the folder'),
-            icon: <Trash2 />,
-            danger: true,
-            run: () => void remove(),
-          },
-        ]}
-      />
-      {dialog}
-    </>
+    <Menu
+      label={t('Options for {name}', { name })}
+      trigger={<Ellipsis className="size-5" />}
+      items={[
+        { label: t('Edit'), icon: <Pencil />, run: () => editedFolder.set({ id }) },
+        {
+          label: t('Mark all as read'),
+          icon: <CheckCheck />,
+          disabled: !data?.feeds.some(({ folderId, unread }) => folderId === id && unread > 0),
+          run: () => void markAll({ folderId: id }),
+        },
+        {
+          label: t('Show on Home'),
+          hint: t('A section with what is unread in it'),
+          icon: <House />,
+          checked: options.home ?? false,
+          run: () => void show(),
+        },
+        ...more,
+        'line',
+        {
+          label: t('Delete the folder'),
+          icon: <Trash2 />,
+          danger: true,
+          run: () => void remove(),
+        },
+      ]}
+    />
   )
 }
 

@@ -11,6 +11,7 @@ import { deviceCommands } from './commands/device.ts'
 import { discoverCommands } from './commands/discover.ts'
 import { extraCommandsOf } from './commands/extras.ts'
 import { feedCommands } from './commands/feeds.ts'
+import { folderCommands } from './commands/folders.ts'
 import { mailCommands } from './commands/mail.ts'
 import { packageCommands } from './commands/packages.ts'
 import { personalCommands } from './commands/personal.ts'
@@ -50,6 +51,7 @@ export const commands = {
   ...articleCommands,
   ...wholeCommands,
   ...feedCommands,
+  ...folderCommands,
   ...packageCommands,
   ...personalCommands,
   ...statisticsCommands,

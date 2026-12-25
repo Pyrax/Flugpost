@@ -77,6 +77,8 @@ body:has(.speech) .toasts {
 .toast-text {
   flex: 1 1 9rem;
   min-width: 0;
+  /* Fewer words need less room, and then the button stays beside them. */
+  max-width: max-content;
   padding-block: 0.45rem;
   overflow-wrap: anywhere;
 }

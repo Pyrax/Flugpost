@@ -56,6 +56,8 @@ export function Discover() {
         <Select
           aria-label={t('Language')}
           value={isSearch ? 'every' : language}
+          // Nothing could be chosen there while a search looks through all of them.
+          disabled={isSearch}
           onChange={(event) => setLanguage(event.target.value as Choice)}
         >
           <option value="every">{t('Every language')}</option>

@@ -1,4 +1,4 @@
-import { useData, useRun } from '@flugpost/app/data'
+import { messageOf, useClient, useData, useRun } from '@flugpost/app/data'
 import {
   isAddress,
   languageFrom,
@@ -18,6 +18,7 @@ import {
   Archive,
   ArrowDown,
   ArrowUp,
+  ArrowUpToLine,
   CheckCheck,
   Download,
   Ellipsis,
@@ -57,7 +58,7 @@ import { Discover } from './Discover.tsx'
 import { AiOptions, FolderMenu } from './Folder.tsx'
 import { AsideFeeds, BrokenFeeds, lastArticle, NewAddress } from './Leaving.tsx'
 import { PackagesDialog, usePackageFile } from './Packages.tsx'
-import { Found, NewsAbout, openFeed, ServicesFor } from './Sources.tsx'
+import { Found, NewsAbout, openFeed, ServicesFor, Trouble } from './Sources.tsx'
 import { Statistics } from './Statistics.tsx'
 
 type Tab = 'yours' | 'discover' | 'statistics'
@@ -140,7 +141,7 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
       </form>
       <Found finder={finder} />
       {!finder.found && <ServicesFor text={text} open={stay ? undefined : openFeed} />}
-      {problem && !isAddress(text) && !text.includes('@') && (
+      {(problem || finder.found?.[0]?.isAbout) && !isAddress(text) && !text.includes('@') && (
         <NewsAbout
           finder={finder}
           language={languageFrom(navigator.languages)}
@@ -415,11 +416,13 @@ function FeedRow(props: FeedActions) {
 function FolderHead({ folder, folders }: { folder: Folder; folders: Folder[] }) {
   const run = useRun()
   const { id, name } = folder
-  const move = (step: -1 | 1) => {
-    const ids = folders.map((folder) => folder.id)
-    const at = ids.indexOf(id)
-    ids.splice(at + step, 0, ...ids.splice(at, 1))
-    void run('folders.sort', { ids })
+  const ids = folders.map((folder) => folder.id)
+  const at = ids.indexOf(id)
+  const move = (to: number) =>
+    run('folders.sort', { ids: ids.toSpliced(at, 1).toSpliced(to, 0, id) })
+  const lift = async () => {
+    // It leaves the screen with that, so somebody should read where it is.
+    if ((await move(0)) !== false) toast(t('{name} is at the top now', { name }))
   }
   return (
     <div className="whole-line flex items-center gap-2 border-line border-b pb-1.5">
@@ -431,17 +434,23 @@ function FolderHead({ folder, folders }: { folder: Folder; folders: Folder[] }) 
       <FolderMenu
         folder={folder}
         more={[
+          // From the second place, moving up does the same.
+          at > 1 && {
+            label: t('Move to the top'),
+            icon: <ArrowUpToLine />,
+            run: () => void lift(),
+          },
           {
             label: t('Move up'),
             icon: <ArrowUp />,
-            disabled: id === folders[0]?.id,
-            run: () => move(-1),
+            disabled: at === 0,
+            run: () => void move(at - 1),
           },
           {
             label: t('Move down'),
             icon: <ArrowDown />,
-            disabled: id === folders.at(-1)?.id,
-            run: () => move(1),
+            disabled: at === ids.length - 1,
+            run: () => void move(at + 1),
           },
         ]}
       />
@@ -573,35 +582,44 @@ function FeedAddress({
   onChange: (url: string) => void
   onClose: () => void
 }) {
-  const run = useRun()
+  const client = useClient()
   const [isMoving, setMoving] = useState(false)
+  const [problem, setProblem] = useState('')
   return (
     <form
-      className="flex items-end gap-2"
+      className="flex flex-wrap items-end gap-2"
       onSubmit={async (event) => {
         event.preventDefault()
         setMoving(true)
-        const moved = await run('feeds.replace', { id: feed.id, url })
+        const moved = await client
+          .call('feeds.replace', { id: feed.id, url })
+          .catch((error) => setProblem(messageOf(error)))
         setMoving(false)
-        if (moved === false) return
+        if (!moved) return
         toast(t('The address is changed'))
         onClose()
         leavePage(feed.id, moved.id)
       }}
     >
       <Field
-        className="flex-1"
+        className="min-w-[min(13rem,100%)] flex-1"
         label={t('Address of the feed')}
         value={url}
         spellCheck={false}
         disabled={Boolean(feed.groupId)}
-        onChange={(event) => onChange(event.target.value)}
+        aria-invalid={Boolean(problem)}
+        onChange={(event) => {
+          setProblem('')
+          onChange(event.target.value)
+        }}
       />
       {url.trim() !== feed.url && (
         <Button look="solid" type="submit" busy={isMoving} disabled={!url.trim()}>
           {t('Change')}
         </Button>
       )}
+      {/* The field is at the end of the window, where a short message would cover it. */}
+      {problem && <Trouble text={problem} />}
     </form>
   )
 }

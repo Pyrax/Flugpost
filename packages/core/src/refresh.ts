@@ -70,8 +70,8 @@ interface Desk {
   missing: string[]
   unanswered: Map<string, FeedRow>
   /** Feeds that were asked for since nothing was under way, and those of them that were visited. */
-  total: number
-  done: number
+  wanted: Set<string>
+  done: Set<string>
   users: number
 }
 
@@ -90,8 +90,8 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
     isOnline: false,
     missing: [],
     unanswered: new Map(),
-    total: 0,
-    done: 0,
+    wanted: new Set(),
+    done: new Set(),
     users: 0,
   }
   desks.set(db, desk)
@@ -179,7 +179,7 @@ export async function refreshDue(
           // Several work side by side, so the sum is read only after the visit.
           const found = await visit()
           added += found
-          onVisit?.(desk.done, desk.total)
+          onVisit?.(desk.done.size, desk.wanted.size)
           if (rest && visits.length > 0) await new Promise((resolve) => setTimeout(resolve, rest))
         }
       })
@@ -233,7 +233,7 @@ function visitOf(system: System, desk: Desk, feed: FeedRow): () => Promise<numbe
   const visit = () => {
     running ??= visitNow(system, desk, feed).finally(() => {
       desk.visits.delete(feed.id)
-      desk.done++
+      desk.done.add(feed.id)
     })
     return running
   }
@@ -241,13 +241,15 @@ function visitOf(system: System, desk: Desk, feed: FeedRow): () => Promise<numbe
   if (desk.visits.size === 0)
     Object.assign(desk, {
       round: {},
-      total: 0,
-      done: 0,
+      wanted: new Set(),
+      done: new Set(),
       asked: 0,
       resting: new Map(),
       isOnline: false,
     })
-  desk.total++
+  // One that failed may be asked for again, and is still only one feed.
+  desk.wanted.add(feed.id)
+  desk.done.delete(feed.id)
   desk.visits.set(feed.id, visit)
   return visit
 }

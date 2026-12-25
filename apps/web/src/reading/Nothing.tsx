@@ -2,6 +2,8 @@ import { useData } from '@flugpost/app/data'
 import { editedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { onlyUnread, searchExamples, useEmptyReason, useSearchHint } from '@flugpost/app/lists'
+import { Suspense } from 'react'
+import { LeftFeed } from '../app/parts.tsx'
 import { isTouch } from '../app/platform.ts'
 import { isIncoming, navigate, pathOf, type Route } from '../app/router.ts'
 import { Button, Empty } from '../ui/index.tsx'
@@ -9,8 +11,7 @@ import { Broken, Fetching } from './trouble.tsx'
 
 /** Says why a list is empty, and what to do about it. */
 export function NothingHere({ route }: { route: Route }) {
-  const { isWaiting, isEmptyFolder, broken } = useEmptyReason(route)
-  const hint = useSearchHint(route.view === 'search' ? route.id : undefined)
+  const { isWaiting, isEmptyFolder, isLeft, broken } = useEmptyReason(route)
   const isFiltered = onlyUnread.use()
   const { data } = useData('feeds.list')
   if (data?.feeds.length === 0 && ['unread', 'all', 'folder'].includes(route.view))
@@ -36,6 +37,12 @@ export function NothingHere({ route }: { route: Route }) {
           </Button>
         }
       />
+    )
+  if (isLeft)
+    return (
+      <Suspense>
+        <LeftFeed id={route.id ?? ''} />
+      </Suspense>
     )
   if (isIncoming(route.view) && route.view !== 'alerts') {
     if (isWaiting) return <Fetching />
@@ -98,17 +105,19 @@ export function NothingHere({ route }: { route: Route }) {
         </Empty>
       )
     case 'search':
-      return route.id ? (
-        <Empty title={t('Nothing found')}>{hint ?? t('Try fewer or shorter words.')}</Empty>
-      ) : (
-        <SearchHelp />
-      )
+      return route.id ? <NothingFound search={route.id} /> : <SearchHelp />
     case 'folder':
       return <Empty title={t('No articles yet')}>{t('Its feeds have not sent any.')}</Empty>
     default:
       return <Empty title={t('No articles yet')}>{t('This feed has not sent any.')}</Empty>
   }
 }
+
+const NothingFound = ({ search }: { search: string }) => (
+  <Empty title={t('Nothing found')}>
+    {useSearchHint(search) ?? t('Try fewer or shorter words.')}
+  </Empty>
+)
 
 const SearchHelp = () => (
   <div className="px-5 py-6">

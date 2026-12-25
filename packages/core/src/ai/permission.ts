@@ -1,5 +1,6 @@
 import { isKept } from '../aside.ts'
-import { type Feed, type Folder, isSameName } from '../commands/feeds.ts'
+import type { Feed } from '../commands/feeds.ts'
+import { type Folder, isSameName } from '../commands/folders.ts'
 import type { Rule } from '../commands/personal.ts'
 import { readConnections } from '../connectors/connections.ts'
 import { type Command, type Context, UserError } from '../context.ts'
@@ -297,8 +298,8 @@ async function unknownIn(
   const wanted = idsIn(name, input)
   const found = await lookUp(context, wanted)
   const known = new Set([
-    // What was unsubscribed can come back.
-    ...found.filter(({ isGone }) => !isGone || name === 'feeds.restore').map(keyOf),
+    // What was unsubscribed or deleted can come back.
+    ...found.filter(({ isGone }) => !isGone || name.endsWith('.restore')).map(keyOf),
     // A rule may go on naming a feed or folder that is gone.
     ...idsIn(name, before).map(keyOf),
   ])

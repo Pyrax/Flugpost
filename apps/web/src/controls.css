@@ -28,6 +28,7 @@
     opacity 120ms;
 }
 .button:is(:disabled, [aria-disabled="true"]),
+.select:has(:disabled),
 form[aria-busy] [type="submit"] {
   opacity: 0.55;
 }

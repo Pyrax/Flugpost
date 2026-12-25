@@ -9,14 +9,13 @@ import { catalog } from '../feed/catalog.ts'
 import { completeUrl, discover, type FeedCandidate, findAt } from '../feed/discover.ts'
 import { isGone, tooFast } from '../feed/health.ts'
 import { sourceOfShort } from '../feed/sources.ts'
-import { newId } from '../id.ts'
 import { type Choice, readChoice } from '../mail/choice.ts'
 import { applyMutes } from '../muting.ts'
 import { readOpml, writeOpml } from '../opml.ts'
 import { markOldRead } from '../readers.ts'
 import { type FeedRow, refreshDue, refreshFeed } from '../refresh.ts'
-import { aiChoices } from '../settings.ts'
 import { movedFeeds, type NewFeed, startCalmly, subscribe, subscribeAll } from '../subscribing.ts'
+import { addFolder, type Folder, folderNamed, shared } from './folders.ts'
 import { assertOwn, remove, restore, setAside, trace } from './leaving.ts'
 
 export interface Feed {
@@ -49,28 +48,6 @@ type FeedAnswer = Omit<Feed, 'options' | 'isGone' | 'isAside' | 'mail'> & {
   failures: number
 }
 
-export interface Folder {
-  id: string
-  name: string
-  unread: number
-  options: FolderOptions
-}
-
-const shared = z.object({
-  notify: z.boolean().optional().describe('False leaves this feed or folder out of notifications'),
-  ai: aiChoices
-    .optional()
-    .describe('What AI does here. Leave a value out to use the general setting.'),
-})
-
-const folderOptions = shared.extend({
-  home: z
-    .boolean()
-    .optional()
-    .describe('True gives this folder a section of its own on the front page'),
-})
-type FolderOptions = z.infer<typeof folderOptions>
-
 const options = shared.extend({
   fullText: z
     .boolean()
@@ -87,9 +64,6 @@ const options = shared.extend({
   pictures: z.boolean().optional().describe('True loads the pictures in emails without asking'),
 })
 type FeedOptions = z.infer<typeof options>
-
-/** Two folders that differ only in this way would be a mistake. */
-export const isSameName = (one: string, other: string) => one.toLowerCase() === other.toLowerCase()
 
 const list = command({
   summary: 'List all feeds and folders with their unread counts, and how many alerts are new',
@@ -267,20 +241,6 @@ const update = command({
     if (options?.outside !== undefined || options?.pictures !== undefined) changed('articles')
   },
 })
-
-const findFolder = async ({ db, userId }: Context, name: string) =>
-  (
-    await db.all<{ id: string; name: string }>(
-      'SELECT id, name FROM folders WHERE user_id = ? AND deleted = 0 ORDER BY position',
-      [userId],
-    )
-  ).find((folder) => isSameName(folder.name, name))
-
-/** The folder with this name, which is made if there is none yet. */
-export async function folderNamed(context: Context, name: string): Promise<string> {
-  const folder = await findFolder(context, name)
-  return folder?.id ?? (await addFolder.run(context, { name })).id
-}
 
 const move = command({
   summary:
@@ -520,82 +480,6 @@ const exportOpml = command({
   },
 })
 
-const nameIsTaken = 'You already have a folder with this name.'
-
-const addFolder = command({
-  summary: 'Create an empty folder for feeds',
-  effect: 'write',
-  input: z.object({ name: z.string().trim().min(1, 'Enter a name.').max(80) }),
-  async run(context, { name }) {
-    const { db, userId, now, changed } = context
-    if (await findFolder(context, name)) throw new UserError(nameIsTaken)
-    const id = newId(now())
-    await db.run(
-      `INSERT INTO folders (id, user_id, name, position, updated_at) VALUES (?, ?, ?,
-        (SELECT ifnull(max(position), 0) + 1 FROM folders WHERE user_id = ?), ?)`,
-      [id, userId, name, userId, now()],
-    )
-    changed('feeds')
-    return { id }
-  },
-})
-
-const updateFolder = command({
-  summary: 'Rename a folder or change its options, such as the instructions for the AI',
-  effect: 'write',
-  input: z.object({
-    id: z.string(),
-    name: z.string().trim().min(1, 'Enter a name.').max(80).optional(),
-    options: folderOptions.optional(),
-  }),
-  async run(context, { id, name, options }) {
-    const { db, userId, now, changed } = context
-    const same = name && (await findFolder(context, name))
-    if (same && same.id !== id) throw new UserError(nameIsTaken)
-    await db.run(
-      `UPDATE folders SET name = coalesce(?, name), options = json_patch(options, ?), updated_at = ? WHERE user_id = ? AND id = ?`,
-      [name ?? null, JSON.stringify(options ?? {}), now(), userId, id],
-    )
-    changed('feeds')
-  },
-})
-
-const sortFolders = command({
-  summary: 'Change the order of the folders',
-  effect: 'write',
-  input: z.object({ ids: z.array(z.string()).max(500) }),
-  async run({ db, userId, now, changed }, { ids }) {
-    const statements: Statement[] = ids.map((id, index) => ({
-      sql: 'UPDATE folders SET position = ?, updated_at = ? WHERE user_id = ? AND id = ?',
-      params: [index, now(), userId, id],
-    }))
-    await runAll(db, statements)
-    changed('feeds')
-  },
-})
-
-const removeFolder = command({
-  summary: 'Delete a folder. Its feeds are kept.',
-  effect: 'danger',
-  input: z.object({ id: z.string() }),
-  async run(context, { id }) {
-    const { db, userId, now, changed } = context
-    await db.batch([
-      {
-        sql: 'UPDATE folders SET deleted = 1, updated_at = ? WHERE user_id = ? AND id = ?',
-        params: [now(), userId, id],
-      },
-      {
-        // Only a little later, because nobody chose anything for these feeds. What another device did with them wins.
-        sql: 'UPDATE subscriptions SET folder_id = NULL, folder_changed_at = folder_changed_at + 1 WHERE user_id = ? AND folder_id = ?',
-        params: [userId, id],
-      },
-    ])
-    await applyMutes(context)
-    changed('feeds')
-  },
-})
-
 export const feedCommands = {
   'feeds.list': list,
   'feeds.find': find,
@@ -610,8 +494,4 @@ export const feedCommands = {
   'feeds.refresh': refresh,
   'feeds.import': importOpml,
   'feeds.export': exportOpml,
-  'folders.add': addFolder,
-  'folders.update': updateFolder,
-  'folders.sort': sortFolders,
-  'folders.remove': removeFolder,
 }
