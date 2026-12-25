@@ -370,10 +370,11 @@ export async function saveGroup(
       [id, ...part],
     )
   }
-  // Emails belong to one person, also when that is the administrator.
+  // Emails belong to one person, also when that is the administrator, and so do bookmarks from another device.
   for (const part of chunk(group.feeds.filter((feed) => !isMail(feed)))) {
     await context.db.run(
-      `INSERT INTO group_feeds (group_id, feed_id) SELECT ?, id FROM feeds WHERE id IN (${marks(part.length)})`,
+      `INSERT INTO group_feeds (group_id, feed_id) SELECT ?, id FROM feeds WHERE id IN (${marks(part.length)})
+        AND url NOT LIKE '%#only-%'`,
       [id, ...part],
     )
   }

@@ -643,6 +643,13 @@ test('nobody writes into the bookmarks of someone else through sync', async () =
     (await person?.call('articles.list', { view: 'bookmarks' }))?.articles.map(({ title }) => title)
   expect(await titles(ada)).toEqual(['Forged by Ada'])
   expect(await titles()).toEqual(['One'])
+  // The feed that holds it for one person cannot be given to others either.
+  const { system } = engine
+  const owner = engine.client(await createUser(system, { name: 'Cleo', role: 'owner' }), 'owner')
+  const own = await system.db.all<{ id: string }>("SELECT id FROM feeds WHERE url LIKE '%#only-%'")
+  expect(own).toHaveLength(2)
+  await owner.call('groups.save', { name: 'All', members: [], feeds: own.map(({ id }) => id) })
+  expect(await owner.call('groups.list', {})).toMatchObject([{ feeds: [] }])
   // Devices know the article by one name only.
   const back = await ben?.call('sync.exchange', { data: snapshots[1] })
   expect(back?.bookmarks.map(({ id }) => id)).toEqual(snapshots[1]?.bookmarks.map(({ id }) => id))
