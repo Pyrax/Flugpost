@@ -148,7 +148,8 @@ export function Ai() {
         open={adding}
         canShare={isServerOwner}
         onChoose={setAdding}
-        onClose={() => setAdding(undefined)}
+        // A slow service may answer when another window is open already.
+        onClose={() => setAdding((now) => (now === adding ? undefined : now))}
       />
     </>
   )
@@ -161,6 +162,7 @@ function Connections({ state, shared }: { state: AiState; shared: boolean }) {
   // The AI of this phone has a place of its own above.
   const { connections, roles } = shared ? state.shared : state.own
   const list = connections.filter(({ isDevice }) => !isDevice)
+  const close = () => setChanging((now) => (now === changing ? undefined : now))
   const used = new Set(Object.values(roles).map((role) => role?.connection))
   if (list.length === 0)
     return shared ? <p className="py-2 text-muted">{t('Nothing is shared yet.')}</p> : null
@@ -205,12 +207,8 @@ function Connections({ state, shared }: { state: AiState; shared: boolean }) {
         )
       })}
       {changing && (
-        <Dialog
-          open
-          title={t('Change {name}', { name: changing.known.name })}
-          onClose={() => setChanging(undefined)}
-        >
-          <ConnectForm {...changing} shared={shared} onClose={() => setChanging(undefined)} />
+        <Dialog open title={t('Change {name}', { name: changing.known.name })} onClose={close}>
+          <ConnectForm {...changing} shared={shared} onClose={close} />
         </Dialog>
       )}
       {dialog}

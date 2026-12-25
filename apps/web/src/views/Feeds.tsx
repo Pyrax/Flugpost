@@ -296,12 +296,18 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
           {t('No feed of this name. Add it above or look under Discover.')}
         </p>
       )}
-      {looking && <NewAddress feed={looking} onClose={() => setLooking(undefined)} />}
+      {looking && (
+        <NewAddress
+          feed={looking}
+          // A website may answer when the window of another feed is open already.
+          onClose={() => setLooking((now) => (now === looking ? undefined : now))}
+        />
+      )}
       {editing && (
         <EditFeed
           feed={data.feeds.find(({ id }) => id === editing.id) ?? editing}
           folders={data.folders}
-          onClose={() => setEditing(undefined)}
+          onClose={() => setEditing((now) => (now === editing ? undefined : now))}
         />
       )}
       <PackagesDialog packages={packages} />
