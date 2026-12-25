@@ -40,7 +40,7 @@ export function Discover() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <div className="flex flex-wrap gap-2">
         <SearchField
-          className="min-w-[min(12rem,100%)]"
+          className="min-w-[min(11rem,100%)]"
           label={t('Outlet, service or address')}
           placeholder={t('Name or address')}
           value={query}
