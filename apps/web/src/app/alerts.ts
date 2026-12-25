@@ -1,10 +1,10 @@
 import { useClient, useData } from '@flugpost/app/data'
-import type { Client } from '@flugpost/core'
+import type { Client, Notice } from '@flugpost/core'
 import { useEffect, useRef } from 'react'
 import { addTold, inTurn, keepTold, most, placeOf, sortNotices, toldBefore } from './notices.ts'
 import { platform } from './platform.ts'
 import { useRoute } from './router.ts'
-import { canPlay, play } from './sound.ts'
+import { canPlay, isHeard, play } from './sound.ts'
 
 /** Alerts and other news that arrive while the app is open. */
 export function useAlerts() {
@@ -42,9 +42,10 @@ export function useAlerts() {
       keepTold(before ? addTold(before, told) : told)
       const late = fresh.filter(({ id }) => !before?.has(id))
       if (isStart || late.length === 0) return
-      play(late.some(({ kind }) => kind === 'alert') ? 'alert' : 'news')
       // On a phone, a notification would come with a second sound, for something that is on the screen already.
-      if (isPhone || !channels.includes('app')) return
+      if (isPhone) return void ringHere(late)
+      ring(late)
+      if (!channels.includes('app')) return
       void (channels.includes('push') ? pushHere() : Promise.resolve(undefined)).then(
         (isPushed) => {
           if (isPushed) return // Once is enough.
@@ -79,6 +80,18 @@ export function useAlerts() {
     document.addEventListener('visibilitychange', see)
     return () => document.removeEventListener('visibilitychange', see)
   }, [route.view, route.article, notices, alerts, client])
+}
+
+const ring = (notices: Notice[]) =>
+  play(notices.some(({ kind }) => kind === 'alert') ? 'alert' : 'news')
+
+/** The server of a phone may have told some of them already, see client/phone.ts, and tells the others if this is silent. */
+async function ringHere(notices: Notice[]): Promise<void> {
+  if (!isHeard()) return
+  const { keepTold: isTold } = platform()
+  const known = await Promise.all(notices.map(async (notice) => (await isTold?.(notice)) ?? false))
+  const late = notices.filter((_, i) => !known[i])
+  if (late.length > 0) ring(late)
 }
 
 /** How many alerts nobody has seen yet. */

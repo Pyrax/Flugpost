@@ -1,5 +1,6 @@
 import { parseRoute } from '@flugpost/app/route'
 import { store } from '@flugpost/app/store'
+import type { Input } from '@flugpost/core'
 import { closeLayers, goOnWith, navigate, packOpen, stepBack } from './router.ts'
 import { androidShell, shell } from './shell.ts'
 
@@ -11,6 +12,11 @@ export const fileOffer = store(false)
 
 /** A server that wants to be connected, from the code that its settings show. The person still has to agree. */
 export const serverOffer = store<{ url: string; token: string } | undefined>(undefined)
+
+/** What a message of the server was about, which this phone may not have yet, and why it did not come. */
+export type Told = Input<'push.bring'> & { problem?: Error }
+/** The messages that someone has tapped on, see told.ts. */
+export const toldOffers = store<readonly Told[]>([])
 
 /** Any website can open "flugpost://connect?url=…&key=…", so nothing happens by itself. */
 function readServer(path: string) {
@@ -25,8 +31,16 @@ export function arrive(path: string): void {
   if (!path) return
   closeLayers()
   // As an own step, so that "Back" leads to Home. While the page loads, a new hash would take the place of the first one.
-  if (path.startsWith('#/')) navigate(parseRoute(path))
-  else if (path.startsWith('add:')) {
+  if (path.startsWith('#/')) {
+    const [place = '', feedId] = path.split('?feed=')
+    const route = parseRoute(place)
+    if (feedId !== undefined) {
+      const articleId = route.article
+      const summaryId = route.view === 'summaries' ? route.id : undefined
+      toldOffers.set((all) => [...all.slice(-9), { feedId, articleId, summaryId }])
+    }
+    navigate(route)
+  } else if (path.startsWith('add:')) {
     siteOffer.set(path.slice(4))
     navigate({ view: 'feeds', id: 'add' })
   } else if (path === 'file:') {

@@ -17,7 +17,7 @@ export {
   type EngineEvent,
   forUser,
   type Host,
-  type PushSubscription,
+  type PushAddress,
   programLimits,
   type System,
   type Topic,

@@ -17,6 +17,7 @@ export const tuneSound = (next: typeof settings) => {
 
 /** Browsers allow sound only after a first click or key. */
 export const canPlay = () => navigator.userActivation?.hasBeenActive ?? true
+export const isHeard = () => settings.on && settings.volume > 0 && canPlay()
 
 function start(): AudioContext | undefined {
   if (audio) return audio

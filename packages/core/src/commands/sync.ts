@@ -13,6 +13,7 @@ import { command, UserError } from '../context.ts'
 import { receive } from '../exchange.ts'
 import { freeHere, lockHere } from '../locks.ts'
 import { holdAlerts } from '../notices.ts'
+import { leavePush } from '../phone-push.ts'
 import { syncState, writePlace } from '../places.ts'
 
 const place = z.discriminatedUnion('kind', [
@@ -88,7 +89,10 @@ export const syncCommands = {
     effect: 'write',
     access: 'person',
     input: z.object({}),
-    run: (context) => writePlace(context, null),
+    async run(context) {
+      await leavePush(context)
+      return writePlace(context, null)
+    },
   }),
   'sync.startCloud': command({
     summary:

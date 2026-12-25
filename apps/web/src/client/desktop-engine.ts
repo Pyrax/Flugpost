@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core'
 import type { Place } from './engine.ts'
 import { mailOver } from './mail.ts'
 import { fetchOver, loadPage } from './page.ts'
-import { deviceAi, files, isAndroid } from './phone-native.ts'
+import { deviceAi, files, isAndroid, push } from './phone-native.ts'
 import { fetchOut } from './proxy.ts'
 
 /**
@@ -109,7 +109,9 @@ async function wasAway(since: number): Promise<boolean> {
 }
 
 const host: Host = {
-  ...(place === 'desktop' ? computer : { kind: 'phone', files }),
+  ...(place === 'desktop'
+    ? computer
+    : { kind: 'phone', files, push: isAndroid ? push : undefined }),
   // It answers only while the app is on the screen.
   deviceAi: place === 'phone' ? deviceAi : undefined,
   fetch: place === 'background' ? fetchOver(invoke) : fetchOut,

@@ -5,7 +5,7 @@ import {
   useNewsTakers,
   wishes,
 } from '@flugpost/app/connections'
-import { messageOf, useClient, useData } from '@flugpost/app/data'
+import { messageOf, useClient, useData, useRun } from '@flugpost/app/data'
 import { shortTime, t } from '@flugpost/app/language'
 import { choices, useSettings } from '@flugpost/app/settings'
 import { toast } from '@flugpost/app/toast'
@@ -88,6 +88,7 @@ export function Notifications() {
           }}
         />
         {has('app') && <Permission />}
+        <FromServer />
         {me.can.push && <Push on={has('push')} onChange={(on) => channel('push', on)} />}
       </Section>
       <Background />
@@ -255,6 +256,38 @@ function Background() {
         />
       )}
     </Section>
+  )
+}
+
+/** A phone looks for alerts about every 30 minutes. Its server knows them earlier, and a push service passes them on. */
+function FromServer() {
+  const run = useRun()
+  const { data: push } = useData('push.state')
+  const [busy, setBusy] = useState(false)
+  if (!push?.server) return null
+  const { server, service, isOn } = push
+  const change = async (on: boolean) => {
+    if (on && !(await askToNotify())) return
+    setBusy(true)
+    await run(on ? 'push.join' : 'push.leave', {})
+    setBusy(false)
+  }
+  return (
+    <Switch
+      label={t('Alerts and summaries from {server}', { server })}
+      hint={
+        isOn
+          ? t('They come through {service}, which sees when something arrives, but not what.', {
+              service: service ?? '',
+            })
+          : t(
+              'Alerts come at once and summaries soon after, and not only when the phone looks about every 30 minutes. A push service such as that of Google passes them on, encrypted.',
+            )
+      }
+      checked={isOn}
+      disabled={busy}
+      onChange={(on) => void change(on)}
+    />
   )
 }
 
