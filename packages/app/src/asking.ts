@@ -235,6 +235,8 @@ const fieldNames: Record<string, string> = {
   notify: 'Include in notifications',
   fullText: 'Always load whole articles',
   keep: 'Keep it, also when it is hardly read',
+  outside: 'Allow AI and connected services',
+  'options.pictures': 'Show pictures at once',
 }
 const groupNames: Record<string, string> = {
   list: 'Lists',
@@ -253,7 +255,11 @@ const words = (name: string) => {
 
 function nameOf(path: string[]): string {
   const [field = '', group = ''] = path.filter((part) => !isInner(part)).reverse()
-  const label = fieldNames[`${group}.${field}`] ?? fieldNames[field] ?? words(field)
+  const label =
+    fieldNames[path.join('.')] ??
+    fieldNames[`${group}.${field}`] ??
+    fieldNames[field] ??
+    words(field)
   return group ? `${t(groupNames[group] ?? words(group))}, ${t(label)}` : t(label)
 }
 
@@ -318,7 +324,7 @@ const emptyNames: Record<string, string> = {
   language: 'Never',
 }
 /** These options of a feed or a folder have no setting for everything. */
-const isOwn = (field: string) => ['keep', 'fullText', 'home'].includes(field)
+const isOwn = (field: string) => ['keep', 'fullText', 'home', 'outside', 'pictures'].includes(field)
 
 function inWords(value: unknown, path: string[], names: Asked['names']): string {
   const field = path.at(-1) ?? ''
