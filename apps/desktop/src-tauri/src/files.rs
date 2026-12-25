@@ -1,12 +1,14 @@
-//! Folders the person chose, for Obsidian and for syncing. The window can reach nothing outside of them.
+//! Folders the person chose, for Obsidian and for syncing. The window can reach nothing outside of them. They can be on
+//! another computer, so waiting for them must not hold up other commands, see run_program in programs.rs.
 
 use crate::options::Options;
 use std::{
-    fs,
+    fs, io,
     path::{Component, Path, PathBuf},
 };
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
+use tokio::task::block_in_place;
 
 fn place(options: &Options, folder: &str, path: &str) -> Result<PathBuf, String> {
     if !options.read().folders.iter().any(|known| known == folder) {
@@ -22,18 +24,15 @@ fn place(options: &Options, folder: &str, path: &str) -> Result<PathBuf, String>
     Ok(Path::new(folder).join(inside))
 }
 
-fn text(error: std::io::Error) -> String {
+fn text(error: io::Error) -> String {
     error.to_string()
 }
 
 /// Only the dialog of the system can add a folder, so no page or article can do it.
 #[tauri::command(async)]
 pub fn pick_folder(app: AppHandle, options: State<'_, Options>, title: String) -> Option<String> {
-    let chosen = app
-        .dialog()
-        .file()
-        .set_title(title)
-        .blocking_pick_folder()?;
+    let dialog = app.dialog().file().set_title(title);
+    let chosen = block_in_place(|| dialog.blocking_pick_folder())?;
     let folder = chosen.into_path().ok()?.to_str()?.to_owned();
     options.change(|options| {
         if !options.folders.contains(&folder) {
@@ -46,11 +45,14 @@ pub fn pick_folder(app: AppHandle, options: State<'_, Options>, title: String) -
 /// Saves one file where the person wants it.
 #[tauri::command(async)]
 pub fn save_file(app: AppHandle, name: String, content: &str) -> Result<(), String> {
-    let chosen = app.dialog().file().set_file_name(name).blocking_save_file();
-    match chosen.and_then(|file| file.into_path().ok()) {
-        Some(file) => fs::write(file, content).map_err(text),
-        None => Ok(()),
-    }
+    let dialog = app.dialog().file().set_file_name(name);
+    block_in_place(|| {
+        let chosen = dialog.blocking_save_file();
+        match chosen.and_then(|file| file.into_path().ok()) {
+            Some(file) => fs::write(file, content).map_err(text),
+            None => Ok(()),
+        }
+    })
 }
 
 #[tauri::command(async)]
@@ -59,7 +61,8 @@ pub fn file_read(
     folder: &str,
     path: &str,
 ) -> Result<Option<String>, String> {
-    Ok(fs::read_to_string(place(&options, folder, path)?).ok())
+    let file = place(&options, folder, path)?;
+    Ok(block_in_place(|| fs::read_to_string(file)).ok())
 }
 
 #[tauri::command(async)]
@@ -70,23 +73,31 @@ pub fn file_write(
     content: &str,
 ) -> Result<(), String> {
     let file = place(&options, folder, path)?;
+    block_in_place(|| write(&file, content).map_err(text))
+}
+
+fn write(file: &Path, content: &str) -> io::Result<()> {
     if let Some(parent) = file.parent() {
-        fs::create_dir_all(parent).map_err(text)?;
+        fs::create_dir_all(parent)?;
     }
     // Other programs watch the folder, so they must never see half a file.
     let part = file.with_file_name(format!(
         ".{}.part",
         file.file_name().unwrap_or_default().to_string_lossy()
     ));
-    fs::write(&part, content).map_err(text)?;
-    fs::rename(part, file).map_err(text)
+    fs::write(&part, content)?;
+    fs::rename(part, file)
 }
 
 #[tauri::command(async)]
 pub fn file_list(options: State<'_, Options>, folder: &str) -> Result<Vec<String>, String> {
     let root = place(&options, folder, "")?;
+    Ok(block_in_place(|| list(&root)))
+}
+
+fn list(root: &Path) -> Vec<String> {
     let mut found = Vec::new();
-    let mut open = vec![root.clone()];
+    let mut open = vec![root.to_path_buf()];
     while let Some(folder) = open.pop() {
         for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
             let Ok(kind) = entry.file_type() else {
@@ -96,13 +107,13 @@ pub fn file_list(options: State<'_, Options>, folder: &str) -> Result<Vec<String
             if kind.is_dir() {
                 open.push(path);
             } else if kind.is_file()
-                && let Ok(inside) = path.strip_prefix(&root)
+                && let Ok(inside) = path.strip_prefix(root)
             {
                 found.push(inside.to_string_lossy().replace('\\', "/"));
             }
         }
     }
-    Ok(found)
+    found
 }
 
 #[cfg(test)]
