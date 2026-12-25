@@ -1,6 +1,7 @@
 import { hasDense } from './content/dense.ts'
 import { beginning, readable } from './content/text.ts'
-import type { Put, Statement } from './db.ts'
+import { type Context, UserError } from './context.ts'
+import { first, type Put, type Statement } from './db.ts'
 
 /** Shown to people and to AIs, so both know what a search can do. */
 export const searchHelp =
@@ -87,6 +88,32 @@ export function dayOf(text: string): number {
   const start = new Date(year, month - 1, day)
   // The 31st of November would be in December.
   return start.getMonth() === month - 1 ? start.getTime() : Number.NaN
+}
+
+const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ' ')
+
+/**
+ * What does not exist finds nothing, and an AI would tell the person that there are no such articles. People see the
+ * reason below their empty list.
+ */
+export async function assertThere(
+  { db, userId }: Context,
+  { feedId, folderId, query = '' }: { feedId?: string; folderId?: string; query?: string },
+): Promise<void> {
+  const folders = await db.all<{ id: string; name: string }>(
+    'SELECT id, name FROM folders WHERE user_id = ? AND deleted = 0',
+    [userId],
+  )
+  if (folderId && !folders.some(({ id }) => id === folderId))
+    throw new UserError(`None of the folders has the id ${folderId}. Look it up first.`)
+  if (feedId && !(await first(db, 'SELECT id FROM feeds WHERE id = ?', [feedId])))
+    throw new UserError(`None of the feeds has the id ${feedId}. Look it up first.`)
+  for (const { field, text } of readSearch(query).flat()) {
+    if (field === 'folder' && !folders.some(({ name }) => plain(name).includes(plain(text))))
+      throw new UserError(`There is no folder called “${text}”. Look up its name first.`)
+    if ((field === 'after' || field === 'before') && Number.isNaN(dayOf(text)))
+      throw new UserError('Write a date such as 2026-12-01, or yesterday, week or month.')
+  }
 }
 
 /** Whether a search can only find what the person kept. That stays, also after its feed is gone. */

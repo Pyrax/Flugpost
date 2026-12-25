@@ -104,8 +104,8 @@ export function readOnce(context: Context, registry: Registry): Read {
 type Read = <T>(name: string) => Promise<T>
 
 /**
- * What is wrong with a command, for the model. Nobody should be asked for a yes to something that then does nothing, so
- * a change is looked at more closely: it may not have a field that does not exist, or an id of nothing.
+ * What is wrong with a command, for the model. It may not have a field that does not exist. Nobody should be asked for a
+ * yes to something that then does nothing, so a change is looked at more closely: it may not have an id of nothing.
  */
 export async function problemWith(
   context: Context,
@@ -119,16 +119,18 @@ export async function problemWith(
     const problems = error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`)
     return `The input is not valid: ${problems.join('; ')}`
   }
-  if (!isChange(name, command)) return undefined
+  // Without a word about it, a list would show everything as if it had been searched.
   const [stray] = strayIn(input, data)
   if (stray) return `There is no field ${stray}. Look up which ones there are first.`
-  const before = await stateOf(context, read, name, fieldsOf(input))
-  const [unknown] = await unknownIn(context, name, input, before)
-  if (unknown) return `None of the ${unknown.kind} has the id ${unknown.id}. Look it up first.`
-  if (isSoAlready(name, pick(data, input), before))
-    return 'This would change nothing. Either all of it is so already, or no field to change was sent.'
+  if (isChange(name, command)) {
+    const before = await stateOf(context, read, name, fieldsOf(input))
+    const [unknown] = await unknownIn(context, name, input, before)
+    if (unknown) return `None of the ${unknown.kind} has the id ${unknown.id}. Look it up first.`
+    if (isSoAlready(name, pick(data, input), before))
+      return 'This would change nothing. Either all of it is so already, or no field to change was sent.'
+  }
   try {
-    await assertAllOpen(context, data)
+    if (isChange(name, command)) await assertAllOpen(context, data)
     await command.check?.(context, data)
   } catch (error) {
     if (error instanceof UserError) return error.message

@@ -269,6 +269,25 @@ test('asks nothing that would do nothing, and tells the assistant why', async ()
   ])
 })
 
+test('tells the assistant why a list is empty or not the one it wanted', async () => {
+  const { ids, client, replies, bodies, ask } = await withAssistant(['Alpha'])
+  await client.call('feeds.move', { ids: [ids.Alpha ?? ''], folder: 'Science & Tech' })
+  const wrong: [reply: Run, reason: string][] = [
+    [['articles.list', { search: 'climate' }], 'There is no field search'],
+    [['articles.list', { folderId: 'Tech' }], 'None of the folders has the id Tech'],
+    [['articles.countUnread', { feedId: 'Alpha' }], 'None of the feeds has the id Alpha'],
+    [['articles.list', { query: 'folder:Sports' }], 'There is no folder called “Sports”'],
+    [['articles.list', { query: 'news after:lastweek' }], 'Write a date such as'],
+    [['articles.list', { query: 'folder:"science & TECH" after:2026-12-01' }], '"title"'],
+    [['articles.list', { feedId: ids.Alpha }], '"title"'],
+  ]
+  for (const [reply, answer] of wrong) {
+    replies.push([reply], 'Oh.')
+    await ask()
+    expect(bodies.at(-1).messages.at(-1).content).toContain(answer)
+  }
+})
+
 test('tells the assistant times as the person sees them, and what undoes a change as it is', async () => {
   const { client, replies, bodies, ask, allow } = await withAssistant(['Alpha'])
   await client.call('settings.update', { timeZone: 'Asia/Tokyo' })
