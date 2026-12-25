@@ -345,7 +345,8 @@ document.addEventListener(
   ({ target }) => {
     if (!(target instanceof HTMLElement)) return
     const part = Object.entries(parts).find(([, selector]) => target.matches(selector))?.[0]
-    if (!part || !isOpen(target)) return
+    // The welcome page has the same entry in the history as Home, which comes after it and begins at its top.
+    if (!part || !isOpen(target) || target.closest('[data-kind="welcome"]')) return
     const known = places.get(seen.place) ?? new Map<string, number>()
     places.set(seen.place, known.set(part, target.scrollTop))
   },

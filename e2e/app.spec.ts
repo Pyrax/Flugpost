@@ -167,6 +167,9 @@ test('goes back to the same place, and closes what is on top first', async ({ pa
   await expect(page.getByRole('heading', { level: 1, name: /Flamingos return/ })).toBeVisible()
   await page.goBack()
   await expect.poll(where).toEqual(place)
+  // Also when the page is loaded again, or was put to sleep by the browser.
+  await page.reload()
+  await expect.poll(where).toEqual(place)
   // Coming back from another page leads to where someone was then, and not to the article from before.
   await home.evaluate((box) => box.scrollTo(0, 0))
   await page.getByRole('link', { name: 'Feeds' }).click()
@@ -273,8 +276,19 @@ test('begins with the first articles, also after a step back', async ({ page }) 
   await expect(page.getByRole('heading', { name: 'Choose a look' })).toBeVisible()
   await page.goBack()
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
-  await page.getByRole('button', { name: 'Start reading' }).click()
+  const start = page.getByRole('button', { name: 'Start reading' })
+  await expect(start).toBeVisible()
+  // However far someone looked through the themes, the first Home begins at its top.
+  const down = (box: Element) => {
+    box.scrollTo(0, 200)
+    return new Promise<number>((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => done(box.scrollTop))),
+    )
+  }
+  expect(await page.locator('main').evaluate(down)).toBe(200)
+  await start.click()
   await expect(page.getByRole('link', { name: /Night trains return/ }).first()).toBeVisible()
+  expect(await page.locator('.home').evaluate((box) => box.scrollTop)).toBe(0)
 })
 
 for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'])
