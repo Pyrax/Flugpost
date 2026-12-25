@@ -459,7 +459,7 @@ export function useMarks() {
 }
 
 /** What got a bookmark or a note, here or elsewhere, since the lists were loaded for the last change. */
-const saved = new Set<string>()
+const saved = { bookmarked: new Set<string>(), note: new Set<string>() }
 
 /** Whether the answer of a query may be another one after a change. */
 function isTouched({ queryKey: [name, input], state }: Query, topics: Set<Topic>): boolean {
@@ -471,10 +471,11 @@ function isTouched({ queryKey: [name, input], state }: Query, topics: Set<Topic>
   )
   // What was saved on another device or in another window has no button that offers it. Data from a device always comes
   // with this topic. What was only removed stays in the list, where it can be undone.
-  if (view === 'bookmarks' || query === 'has:note') {
+  const kind = view === 'bookmarks' ? 'bookmarked' : query === 'has:note' && 'note'
+  if (kind) {
     if (topics.has('summaries')) return true
     const known = new Set(rows?.map(({ id }) => id))
-    if ([...saved].some((id) => !known.has(id))) return true
+    if ([...saved[kind]].some((id) => !known.has(id))) return true
   }
   // Nobody is reading in an empty list, so it fills on its own.
   return topics.has('articles') && rows?.length === 0
@@ -497,7 +498,8 @@ export function follow(client: Client, check: (client: Client) => Promise<void>)
       type: 'inactive',
       predicate: (query) => holdsRows(query) && isTouched(query, topics),
     })
-    saved.clear()
+    saved.bookmarked.clear()
+    saved.note.clear()
     // Data from other devices always comes with this topic.
     if (topics.has('summaries')) void check(client).catch(() => {})
   }
@@ -506,7 +508,10 @@ export function follow(client: Client, check: (client: Client) => Promise<void>)
   const stopMarks = client.subscribe((event) => {
     if (event.type !== 'changed' || !event.marks) return
     const { ids, ...patch } = event.marks
-    if (patch.bookmarked || patch.note) for (const id of ids) saved.add(id)
+    for (const id of ids) {
+      if (patch.bookmarked) saved.bookmarked.add(id)
+      if (patch.note) saved.note.add(id)
+    }
     const own = new Set([...marking].flatMap(({ ids }) => ids))
     patchArticles(
       ids.filter((id) => !own.has(id)),

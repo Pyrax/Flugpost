@@ -280,13 +280,15 @@ test('bookmarks and notes from another window come into an open list, and what i
   for (const input of [saved, noted]) await prepareArticles(client, input, false)
   const stop = follow(client, checkHome)
   await mark(one?.id, false)
-  await settled()
+  // A note on something else brings nothing into the bookmarks.
+  const open = ['articles.get', { id: two?.id }]
+  queries.setQueryData(open, { id: two?.id, noteText: '' })
+  await client.call('articles.note', { id: two?.id ?? '', text: 'Tea' })
+  expect(queries.getQueryData(open)).toMatchObject({ noteText: 'Tea' })
+  await vi.waitFor(() => expect(titles(noted)).toEqual(['One', 'Two']))
   expect(titles(saved)).toEqual(['One'])
   await mark(two?.id)
   await vi.waitFor(() => expect(titles(saved)).toEqual(['Two']))
-  expect(titles(noted)).toEqual(['One'])
-  await client.call('articles.note', { id: two?.id ?? '', text: 'Eggs' })
-  await vi.waitFor(() => expect(titles(noted)).toEqual(['One', 'Two']))
   stop()
 })
 

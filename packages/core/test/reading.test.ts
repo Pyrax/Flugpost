@@ -1304,6 +1304,8 @@ test('a note that another device has changed meanwhile keeps what both wrote', a
   expect(await saved('Milk', '', 'Eggs')).toBe('Milk\n\nEggs')
   expect(await saved('Milk\n\nEggs', '', 'Eggs')).toBe('Milk\n\nEggs')
   expect(await saved('Milk and eggs', '', 'eggs')).toBe('Milk and eggs\n\neggs')
+  // Written on before the first answer was there.
+  expect(await saved('Milk', '', 'Milk and tea')).toBe('Milk and tea')
   expect(await saved('Milk, eggs', 'Milk', 'Oat milk')).toBe('Oat milk, eggs')
   expect(await saved('Eggs\n\nMilk', 'Milk', 'Milk and tea')).toBe('Eggs\n\nMilk and tea')
   expect(await saved('Oat milk', 'milk', 'milk\nEggs')).toBe('Oat milk\n\nEggs')

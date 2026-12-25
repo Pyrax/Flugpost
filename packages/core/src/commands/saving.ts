@@ -8,7 +8,8 @@ import { assertKnown } from './articles.ts'
 function joinNotes(now: string, before: string, text: string): string {
   const lines = `\n${now}\n`
   const has = (part: string) => lines.includes(`\n${part}\n`)
-  if (!now || now === before) return text
+  // Whoever goes on writing before the answer is there sends what they have saved once more.
+  if (now === before || text.startsWith(now)) return text
   // The same text can come twice, such as from two tabs that send what waited for a connection.
   if (text.includes(before) && has(text)) return now
   if (before && now.startsWith(before)) return (text + now.slice(before.length)).trim()
@@ -41,7 +42,8 @@ const note = command({
         muted = CASE WHEN excluded.note IS NULL THEN muted ELSE 0 END, note_changed_at = excluded.note_changed_at`,
       [userId, id, text || null, time, time],
     )
-    emit({ type: 'changed', topics: ['articles'], userId, marks: { ids: [id], note: text !== '' } })
+    const marks = { ids: [id], note: text !== '', noteText: text }
+    emit({ type: 'changed', topics: ['articles'], userId, marks })
     return { text }
   },
 })
