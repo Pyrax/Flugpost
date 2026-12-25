@@ -1,16 +1,19 @@
+import { InfiniteQueryObserver } from '@tanstack/react-query'
 import { beforeEach, expect, test, vi } from 'vitest'
-import type { ArticleRow, Client, Output } from '../../core/src/index.ts'
+import type { ArticleRow, Client, Output, Topic } from '../../core/src/index.ts'
 import { openNodeDb } from '../../core/src/sqlite-node.ts'
 import { rss, setup, start } from '../../core/test/setup.ts'
 import { patchArticles, queries } from '../src/data.ts'
 import { earlyClient, packFront, unpackFront } from '../src/front.ts'
 import {
   checkHome,
+  checkLists,
   dropTeaser,
   type HomeModel,
   homeInput,
   isOnHome,
   keepStill,
+  listStays,
   markSummary,
   newFirst,
   places,
@@ -302,6 +305,40 @@ test('new articles stand first, also when they came late, and nothing is put abo
     'old 2',
   ])
   expect(ids(page('new 1'), page('new 2'))).toEqual(['new 1', 'new 2'])
+})
+
+test('an open list keeps its articles when settings change or another device was used', async () => {
+  const { client } = await visited()
+  const queryKey = ['articles.list', { view: 'unread' }]
+  const leave = new InfiniteQueryObserver<Output<'articles.list'>>(queries, {
+    queryKey,
+    queryFn: () => client.call('articles.list', { view: 'unread' }),
+    initialPageParam: undefined,
+    getNextPageParam: () => undefined,
+  }).subscribe(() => {})
+  const rows = () =>
+    queries
+      .getQueryData<{ pages: { articles: ArticleRow[] }[] }>(queryKey)
+      ?.pages.flatMap(({ articles }) => articles.map(({ title, read }) => [title, read]))
+  await vi.waitFor(() => expect(rows()).toHaveLength(2))
+  const [one] = (await client.call('articles.list', {})).articles
+  await client.call('articles.mark', { ids: [one?.id ?? ''], read: true })
+  await checkLists(client)
+  expect(rows()).toEqual([
+    ['One', true],
+    ['Two', false],
+  ])
+
+  const stays = (...topics: Topic[]) => {
+    const query = queries.getQueryCache().find({ queryKey })
+    return query && listStays(query, new Set(topics))
+  }
+  expect(stays('settings', 'articles')).toBe(true)
+  expect(stays('rules')).toBe(true)
+  // A rule has hidden something.
+  expect(stays('rules', 'articles')).toBe(false)
+  leave()
+  expect(stays('settings')).toBe(false)
 })
 
 test('questions wait for the engine, and whoever left before hears nothing', async () => {

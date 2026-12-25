@@ -70,7 +70,7 @@ const readsFrom: Partial<Record<CommandName, Topic[]>> = {
   'ai.device': ['ai'],
   'accounts.list': ['accounts'],
   'groups.list': ['accounts', 'feeds'],
-  'sync.state': ['settings'],
+  'sync.state': ['settings', 'connections'],
   'markdown.state': ['settings', 'connections'],
   'plugins.list': ['settings'],
   'connections.list': ['connections'],
@@ -364,7 +364,7 @@ function isTouched({ queryKey: [name], state }: Query, topics: Set<Topic>): bool
  */
 export function useLiveUpdates(
   client: Client,
-  stays?: (query: Query) => boolean,
+  stays?: (query: Query, topics: Set<Topic>) => boolean,
   check?: (client: Client) => Promise<void>,
 ): void {
   useEffect(
@@ -387,7 +387,7 @@ export function useLiveUpdates(
         void queries.invalidateQueries({
           predicate: (query) => {
             if (!isTouched(query, topics)) return false
-            const isStaying = stays?.(query) ?? false
+            const isStaying = stays?.(query, topics) ?? false
             isHeldBack ||= isStaying
             return !isStaying
           },

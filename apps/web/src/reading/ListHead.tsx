@@ -1,4 +1,4 @@
-import { useData, useRun } from '@flugpost/app/data'
+import { queries, useData, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { inputOf, onlyUnread, refreshing } from '@flugpost/app/lists'
 import { choices, rowParts } from '@flugpost/app/settings'
@@ -85,7 +85,11 @@ function LayoutMenu({ canFilter, onRefresh }: { canFilter: boolean; onRefresh: (
   const { data: settings } = useData('settings.get')
   if (!settings) return null
   const { list, order, mergeStories } = settings
-  const set = (patch: Input<'settings.update'>) => void run('settings.update', patch)
+  const set = (patch: Input<'settings.update'>) => run('settings.update', patch)
+  /** Changes what the list holds, while the parts of an article only change how it looks. */
+  const arrange = async (patch: Input<'settings.update'>) => {
+    if (await set(patch)) void queries.invalidateQueries({ queryKey: ['articles.list'] })
+  }
   return (
     <Menu
       label={t('Layout of the list')}
@@ -105,20 +109,20 @@ function LayoutMenu({ canFilter, onRefresh }: { canFilter: boolean; onRefresh: (
           checked: list[part],
           stays: true,
           disabled: fixed,
-          run: () => set({ list: { [part]: !list[part] } }),
+          run: () => void set({ list: { [part]: !list[part] } }),
         })),
         'line',
         ...choices.order().map(([value, label]) => ({
           label,
           checked: value === order,
-          run: () => set({ order: value }),
+          run: () => void arrange({ order: value }),
         })),
         'line',
         {
           label: t('Group the same story'),
           checked: mergeStories,
           stays: true,
-          run: () => set({ mergeStories: !mergeStories }),
+          run: () => void arrange({ mergeStories: !mergeStories }),
         },
       ]}
     />

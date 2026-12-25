@@ -173,6 +173,13 @@ async function changedRule(context: Context, { id, spec: change, ...rest }: Rule
   return { kind, name, spec, enabled }
 }
 
+/** An open list is only loaded again when the rules hide something else than before. */
+async function muteAgain(context: Context) {
+  const result = await applyMutes(context)
+  if (result.hidden + result.back > 0) context.changed('rules', 'articles')
+  return result
+}
+
 const saveRule = command({
   summary:
     'Create or change a rule for matching articles: mute hides them, save bookmarks them, alert notifies you about them. The spec holds words or phrases without quotation marks, such as {"terms": ["solar power"]}. For a change, send only what changes.',
@@ -201,7 +208,7 @@ const saveRule = command({
       [id, userId, kind, name, JSON.stringify(spec), Number(enabled), now()],
     )
     changed('rules')
-    return { id, ...(kind === 'mute' ? await applyMutes(context) : { hidden: 0, back: 0 }) }
+    return { id, ...(kind === 'mute' ? await muteAgain(context) : { hidden: 0, back: 0 }) }
   },
 })
 
@@ -225,7 +232,7 @@ const removeRule = command({
       id,
     ])
     changed('rules')
-    return applyMutes(context)
+    return muteAgain(context)
   },
 })
 
