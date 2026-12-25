@@ -119,6 +119,45 @@ describe('a feed of emails', () => {
     expect(articles[0]?.excerpt).toMatch(/cannot read/)
   })
 
+  test('goes on without an email that the server refuses, and gets it once it comes', async () => {
+    const [head, structure, text] = ['ENVELOPE', 'BODYSTRUCTURE', 'BODY.PEEK'].map((refuses) =>
+      letter(`Without ${refuses}`, 0, { refuses }),
+    ) as [Letter, Letter, Letter]
+    const { post, client, id, titles, pass } = await withFeed([letter('One', 3), head, text])
+    const visit = async (days = 0) => {
+      pass(days * 24 * 60 + 60)
+      await client.call('feeds.refresh', { id })
+    }
+    expect(await titles()).toEqual(['One'])
+    post.folders.INBOX?.push(letter('Two', 2), structure, letter('Three', 1))
+    await visit()
+    expect(await titles()).toEqual(['Three', 'Two', 'One'])
+    head.refuses = undefined
+    await visit()
+    expect(await titles()).toHaveLength(4)
+    // After a few days, the others are shown as far as they are known.
+    await visit(3)
+    expect(await titles()).toHaveLength(6)
+    const { articles } = await client.call('articles.list', { query: 'Without' })
+    expect(articles.filter(({ excerpt }) => /cannot read/.test(excerpt))).toHaveLength(2)
+  })
+
+  test('loses no email while the server refuses all of them', async () => {
+    const { post, client, id, titles, pass } = await withFeed([letter('One', 3)])
+    const more = [letter('Two', 2), letter('Three', 1)]
+    post.folders.INBOX?.push(...more)
+    for (const refuses of ['ENVELOPE', 'BODY.PEEK']) {
+      for (const one of more) one.refuses = refuses
+      pass(5 * 24 * 60)
+      await client.call('feeds.refresh', { id }).catch(() => {})
+      expect((await client.call('feeds.list', {})).feeds[0]?.error).toMatch(/could not be fetched/)
+    }
+    for (const one of more) one.refuses = undefined
+    pass(24 * 60)
+    await client.call('feeds.refresh', { id })
+    expect(await titles()).toEqual(['Three', 'Two', 'One'])
+  })
+
   test('never changes anything in the mailbox', async () => {
     const { post, client, mailbox, id } = await withFeed([letter('One', 1)])
     await client.call('mail.folders', { id: mailbox })
