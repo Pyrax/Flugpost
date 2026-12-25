@@ -28,6 +28,7 @@ it('reads a time of day however someone types it', () => {
     '11:30 PM',
     '11:30\u202fp.m.',
     '23.30',
+    '23 30',
     '2330',
     '12:05 am',
     '815',
@@ -35,7 +36,7 @@ it('reads a time of day however someone types it', () => {
     '12p',
   ]
   expect(typed.map(clockFrom)).toEqual([
-    ...Array(5).fill('23:30'),
+    ...Array(6).fill('23:30'),
     ...['00:05', '08:15', '08:00', '12:00'],
   ])
   expect(['', 'soon', '24:00', '9:75', '11:3'].map(clockFrom)).toEqual(Array(5).fill(undefined))

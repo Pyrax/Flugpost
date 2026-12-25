@@ -3,7 +3,7 @@ import { toast } from '@flugpost/app/toast'
 import { CircleAlert, Copy } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { platform } from '../../app/platform.ts'
-import { Button, toClipboard, useDraft } from '../../ui/index.tsx'
+import { Button, cx, toClipboard, useDraft } from '../../ui/index.tsx'
 
 /** Whether only this computer knows an address. */
 export const isLocal = (address: string) => /^(localhost|127\.|\[::1\])/.test(new URL(address).host)
@@ -55,9 +55,9 @@ export const Mistake = ({ children, retry }: { children: ReactNode; retry?: () =
 )
 
 /**
- * A time of day. With its first digit 11:30 is 01:00 for a moment, and a field that gets this back from the settings would
- * take the next digit for a new hour. So it is saved like a text, once someone leaves the field. The field that WebKit has
- * for a time does not go on to the minutes either, so the desktop app has one for text.
+ * A time of day, saved like a text once someone leaves the field. With its first digit 11:30 is 01:00 for a moment, and a
+ * field that gets this back from the settings takes the next digit for a new hour. On Linux, a field for a time never goes
+ * on to the minutes, so the desktop app has one for text.
  */
 export function TimeField({
   value,
@@ -71,14 +71,14 @@ export function TimeField({
 }) {
   const isText = platform().kind === 'desktop'
   const draft = useDraft(isText ? clockAt(value) : value, (typed) => {
-    const time = isText ? clockFrom(typed) : typed
+    const time = clockFrom(typed)
     return time && onSave(time)
   })
-  if (!isText) return <input type="time" className="input !w-auto" {...props} {...draft} />
   return (
     <input
-      className="input !w-28"
-      onClick={({ currentTarget }) => currentTarget.select()}
+      type={isText ? 'text' : 'time'}
+      className={cx('input', isText ? '!w-28' : '!w-auto')}
+      onClick={({ currentTarget }) => isText && currentTarget.select()}
       {...props}
       {...draft}
     />

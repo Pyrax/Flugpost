@@ -71,7 +71,7 @@ export function clockAt(at: string): string {
 /** What someone types as a time of day, such as 1130p, 11:30 PM, 23.30 or 8, the way it is stored. */
 export function clockFrom(text: string): string | undefined {
   const [, hours, minutes = 0, half] =
-    /^(\d{1,2})[:.]?(\d\d)?\s*(?:([ap])\.?m?\.?)?$/i.exec(text.trim()) ?? []
+    /^(\d{1,2})[:. ]?(\d\d)?\s*(?:([ap])\.?m?\.?)?$/i.exec(text.trim()) ?? []
   const hour = half ? (Number(hours) % 12) + (half.toLowerCase() === 'p' ? 12 : 0) : Number(hours)
   if (!(hour < 24 && Number(minutes) < 60)) return undefined
   return [hour, minutes].map((part) => String(part).padStart(2, '0')).join(':')
