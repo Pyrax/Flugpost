@@ -27,14 +27,11 @@ type Kept = Pick<Snapshot, 'bookmarks' | 'feeds' | 'marks' | 'summaries'>
  * What the file of a month holds, without the texts and whatever may change for a feed. Of a text by an AI, it is when
  * that was written. Only a feed that someone leaves counts, or years later the file would bring it back. Of a mark, it is
  * when the article was kept: whoever does that a second time may have devices that have deleted its text in between, and
- * they only read a file that is new.
+ * they only read a file that is new. It is also when the note was written, or the text of one that is deleted would stay.
  */
 export const printOfMonth = ({ bookmarks, feeds, marks, summaries }: Kept) => {
   const times = new Map(
-    marks.map(([id, , bookmarkedAt, , , , , changedAt, notedAt]) => [
-      id,
-      bookmarkedAt === null ? notedAt : changedAt,
-    ]),
+    marks.map(([id, , , , , , , changedAt, notedAt]) => [id, [changedAt, notedAt]]),
   )
   return hashId(
     JSON.stringify([
