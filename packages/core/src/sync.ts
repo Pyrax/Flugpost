@@ -18,28 +18,34 @@ import { rememberKnown, sameTextAt, settleEdits, versionStatements } from './ver
 
 const day = 86_400_000
 
+/** Nobody else reads what one person says about a feed or an article. */
+export async function isAlone({ db, host }: Pick<Context, 'db' | 'host'>): Promise<boolean> {
+  if (host.kind !== 'server') return true
+  const people = await first<{ count: number }>(db, 'SELECT count(*) AS count FROM users')
+  return (people?.count ?? 0) < 2
+}
+
 /**
  * Returns false when the snapshot held nothing new, so that open windows are not reloaded for nothing.
  * On a server, bookmarks of articles that the server never saw stay with the person who sent them.
  * `restores` also brings back what was removed after the snapshot, and tells other devices that it is back.
  */
 export async function mergeSnapshot(
-  { db, userId, host, now: clock }: Context,
+  context: Context,
   snapshot: Snapshot,
   restores: boolean,
 ): Promise<boolean> {
-  const now = clock()
+  const { db, userId, host } = context
+  const now = context.now()
   const isShared = host.kind === 'server'
-  const people = await first<{ count: number }>(db, 'SELECT count(*) AS count FROM users')
-  /** Nobody else reads what one person says about a feed or an article. */
-  const isAlone = !isShared || (people?.count ?? 0) < 2
+  const isOnly = await isAlone(context)
   const sent = isShared ? await withCopies(db, userId, snapshot) : snapshot
   const news = snapshot.isPart ? sent : await withoutKnown(db, userId, sent, now)
   const before = await newest(db, userId, news)
   await runAll(db, [
     // First, because this looks which folders are gone.
     ...feedStatements(userId, news.feeds, restores),
-    ...(isAlone ? moveStatements(news, now) : []),
+    ...(isOnly ? moveStatements(news, now) : []),
     ...folderStatements(userId, news.folders, restores),
     ...settingStatements(userId, news.settings),
   ])
@@ -54,7 +60,7 @@ export async function mergeSnapshot(
     ...seenStatements(userId, news),
     // Late, because a rule that is here already is not applied again when the app was closed in between.
     ...ruleStatements(userId, await rulesToTake(db, userId, news.rules, restores), restores),
-    ...(await bookmarkStatements(db, userId, news, isShared, isAlone)),
+    ...(await bookmarkStatements(db, userId, news, isShared, isOnly)),
     ...versions,
     ...(await aiTextStatements(db, userId, news.aiTexts)),
     ...summaryStatements(userId, news.summaries, restores),
@@ -333,7 +339,7 @@ async function bookmarkStatements(
   userId: string,
   { bookmarks, savedAt }: Snapshot,
   isShared: boolean,
-  isAlone: boolean,
+  isOnly: boolean,
 ): Promise<Statement[]> {
   const statements: Statement[] = []
   const add = (sql: string, params: Statement['params']) => statements.push({ sql, params })
@@ -345,7 +351,7 @@ async function bookmarkStatements(
     const { id } = saved
     const original = realId(id)
     // Where the feed brought only a teaser, the text that was saved is the better one.
-    if (isAlone && saved.words >= teaserWords && here.get(original)?.isLong === 0) {
+    if (isOnly && saved.words >= teaserWords && here.get(original)?.isLong === 0) {
       // It may be from before an edit that this device has noticed.
       add(
         `UPDATE articles SET full_content = ?, full_outdated = iif(edited_at IS NULL, 2, 1), words = iif(edited_at IS NULL, ?, words)

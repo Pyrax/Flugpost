@@ -65,6 +65,20 @@ const complete = (bookmarks: Snapshot['bookmarks'], { feeds, marks, readTexts }:
   }
 }
 
+/** A snapshot of nothing but these bookmarks. */
+export const about = (bookmarks: Snapshot['bookmarks'], whole: Snapshot): Snapshot => ({
+  format: whole.format,
+  version: whole.version,
+  savedAt: whole.savedAt,
+  isPart: true,
+  folders: [],
+  settings: [],
+  rules: [],
+  aiTexts: [],
+  summaries: [],
+  ...complete(bookmarks, whole),
+})
+
 /** `whole` has all bookmarks without their texts. A month in `old` that has none any more is still told, as empty. */
 export function monthsOf({ db, userId }: Context, whole: Snapshot, old: string[]): Month[] {
   const months = Map.groupBy(whole.bookmarks, ({ publishedAt }) => nameOf(publishedAt))
@@ -74,19 +88,7 @@ export function monthsOf({ db, userId }: Context, whole: Snapshot, old: string[]
     print: printOfMonth(complete(brief, whole)),
     read: async () => {
       const between = [brief[0]?.publishedAt ?? 0, brief.at(-1)?.publishedAt ?? 0] as const
-      const bookmarks = brief.length > 0 ? await readBookmarks(db, userId, { between }) : []
-      return {
-        format: whole.format,
-        version: whole.version,
-        savedAt: whole.savedAt,
-        isPart: true,
-        folders: [],
-        settings: [],
-        rules: [],
-        aiTexts: [],
-        summaries: [],
-        ...complete(bookmarks, whole),
-      }
+      return about(brief.length > 0 ? await readBookmarks(db, userId, { between }) : [], whole)
     },
   }))
 }
