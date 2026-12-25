@@ -1,7 +1,7 @@
 import { useData, useRun } from '@flugpost/app/data'
 import { useBringBack, useNewAddress, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
 import { plural, shortTime, t } from '@flugpost/app/language'
-import { useRefresh, useVisit } from '@flugpost/app/lists'
+import { offlineLine, useRefresh, useVisit } from '@flugpost/app/lists'
 import type { Feed } from '@flugpost/core'
 import { CircleAlert, Ellipsis, ExternalLink, Trash2, Undo2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
@@ -48,11 +48,9 @@ export function BrokenFeeds({ feeds }: { feeds: Feed[] }) {
         }
       >
         {gone > 0 && plural(gone, '{n} feed no longer exists.', '{n} feeds no longer exist.')}{' '}
-        {/* Without a network the feeds are not to blame. */}
         {others > 0 &&
-          (navigator.onLine
-            ? plural(others, '{n} feed could not be loaded.', '{n} feeds could not be loaded.')
-            : t('This device is offline. Your feeds load again as soon as it is back online.'))}
+          (offlineLine() ??
+            plural(others, '{n} feed could not be loaded.', '{n} feeds could not be loaded.'))}
       </Notice>
       {isOpen && <CleanUp feeds={feeds} onClose={() => setOpen(false)} />}
     </>

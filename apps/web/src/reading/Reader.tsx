@@ -33,7 +33,7 @@ import {
   FileDown,
   FileText,
   Link,
-  MailOpen,
+  Mail,
   MessageCircle,
   NotebookPen,
   Puzzle,
@@ -332,16 +332,22 @@ function Note({ article }: { article: Article }) {
       box.current?.scrollIntoView({ block: 'center', behavior: isGrowing ? 'instant' : smooth() })
     }
   }, [open])
-  const keep = async () => {
-    if (text === base || text.trim() === article.noteText.trim()) return
-    const done = await run('articles.note', { id: article.id, text, before: base })
-    if (done === false) return
-    setBase(text)
+  const write = async (text: string, before: string) => {
+    const done = await run('articles.note', { id: article.id, text, before })
+    if (done === false) return false
     // Without a connection, there is no answer yet. With one, it also has what another device wrote in the meantime.
     const noteText = done?.text ?? text.trim()
     patchArticles([article.id], { note: noteText !== '', noteText })
-    play('save')
-    toast(t('Note saved'))
+    return true
+  }
+  const keep = async () => {
+    if (text === base || text.trim() === article.noteText.trim()) return
+    if (!(await write(text, base))) return
+    setBase(text)
+    const isGone = !text.trim()
+    play(isGone ? 'done' : 'save')
+    if (isGone) toast(t('Note removed'), { undo: () => void write(base, '') })
+    else toast(t('Note saved'))
   }
   const latest = useRef(keep)
   latest.current = keep
@@ -488,14 +494,14 @@ function Toolbar({ article, list, alone }: { article?: Article; list: Route; alo
               },
               {
                 label: t('Mark as unread'),
-                icon: <MailOpen />,
+                icon: <Mail />,
                 run: () => {
                   void actions.readStory(article, false)
                   goBack(list)
                 },
               },
               {
-                label: t('Write a note'),
+                label: t(article.noteText ? 'Edit the note' : 'Write a note'),
                 icon: <NotebookPen />,
                 run: () => noteEditor.set(article.id),
               },

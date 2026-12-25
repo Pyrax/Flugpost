@@ -5,7 +5,7 @@ import { play } from '@flugpost/app/feedback'
 import { t } from '@flugpost/app/language'
 import { shareLinks, shareUrl } from '@flugpost/app/share'
 import { toast } from '@flugpost/app/toast'
-import { Copy, NotebookPen, Send } from 'lucide-react'
+import { Link, NotebookPen, Send } from 'lucide-react'
 import { useState } from 'react'
 import { navigate } from '../app/router.ts'
 import { Button, Dialog, Loading, Spinner } from '../ui/index.tsx'
@@ -76,7 +76,7 @@ function Places({ id, close }: { id: string; close: () => void }) {
           {/* These names are short, so two of them also fit beside each other on a narrow phone. */}
           <div className="services grid-cols-[repeat(auto-fill,minmax(7rem,1fr))]">
             <button type="button" className={place} onClick={() => void actions.copyLink(article)}>
-              <Copy className="size-4 flex-none text-accent max-[350px]:hidden" />{' '}
+              <Link className="size-4 flex-none text-accent max-[350px]:hidden" />{' '}
               {t('Copy the link')}
             </button>
             {[...settings.shareLinks, ...shareLinks].map((link) => (
