@@ -14,7 +14,7 @@ import { openPost, type Post } from './mail/post.ts'
 import { isMail } from './mail/privacy.ts'
 import { visitMail } from './mail/visit.ts'
 import { NoServer } from './mail/wire.ts'
-import { cutOff, hostIn, isOnline } from './online.ts'
+import { cutOff, isHeldUp } from './online.ts'
 import { longestKeep } from './prune.ts'
 import { forgetOldNames, oldRead, type Reader, readersOf } from './readers.ts'
 import { askedToWait, cachedFor, type Hearing, habit, isTold, pauseAfter } from './rhythm.ts'
@@ -357,8 +357,7 @@ async function askWebsite(
   const parsed = await oneByOne(system, 'read', () => readCalmly(response.text, address, now()))
   // Of a page that is read for its links, only its name tells whether it is another one.
   const isRenamed = isPage(feed.url) && parsed.title !== feed.title
-  if (isRenamed && (await isOnline(system, new Set([hostIn(feed.fetch_url)]))) === false)
-    throw new Error(noAnswer)
+  if (isRenamed && (await isHeldUp(system, feed.fetch_url))) throw new Error(noAnswer)
   arrive(true)
   return take(system, desk, { ...feed, print, isParserNew }, response, parsed)
 }

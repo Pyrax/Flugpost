@@ -220,6 +220,35 @@ test('the page of a hotel takes the place of no feed and no article', async () =
   expect((await client.call('articles.loadFull', { id })).full).toBe(true)
 })
 
+test('a page with another title each time does not need the website that answered last', async () => {
+  const page = (count: number) =>
+    `<title>Board (${count} new)</title>${['The first topic', 'The second topic', 'The third topic']
+      .map((name, index) => `<h2><a href="/topics/${index}">${name}</a></h2>`)
+      .join('')}`
+  const board = 'https://board.example/new'
+  const pages: Record<string, string> = {
+    [board]: page(1),
+    [site('alpha')]: rss('Alpha', [{ title: 'One' }]),
+    [site('beta')]: rss('Beta', [{ title: 'Two' }]),
+  }
+  let isDown = false
+  const { client, pass } = await setup(pages, {}, (url) =>
+    isDown && url === site('beta') ? Promise.reject(new Error('refused')) : undefined,
+  )
+  for (const url of [board, site('alpha'), site('beta')]) {
+    await client.call('feeds.add', { url })
+    pass(1)
+  }
+  isDown = true
+  pages[`${board}#follow-page`] = page(2)
+  const { feeds } = await client.call('feeds.list', {})
+  await client.call('feeds.refresh', {
+    id: feeds.find(({ title }) => title.startsWith('Board'))?.id,
+  })
+  const now = (await client.call('feeds.list', {})).feeds.map(({ title, error }) => [title, error])
+  expect(now).toContainEqual(['Board (2 new)', null])
+})
+
 test('a page is known by its beginning, however many comments are in front of it', () => {
   const comments = '<!-- x -->\n'.repeat(30)
   expect(isWebPage(`${comments}<!DOCTYPE html><title>Login</title>`)).toBe(true)
