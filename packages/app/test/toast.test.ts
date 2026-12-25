@@ -1,4 +1,6 @@
+import { UserError } from '@flugpost/core'
 import { afterEach, expect, it, vi } from 'vitest'
+import { messageOf } from '../src/data.ts'
 import { during, settle, toast, toasts, undoLast } from '../src/toast.ts'
 
 afterEach(() => {
@@ -70,4 +72,17 @@ it('drops the message about a command that failed as soon as it works', () => {
   toast('No connection', { tone: 'error', of: 'feeds.add' })
   settle('sync.connect')
   expect(texts()).toEqual(['No connection'])
+})
+
+it('tells nobody to delete their data because another service has a problem', () => {
+  vi.stubGlobal('document', { documentElement: { dataset: { shell: 'android' } } })
+  const damaged = 'database disk image is malformed'
+  expect(messageOf(new Error(damaged))).toContain('clear the storage of Flugpost')
+  expect(messageOf(new Error('database or disk is full'))).toContain('Free some space')
+  for (const error of [
+    new UserError(`gotify.example answered with error 500: ${damaged}`),
+    new UserError(damaged),
+    new Error('malformed JSON'),
+  ])
+    expect(messageOf(error)).toBe(error.message)
 })

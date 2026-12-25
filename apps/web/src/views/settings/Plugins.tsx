@@ -4,7 +4,7 @@ import { toast } from '@flugpost/app/toast'
 import type { Manifest, Output, Plugin } from '@flugpost/core'
 import { SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { navigate } from '../../app/router.ts'
+import { leadTo } from '../../app/router.ts'
 import {
   Button,
   Choice,
@@ -120,7 +120,7 @@ export function Plugins() {
     toast(t('{name} is ready', { name: plugin.name }), {
       action: plugin.hooks?.page && {
         label: t('Open'),
-        run: () => navigate({ view: 'plugin', id: plugin.id }),
+        run: () => leadTo({ view: 'plugin', id: plugin.id }),
       },
     })
     return true

@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest'
+import { createUser } from '../src/accounts.ts'
 import { explain, isGone } from '../src/feed/health.ts'
+import { openNodeDb } from '../src/sqlite-node.ts'
 import { fakeAi, redirected, rss, setup, start } from './setup.ts'
 
 const alpha = 'https://alpha.example/feed'
@@ -257,6 +259,47 @@ test('knows a feed that moved by both addresses, and goes back when the new one 
   expect((await client.call('feeds.export', {})).opml).toContain(alpha)
 })
 
+test('another device finds a feed where it has moved, and stays with what works there', async () => {
+  const moved = 'https://moved.example/feed'
+  const pages: Record<string, string> = { [moved]: rss('Alpha', [{ title: 'One' }]) }
+  const { client } = await setup(pages, {}, (url) =>
+    url === alpha ? redirected(moved, pages[moved], true) : undefined,
+  )
+  await client.call('feeds.import', { opml: opml(alpha) })
+  await client.call('feeds.refresh', {})
+  const sent = await client.call('data.export', {})
+  const read = async (own: string, movedTo: string | undefined, people = 0, days = 0) => {
+    const device = await setup({ ...pages, [alpha]: own })
+    device.pass(days * 24 * 60)
+    for (let i = 0; i < people; i++)
+      await createUser(device.engine.system, { name: `Person ${i}`, role: 'member' })
+    const bring = async (movedTo: string | undefined) => {
+      const data = { ...sent, feeds: sent.feeds.map((feed) => ({ ...feed, movedTo })) }
+      await device.client.call('sync.exchange', { data })
+      await device.client.call('feeds.refresh', {})
+    }
+    if (own) await bring(undefined)
+    await bring(movedTo)
+    const { articles } = await device.client.call('articles.list', {})
+    return articles.map(({ title }) => title)
+  }
+  const [feed] = sent.feeds
+  expect(await read('', feed?.movedTo)).toEqual(['One'])
+  // The address of an old device may lead somewhere else by now.
+  expect(await read(rss('Alpha', [{ title: 'Two' }]), feed?.movedTo)).toEqual(['Two'])
+  expect(await read('', feed?.movedTo, 0, 40)).toEqual([])
+  // Whoever follows the new address too would have all of it twice.
+  const both = await setup(pages)
+  await both.client.call('feeds.import', { opml: opml(moved) })
+  await both.client.call('sync.exchange', { data: sent })
+  await both.client.call('feeds.refresh', {})
+  expect((await both.client.call('articles.list', {})).articles).toHaveLength(1)
+  // Nobody leads others on the same server to another website, and no website of the web leads home.
+  expect(await read('', feed?.movedTo, 2)).toEqual([])
+  pages['http://192.168.0.1/feed'] = rss('Alpha', [{ title: 'One' }])
+  expect(await read('', 'http://192.168.0.1/feed')).toEqual([])
+})
+
 test('a feed that never brought an article also waits for years', async () => {
   const { client, engine, pass } = await setup()
   await client.call('feeds.import', { opml: opml(alpha) })
@@ -356,4 +399,66 @@ test('looks where a feed is now, and moves it there', async () => {
   pages[alpha] = rss('Alpha', [{ title: 'One' }])
   await client.call('feeds.setAside', { id })
   expect(await client.call('feeds.trace', { id })).toEqual({ works: true, feeds: [] })
+})
+
+test('moving a feed loses no bookmark and no note, also when it was interrupted or followed there before', async () => {
+  const moved = 'https://alpha.example/blog/feed'
+  const db = openNodeDb(':memory:')
+  let writesLeft = Infinity
+  const write = (run: () => Promise<void>) =>
+    --writesLeft < 0 ? Promise.reject(new Error('The app was closed.')) : run()
+  const news = rss('Alpha', [{ title: 'One' }, { title: 'Two' }])
+  const { client } = await setup({ [alpha]: news, [moved]: news }, {}, undefined, {
+    ...db,
+    run: (sql, params) => write(() => db.run(sql, params)),
+    batch: (statements) => write(() => db.batch(statements)),
+  })
+  const keep = async (feedId: string, title: string, text: string) => {
+    const { articles } = await client.call('articles.list', { feedId })
+    const id = articles.find((article) => article.title === title)?.id ?? ''
+    await client.call('articles.mark', { ids: [id], bookmarked: true })
+    await client.call('articles.note', { id, text })
+  }
+  const before = await client.call('feeds.add', { url: moved })
+  await keep(before.id, 'One', 'First')
+  await client.call('feeds.remove', { id: before.id })
+  const { id } = await client.call('feeds.add', { url: alpha })
+  await keep(id, 'One', 'Second')
+  await keep(id, 'Two', 'Third')
+
+  const feeds = async () => (await client.call('feeds.list', {})).feeds.map(({ url }) => url)
+  let tries = 0
+  while ((await feeds()).includes(alpha)) {
+    writesLeft = tries++
+    await client.call('feeds.replace', { id, url: moved }).catch(({ message }) => {
+      expect(message).toBe('The app was closed.')
+    })
+    writesLeft = Infinity
+    const { articles } = await client.call('articles.list', { view: 'bookmarks' })
+    expect([...new Set(articles.map(({ title }) => title))].sort()).toEqual(['One', 'Two'])
+  }
+  expect(tries).toBeGreaterThan(2)
+  expect(await feeds()).toEqual([moved])
+  const { articles } = await client.call('articles.list', { view: 'bookmarks' })
+  const notes = articles.map(async ({ id }) => (await client.call('articles.get', { id })).noteText)
+  expect((await Promise.all(notes)).sort()).toEqual(['First\n\nSecond', 'Third'])
+  // Someone who follows both on purpose is asked to decide.
+  const { id: again } = await client.call('feeds.add', { url: alpha })
+  await expect(client.call('feeds.replace', { id: again, url: moved })).rejects.toThrow('already')
+})
+
+test('articles that all lead to the same page keep a bookmark each when their feed moves', async () => {
+  const moved = 'https://alpha.example/blog/feed'
+  const page = (name: string) =>
+    rss('Alpha', [
+      { title: 'One', guid: `${name} 1` },
+      { title: 'Two', guid: `${name} 2` },
+    ]).replace(/<link>[^<]*/g, '<link>https://alpha.example/')
+  const { client } = await setup({ [alpha]: page('old'), [moved]: page('new') })
+  const { id } = await client.call('feeds.add', { url: alpha })
+  const { articles } = await client.call('articles.list', {})
+  await client.call('articles.mark', { ids: articles.map(({ id }) => id), bookmarked: true })
+  await client.call('feeds.replace', { id, url: moved })
+  const saved = await client.call('articles.list', { view: 'bookmarks' })
+  expect(saved.articles.map(({ title }) => title).sort()).toEqual(['One', 'Two'])
 })

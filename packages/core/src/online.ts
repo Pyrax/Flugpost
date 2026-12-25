@@ -1,9 +1,13 @@
 import type { System } from './context.ts'
-import { first } from './db.ts'
+import { chunk, type Db, first, marks } from './db.ts'
 import { type Http, type HttpOptions, isAtHome } from './http.ts'
+import { troubleKey } from './settings.ts'
 
 const day = 86_400_000
 const glance: HttpOptions = { method: 'HEAD', onlyStart: true, maxBytes: 1000, timeout: 10_000 }
+
+/** The feeds that got no answer because there was no network, until it is back. */
+export const cutOff = new WeakMap<Db, Set<string>>()
 
 /**
  * Whether the network is still there after some websites, or a mail server, gave no answer. They may be gone, or this
@@ -30,7 +34,7 @@ export async function isOnline(
  * After a first start without a network, no website is known that works. So any of those that gave no answer is asked,
  * and another one the next time.
  */
-export async function isAnyThere({ db, http }: System): Promise<boolean> {
+async function isAnyThere({ db, http }: System): Promise<boolean> {
   const feed = await first<{ fetch_url: string }>(
     db,
     'SELECT fetch_url FROM feeds WHERE mail IS NULL AND error IS NOT NULL ORDER BY random() LIMIT 1',
@@ -43,5 +47,26 @@ const answers = (http: Http, url: string): Promise<boolean> =>
     () => true,
     () => false,
   )
+
+/**
+ * After a round without a network, the feeds wait for some minutes, and so does what needs an AI or another service.
+ * One small question tells whether the network is back, and then everything is due at once.
+ */
+export async function lookForNetwork(system: System): Promise<void> {
+  const { db, now } = system
+  const put = cutOff.get(db)
+  if (!put || !((await isOnline(system, new Set())) ?? (await isAnyThere(system)))) return
+  cutOff.delete(db)
+  await db.batch([
+    ...chunk([...put]).map((ids) => ({
+      sql: `UPDATE feeds SET next_fetch_at = min(next_fetch_at, ?) WHERE id IN (${marks(ids.length)})`,
+      params: [now(), ...ids],
+    })),
+    {
+      sql: `UPDATE settings SET value = json_set(value, '$.until', 0) WHERE key LIKE ? AND value <> 'null'`,
+      params: [troubleKey('%')],
+    },
+  ])
+}
 
 export const hostIn = (url: string) => (URL.canParse(url) ? new URL(url).host : undefined)

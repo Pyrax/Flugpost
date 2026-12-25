@@ -33,7 +33,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSingle } from '../app/platform.ts'
-import { cameBack, closeLayers, goBack, navigate, pathOf } from '../app/router.ts'
+import { cameBack, goBack, leadTo, navigate, pathOf } from '../app/router.ts'
 import { canShare, useFiles } from '../reading/actions.ts'
 import { AiText } from '../reading/Content.tsx'
 import {
@@ -395,10 +395,7 @@ function Create({
           const form = event.currentTarget
           const id = await write()
           if (!id) return
-          const show = () => {
-            closeLayers()
-            navigate({ view: 'summaries', id })
-          }
+          const show = () => leadTo({ view: 'summaries', id })
           // Whoever closed the window in the meantime does something else by now, and goes there when they like.
           if (form.isConnected) show()
           else toast(t('Your summary is ready'), { action: { label: t('Open'), run: show } })

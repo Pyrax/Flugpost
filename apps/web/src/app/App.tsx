@@ -46,7 +46,16 @@ import {
   Welcome,
 } from './parts.tsx'
 import { prepare, prepareStart } from './prepare.ts'
-import { isList, navigate, type Route, readRoute, useReturnToPlace, useRoute } from './router.ts'
+import {
+  isList,
+  leadTo,
+  navigate,
+  type Route,
+  readRoute,
+  useFocusOnPage,
+  useReturnToPlace,
+  useRoute,
+} from './router.ts'
 import { useShell } from './shell.ts'
 import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
@@ -226,11 +235,12 @@ function Main({ theme }: { theme: ThemeModule }) {
   useNewArticleHooks()
   useAlerts()
   useUnseen()
-  useSyncStopped(route.view === 'settings', () => navigate({ view: 'settings', id: 'sync' }))
+  useSyncStopped(route.view === 'settings', () => leadTo({ view: 'settings', id: 'sync' }))
   useFolderSaving()
   useMoves((route, isReturn) => prepare(client, route, isReturn))
   useMoveSound(route)
   useReturnToPlace(route)
+  useFocusOnPage(route)
   const isRule = Boolean(ruleAbout.use())
   const isFolder = Boolean(editedFolder.use())
   const isMail = Boolean(mailWindow.use())

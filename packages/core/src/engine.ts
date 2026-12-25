@@ -38,9 +38,11 @@ import { deliver } from './deliver.ts'
 import { fillGaps } from './feed/previews.ts'
 import type { Http } from './http.ts'
 import { runForOthers } from './mail/privacy.ts'
+import { applyMutes } from './muting.ts'
 import { announceNews } from './notices.ts'
+import { lookForNetwork } from './online.ts'
 import { prune } from './prune.ts'
-import { lookForNetwork, refreshDue } from './refresh.ts'
+import { refreshDue } from './refresh.ts'
 import { migrate } from './schema.ts'
 import { readTrouble, saveValue, type Trouble, troubleKey, troubleOf } from './settings.ts'
 import { writeDueSummaries } from './summaries.ts'
@@ -180,8 +182,10 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     await once(`send ${userId}`, () => quietly(context, 'messages', () => deliver(context)))
   }
 
+  const muteOnce = afterStart(system)
   /** Messages go first and people do not wait for each other, because an AI can take minutes to answer. */
   async function workFor(userId: string): Promise<void> {
+    await muteOnce(userId)
     await sendTo(userId)
     const wrote = await once(`think ${userId}`, () => thinkFor(forUser(system, userId)))
     if (wrote) await sendTo(userId)
@@ -248,6 +252,17 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
           if (!event.userId || event.userId === userId) listener(event)
         }),
     }),
+  }
+}
+
+/** The app may have been closed before a mute rule counted for all that is here. That is made up for after the start. */
+function afterStart(system: System) {
+  const done = new Set<string>()
+  return async (userId: string) => {
+    if (done.has(userId)) return
+    done.add(userId)
+    const context = forUser(system, userId)
+    await quietly(context, 'filters', () => applyMutes(context))
   }
 }
 

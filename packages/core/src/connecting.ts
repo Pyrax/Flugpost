@@ -27,15 +27,18 @@ export async function connect(context: Context, place: Place): Promise<SyncState
   return syncState(context)
 }
 
-export async function syncNow(context: Context): Promise<SyncState> {
+/** `isAsked` when a person wants it. Then it also tries again what has failed before. */
+export async function syncNow(context: Context, isAsked = true): Promise<SyncState> {
   const id = (await readPlace(context))?.id
   await inTurn(context, `round ${id}`, async () => {
     // The round before may have brought new tokens, or the person chose another place.
     const place = await readPlace(context)
     if (!place || place.id !== id) return
     const before = (await readProgress(context)) ?? { at: 0 }
-    const isWanted = () => isCurrent(context, place)
-    const round = { context, place, before, isWanted }
+    // On Android, the background may have done a round of its own while the window slept in the middle of this one.
+    const isWanted = async () =>
+      (await isCurrent(context, place)) && ((await readProgress(context))?.at ?? 0) === before.at
+    const round = { context, place, before, isWanted, isAsked }
     await keepProgress(round, await exchange(round))
     // Not the settings, because then everything that is open would be loaded again every five minutes.
     context.changed('connections')
@@ -105,7 +108,7 @@ export async function syncIfDue(context: Context, pause = 5 * minute): Promise<v
   // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
   const every = signedOut ? 24 * 60 * minute : pause
   // A time that lies ahead is from a clock that was wrong for a moment.
-  if (Math.abs(context.now() - at) >= every) await syncNow(context)
+  if (Math.abs(context.now() - at) >= every) await syncNow(context, false)
 }
 
 /** A sign-in that is not finished yet. */

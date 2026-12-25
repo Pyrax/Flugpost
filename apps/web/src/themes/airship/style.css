@@ -55,7 +55,7 @@
     --calm: 45%;
   }
   .brand {
-    font-size: min(1.75rem, 11.5vw);
+    font-size: min(1.75rem, 11.5vw / var(--zoom));
     letter-spacing: -0.02em;
   }
   /* No text decoration, because it would leave out the name, which is a box of its own. */
@@ -332,7 +332,7 @@
       height: 60vw;
     }
     .story-lead .story-title {
-      font-size: min(2.9rem, 14.5vw);
+      font-size: min(2.9rem, 14.5vw / var(--zoom));
     }
     .story-lead .story-excerpt {
       font-size: 1.0625rem;

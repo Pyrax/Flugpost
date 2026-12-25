@@ -14,7 +14,8 @@ import { sendTo } from './open.tsx'
 
 export function SendTo() {
   const id = sendTo.use()
-  const close = () => sendTo.set(undefined)
+  // Another article may be in this window by the time that a slow service has the first one.
+  const close = () => sendTo.set((now) => (now === id ? undefined : now))
   return (
     <Dialog title={t('Send to')} open={Boolean(id)} onClose={close}>
       {id && <Places id={id} close={close} />}

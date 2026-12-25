@@ -110,10 +110,17 @@ export function useRefresh(
   }
 }
 
-/** What a list holds. What arrived after it was loaded does not count, because the person has not seen it. */
-function seenIn(input: ListInput) {
-  const list = queries.getQueryData<InfiniteData<Output<'articles.list'>>>(['articles.list', input])
-  return { ...input, before: list?.pages[0]?.loadedAt }
+/**
+ * What a list holds. What arrived after it was loaded does not count while it is on the screen, because the person has
+ * not seen it. Elsewhere, such as in a menu under Feeds, they only see how many are unread by now.
+ */
+export function seenIn(input: ListInput) {
+  const queryKey = ['articles.list', input]
+  // The menu of a feed also stands above a list that shows only its unread articles.
+  const list = queries
+    .getQueryCache()
+    .find<InfiniteData<Output<'articles.list'>>>({ queryKey, exact: false, type: 'active' })
+  return { ...input, before: list?.state.data?.pages[0]?.loadedAt }
 }
 
 /** With `olderThan`, what was published in the last days stays unread. */

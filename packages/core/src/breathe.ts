@@ -29,10 +29,14 @@ export async function collect<T>(steps: Iterable<T>): Promise<T[]> {
   return all
 }
 
-/** Works through a list, several at a time. More can join it in the meantime. */
+/**
+ * Works through a list, several at a time. More can join it in the meantime. It fails only when nothing is under way any
+ * more, because whoever hears of that closes what the others still use, such as a mailbox.
+ */
 export async function sideBySide(list: (() => Promise<unknown>)[], workers: number): Promise<void> {
   const worker = async () => {
     for (let work = list.shift(); work; work = list.shift()) await work()
   }
-  await Promise.all(Array.from({ length: workers }, worker))
+  const ends = await Promise.allSettled(Array.from({ length: workers }, worker))
+  for (const end of ends) if (end.status === 'rejected') throw end.reason
 }

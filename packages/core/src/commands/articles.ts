@@ -187,8 +187,9 @@ const findsKept = (input: Scope) =>
 /** Whether an article was read is in the index already, so nobody opens thousands of marks to find a few unread ones. */
 const joins = (input: Scope, userId: string, put: Put, a = 'a', m = 'm') =>
   `${
+    // All that was kept has a mark. So SQLite begins with those few and not with all articles.
     isKept(input)
-      ? `LEFT JOIN marks ${m}`
+      ? `JOIN marks ${m}`
       : `${findsKept(input) ? 'LEFT ' : isByDate(input) ? 'CROSS ' : ''}JOIN subscriptions s_${a} ON s_${a}.user_id = ${put(userId)} AND s_${a}.feed_id = ${a}.feed_id AND s_${a}.deleted = 0
         LEFT JOIN marks ${m} INDEXED BY marks_state`
   } ON ${m}.user_id = ${put(userId)} AND ${m}.article_id = ${a}.id`

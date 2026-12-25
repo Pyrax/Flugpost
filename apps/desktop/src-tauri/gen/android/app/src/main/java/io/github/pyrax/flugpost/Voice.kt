@@ -100,7 +100,11 @@ object Voice : Playing {
 
     private fun begin(now: Reading) {
         main.removeCallbacks(forgotten)
-        if (!listenToOthers()) return pause()
+        // The web view would go on with its podcast as soon as the voice gives the sound back, so it loses it for good.
+        val isBesidePodcast = !Sound.isPaused
+        if (isBesidePodcast) Sound.rest()
+        if (!listenToOthers(if (isBesidePodcast) AudioManager.AUDIOFOCUS_GAIN else AudioManager.AUDIOFOCUS_GAIN_TRANSIENT))
+            return pause()
         now.isPaused = false
         now.isInterrupted = false
         playSilence()
@@ -248,9 +252,9 @@ object Voice : Playing {
     }
 
     /** Asks other apps to pause their music, and hears when they need the sound themselves. */
-    private fun listenToOthers(): Boolean {
+    private fun listenToOthers(way: Int): Boolean {
         if (focus != null) return true
-        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+        val request = AudioFocusRequest.Builder(way)
             .setAudioAttributes(sound)
             // Android would only lower the sound of this app, and the voice belongs to another one.
             .setWillPauseWhenDucked(true)

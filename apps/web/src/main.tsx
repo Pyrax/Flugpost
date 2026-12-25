@@ -13,6 +13,7 @@ import { setPlatform, web } from './app/platform.ts'
 import { shell } from './app/shell.ts'
 import { applyLook, look } from './app/theme.ts'
 import { forgetPerson, httpClient, meet, personKey } from './client/http.ts'
+import { keepPlaying } from './reading/playing.ts'
 import { loadTheme } from './themes/index.ts'
 import { Loading, Problem } from './ui/index.tsx'
 import { Toasts } from './ui/Toasts.tsx'
@@ -24,6 +25,7 @@ allowStorage('localStorage')
 allowStorage('sessionStorage')
 applyLook(look.get())
 void loadTheme(look.get().theme)
+keepPlaying()
 
 /** The app together with whatever answers its commands. */
 const Ready = ({ client }: { client: Client }) => (

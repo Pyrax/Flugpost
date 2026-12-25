@@ -157,6 +157,32 @@ const stories = Array.from({ length: 12 }, (_, index) => ({
   age: 1 + index * 48,
 }))
 
+test('what was read on another device raises no alert, whichever comes first', async () => {
+  const { laptop, phone, rounds, passAll } = await pair()
+  const spec = { terms: ['train'], maxPerDay: 5 }
+  await laptop.client.call('rules.save', { kind: 'alert', name: 'Trains', spec })
+  await rounds()
+  const alerts = async (status: 'new' | 'any') =>
+    (await phone.client.call('notices.list', { status })).map(({ title }) => title)
+  const items = [{ title: 'One' }]
+  const readOnLaptop = async (title: string) => {
+    items.unshift({ title })
+    laptop.pages[alpha] = rss('Alpha', items)
+    passAll(3 * hour)
+    if (title === 'A night train') await phone.client.call('feeds.refresh', {})
+    expect(await alerts('new')).toEqual(title === 'A night train' ? [title] : [])
+    await laptop.client.call('feeds.refresh', {})
+    await laptop.client.call('articles.mark', { ids: [await laptop.idOf(title)], read: true })
+    await rounds()
+  }
+  await readOnLaptop('A night train')
+  expect(await alerts('new')).toEqual([])
+  await readOnLaptop('A fast train')
+  await phone.client.call('feeds.refresh', {})
+  expect(await alerts('new')).toEqual([])
+  expect((await alerts('any')).sort()).toEqual(['A fast train', 'A night train'])
+})
+
 test('opening an article that was old when its feed was added counts on all devices', async () => {
   const { laptop, phone, rounds, passAll } = await pair(stories)
   const id = await laptop.idOf('Story 9')
@@ -531,11 +557,22 @@ test('hides what a new rule names, also when the app was closed while the rule a
   expect(await phone.titles()).toEqual(['Three', 'One'])
 })
 
-const writeSummary = ({ engine }: Device, name: string, time: number) =>
+const writeSummary = (
+  { engine }: Device,
+  name: string,
+  time: number,
+  model: string | null = null,
+) =>
   engine.system.db.run(
-    `INSERT INTO summaries (id, user_id, kind, title, content, sources, articles, starts_at, ends_at, created_at)
-        VALUES ('day', 'local', 'day', ?, ?, ?, 1, 0, 1, ?)`,
-    [name, `${name} [1]`, JSON.stringify([{ id: name, title: name, outlet: '', url: null }]), time],
+    `INSERT INTO summaries (id, user_id, kind, title, content, sources, model, articles, starts_at, ends_at, created_at)
+        VALUES ('day', 'local', 'day', ?, ?, ?, ?, 1, 0, 1, ?)`,
+    [
+      name,
+      `${name} [1]`,
+      JSON.stringify([{ id: name, title: name, outlet: '', url: null }]),
+      model,
+      time,
+    ],
   )
 
 test('a device that was away for most of a year learns what was removed', async () => {
@@ -727,6 +764,19 @@ test('the later daily summary comes with its own sources', async () => {
       content: 'Late [1]',
       sources: [{ title: 'Late' }],
     })
+})
+
+test('what an AI wrote stays when a device without one puts together the same summary later', async () => {
+  const { laptop, phone, rounds } = await pair()
+  const now = laptop.engine.system.now()
+  await writeSummary(laptop, 'By an AI', now - 2, 'large')
+  await writeSummary(phone, 'A list', now - 1)
+  await rounds()
+  for (const { client } of [laptop, phone])
+    expect(await client.call('summaries.list', {})).toMatchObject([{ title: 'By an AI' }])
+  // An older version only looks at the time.
+  const [sent] = (await laptop.client.call('data.export', {})).summaries
+  expect(sent?.createdAt).toBeGreaterThan(now - 1)
 })
 
 test('what a backup brings back also comes back on the other device', async () => {

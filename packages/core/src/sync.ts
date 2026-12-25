@@ -4,15 +4,19 @@ import { teaserWords } from './content/whole.ts'
 import type { Context } from './context.ts'
 import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
 import { feedId } from './feed/parse.ts'
+import { mayOpen } from './http.ts'
 import { copyId, realId } from './id.ts'
 import { isMail } from './mail/privacy.ts'
-import { namesOf, without } from './parts.ts'
+import { rulesToTake } from './mail/rules.ts'
+import { withoutKnown } from './parts.ts'
 import { isReachable } from './readers.ts'
 import { ruleSpec } from './rules.ts'
 import { indexAgainStatement, indexMissingStatement } from './search.ts'
 import { settingRows } from './settings.ts'
-import { addedTime, isLeftAlone, isPrivate, type Snapshot, takeSnapshot } from './snapshot.ts'
+import { addedTime, isLeftAlone, isPrivate, type Snapshot } from './snapshot.ts'
 import { rememberKnown, sameTextAt, settleEdits, versionStatements } from './versions.ts'
+
+const day = 86_400_000
 
 /**
  * Returns false when the snapshot held nothing new, so that open windows are not reloaded for nothing.
@@ -26,12 +30,16 @@ export async function mergeSnapshot(
 ): Promise<boolean> {
   const now = clock()
   const isShared = host.kind === 'server'
+  const people = await first<{ count: number }>(db, 'SELECT count(*) AS count FROM users')
+  /** Nobody else reads what one person says about a feed or an article. */
+  const isAlone = !isShared || (people?.count ?? 0) < 2
   const sent = isShared ? await withCopies(db, userId, snapshot) : snapshot
   const news = snapshot.isPart ? sent : await withoutKnown(db, userId, sent, now)
   const before = await newest(db, userId, news)
   await runAll(db, [
     // First, because this looks which folders are gone.
     ...feedStatements(userId, news.feeds, restores),
+    ...(isAlone ? moveStatements(news, now) : []),
     ...folderStatements(userId, news.folders, restores),
     ...settingStatements(userId, news.settings),
   ])
@@ -43,9 +51,10 @@ export async function mergeSnapshot(
     await db.run(sql, params)
   }
   await runAll(db, [
+    ...seenStatements(userId, news),
     // Late, because a rule that is here already is not applied again when the app was closed in between.
-    ...ruleStatements(userId, news.rules, restores),
-    ...(await bookmarkStatements(db, userId, news, isShared)),
+    ...ruleStatements(userId, await rulesToTake(db, userId, news.rules, restores), restores),
+    ...(await bookmarkStatements(db, userId, news, isShared, isAlone)),
     ...versions,
     ...(await aiTextStatements(db, userId, news.aiTexts)),
     ...summaryStatements(userId, news.summaries, restores),
@@ -175,6 +184,24 @@ function feedStatements(userId: string, feeds: Snapshot['feeds'], restores: bool
   ]
 }
 
+/**
+ * Another device may read a feed at the address where its website has sent it for good, and the first address may be gone
+ * by now. That only counts where this device has never read it, or could not for days, as in `isGone` of refresh.ts. No
+ * other device leads a feed away from where it works. After a month, the address in an old file may belong to someone else.
+ * Whoever follows the new address as well has every article already.
+ */
+const moveStatements = ({ feeds, savedAt }: Snapshot, now: number): Statement[] =>
+  feeds.flatMap(({ url, movedTo }) =>
+    movedTo && /^https?:/.test(movedTo) && mayOpen(movedTo, url) && now - savedAt < 30 * day
+      ? {
+          sql: `UPDATE feeds SET fetch_url = ?, next_fetch_at = 0, failures = 0 WHERE id = ? AND fetch_url = url
+            AND (fetched_at IS NULL OR (failures >= 5 AND fetched_at < ?))
+            AND NOT EXISTS (SELECT 1 FROM subscriptions WHERE feed_id = ? AND deleted = 0)`,
+          params: [movedTo, feedId(url), now - 3 * day, feedId(movedTo)],
+        }
+      : [],
+  )
+
 function settingStatements(userId: string, settings: Snapshot['settings']) {
   const sql = `INSERT INTO settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE
     SET value = excluded.value, updated_at = excluded.updated_at WHERE excluded.updated_at > settings.updated_at`
@@ -289,14 +316,25 @@ function markStatements(
   return parts.map((part) => ({ sql, params: [userId, JSON.stringify(part), now] }))
 }
 
+/** An alert about an article that was read on another device is no news any more. */
+const seenStatements = (userId: string, { marks: all }: Snapshot): Statement[] =>
+  chunk(
+    all.flatMap(([id, read]) => (read ? [id] : [])),
+    idsAtOnce,
+  ).map((ids) => ({
+    sql: `UPDATE notices SET status = 'seen' WHERE user_id = ? AND kind = 'alert' AND status = 'new'
+      AND article_id IN (SELECT m.article_id FROM json_each(?) j JOIN marks m ON m.article_id = j.value
+        WHERE m.user_id = ? AND m.read = 1)`,
+    params: [userId, JSON.stringify(ids), userId],
+  }))
+
 async function bookmarkStatements(
   db: Db,
   userId: string,
   { bookmarks, savedAt }: Snapshot,
   isShared: boolean,
+  isAlone: boolean,
 ): Promise<Statement[]> {
-  const people = await first<{ count: number }>(db, 'SELECT count(*) AS count FROM users')
-  const isAlone = !isShared || (people?.count ?? 0) < 2
   const statements: Statement[] = []
   const add = (sql: string, params: Statement['params']) => statements.push({ sql, params })
   const here = await articlesHere(
@@ -367,20 +405,31 @@ async function articlesHere(db: Db, ids: string[]) {
   return new Map(rows.map((row) => [row.id, row]))
 }
 
+/**
+ * What an AI wrote on its own stays when it is here already. A whole text was asked for, so the latest one counts, and
+ * its title with it.
+ */
 async function aiTextStatements(
   db: Db,
   userId: string,
   texts: Snapshot['aiTexts'],
 ): Promise<Statement[]> {
-  const rows = await db.all<{ id: string; isWhole: number }>(
-    `SELECT article_id AS id, content IS NOT NULL AND content_model IS NOT NULL AND content_prompt IS NOT NULL AS isWhole
+  const rows = await db.all<{ id: string; time: number; isWhole: number }>(
+    `SELECT article_id AS id, created_at AS time, content IS NOT NULL AND content_model IS NOT NULL AND content_prompt IS NOT NULL AS isWhole
       FROM ai_texts WHERE user_id = ? AND article_id IN (SELECT value FROM json_each(?)) AND NOT ${isLeftAlone}`,
     [userId, JSON.stringify(texts.map(({ id }) => id))],
   )
-  const here = new Map(rows.map(({ id, isWhole }) => [id, isWhole === 1]))
-  const adds = ({ id, content, contentModel, contentPrompt }: Snapshot['aiTexts'][number]) =>
-    !here.has(id) || (!here.get(id) && (content ?? contentModel ?? contentPrompt) !== null)
-  const news = texts.filter(adds)
+  const here = new Map(rows.map((row) => [row.id, row]))
+  const news = texts.filter(({ id, content, contentModel, contentPrompt, createdAt }) => {
+    const known = here.get(id)
+    if (!known) return true
+    if (known.isWhole) return content !== null && createdAt > known.time
+    return (content ?? contentModel ?? contentPrompt) !== null
+  })
+  const isWanted = `excluded.content IS NOT NULL
+    AND (ai_texts.content IS NULL OR excluded.created_at > ai_texts.created_at)`
+  const take = (condition: string, columns: string[]) =>
+    columns.map((name) => `${name} = CASE WHEN ${condition} THEN excluded.${name} ELSE ${name} END`)
   return [
     {
       // What another AI says about them is better.
@@ -390,10 +439,13 @@ async function aiTextStatements(
     ...news.map((text) => ({
       sql: `INSERT INTO ai_texts (user_id, article_id, title, excerpt, reason, model, prompt, content, content_model, content_prompt,
       content_is_start, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, article_id) DO UPDATE SET
-      content_is_start = CASE WHEN content IS NULL THEN excluded.content_is_start ELSE content_is_start END,
-      content = coalesce(content, excluded.content), content_model = coalesce(content_model, excluded.content_model),
-      content_prompt = coalesce(content_prompt, excluded.content_prompt),
-      created_at = max(created_at, excluded.created_at)`,
+      ${take(`${isWanted} AND excluded.title IS NOT NULL`, ['title', 'reason', 'model', 'prompt'])},
+      ${take(isWanted, ['content', 'content_is_start', 'created_at'])},
+      content_model = CASE WHEN ${isWanted} THEN excluded.content_model ELSE coalesce(content_model, excluded.content_model) END,
+      content_prompt = CASE WHEN ${isWanted} THEN excluded.content_prompt ELSE coalesce(content_prompt, excluded.content_prompt) END,
+      excerpt = coalesce(iif(${isWanted}, excluded.excerpt, NULL), excerpt),
+      -- Whoever asked for it wants to see it, and it follows the wishes of one person.
+      hidden = iif(${isWanted}, 0, hidden), shared = iif(${isWanted}, 0, shared)`,
       params: [
         userId,
         text.id,
@@ -412,18 +464,31 @@ async function aiTextStatements(
   ]
 }
 
+/**
+ * The latest one counts, but a list of titles never takes the place of what an AI wrote. That becomes the later one
+ * then, so that older versions of Flugpost take it as well.
+ */
 const summaryStatements = (
   userId: string,
   summaries: Snapshot['summaries'],
   restores: boolean,
-): Statement[] =>
-  summaries.map((summary) => ({
+): Statement[] => [
+  ...summaries
+    .filter(({ model, deleted }) => model === null && !deleted)
+    .map(({ id, createdAt }) => ({
+      sql: `UPDATE summaries SET created_at = ? WHERE user_id = ? AND id = ? AND created_at < ?
+        AND model IS NOT NULL AND deleted = 0`,
+      params: [createdAt + 1, userId, id, createdAt + 1],
+    })),
+  ...summaries.map((summary) => ({
     sql: `INSERT INTO summaries (id, user_id, kind, topic, title, content, sources, model, prompt, articles, starts_at, ends_at,
       created_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, id) DO UPDATE SET
       topic = excluded.topic, title = excluded.title, content = excluded.content, sources = excluded.sources,
       model = excluded.model, prompt = excluded.prompt, articles = excluded.articles, starts_at = excluded.starts_at,
       ends_at = excluded.ends_at, created_at = max(excluded.created_at, summaries.created_at + 1), deleted = excluded.deleted
-      WHERE ${isNewer('summaries', restores, 'created_at')}`,
+      WHERE ${isNewer('summaries', restores, 'created_at')} OR (excluded.deleted = 0 AND summaries.deleted = 0
+      AND excluded.model IS NOT NULL AND (summaries.model IS NULL
+        OR (excluded.created_at = summaries.created_at AND excluded.content > summaries.content)))`,
     params: [
       summary.id,
       userId,
@@ -440,7 +505,8 @@ const summaryStatements = (
       summary.createdAt,
       Number(summary.deleted),
     ],
-  }))
+  })),
+]
 
 /**
  * Two devices that began with the same feeds have the same folders under different ids. The oldest one of each name
@@ -498,15 +564,6 @@ async function joinFolders(db: Db, userId: string, now: number): Promise<void> {
       ])
     }
   }
-}
-
-/**
- * Most of a whole snapshot is here already, and finding that out takes less than merging it. Bookmarks stay, because
- * the app may have been closed before one was in the search index.
- */
-async function withoutKnown(db: Db, userId: string, sent: Snapshot, now: number) {
-  const here = await takeSnapshot(db, userId, now, undefined, (id) => id)
-  return { ...without(sent, namesOf(here)), bookmarks: sent.bookmarks }
 }
 
 /**

@@ -5,6 +5,7 @@ import { UserError } from './context.ts'
 import type { Db } from './db.ts'
 import { realId } from './id.ts'
 import { isNoMail } from './mail/privacy.ts'
+import { rulesToSend } from './mail/rules.ts'
 import { pluginsKey } from './plugins.ts'
 import { changedVersions, sentVersions } from './versions.ts'
 
@@ -44,6 +45,8 @@ const snapshotSchema = z.object({
   feeds: z.array(
     z.object({
       url: z.url({ protocol: /^https?$/ }),
+      /** Where the website has sent it for good, as long as that works. */
+      movedTo: z.string().optional(),
       siteUrl: z.string().nullish(),
       feedTitle: z.string(),
       folderId: z.string().nullable(),
@@ -199,7 +202,12 @@ export const traceDays = 730
 type Row = Record<string, any>
 
 /** What a snapshot takes of the long lists: reading of so many days, or only what changed after a point in time. */
-type Span = { days: number } | { since: number }
+type Span = ({ days: number } | { since: number }) & {
+  /** Leaves out what is long ago and only came here lately by syncing, because the place has it already. */
+  isOwn?: boolean
+  /** Without their texts, which are nearly all of a snapshot, or no bookmarks at all. */
+  bookmarks?: 'brief' | 'none'
+}
 
 /**
  * SQL for marks with more than reading. The index `marks_kept` has them by the time of their latest change. What came
@@ -214,10 +222,58 @@ const isKept = (alias: string) =>
   ]
     .map((condition) => `${alias}.${condition}`)
     .join(' OR ')
-const keptAfter = (alias: string) =>
-  `(${isKept(alias)}) AND max(${alias}.bookmark_changed_at, ${alias}.note_changed_at, ifnull(${alias}.saved_at, 0)) > ?`
+const keptAfter = (alias: string, { isOwn }: Pick<Span, 'isOwn'>) => {
+  const changed = `max(${alias}.bookmark_changed_at, ${alias}.note_changed_at)`
+  const saved = `ifnull(${alias}.saved_at, 0)`
+  return `(${isKept(alias)}) AND max(${alias}.bookmark_changed_at, ${alias}.note_changed_at, ${saved}) > ?${
+    // A rule gives its bookmarks the time 1.
+    isOwn ? ` AND iif(${changed} > 1, ${changed}, ${saved}) > ?` : ''
+  }`
+}
 
-function readAll(db: Db, userId: string, now: number, span: Span) {
+/** Bookmarks and articles with a note, in the order in which they were published. */
+export async function readBookmarks(
+  db: Db,
+  userId: string,
+  {
+    isOwn,
+    isBrief,
+    since = -1,
+    between = [Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER],
+  }: {
+    isOwn?: boolean
+    isBrief?: boolean
+    since?: number
+    between?: readonly [number, number]
+  } = {},
+  idOf = realId,
+): Promise<Snapshot['bookmarks']> {
+  const content = isBrief
+    ? "''"
+    : `CASE WHEN ${isFullText('a')} THEN a.full_content ELSE a.content END`
+  const rows = await db.all<Row>(
+    `SELECT a.id, f.url AS feed_url, a.guid, a.url, a.title, a.excerpt, a.author, a.image_url, a.words, a.published_at,
+      ${content} AS content FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
+      WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND ${keptAfter('m', { isOwn })}
+      AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) AND a.published_at BETWEEN ? AND ? ORDER BY a.published_at, a.id`,
+    [userId, since, ...(isOwn ? [since] : []), ...between],
+  )
+  return rows.map((row) => ({
+    id: idOf(row.id),
+    feedUrl: row.feed_url.replace(/#only-[^#]*$/, ''),
+    guid: row.guid,
+    url: row.url,
+    title: row.title,
+    excerpt: row.excerpt,
+    content: row.content,
+    author: row.author,
+    imageUrl: row.image_url,
+    words: row.words,
+    publishedAt: row.published_at,
+  }))
+}
+
+function readAll(db: Db, userId: string, now: number, span: Span, idOf: (id: string) => string) {
   const isRecent = 'since' in span
   // Whole days, so that an old entry that drops out does not send everything again every few minutes.
   const today = now - (now % 86_400_000)
@@ -226,18 +282,19 @@ function readAll(db: Db, userId: string, now: number, span: Span) {
   return Promise.all([
     db.all<Row>('SELECT * FROM folders WHERE user_id = ?', [userId]),
     db.all<Row>(
-      `SELECT s.*, f.url, f.site_url, f.title AS feed_title FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
-        WHERE s.user_id = ? AND ${isNoMail('s.feed_id')}`,
-      [userId],
+      `SELECT s.*, f.url, f.site_url, f.title AS feed_title,
+        CASE WHEN f.fetch_url <> f.url AND f.error IS NULL AND f.fetched_at > ? THEN f.fetch_url END AS moved_to
+        FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ? AND ${isNoMail('s.feed_id')}`,
+      [today - 7 * 86_400_000, userId],
     ),
     db.all<Row>('SELECT * FROM settings WHERE user_id = ?', [userId]),
-    db.all<Row>('SELECT * FROM rules WHERE user_id = ?', [userId]),
+    rulesToSend(db, userId),
     // There are tens of thousands of them. In one row for a thousand, they are there much sooner. A note can be long, so
     // it gets a row of its own.
     db.all<{ marks: string; texts: string }>(
       `SELECT json_group_array(json(mark)) AS marks, json_group_array(json(text)) FILTER (WHERE text IS NOT NULL) AS texts FROM (${[
         'm.updated_at > ?',
-        `NOT m.updated_at > ? AND ${keptAfter('m')}`,
+        `NOT m.updated_at > ? AND ${keptAfter('m', span)}`,
       ]
         .map(
           (
@@ -250,15 +307,16 @@ function readAll(db: Db, userId: string, now: number, span: Span) {
             FROM marks m WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND ${condition}`,
         )
         .join(' UNION ALL ')}) GROUP BY part`,
-      [userId, since, userId, since, keptSince],
+      [userId, since, userId, since, keptSince, ...(span.isOwn ? [keptSince] : [])],
     ),
-    db.all<Row>(
-      `SELECT a.id, f.url AS feed_url, a.guid, a.url, a.title, a.excerpt, a.author, a.image_url, a.words, a.published_at,
-        CASE WHEN ${isFullText('a')} THEN a.full_content ELSE a.content END AS content
-        FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
-        WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND ${keptAfter('m')} AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`,
-      [userId, keptSince],
-    ),
+    span.bookmarks === 'none'
+      ? []
+      : readBookmarks(
+          db,
+          userId,
+          { isOwn: span.isOwn, isBrief: span.bookmarks === 'brief', since: keptSince },
+          idOf,
+        ),
     db.all<Row>(
       `SELECT * FROM ai_texts WHERE user_id = ? AND ${isNoMail('article_id')} AND created_at > ? AND NOT ${isLeftAlone} ORDER BY created_at DESC LIMIT 1500`,
       [userId, Math.max(today - 14 * 86_400_000, keptSince)],
@@ -281,7 +339,7 @@ export async function takeSnapshot(
   idOf = realId,
 ): Promise<Snapshot> {
   const [folders, feeds, settings, rules, states, bookmarks, texts, summaries, versions] =
-    await readAll(db, userId, now, span)
+    await readAll(db, userId, now, span, idOf)
   return {
     format: 'flugpost',
     version: 1,
@@ -300,6 +358,7 @@ export async function takeSnapshot(
     })),
     feeds: feeds.map((row) => ({
       url: row.url,
+      ...(row.moved_to && { movedTo: row.moved_to }),
       siteUrl: row.site_url,
       feedTitle: row.feed_title,
       folderId: row.folder_id,
@@ -321,31 +380,11 @@ export async function takeSnapshot(
         value: JSON.parse(row.value),
         updatedAt: row.updated_at,
       })),
-    rules: rules.map((row) => ({
-      id: row.id,
-      kind: row.kind,
-      name: row.name,
-      spec: JSON.parse(row.spec),
-      enabled: row.enabled === 1,
-      updatedAt: row.updated_at,
-      deleted: row.deleted === 1,
-    })),
+    rules,
     marks: states
       .flatMap(({ marks }) => JSON.parse(marks) as Snapshot['marks'])
       .map(([id, ...mark]) => [idOf(id), ...mark]),
-    bookmarks: bookmarks.map((row) => ({
-      id: idOf(row.id),
-      feedUrl: row.feed_url.replace(/#only-[^#]*$/, ''),
-      guid: row.guid,
-      url: row.url,
-      title: row.title,
-      excerpt: row.excerpt,
-      content: row.content,
-      author: row.author,
-      imageUrl: row.image_url,
-      words: row.words,
-      publishedAt: row.published_at,
-    })),
+    bookmarks,
     versions: versions.map((version) => ({ ...version, id: idOf(version.id) })),
     readTexts: states
       .flatMap(({ texts }) => JSON.parse(texts) as [string, number][])

@@ -63,8 +63,10 @@ async function answerAlerts(context: Context): Promise<boolean> {
     title: string
     excerpt: string
     createdAt: number
+    isRead: number
   }>(
-    `SELECT n.id, n.rule_id AS ruleId, r.spec, a.title, a.excerpt, n.created_at AS createdAt FROM notices n JOIN rules r ON r.user_id = n.user_id AND r.id = n.rule_id
+    `SELECT n.id, n.rule_id AS ruleId, r.spec, a.title, a.excerpt, n.created_at AS createdAt,
+      EXISTS (SELECT 1 FROM marks m WHERE m.user_id = n.user_id AND m.article_id = n.article_id AND m.read = 1) AS isRead FROM notices n JOIN rules r ON r.user_id = n.user_id AND r.id = n.rule_id
       JOIN articles a ON a.id = n.article_id WHERE n.user_id = ? AND n.status = 'asking' AND ${mayLeave('a', 'n.user_id')} ORDER BY n.created_at LIMIT 60`,
     [userId],
   )
@@ -100,16 +102,17 @@ async function answerAlerts(context: Context): Promise<boolean> {
     const ranked = notices
       .filter(({ id }) => answers.has(id))
       .sort((a, b) => (answers.get(b.id) ?? 0) - (answers.get(a.id) ?? 0))
-    const statusOf = (value = 0) => {
+    const statusOf = (isRead: number, value = 0) => {
       if (value < unsure) return 'rejected'
       // With keywords there is a second reason for it. Without them, it takes the place of no other alert.
       if (value === unsure && isSmall(model) && spec.terms.length === 0) return 'unsure'
-      return left-- > 0 ? 'new' : 'held'
+      if (left-- <= 0) return 'held'
+      return isRead ? 'seen' : 'new'
     }
     await db.batch(
-      ranked.map(({ id }) => ({
+      ranked.map(({ id, isRead }) => ({
         sql: 'UPDATE notices SET status = ? WHERE id = ?',
-        params: [statusOf(answers.get(id)), id],
+        params: [statusOf(isRead, answers.get(id)), id],
       })),
     )
   }

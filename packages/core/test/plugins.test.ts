@@ -346,6 +346,11 @@ test('studies, projects, units and dates in an article', async () => {
   expect(units).not.toContain('$20')
   const dates = await run('dates', 'articlePanel', { article: { ...article, text } })
   expect(dates).toContain('The trial starts on 12 January.')
+  const people =
+    'Storm: 12 may have died near Dover. They march 10 kilometres. The hearing is on 14 May.'
+  const others = await run('dates', 'articlePanel', { article: { ...article, text: people } })
+  expect(others).toContain('The hearing is on 14 May.')
+  expect(others).not.toMatch(/died|march/)
 })
 
 test('who reported first, and which versions came out', async () => {

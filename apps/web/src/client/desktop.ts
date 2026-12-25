@@ -1,4 +1,4 @@
-import { messageOf } from '@flugpost/app/data'
+import { messageOf, storageProblem } from '@flugpost/app/data'
 import { earlyClient } from '@flugpost/app/front'
 import { sayInParts, setVoice } from '@flugpost/app/speech'
 import { toast } from '@flugpost/app/toast'
@@ -62,9 +62,18 @@ async function startEngine(): Promise<Client> {
     const isHidden = () => document.hidden
     return workAndTell(turn, client, platform().notify, isHidden, isShort ? 20_000 : undefined)
   }
+  let told: string | undefined
+  /** Nobody asked for this round. So it only says once what the person has to do something about, such as a full disk. */
+  const tellOnce = (error: unknown) => {
+    report(error)
+    const problem = storageProblem(error)
+    if (!problem || problem === told) return
+    told = problem
+    toast(problem, { tone: 'error' })
+  }
   const work = (isShort = false) =>
     // In a short round, a slow photo comes later. The text is kept before the photos.
-    round(isShort).then(() => (isShort ? Promise.race([keep(), wait(3000)]) : keep()), report)
+    round(isShort).then(() => (isShort ? Promise.race([keep(), wait(3000)]) : keep()), tellOnce)
   // On a phone that shows something else, the phone says when to look for news. On Android that is in background.ts.
   const isAsleep = () => isPhone && document.hidden
   if (isIphone)
@@ -73,7 +82,13 @@ async function startEngine(): Promise<Client> {
       await work(isShort)
     })
   const onTick = () => void (isAsleep() || work())
-  await listen('tick', onTick)
+  // While a podcast goes on out of sight, Android keeps the clock but not the page. Then all missed minutes come at once.
+  let lastTick = 0
+  await listen('tick', () => {
+    if (Math.abs(Date.now() - lastTick) < 30_000) return
+    lastTick = Date.now()
+    onTick()
+  })
   // A new connection may need a moment, and nobody should wait a minute for the news after a tunnel.
   addEventListener('online', () => setTimeout(onTick, 1000))
   await listen('refresh', () => void client.call('feeds.refresh', {}).catch(() => {}))
@@ -114,7 +129,7 @@ async function handOver(client: Client): Promise<void> {
     if (!kind || signedOut) return
     isAhead = false
     last = Date.now()
-    await client.call('sync.now', {})
+    await client.call('sync.now', { isAsked: false })
   }
   addEventListener('blur', () => {
     if (Date.now() - last > 60_000) sync().catch(() => {})

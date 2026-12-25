@@ -9,6 +9,14 @@
   letter-spacing: var(--head-tracking);
   line-height: var(--head-leading);
 }
+/* The name of a page is often a single word, and a long one in German. */
+@media (max-width: 520px) {
+  .head.text-3xl {
+    --text-3xl: min(1.875rem, 12vw / var(--zoom));
+    overflow-wrap: break-word;
+    hyphens: auto;
+  }
+}
 
 .button {
   display: inline-flex;
@@ -217,7 +225,7 @@ form[aria-busy] [type="submit"] {
 /* Its first line has the height of the cross beside it. */
 .dialog-body > header > .head {
   margin-top: calc((2.5rem - 1lh) / 2);
-  font-size: min(1.5rem, 7.5vw);
+  font-size: min(1.5rem, 7.5vw / var(--zoom));
 }
 /* The button at the end of a long window is in sight from the beginning. */
 .dialog-end {
@@ -392,7 +400,7 @@ textarea.input {
   /* On a small phone with very large text, a few short words stay in one line. */
   padding: 0 min(0.85rem, 3.4vw);
   border-radius: var(--radius);
-  font-size: min(0.9375rem, 4.7vw);
+  font-size: min(0.9375rem, 4.7vw / var(--zoom));
   font-weight: 500;
   color: var(--muted);
 }
@@ -422,7 +430,7 @@ textarea.input {
       flex: auto;
       justify-content: center;
       padding-inline: 0.25rem;
-      font-size: min(0.9375rem, 4.4vw);
+      font-size: min(0.9375rem, 4.4vw / var(--zoom));
       white-space: nowrap;
     }
   }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { fakePost, type Letter, password } from './post.ts'
-import { fakeAi, setup, start } from './setup.ts'
+import { fakeAi, rss, setup, start } from './setup.ts'
 
 const hour = 3_600_000
 const letter = (subject: string, age: number, more: Partial<Letter> = {}): Letter => ({
@@ -355,19 +355,58 @@ describe('private emails', () => {
     )
   })
 
-  test('have rules that sync with another device and count whoever changes them', async () => {
+  test('have rules that count whoever changes them, and stay on the device', async () => {
     const { client, engine, id, titles } = await app()
     const other = { userId: 'local', role: 'owner' as const, isForOthers: true }
     const spec = { terms: ['diagnosis'], feeds: [id] }
     const rule = await client.call('rules.save', { kind: 'mute', name: 'Quiet', spec })
     expect(await titles()).toEqual([])
-    const elsewhere = `mail-${'x'.repeat(24)}`
-    const sent = await client.call('data.export', {})
-    const data = JSON.parse(JSON.stringify(sent).replaceAll(`"${id}"`, `"${id}","${elsewhere}"`))
-    for (const one of data.rules) one.updatedAt++
-    const snapshot = await engine.call(other, 'sync.exchange', { data })
-    expect(JSON.stringify(snapshot)).toContain(`"feeds":["${id}","${elsewhere}"]`)
     await engine.call(other, 'rules.remove', { id: rule.id })
     expect(await titles()).toEqual(['Diagnosis'])
+
+    const phone = await app()
+    const laptop = await setup()
+    const alpha = 'https://alpha.example/feed'
+    phone.pages[alpha] = rss('Alpha', [{ title: 'One' }])
+    const { id: news } = await phone.client.call('feeds.add', { url: alpha })
+    const save = (name: string, feeds: string[]) =>
+      phone.client.call('rules.save', { kind: 'alert', name, spec: { feeds } })
+    await save('Paper', [phone.id])
+    const { id: both } = await save('Alpha, Paper', [news, phone.id])
+    // Older versions told each other everything.
+    for (const row of await phone.engine.system.db.all<object>('SELECT * FROM rules'))
+      await laptop.engine.system.db.run(
+        `INSERT INTO rules (${Object.keys(row)}) VALUES (${Object.keys(row).map(() => '?')})`,
+        Object.values(row),
+      )
+    const rulesOf = async ({ client }: typeof laptop) =>
+      (await client.call('rules.list', {})).map(({ name, spec }) => [name, spec.terms, spec.feeds])
+    const send = async (from: typeof laptop, to: typeof laptop) => {
+      const data = await from.client.call('data.export', {})
+      await to.client.call('sync.exchange', { data })
+      return data
+    }
+    const sent = await send(phone, laptop)
+    expect(JSON.stringify(sent)).not.toMatch(/mail-|Paper/)
+    expect(await rulesOf(laptop)).toEqual([['Alpha', [], [news]]])
+
+    // An older version may also have removed the alert that seemed to be of no use there.
+    laptop.pass(1)
+    await laptop.client.call('rules.save', { id: both, spec: { terms: ['trains'] } })
+    await send(laptop, phone)
+    const rules = sent.rules.map((rule) => ({ ...rule, deleted: true, updatedAt: start * 2 }))
+    await phone.client.call('sync.exchange', {
+      data: { ...sent, rules: rules.filter(({ id }) => id !== both) },
+    })
+    expect(await rulesOf(phone)).toEqual([
+      ['Alpha, Paper', ['trains'], [news, phone.id]],
+      ['Paper', [], [phone.id]],
+    ])
+    expect(await send(phone, laptop)).toMatchObject({ rules: [{}, { spec: { feeds: [news] } }] })
+    expect(await rulesOf(laptop)).toEqual([['Alpha', ['trains'], [news]]])
+
+    // Then the feed of emails is gone, and only the rule still has its name.
+    await phone.client.call('mail.disconnect', { id: phone.mailbox })
+    expect(JSON.stringify(await send(phone, laptop))).not.toMatch(/mail-|Paper/)
   })
 })

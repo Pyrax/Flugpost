@@ -263,6 +263,12 @@ export const migrations: string[][] = [
   ],
   // When this device saw a feed for the first time. What was in it by then is its past and no news.
   ['ALTER TABLE feeds ADD COLUMN first_at INTEGER'],
+  // Rules about emails no longer leave the device, see mail/rules.ts. The next round sends everything anew, so that they
+  // are gone from the shared storage as well.
+  [
+    `UPDATE settings SET value = json_remove(value, '$.told') WHERE key = 'device:sync'
+      AND EXISTS (SELECT 1 FROM rules r WHERE r.user_id = settings.user_id AND r.spec LIKE '%"mail-%')`,
+  ],
 ]
 
 async function versionOf(db: Db): Promise<number> {

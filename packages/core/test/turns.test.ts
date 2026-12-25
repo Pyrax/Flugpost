@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest'
+import { sideBySide } from '../src/breathe.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
 import { fakePost, password } from './post.ts'
 import { rss, setup, start } from './setup.ts'
@@ -227,4 +228,17 @@ test('two engines can open a database that is still to be set up', async () => {
   const engines = await Promise.all([setup({}, {}, undefined, db), setup({}, {}, undefined, db)])
   for (const { client } of engines)
     expect((await client.call('feeds.list', {})).feeds).toHaveLength(0)
+})
+
+test('a round that fails is over only when nothing is under way any more', async () => {
+  const slow = Promise.withResolvers<void>()
+  const done: string[] = []
+  const visits = [
+    () => Promise.reject(new Error('database or disk is full')),
+    () => slow.promise.then(() => done.push('slow visit')),
+  ]
+  const round = sideBySide(visits, 2).catch(() => done.push('round'))
+  setTimeout(slow.resolve, 5)
+  await round
+  expect(done).toEqual(['slow visit', 'round'])
 })

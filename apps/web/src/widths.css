@@ -210,7 +210,7 @@ body:has([data-kind="welcome"]) .toasts {
       width: 100%;
     }
     thead th {
-      font-size: min(0.8438rem, 4.1vw);
+      font-size: min(0.8438rem, 4.1vw / var(--zoom));
     }
     :is(th, td):not(:first-child) {
       width: auto;
@@ -234,7 +234,7 @@ body:has([data-kind="welcome"]) .toasts {
     padding-bottom: var(--inset-bottom);
     background: var(--panel);
     border-top: 1px solid var(--line);
-    font-size: min(0.75rem, 3.6vw);
+    font-size: min(0.75rem, 3.6vw / var(--zoom));
     font-weight: 500;
   }
   /* These reach the edges of the screen, which would cut off a frame around them. */
@@ -327,7 +327,7 @@ body:has([data-kind="welcome"]) .toasts {
     height: 2.5rem;
     padding-block: 0;
     overflow: hidden;
-    line-height: 2.5rem;
+    line-height: calc(2.5rem / var(--zoom));
   }
   .back > svg {
     height: 2.5rem;
@@ -350,8 +350,9 @@ body:has([data-kind="welcome"]) .toasts {
  * gets the whole screen there, as it does upright.
  */
 @media (min-width: 820.02px) and (max-height: 500px) and (pointer: coarse) {
+  /* The height that a theme gives it is for larger screens. */
   :root {
-    --top: 56px;
+    --top: 56px !important;
   }
   .reading,
   .split:not(.settings) {
@@ -360,8 +361,15 @@ body:has([data-kind="welcome"]) .toasts {
   .reading[data-open="false"] > .article,
   .split:not(.settings)[data-open="false"] > .article,
   :is(.reading, .split:not(.settings))[data-open="true"] > .list,
-  .app[data-alone="text"] > .top {
+  .app[data-alone="text"] > .top,
+  /* Above the keyboard there is just enough room for what someone types. */
+    :root[data-keyboard]
+    .app
+    > .top {
     display: none;
+  }
+  :root[data-keyboard] .main {
+    padding-top: var(--inset-top);
   }
   .app[data-alone="text"] {
     .back-phone {

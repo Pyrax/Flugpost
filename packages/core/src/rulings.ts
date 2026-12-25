@@ -50,6 +50,9 @@ export const rulesFor = (db: Db, feedId: string, userId?: string) =>
 /** Nobody is told about what is hidden, and a bookmark is never hidden. So alerts come last. */
 const order = ['mute', 'save', 'alert']
 
+/** What a rule does with an article. */
+type Ruling = Statement & { articleId: string }
+
 /** Hides muted articles, bookmarks wanted ones and raises alerts for each reader of the feed, except about their `past`. */
 export async function ruleStatements(
   db: Db,
@@ -58,8 +61,8 @@ export async function ruleStatements(
   fresh: Judged[],
   now: number,
   past = new Map<string, Set<string>>(),
-): Promise<Statement[]> {
-  const statements: Statement[] = []
+): Promise<Ruling[]> {
+  const statements: Ruling[] = []
   const hidden = new Set<string>()
   for (const rule of rules.toSorted((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))) {
     // A damaged rule of one person must not stop the feed for everyone.
@@ -119,14 +122,16 @@ async function hitsOf(
   return hits
 }
 
-const hiding = (rule: Rule, hit: Fresh): Statement => ({
+const hiding = (rule: Rule, hit: Fresh): Ruling => ({
+  articleId: hit.id,
   sql: `INSERT INTO marks (user_id, article_id, muted, updated_at) VALUES (?, ?, 1, 0)
     ON CONFLICT (user_id, article_id) DO UPDATE SET muted = bookmarked_at IS NULL AND note IS NULL`,
   params: [rule.user_id, hit.id],
 })
 
 /** The oldest change of all, so that it never undoes what the person did with the article on another device. */
-const bookmark = (rule: Rule, hit: Fresh, now: number): Statement => ({
+const bookmark = (rule: Rule, hit: Fresh, now: number): Ruling => ({
+  articleId: hit.id,
   sql: `INSERT INTO marks (user_id, article_id, bookmarked_at, saved_at, bookmark_changed_at, updated_at)
     SELECT ?, id, ?, ?, 1, 0 FROM articles WHERE id = ?
     ON CONFLICT (user_id, article_id) DO UPDATE SET bookmarked_at = excluded.bookmarked_at, muted = 0,
@@ -157,30 +162,41 @@ async function alerts(
   spec: RuleSpec,
   all: Fresh[],
   now: number,
-): Promise<Statement[]> {
+): Promise<Ruling[]> {
   const hits = await notMuted(db, rule, all)
   let left = await alertsLeft(db, rule.user_id, rule.id, spec, now)
   // One story is one alert, however many outlets report on it.
   const told = await toldStories(db, rule, hits)
-  const statements: Statement[] = []
+  // What was read on another device already is only listed under Alerts.
+  const read = await readBy(db, rule.user_id, hits)
+  const statements: Ruling[] = []
   for (const hit of hits) {
     if (told.has(hit.storyId)) continue
     told.add(hit.storyId)
-    const status = spec.question ? 'asking' : left-- > 0 ? 'new' : 'held'
-    statements.push(
-      noticeStatement({
-        userId: rule.user_id,
-        kind: 'alert',
-        title: hit.title,
-        body: `${rule.name} · ${rule.outlet}`,
-        articleId: hit.id,
-        ruleId: rule.id,
-        status,
-        now,
-      }),
-    )
+    const fresh = read.has(hit.id) ? 'seen' : 'new'
+    const status = spec.question ? 'asking' : left-- > 0 ? fresh : 'held'
+    const notice = noticeStatement({
+      userId: rule.user_id,
+      kind: 'alert',
+      title: hit.title,
+      body: `${rule.name} · ${rule.outlet}`,
+      articleId: hit.id,
+      ruleId: rule.id,
+      status,
+      now,
+    })
+    statements.push({ articleId: hit.id, ...notice })
   }
   return statements
+}
+
+async function readBy(db: Db, userId: string, hits: Fresh[]): Promise<Set<string>> {
+  const rows = await db.all<{ id: string }>(
+    `SELECT article_id AS id FROM marks WHERE user_id = ? AND read = 1
+      AND article_id IN (SELECT value FROM json_each(?))`,
+    [userId, JSON.stringify(hits.map(({ id }) => id))],
+  )
+  return new Set(rows.map(({ id }) => id))
 }
 
 /** Stories a rule has reported already. */
