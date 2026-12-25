@@ -109,6 +109,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     for (const listener of listeners) listener(event)
   }
   const system: System = { db, http, host, now, emit }
+  const unasked: System = { ...system, isUnasked: true }
 
   function subscribe(listener: (event: EngineEvent) => void) {
     listeners.add(listener)
@@ -149,7 +150,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     const { visitsAtOnce } = host
     try {
       for (let round = 0; round < (visitsAtOnce ? 1 : 6); round++)
-        if (!(await fillGaps(system, visitsAtOnce))) return
+        if (!(await fillGaps(unasked, visitsAtOnce))) return
     } catch (error) {
       console.error('Flugpost: looking up pictures failed.', error)
     }
@@ -165,7 +166,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     do {
       isWaiting = false
       await lookForNetwork(system)
-      added += await refreshDue(system, limit)
+      added += await refreshDue(unasked, limit)
       await lookUp()
       // Cloudflare allows only so many requests in one go.
     } while (isWaiting && !host.visitsAtOnce)
@@ -240,7 +241,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     const begin = system.now()
     let added = 0
     forEveryone(syncWell).catch(() => {})
-    const visits = refreshDue(system, limit).then((count) => {
+    const visits = refreshDue(unasked, limit).then((count) => {
       added = count
     })
     await isDoneIn(visits, 12_000)

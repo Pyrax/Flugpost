@@ -12,6 +12,7 @@ import {
   useRun,
 } from './data.ts'
 import { plural, t } from './language.ts'
+import { waitsForWifi } from './pictures.ts'
 import type { Route } from './route.ts'
 import { shown } from './shown.ts'
 import { store } from './store.ts'
@@ -63,7 +64,11 @@ export function useVisit() {
 export const offlineLine = () =>
   navigator.onLine
     ? undefined
-    : t('This device is offline. Your feeds load again as soon as it is back online.')
+    : t(
+        waitsForWifi()
+          ? 'This device is offline. Your feeds load again as soon as it is on Wi-Fi.'
+          : 'This device is offline. Your feeds load again as soon as it is back online.',
+      )
 
 /**
  * Checks one feed or all of them, and says what came of it. Some feeds are always down for a while, so among many only

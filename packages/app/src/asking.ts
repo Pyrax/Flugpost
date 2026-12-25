@@ -199,6 +199,7 @@ const fieldNames: Record<string, string> = {
   pictures: 'Load pictures in articles',
   previews: 'Look up missing pictures',
   refreshMinutes: 'Check feeds',
+  wifiOnly: 'Load news only on Wi-Fi',
   keepDays: 'Keep read articles',
   keepUnreadDays: 'Keep unread articles',
   shareLinks: 'Own links in the menu of an article',

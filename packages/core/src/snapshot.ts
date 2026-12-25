@@ -193,6 +193,8 @@ export const isPrivate = (key: string) =>
   key === 'news-sent' ||
   // Of two devices in different places, each would write its own again and again.
   key === 'timeZone' ||
+  // Each phone has a contract of its own.
+  key === 'wifiOnly' ||
   // A folder of this device.
   key === 'markdown.folder' ||
   key === pluginsKey
