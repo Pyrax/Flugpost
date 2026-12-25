@@ -301,6 +301,9 @@ export const migrations: string[][] = [
       OR NEW.article_id <> OLD.article_id OR NEW.user_id <> OLD.user_id BEGIN ${forgetNote} ${indexNote} END`,
     `CREATE TRIGGER notes_removed AFTER DELETE ON marks WHEN OLD.note IS NOT NULL BEGIN ${forgetNote} END`,
   ],
+  // When a feed was removed for the last time before someone followed it again, or when this device came to the place
+  // where it syncs, see `arrive` in places.ts. So a device that was offline learns that the feed was gone.
+  ['ALTER TABLE subscriptions ADD COLUMN removed_at INTEGER NOT NULL DEFAULT 0'],
 ]
 
 async function versionOf(db: Db): Promise<number> {

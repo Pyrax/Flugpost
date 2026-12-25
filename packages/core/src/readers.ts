@@ -40,23 +40,23 @@ export const forgetOldNames = (readers: Reader[], id: string, title: string): St
 /**
  * A new feed should not start with hundreds of unread articles: only the last week, and at least five, stay unread. One
  * that came from another device was new when it was added there. The person did not read any of them, so such a mark has
- * no time and never counts on another device.
+ * no time and never counts on another device. When it was followed again, this device may learn of that long after, and
+ * what came since then takes the place of none of the five.
  */
-export const oldRead = (now: number, id: string, userId?: string, days = 7): Statement => ({
-  sql: `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT s.user_id, a.id, 1, 0 FROM
-      (SELECT id, published_at, row_number() OVER (ORDER BY published_at DESC) AS place FROM articles WHERE feed_id = ?) a
-      JOIN subscriptions s ON s.feed_id = ? AND s.deleted = 0 ${userId ? 'AND s.user_id = ?' : ''}
-      WHERE a.place > 5 AND a.published_at < min(?, max(s.added_at, ?) - ?) ON CONFLICT DO NOTHING`,
-  params: [
-    id,
-    id,
-    ...(userId ? [userId] : []),
-    now,
-    // Without dates, the time of this visit counts.
-    days === 0 ? now : now - (sentDays - days) * day,
-    days * day,
-  ],
-})
+export function oldRead(now: number, id: string, userId?: string, days = 7): Statement {
+  // Without dates, the time of this visit counts.
+  const since = days === 0 ? now : now - (sentDays - days) * day
+  return {
+    sql: `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT user_id, id, 1, 0 FROM
+        (SELECT s.user_id, s.added_at, a.id, a.published_at,
+          row_number() OVER (PARTITION BY s.user_id ORDER BY a.published_at DESC) AS place
+          FROM subscriptions s JOIN articles a ON a.feed_id = s.feed_id
+          WHERE s.feed_id = ? AND s.deleted = 0 ${userId ? 'AND s.user_id = ?' : ''}
+          AND NOT (s.removed_at BETWEEN ? AND s.added_at AND a.published_at > s.added_at))
+        WHERE place > 5 AND published_at < min(?, max(added_at, ?) - ?) ON CONFLICT DO NOTHING`,
+    params: [id, ...(userId ? [userId] : []), since, now, since, days * day],
+  }
+}
 
 export const markOldRead = ({ db, now }: System, id: string, userId: string): Promise<void> =>
   db.batch([oldRead(now(), id, userId)])

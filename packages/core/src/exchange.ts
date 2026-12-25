@@ -445,25 +445,27 @@ export async function bringIn(
   const filled = async () =>
     new Map(
       (
-        await db.all<{ id: string; folder: string | null }>(
-          `SELECT s.feed_id AS id, s.folder_id AS folder FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
+        await db.all<{ id: string; folder: string | null; addedAt: number }>(
+          `SELECT s.feed_id AS id, s.folder_id AS folder, s.added_at AS addedAt FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
           WHERE s.user_id = ? AND s.deleted = 0 AND f.article_count > 0`,
           [userId],
         )
-      ).map(({ id, folder }) => [id, folder]),
+      ).map(({ id, ...row }) => [id, row]),
     )
   const known = await filled()
   const old = await readSettings(db, userId)
   const hasNews = await mergeSnapshot(context, snapshot, restores)
   const followed = await filled()
-  // Someone else on this server follows the feed for long, so its first visit is over.
+  // Someone else on this server follows the feed for long, so its first visit is over. Or it was followed again
+  // elsewhere, also without this device knowing that it was gone, and has its articles from before.
   if (hasNews)
-    for (const id of followed.keys()) if (!known.has(id)) await markOldRead(context, id, userId)
+    for (const [id, { addedAt }] of followed)
+      if (known.get(id)?.addedAt !== addedAt) await markOldRead(context, id, userId)
   // Also without news, because the app may have been closed before this was done the last time.
   await applyMutes(context)
   if (!hasNews) return
   const { order, mergeStories } = await readSettings(db, userId)
-  const isMoved = [...known].some(([id, folder]) => followed.get(id) !== folder)
+  const isMoved = [...known].some(([id, { folder }]) => followed.get(id)?.folder !== folder)
   if (isMoved || order !== old.order || mergeStories !== old.mergeStories) changed('lists')
   // What comes back is no recent change, so the other devices only learn of it when they are told everything.
   if (restores)

@@ -84,6 +84,20 @@ export async function readStatus({ db, userId }: Context) {
   return row && (JSON.parse(row.value) as Status | null)
 }
 
+/**
+ * Devices that come to the same place may have followed the same feeds before, without knowing of each other. Whether one
+ * of them has removed a feed until then and followed it again says nothing to the others.
+ */
+export async function arrive(context: Context, place: Place): Promise<void> {
+  const old = await readPlace(context)
+  // Someone only signs in again.
+  if (old && nameOf(old) === nameOf(place)) return
+  await context.db.run('UPDATE subscriptions SET removed_at = ? WHERE user_id = ?', [
+    context.now(),
+    context.userId,
+  ])
+}
+
 /** Counts at once. A round that is on its way to the old place gives up. */
 export async function writePlace(
   context: Context,

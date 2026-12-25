@@ -46,9 +46,10 @@ export const noticeStatement = (notice: NoticeInput): Statement => ({
 
 /**
  * What was in a feed when this person or this device came to it is its past. The device can come later: after a sync,
- * from a backup, or when there was no connection.
+ * from a backup, or when there was no connection. The same goes for the time in which the person did not follow it.
  */
-export const isNews = 'a.fetched_at > max(s.added_at, ifnull(f.first_at, 0)) + 60000'
+export const isNews = `(a.fetched_at > max(s.added_at, ifnull(f.first_at, 0)) + 60000
+  AND (s.removed_at = 0 OR a.published_at NOT BETWEEN s.removed_at AND s.added_at))`
 
 /** Tells a reader about new articles, no more often than they asked for. */
 export async function announceNews(context: Context): Promise<void> {
