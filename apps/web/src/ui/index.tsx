@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { lose, mayBeBack, useLost } from '../app/lost.ts'
+import { find, lose, useLost } from '../app/lost.ts'
 import { photoFrom } from '../app/photos.ts'
 import { platform } from '../app/platform.ts'
 import { navigate, pathOf, type Route, readRoute, useLayer } from '../app/router.ts'
@@ -552,11 +552,9 @@ export const soft = (address: string, eager?: boolean) =>
     // It can be drawn before `onLoad`, so it is pale from the beginning and does not turn pale then.
     style: known.has(address) ? undefined : { opacity: 0.3 },
     onLoad({ currentTarget }: { currentTarget: HTMLImageElement }) {
-      if (!known.has(address)) {
-        currentTarget.animate({ opacity: [0.3, 1] }, 200)
-        mayBeBack()
-      }
+      if (!known.has(address)) currentTarget.animate({ opacity: [0.3, 1] }, 200)
       known.add(address)
+      find(address)
       currentTarget.style.opacity = ''
     },
   }) as const

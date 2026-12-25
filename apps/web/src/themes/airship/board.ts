@@ -1,4 +1,4 @@
-import { lose } from '../../app/lost.ts'
+import { find, lose } from '../../app/lost.ts'
 import { keptPhotos, photoFrom } from '../../app/photos.ts'
 
 /** The size of the photo on the board, and how high one line of it is. */
@@ -174,6 +174,7 @@ export function showOnBoard(
     load(photo)
       .then(
         (loaded) => {
+          find(photo)
           if (isOver) return
           const time = performance.now() - start
           change.after = loaded

@@ -5,7 +5,7 @@ import { store } from '@flugpost/app/store'
 import type { Feed, Output } from '@flugpost/core'
 import { ChevronRight, CircleAlert } from 'lucide-react'
 import { useAlertCount } from '../app/alerts.ts'
-import { lose, useLost } from '../app/lost.ts'
+import { find, lose, useLost } from '../app/lost.ts'
 import { pathOf, type Route } from '../app/router.ts'
 import { Count, cx } from '../ui/index.tsx'
 
@@ -29,6 +29,7 @@ export function FeedIcon({
       alt=""
       loading="lazy"
       referrerPolicy="no-referrer"
+      onLoad={() => find(iconUrl)}
       onError={() => lose(iconUrl)}
       className={cx('size-4 flex-none rounded-[3px] object-contain', className)}
     />
