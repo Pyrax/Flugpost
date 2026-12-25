@@ -1,8 +1,10 @@
 import { z } from 'zod'
-import { command } from '../context.ts'
+import { noted } from '../content/note.ts'
+import { command, UserError } from '../context.ts'
 import { folderError } from '../deliver.ts'
+import { noteValues, rewritten } from '../notes.ts'
 import { filesSince, namedItem } from '../saving.ts'
-import { assertKnown } from './articles.ts'
+import { assertKnown } from './marking.ts'
 
 /** A note that has changed elsewhere since someone began to write on `before`. What either of them added stays. */
 function joinNotes(now: string, before: string, text: string): string {
@@ -18,32 +20,37 @@ function joinNotes(now: string, before: string, text: string): string {
   return has(added) ? now : `${now}\n\n${added}`.trim()
 }
 
+/** Of a note that one person writes in one place. */
+const mostLetters = 20_000
+
 const note = command({
   summary:
     'Write a note on an article, as Markdown. Notes are saved with the article. An empty text removes the note. Returns the note as it is now.',
   effect: 'write',
   input: z.object({
     id: z.string(),
-    text: z.string().max(20_000),
+    text: z.string().max(200_000).describe('At most 20,000 characters'),
     before: z
       .string()
       .optional()
       .describe('The note that the text was written on. When it is another one by now, both stay.'),
   }),
   async run({ db, userId, now, emit }, { id, before, ...input }) {
-    const known = await assertKnown({ db, userId }, id)
+    const { note } = await assertKnown({ db, userId }, id)
     const time = now()
     const written = input.text.trim()
-    const text =
-      before === undefined ? written : joinNotes(known.note ?? '', before.trim(), written)
+    // One that two devices wrote on can be longer, and whoever tidies it up need not do all of it at once.
+    if (written.length > Math.max(mostLetters, note.text.length))
+      throw new UserError('This is too long. At most 20,000 characters fit.')
+    const text = before === undefined ? written : joinNotes(note.text, before.trim(), written)
     await db.run(
-      `INSERT INTO marks (user_id, article_id, note, saved_at, note_changed_at, updated_at) VALUES (?, ?, ?, ?, ?, 0)
+      `INSERT INTO marks (user_id, article_id, note, note_changed_at, note_past, saved_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0)
         ON CONFLICT (user_id, article_id) DO UPDATE SET note = excluded.note, saved_at = excluded.saved_at,
-        muted = CASE WHEN excluded.note IS NULL THEN muted ELSE 0 END, note_changed_at = excluded.note_changed_at`,
-      [userId, id, text || null, time, time],
+        muted = CASE WHEN excluded.note IS NULL THEN muted ELSE 0 END, note_changed_at = excluded.note_changed_at,
+        note_past = excluded.note_past`,
+      [userId, id, ...noteValues(rewritten(note, text, time)), time],
     )
-    const marks = { ids: [id], note: text !== '', noteText: text }
-    emit({ type: 'changed', topics: ['articles'], userId, marks })
+    emit({ type: 'changed', topics: ['articles'], userId, marks: { ids: [id], ...noted(text) } })
     return { text }
   },
 })

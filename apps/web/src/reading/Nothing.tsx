@@ -164,7 +164,7 @@ const GoneFolder = () => (
 
 const SearchHelp = () => (
   <div className="px-5 py-6">
-    <h2 className="head text-lg">{t('Search titles, texts and outlets')}</h2>
+    <h2 className="head text-lg">{t('Search titles, texts, outlets and your notes')}</h2>
     <p className="mt-1">{t('Type one or more words, such as night trains.')}</p>
     <h3 className="mt-6 font-semibold text-[0.9375rem]">{t('To search more exactly')}</h3>
     <dl className="mt-2 grid gap-2.5 text-[0.9375rem]">
