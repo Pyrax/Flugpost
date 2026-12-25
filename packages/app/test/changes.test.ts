@@ -2,22 +2,34 @@ import { fromMarkdown, type Node, parseContent, toText } from '@flugpost/core'
 import { expect, test } from 'vitest'
 import { compareLines, compareTexts, type Part } from '../src/changes.ts'
 
+/** The text of the newer version alone. */
+const withoutGone = (nodes: Node[]): Node[] =>
+  nodes.flatMap((node): Node[] =>
+    typeof node === 'string'
+      ? [node]
+      : node.tag === 's'
+        ? []
+        : [{ ...node, children: withoutGone(node.children) }],
+  )
+
 /** The first word of each paragraph, so that a pair is easy to read here. */
 const first = (nodes: Node[]) =>
-  toText(nodes)
+  toText(withoutGone(nodes))
+    .trim()
     .split('\n')
     .map((line) => line.split(/[\s、]/)[0])
     .join(' ')
 const pairs = (parts: Part[]) =>
   parts.map(({ before, after }) => `${first(after)} < ${first(before)}`)
 
-/** The text with the marked words in brackets. */
+/** The text with new words in square brackets, and those that went in curly ones. */
 const marked = (nodes: Node[]): string =>
   nodes
     .map((node) => {
       if (typeof node === 'string') return node
       const inside = marked(node.children)
-      return node.tag === 'mark' ? `[${inside}]` : inside
+      if (node.tag === 's') return `{${inside}}`
+      return node.tag === 'mark' && !inside.startsWith('{') ? `[${inside}]` : inside
     })
     .join('')
 
@@ -49,13 +61,13 @@ Three countries have lowered their track fees, two have not decided yet. The rai
     ' < “People',
     'Three < Whether In',
   ])
-  // Half of the first two is gone, so marks would be everywhere.
-  expect(parts.map(({ differs }) => differs)).toEqual(['all', 'words', 'words', 'all', 'all'])
-  expect(marked(parts[2]?.before ?? [])).toBe(
-    'The railways bought 78 used cars and are refitting them [in two workshops. New ones] will not arrive before 2029.',
-  )
+  // What the AI only made shorter is one text with the original, also where much of that is gone.
+  expect(parts.map(({ differs }) => differs)).toEqual(['words', 'words', 'words', 'all', 'all'])
   expect(marked(parts[2]?.after ?? [])).toBe(
-    'The railways bought 78 used cars and are refitting them. [New trains] will not arrive before 2029.',
+    'The railways bought 78 used cars and are refitting them {in two workshops. New ones}. [New trains] will not arrive before 2029.',
+  )
+  expect(marked(parts[2]?.before ?? [])).toBe(
+    'The railways bought 78 used cars and are refitting them in two workshops. New ones will not arrive before 2029.',
   )
   // The look of the text stays.
   expect(JSON.stringify(parts[2]?.after)).toContain(
@@ -151,11 +163,8 @@ test('marks whole words in items that stand together, and leaves code as it is',
     parseContent(`<p>${text}</p>`),
     fromMarkdown('- Open the lid of the machine.\n- Then pour the warm water slowly.'),
   )
-  expect(marked(steps?.before ?? [])).toBe(
-    'Open the lid of the machine [and] then pour the [cold] water slowly.',
-  )
   expect(marked(steps?.after ?? [])).toBe(
-    'Open the lid of the machine.Then pour the [warm] water slowly.',
+    'Open the lid of the machine {and}.Then pour the {cold} [warm] water slowly.',
   )
   const code = (word: string) =>
     parseContent(`<ul><li>${word} it:<pre>if x:\n  go()</pre></li></ul>`)
@@ -169,24 +178,118 @@ test('compares two lines, whatever they say', () => {
     'Shock: THIS line will be closed for weeks',
     'Line 4 will be closed for six weeks',
   )
-  expect(marked(line.after)).toBe('Line [4] will be closed for [six] weeks')
+  expect(marked(line.after)).toBe('{Shock: THIS} Line [4] will be closed for [six] weeks')
   expect(compareLines('You won’t believe this', 'Update drains laptops').differs).toBe('all')
   expect(compareLines('', 'A summary').before).toEqual([])
   expect(compareLines('“It’s 5 %…”', '"It\'s 5 %..."').differs).toBe('not')
   const price = compareLines('A bed for $49.50 a night', 'A bed for €49.90 a night')
-  expect(marked(price.after)).toBe('A bed for [€49.90] a night')
+  expect(marked(price.after)).toBe('A bed for {$49.50} [€49.90] a night')
   const japanese = compareLines('京都の寺院で入場を制限', '京都の寺院で入場を大幅に制限')
   expect(marked(japanese.after)).toBe('京都の寺院で入場を[大幅に]制限')
 })
 
-test('marks a formula as a whole, because browsers show no marks within one', () => {
+test('keeps every word that went, wherever it was', () => {
+  const inOne = (before: string, after: string) =>
+    marked(compareTexts(parseContent(before), parseContent(after))[0]?.after ?? [])
+  const start = '<p>The museum by the river opens again in spring.'
+  expect(inOne(`${start} Tickets cost ten euros.</p>`, `${start}</p>`)).toBe(
+    'The museum by the river opens again in spring. {Tickets cost ten euros.}',
+  )
+  expect(inOne(`<p>At last! ${start.slice(3)}</p>`, `${start}</p>`)).toBe(
+    '{At last!} The museum by the river opens again in spring.',
+  )
+  // Between two items of a list, too.
+  const rest = 'Visitors book a time on the website before they come.'
+  expect(
+    inOne(
+      `${start} It was closed for years. ${rest}</p>`,
+      `<ul><li>${start}</li><li>${rest}</li></ul>`,
+    ),
+  ).toBe(`The museum by the river opens again in spring. {It was closed for years.} ${rest}`)
+  // There are never two signs in a row.
+  const line = compareLines(
+    'It opens in March after ten years. Tickets are free for all.',
+    'It opens in March, tickets are free for all.',
+  )
+  expect(marked(line.after)).toBe('It opens in March {after ten years}, tickets are free for all.')
+  // Languages without spaces get none.
+  expect(
+    marked(compareLines('京都の寺院で入場を大幅に制限', '京都の寺院で入場を少し制限').after),
+  ).toBe('京都の寺院で入場を{大幅に}[少し]制限')
+})
+
+test('puts what went in its own place, and not into a heading, code or small letters', () => {
+  /** With the elements that are not blocks. */
+  const shown = (nodes: Node[]): string =>
+    nodes
+      .map((node) => {
+        if (typeof node === 'string') return node
+        const inside = shown(node.children)
+        if (node.tag === 's') return `{${inside}}`
+        if (node.tag === 'mark') return inside.startsWith('{') ? inside : `[${inside}]`
+        return node.tag === 'p' ? inside : `<${node.tag}>${inside}</${node.tag}>`
+      })
+      .join('')
+  const inOne = (before: string, after: string) =>
+    compareTexts(parseContent(before), parseContent(after))
+      .map((part) => shown(part.after))
+      .join('')
+  const rest = 'The council expects 14 million euros, half of which the state pays.'
+  const old = `<p>As so often, nobody knows for sure. ${rest}</p>`
+  expect(inOne(old, `<h2>Costs</h2><p>${rest}</p>`)).toBe(
+    `<h2>[Costs]</h2>{As so often, nobody knows for sure.} ${rest}`,
+  )
+  expect(inOne(`<h2>What it will cost</h2>${old}`, `<h2>Costs</h2><p>${rest}</p>`)).toBe(
+    `<h2>{What it will cost} [Costs]</h2>{As so often, nobody knows for sure.} ${rest}`,
+  )
+  expect(inOne(`<h2>Costs</h2>${old}`, `<p>${rest}</p>`)).toBe(
+    `<h2>{Costs}</h2>{As so often, nobody knows for sure.} ${rest}`,
+  )
+  expect(
+    inOne(
+      '<p>The city cut its CO<sub>2</sub> emissions from cars by half since 1990<sup>1</sup>.</p>',
+      '<p>The city cut its CO<sub>2</sub> by half since 1990<sup>2</sup>.</p>',
+    ),
+  ).toBe(
+    'The city cut its CO<sub>2</sub> {emissions from cars} by half since {1990<sup>1</sup>} [1990]<sup>[2]</sup>.',
+  )
+  const quote = (second: string) =>
+    `<blockquote><p>We will close the pool for good.</p><p>${second}</p></blockquote>`
+  expect(inOne(quote('As I said, the city has no money.'), quote('The city has no money.'))).toBe(
+    '<blockquote>We will close the pool for good.{As I said,} The city has no money.</blockquote>',
+  )
+})
+
+test('shows a sign that says something, and no other quotation marks', () => {
+  const line = (before: string, after: string) => marked(compareLines(before, after).after)
+  expect(line('It will be -5 degrees on Friday', 'It will be 5 degrees on Friday')).toBe(
+    'It will be {-5} [5] degrees on Friday',
+  )
+  expect(line('Bank rated A by agency', 'Bank rated A+ by agency')).toBe(
+    'Bank rated {A} [A+] by agency',
+  )
+  expect(line('Mayor of Freiburg resigns?', 'Mayor of Freiburg resigns')).toBe(
+    'Mayor of Freiburg resigns{?}',
+  )
+  // Where nothing else changed, the word beside it helps to see it.
+  expect(line('We eat, grandpa and all of us', 'We eat grandpa and all of us')).toBe(
+    'We {eat,} [eat] grandpa and all of us',
+  )
+  expect(
+    line('“We’re closing the pool,” said Weber on Friday', '"We\'re closing the pool," said Weber'),
+  ).toBe('"We\'re closing the pool," said Weber {on Friday}')
+  // A vowel sign is a part of its word.
+  expect(
+    line('नई सड़क का उद्घाटन किया और काम पूरा हो गया है', 'नई सड़कें का उद्घाटन किया और काम पूरा हो गया है'),
+  ).toBe('नई {सड़क} [सड़कें] का उद्घाटन किया और काम पूरा हो गया है')
+})
+
+test('leaves a formula as it is, because browsers show no other words within one', () => {
   const energy = (part: number) =>
     parseContent(
-      `<p>The energy of a body is <math><mfrac><mn>1</mn><mn>${part}</mn></mfrac><mi>m</mi></math> times the square of its speed, says the book.</p>`,
+      `<p>The energy of a body is <math><mfrac><mn>1</mn><mn>${part}</mn></mfrac><mi>m</mi></math> times the square of its speed.</p>`,
     )
-  const [part] = compareTexts(energy(2), energy(3))
-  expect(part?.differs).toBe('words')
-  const book = 'times the square of its speed, says the book.'
-  expect(marked(part?.after ?? [])).toBe(`The energy of a body is [13m] ${book}`)
-  expect(marked(part?.before ?? [])).toBe(`The energy of a body is [12m] ${book}`)
+  expect(compareTexts(energy(2), energy(3))).toEqual([
+    { before: energy(2), after: energy(3), differs: 'all' },
+  ])
 })

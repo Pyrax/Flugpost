@@ -1,6 +1,7 @@
 /*
- * Two versions of a text. The newer one looks as always, and what it was before is small print. These rules are in no
- * layer and name the root, so that this is so in every theme.
+ * Two versions of a text. The newer one looks as always. Words that went are struck through within it, and what was
+ * written anew has the older text in small print. These rules are in no layer and name the root, so that this is so in
+ * every theme.
  */
 
 .versions {
@@ -61,10 +62,10 @@
 :root .part .origin .prose :is(h2, h3, h4) {
   font-size: 1em;
 }
-/* A title and a summary are short, and there are other facts beside them. */
+/* The summary looks as it did before its original came. */
 :root .change .part > .prose {
   font-size: 1.0625rem;
-  line-height: 1.45;
+  line-height: 1.55;
 }
 .change .origin {
   margin-top: 0.4rem;
@@ -88,7 +89,7 @@
 .origin > summary + * {
   margin-top: 0.35rem;
 }
-.part mark {
+.part > .prose mark {
   color: inherit;
   background: color-mix(in oklab, var(--ai) 20%, transparent);
   border-radius: 2px;
@@ -97,9 +98,24 @@
 .edits .part > .prose mark {
   background: color-mix(in oklab, var(--accent) 22%, transparent);
 }
-.origin mark {
-  color: var(--ink);
-  background: color-mix(in oklab, var(--ink) 12%, transparent);
+/* Words that went stand where they were, and quieter than the text. */
+:root .part > .prose mark:has(> s) {
+  color: var(--muted);
+  background: none;
+  font-weight: 400;
+}
+.part mark > s {
+  text-decoration-color: color-mix(in oklab, currentColor 60%, transparent);
+}
+/* Code that went, within other code. */
+.part code code {
+  padding: 0;
+  background: none;
+  font-size: 1em;
+}
+/* What the text itself strikes through is no change. */
+.part > .prose :not(mark) > s {
+  text-decoration-style: dotted;
 }
 
 /* It belongs to the words of a list, and not to the signs before them. */

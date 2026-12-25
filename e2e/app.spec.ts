@@ -1152,12 +1152,45 @@ test.describe('with a finger', () => {
     expect(await moved()).toBeLessThan(1)
   })
 
+  test('keeps the place also where the original stands within the AI version', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 480 })
+    await page.goto('/#/unread')
+    await page.getByRole('link', { name: /Night trains return/ }).tap()
+    await page.getByRole('button', { name: 'Rewrite with AI' }).tap()
+    await page.getByRole('menuitem', { name: 'Shorter' }).tap()
+    const paragraph = page.locator('.reader p', { hasText: 'The railways bought 78 used' })
+    const gone = page.locator('.reader s', { hasText: 'in two workshops' })
+    const button = page.getByRole('button', { name: 'Compare with the original' })
+    await expect(button).toBeVisible()
+    // People read in the upper half of the screen.
+    await paragraph.evaluate((it) => {
+      const box = it.closest('.reader') as Element
+      const third = box.getBoundingClientRect().top + box.clientHeight / 3
+      box.scrollTop += it.getBoundingClientRect().top - third + 10
+    })
+    const top = async () => (await paragraph.boundingBox())?.y ?? 0
+    const before = await top()
+    await button.tap()
+    await expect(gone).toBeInViewport()
+    expect(Math.abs((await top()) - before)).toBeLessThan(1)
+    await button.tap()
+    await expect(gone).toBeHidden()
+    expect(Math.abs((await top()) - before)).toBeLessThan(1)
+  })
+
   test('changes between the summary by an AI and the original', async ({ page }) => {
     await page.goto('/#/search/hospital')
     await page.getByRole('link', { name: /Hospital was back/ }).tap()
     const text = page.locator('.reader')
     await expect(text).toContainText('a drill twice a year')
+    // The original comes below the summary, which stays where it is.
+    const place = () => text.getByText('a drill twice a year').boundingBox()
+    const before = await place()
+    await page.getByRole('button', { name: 'Show the changes' }).tap()
+    await expect(page.getByRole('group', { name: 'Original' })).toContainText('An attack locked')
+    expect((await place())?.y).toBe(before?.y)
     await page.getByRole('button', { name: 'Use the original' }).tap()
+    await page.getByRole('button', { name: 'Hide the changes' }).tap()
     await expect(text).not.toContainText('a drill twice a year')
     await page.getByRole('button', { name: 'Use the AI summary' }).tap()
     await expect(text).toContainText('a drill twice a year')
@@ -1227,7 +1260,7 @@ test.describe('with a finger', () => {
     await page.goto('/#/all')
     await page.getByRole('link', { name: /Fake updates.*Edited/ }).tap()
     await page.getByRole('button', { name: 'Edited since you read it' }).tap()
-    await expect(page.locator('.reader mark')).toHaveText(['were', 'for nine hours', 'are still'])
+    await expect(page.locator('.reader mark')).toHaveText(['are still', 'were', 'for nine hours'])
     await page.getByText('Older', { exact: true }).tap()
     await expect(page.getByText('It is not known yet')).toBeVisible()
     await page.getByText('Current', { exact: true }).tap()

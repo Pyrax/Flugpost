@@ -20,13 +20,6 @@ import { LineComparison, TextComparison, Versions } from '../app/parts.tsx'
 import { cx, Segments } from '../ui/index.tsx'
 import { AiText } from './Content.tsx'
 
-const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
-  <div className="grid gap-0.5">
-    <dt className="font-semibold text-muted text-xs">{name}</dt>
-    <dd>{children}</dd>
-  </div>
-)
-
 const Prompt = ({ text }: { text: string }) => (
   <details className="group">
     <summary className="flex cursor-pointer items-center gap-1 font-semibold text-muted text-xs">
@@ -51,28 +44,52 @@ function useTitles(id: string) {
 
 type AiChange = NonNullable<Article['change']>
 
-/** What the AI changed, why, and what it was told to do. */
-function Changes({ article, change }: { article: Article; change: AiChange }) {
-  const { title, excerpt, originalTitle, originalExcerpt } = change
+/** What an AI wrote, where the line above it does not say so. */
+const ByAi = ({ children }: { children: string }) => (
+  <p className="by-ai font-semibold text-ai">{children}</p>
+)
+
+/** What the AI changed, why, and what it was told to do. All of it is part of the page, right where the text changed. */
+function Changes({
+  article,
+  change,
+  isSummaryNew,
+}: {
+  article: Article
+  change: AiChange
+  /** The summary by AI was not on the screen before. */
+  isSummaryNew: boolean
+}) {
+  const { title, excerpt, originalTitle, originalExcerpt, reason, hidden } = change
   const lang = article.lang ?? undefined
+  const facts = [
+    title && `${t('Title')}: ${lengthChange(originalTitle, title)}`,
+    excerpt && `${t('Summary')}: ${lengthChange(originalExcerpt, excerpt)}`,
+    reason,
+    `${change.model}, ${longTime(change.createdAt)}`,
+  ]
   return (
-    <dl className="mt-3 grid grid-cols-1 gap-4.5 rounded-ui border border-line bg-raised p-4 text-[0.9375rem] leading-relaxed">
-      {title && (
-        <Fact name={`${t('Title')}: ${lengthChange(originalTitle, title)}`}>
+    <div className="changes">
+      {/* Otherwise both titles are there already. */}
+      {title && hidden && (
+        <>
+          <ByAi>{t('AI title')}</ByAi>
           <LineComparison before={originalTitle} after={title} lang={lang} />
-        </Fact>
+        </>
       )}
       {excerpt && (
-        <Fact name={`${t('Summary')}: ${lengthChange(originalExcerpt, excerpt)}`}>
+        <>
+          {isSummaryNew && <ByAi>{t('AI summary')}</ByAi>}
           <LineComparison before={originalExcerpt} after={excerpt} lang={lang} />
-        </Fact>
+        </>
       )}
-      {change.reason && <Fact name={t('Reason')}>{change.reason}</Fact>}
-      <Fact name={t('Written by')}>
-        {change.model}, {longTime(change.createdAt)}
-      </Fact>
+      <ul className="about">
+        {facts.filter(Boolean).map((fact) => (
+          <li key={fact}>{fact}</li>
+        ))}
+      </ul>
       <Prompt text={change.prompt} />
-    </dl>
+    </div>
   )
 }
 
@@ -115,7 +132,9 @@ export function TitleChange({
   return (
     <div className="change">
       <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
-        <span className="font-semibold text-ai">{isOriginal ? names.original : names.ai}</span>
+        <span className={cx('font-semibold', isOriginal ? 'text-muted' : 'text-ai')}>
+          {isOriginal ? names.original : names.ai}
+        </span>
         {!hidden && title && (
           <span className="outside min-w-0 text-muted">
             {t('Original:')}{' '}
@@ -151,7 +170,7 @@ export function TitleChange({
           {summary}
         </p>
       )}
-      {open && <Changes article={article} change={change} />}
+      {open && <Changes article={article} change={change} isSummaryNew={!summary} />}
     </div>
   )
 }
@@ -165,6 +184,14 @@ export function useVersion(article: Article): Version {
   return useIsComparing(article.id) ? 'compare' : isOriginal ? 'original' : 'ai'
 }
 
+/** The words of a paragraph in both versions, if the comparison shows them in one: without those that went, and new ones. */
+const wordsIn = (element: Element) =>
+  ['mark > s', 'mark:not(:has(> s))'].map((others) => {
+    const copy = element.cloneNode(true) as Element
+    for (const it of copy.querySelectorAll(others)) it.remove()
+    return copy.textContent.replace(/\s/g, '')
+  })
+
 /** Where the buttons for the versions are, and every paragraph by its words. Some are in more than one version. */
 function places() {
   const text = '[data-version] .prose'
@@ -173,8 +200,9 @@ function places() {
   )
   return [...all].flatMap((it) => {
     const { top, bottom, height } = it.getBoundingClientRect()
-    const words = it.matches('.versions') ? '' : it.textContent.replace(/\s+/g, ' ').trim()
-    return height ? [{ words, top, bottom }] : []
+    const isButtons = it.matches('.versions')
+    const words = isButtons ? [' '] : wordsIn(it).filter(Boolean)
+    return height && words.length > 0 ? [{ words, isButtons, top, bottom }] : []
   })
 }
 
@@ -185,13 +213,13 @@ function switchTo(show: () => void) {
   if (!box || !body) return show()
   const start = box.getBoundingClientRect().top
   // The buttons, if they are in sight. Otherwise what is in the upper half of the screen, where people read.
-  const before = places().filter(({ words, top, bottom }) =>
-    words ? bottom > start + box.clientHeight / 3 : top >= start,
+  const before = places().filter(({ isButtons, top, bottom }) =>
+    isButtons ? top >= start : bottom > start + box.clientHeight / 3,
   )
   flushSync(show)
   const after = places()
   for (const was of before) {
-    const is = after.find(({ words }) => words === was.words)
+    const is = after.find(({ words }) => words.some((it) => was.words.includes(it)))
     if (!is) continue
     const target = box.scrollTop + is.top - was.top
     // A shorter text would end above the bottom of the screen, and pull everything down.
