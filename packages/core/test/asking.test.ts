@@ -269,6 +269,29 @@ test('asks nothing that would do nothing, and tells the assistant why', async ()
   ])
 })
 
+test('tells the assistant times as the person sees them, and what undoes a change as it is', async () => {
+  const { client, replies, bodies, ask, allow } = await withAssistant(['Alpha'])
+  await client.call('settings.update', { timeZone: 'Asia/Tokyo' })
+  const id = (await client.call('articles.list', {})).articles[0]?.id ?? ''
+  const heard = () => bodies.at(-1).messages.at(-1).content as string
+  // It came an hour before noon in London.
+  for (const [command, input] of [
+    ['articles.list', {}],
+    ['articles.get', { id }],
+  ] satisfies Run[]) {
+    replies.push([[command, input]], 'It came at eight.')
+    await ask()
+    expect(JSON.stringify(JSON.parse(heard()))).toContain('"publishedAt":"2026-12-23 20:00"')
+  }
+
+  const saved = { ids: [id], bookmarkedAt: Date.UTC(2026, 11, 1), bookmarked: true }
+  await client.call('articles.mark', saved)
+  replies.push([['articles.mark', { ids: [id], bookmarked: false }]], 'Removed.')
+  const { chatId, questions } = await ask()
+  await allow(chatId, questions)
+  expect(JSON.parse(heard())).toEqual({ bookmarkedAt: saved.bookmarkedAt })
+})
+
 test('shows the assistant every feed of someone who has hundreds', async () => {
   let seen = ''
   const { client, replies, ask } = await withAssistant(['Alpha'], [['feeds.list', {}]], (body) => {
