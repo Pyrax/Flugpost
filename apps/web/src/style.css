@@ -67,7 +67,7 @@
     --gutter: 1.25rem;
     --bar: calc(3.8rem + var(--inset-bottom));
     /* A phone that lies on its side is low, so the names stand beside their signs there. */
-    @media (max-height: 500px) {
+    @media (max-height: 500px) and (min-width: 500px) {
       --bar: calc(2.8rem + var(--inset-bottom));
     }
   }

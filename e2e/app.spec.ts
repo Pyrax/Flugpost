@@ -305,6 +305,29 @@ test('marks a list as read with a key, also behind an article that covers it', a
   await expect(page.getByText(/marked as read/).first()).toBeVisible()
 })
 
+test('leads to the list that a key or a name says, also after a folder is gone', async ({
+  page,
+}) => {
+  await page.goto('/#/home')
+  await expect(page.locator('.home .story').first()).toBeVisible()
+  const go = async (key: string, address: string) => {
+    await page.keyboard.press('g')
+    await page.keyboard.press(key)
+    await expect(page).toHaveURL(new RegExp(`#/${address}$`))
+  }
+  await go('u', 'unread')
+  await go('h', 'home')
+  await go('a', 'all')
+  await page.locator('.tree').getByRole('link', { name: 'World' }).click()
+  await expect(page).toHaveURL(/#\/folder\//)
+  await page.locator('#main').getByRole('button', { name: 'Options for World' }).first().click()
+  await page.getByRole('menuitem', { name: 'Delete the folder' }).click()
+  await expect(page).toHaveURL(/#\/home$/)
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Unread' }).click()
+  await expect(page).toHaveURL(/#\/unread$/)
+  await expect(page.locator('.list .row').first()).toBeVisible()
+})
+
 test('stays in the settings when the AI goes away beside the assistant', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 })
   await page.goto('/#/settings/ai')

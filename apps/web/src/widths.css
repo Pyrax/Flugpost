@@ -272,7 +272,7 @@ body:has([data-kind="welcome"]) .toasts {
     min-width: 0;
     white-space: nowrap;
     color: var(--muted);
-    @media (max-height: 500px) {
+    @media (max-height: 500px) and (min-width: 500px) {
       grid-auto-flow: column;
       gap: 0.5rem;
     }
