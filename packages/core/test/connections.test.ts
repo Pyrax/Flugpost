@@ -9,11 +9,14 @@ const feed = 'https://alpha.example/feed'
 const hook = 'https://hook.example/in'
 
 /** One feed with two articles and a webhook that gets what the test chooses. */
-async function connected(sends: object, connector = 'webhook', values: object = { url: hook }) {
-  const app = await setup({
-    [feed]: rss('Alpha', [{ title: 'One' }, { title: 'Two' }]),
-    [hook]: 'ok',
-  })
+async function connected(
+  sends: object,
+  connector = 'webhook',
+  values: object = { url: hook },
+  service?: Parameters<typeof setup>[2],
+) {
+  const pages = { [feed]: rss('Alpha', [{ title: 'One' }, { title: 'Two' }]), [hook]: 'ok' }
+  const app = await setup(pages, {}, service)
   const { client, engine, requests } = app
   const none = { bookmarks: false, summaries: false, alerts: false, news: false }
   await client.call('rules.save', { kind: 'alert', name: 'Two', spec: { terms: ['Two'] } })
@@ -100,6 +103,30 @@ test('keeps what is waiting, and sends it again when asked', async () => {
     lost: 0,
   })
   expect(app.got().at(-1)).toMatchObject({ title: 'One' })
+})
+
+test('a bookmark that only reached the page of a hotel is sent again', async () => {
+  const home = 'http://home.example/in'
+  let isHotel = false
+  const app = await connected({ bookmarks: true }, 'webhook', { url: home }, (url) => {
+    if (!isHotel) return undefined
+    const page = '<!DOCTYPE html><title>Hotel | Login</title>'
+    // No network can put its page in the place of an encrypted website.
+    if (url !== home) return Promise.reject(new Error('refused'))
+    const answer = { ok: true, status: 200, text: page, headers: new Headers() }
+    return Promise.resolve({ ...answer, url: 'http://192.168.1.1/login', turnedToGet: true })
+  })
+  await app.client.call('feeds.add', { url: feed })
+  app.pass(1)
+  isHotel = true
+  await app.client.call('articles.mark', { ids: [await idOf(app, 'One')], bookmarked: true })
+  await app.work()
+  const [connection] = await app.client.call('connections.list', {})
+  expect(connection).toMatchObject({ waiting: 1, error: expect.stringContaining('sign in first') })
+  isHotel = false
+  app.pages[home] = 'ok'
+  await app.work(5)
+  expect(app.got(home).map(({ title }) => title)).toEqual(['One', 'One'])
 })
 
 test('takes a key without the signs around it that nobody sees', async () => {

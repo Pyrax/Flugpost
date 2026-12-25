@@ -117,11 +117,12 @@ export function Plugins() {
       setOpen(plugin.id)
       return true
     }
+    const isOff = plugins?.some(({ id, enabled }) => id === plugin.id && !enabled)
     toast(t('{name} installed', { name: plugin.name }), {
-      action: plugin.hooks?.page && {
-        label: t('Open'),
-        run: () => leadTo({ view: 'plugin', id: plugin.id }),
-      },
+      action:
+        plugin.hooks?.page && !isOff
+          ? { label: t('Open'), run: () => leadTo({ view: 'plugin', id: plugin.id }) }
+          : undefined,
     })
     return true
   }

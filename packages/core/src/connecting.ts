@@ -3,7 +3,7 @@ import { clouds, registrationOf, SignedOutError } from './clouds/index.ts'
 import type { CloudKind, Invitation } from './clouds/types.ts'
 import { type Context, UserError } from './context.ts'
 import type { Db } from './db.ts'
-import { exchange, keepProgress } from './exchange.ts'
+import { exchange, keepProgress, keyIn } from './exchange.ts'
 import { isUntrusted, noTrust } from './http.ts'
 import { partPush } from './phone-push.ts'
 import {
@@ -98,9 +98,7 @@ async function keyFor(
     })
   if (response.status === 403)
     throw new UserError('This code was used already or is too old. Make a new one on the server.')
-  const { key } = (response.ok ? JSON.parse(response.text) : {}) as { key?: string }
-  if (!key) throw new UserError(`The server answered with error ${response.status}.`)
-  return key
+  return keyIn(context, url, response)
 }
 
 const minute = 60_000

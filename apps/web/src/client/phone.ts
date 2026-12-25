@@ -25,7 +25,12 @@ const phone: Platform = {
       .at(-1) || address,
   files: {
     save: (name, text) => ask('save_file', { name, text }),
-    pick: (several) => ask('pick_files', { several }),
+    // Programs on Windows put an invisible sign at the start. A browser takes it away, and JSON does not allow it.
+    pick: async (several) =>
+      (await ask<{ name: string; text: string }[]>('pick_files', { several })).map((file) => ({
+        ...file,
+        text: file.text.replace(/^\ufeff/, ''),
+      })),
   },
   openLink: (address) =>
     void ask<boolean>('open_link', { address }).then((isOpen) => {

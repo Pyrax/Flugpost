@@ -2,6 +2,7 @@ import { checkArrival } from '../address.ts'
 import { basic } from '../connectors/request.ts'
 import { type Context, UserError } from '../context.ts'
 import type { HttpOptions } from '../http.ts'
+import { isWebPage } from '../online.ts'
 import { FullError, SignedOutError } from './index.ts'
 import { type SharedFolder, wholeFile } from './types.ts'
 
@@ -43,7 +44,7 @@ export function webdavFolder(
       throw new UserError('The storage has a problem at the moment. Flugpost tries again later.')
     throw new UserError(`The storage answered with error ${status}.`)
   }
-  return {
+  const storage: SharedFolder = {
     async list() {
       const answer = await ask(
         '',
@@ -70,13 +71,18 @@ export function webdavFolder(
       const answer = await ask(name, wholeFile, [404])
       return answer.ok ? answer.text : undefined
     },
-    async write(name, text) {
-      await ask(name, {
+    async write(name, text, old) {
+      const answer = await ask(name, {
         method: 'PUT',
         body: text,
         timeout: wholeFile.timeout,
         headers: { 'Content-Type': 'application/json' },
       })
+      if (answer.status !== 200 || !isWebPage(answer.text)) return
+      // Storages say 201 or 204. This page may come from the network of a hotel, and then nothing was written.
+      const now = (await storage.list()).find((file) => file.name === name)
+      if (!now || (old?.version && old.version === now.version)) throw new Error('Not written')
     },
   }
+  return storage
 }

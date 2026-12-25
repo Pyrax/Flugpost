@@ -19,6 +19,7 @@ import { sourceOfShort } from '../feed/sources.ts'
 import { type Choice, readChoice } from '../mail/choice.ts'
 import { movingMarks, type Replacing, replacingKey } from '../moving.ts'
 import { applyMutes } from '../muting.ts'
+import { isHeldUp, signInFirst } from '../online.ts'
 import { readOpml, writeOpml } from '../opml.ts'
 import { markOldRead } from '../readers.ts'
 import { type FeedRow, refreshDue, refreshFeed } from '../refresh.ts'
@@ -145,7 +146,8 @@ const find = command({
   effect: 'read',
   opens: 'url',
   input: z.object({ url: website }),
-  async run({ http }, { url }): Promise<{ feeds: FeedCandidate[] }> {
+  async run(context, { url }): Promise<{ feeds: FeedCandidate[] }> {
+    const { http } = context
     try {
       const source = sourceOfShort(url)
       if (!source && !completeUrl(url)) {
@@ -160,6 +162,9 @@ const find = command({
         )
       }
       const feeds = await (source ? findAt(source, url, http) : discover(url, http))
+      const isDoubtful = feeds.every(({ isPage }) => isPage)
+      if (isDoubtful && (await isHeldUp(context, completeUrl(url) ?? '')))
+        throw new UserError(signInFirst)
       if (feeds.length > 0) return { feeds }
       throw new UserError(nothingAt(url))
     } catch (error) {

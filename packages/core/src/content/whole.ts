@@ -110,7 +110,8 @@ export function continueTeaser(
   const { lead, text } = withoutLead(first > 0 ? whole.slice(first) : whole, known)
   const saysMore = (node: Node) => {
     const line = toText([node])
-    return showsMore(node) || countWords(line) > 4 || /[.!?…。]\W*$/u.test(line)
+    const isQuoted = typeof node === 'object' && /^(pre|blockquote)$/.test(node.tag)
+    return isQuoted || showsMore(node) || countWords(line) > 4 || /[.!?…。]\W*$/u.test(line)
   }
   // Below a picture, it can be the caption.
   const kept = above.length > 0 ? lead : lead.filter(saysMore)

@@ -33,7 +33,14 @@ async function pair() {
   const ada = await person('Ada')
   const known = new Map([[ada.key, ada]])
 
-  const net = { isOff: false, isOld: false, isClosed: false, broken: '', key: 'one' }
+  const net = {
+    isOff: false,
+    isHeldUp: false,
+    isOld: false,
+    isClosed: false,
+    broken: '',
+    key: 'one',
+  }
   let address: PushAddress | undefined
   const push: Host['push'] = {
     start: async (key) => {
@@ -68,6 +75,8 @@ async function pair() {
       text: JSON.stringify(data ?? null),
       headers: new Headers(),
     })
+    if (net.isHeldUp)
+      return Promise.resolve({ ...reply(200, null), text: '<!DOCTYPE html><title>Hotel</title>' })
     return answer().then(
       (data) => reply(200, data),
       (error) => {
@@ -239,6 +248,9 @@ test('signing up says what is wrong, and leaves nothing behind', async () => {
   net.isOld = true
   await expect(join()).rejects.toThrow('Your server is too old')
   net.isOld = false
+  net.isHeldUp = true
+  await expect(join()).rejects.toThrow('There is no Flugpost server at old.example.')
+  net.isHeldUp = false
   const endpoint = 'https://push.example/one'
   answers.set(endpoint, new UserError('This server does not open addresses on its own network.'))
   await expect(join()).rejects.toThrow('on its own network')

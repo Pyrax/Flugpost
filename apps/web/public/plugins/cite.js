@@ -17,6 +17,11 @@ const people = (author) =>
         ? { name, last: name }
         : { name, first, last }
     })
+/** MLA writes out the short ones. */
+const short = (month) =>
+  month.length < 5 ? month : `${month.slice(0, month === 'September' ? 4 : 3)}.`
+/** A headline such as "Is it over?" gets no other full stop. */
+const ended = (text) => (/[.?!…]["'”’»]?$/.test(text) ? text : `${text}.`)
 const turned = ({ first, last }) => (first ? `${last}, ${first}` : last)
 const initials = ({ first, last }) =>
   first
@@ -33,18 +38,18 @@ const mla = (author) => {
   const [first, second, ...rest] = people(author)
   if (!first) return ''
   if (rest.length > 0) return `${turned(first)}, et al. `
-  return `${turned(first)}${second ? `, and ${second.name}` : ''}. `
+  return `${ended(`${turned(first)}${second ? `, and ${second.name}` : ''}`)} `
 }
 
 const styles = {
   apa: ({ author, title, site, url, date }) =>
-    `${author ? list(people(author).map(initials), ', & ').replace(/\.$/, '') : site}. (${date.getFullYear()}, ${months[date.getMonth()]} ${date.getDate()}). ${title}. ${author ? `${site}. ` : ''}${url}`,
+    `${ended(author ? list(people(author).map(initials), ', & ') : site)} (${date.getFullYear()}, ${months[date.getMonth()]} ${date.getDate()}). ${ended(title)} ${author ? `${ended(site)} ` : ''}${url}`,
   mla: ({ author, title, site, url, date }) =>
-    `${mla(author)}“${title}.” ${site}, ${date.getDate()} ${months[date.getMonth()].slice(0, 3)}. ${date.getFullYear()}, ${url}.`,
+    `${mla(author)}“${ended(title)}” ${site}, ${date.getDate()} ${short(months[date.getMonth()])} ${date.getFullYear()}, ${url}.`,
   chicago: ({ author, title, site, url, date }) =>
-    `${mla(author)}“${title}.” ${site}, ${months[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}. ${url}.`,
+    `${mla(author)}“${ended(title)}” ${site}, ${months[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}. ${url}.`,
   din: ({ author, title, site, url, date, today }) =>
-    `${author ? `${people(author).map(turned).join('; ')}: ` : ''}${title}. In: ${site} [online], ${iso(date)} [Zugriff am: ${iso(today)}]. Verfügbar unter: ${url}`,
+    `${author ? `${people(author).map(turned).join('; ')}: ` : ''}${ended(title)} In: ${site} [online], ${iso(date)} [Zugriff am: ${iso(today)}]. Verfügbar unter: ${url}`,
 }
 const iso = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 

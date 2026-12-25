@@ -1,6 +1,6 @@
 import { SignedOutError } from './clouds/index.ts'
 import { type Context, type PushAddress, UserError } from './context.ts'
-import { askServer, type ServerPlace } from './exchange.ts'
+import { askServer, keyIn, type ServerPlace } from './exchange.ts'
 import { type Place, readPlace, readStatus } from './places.ts'
 import { readSettings, readValue, saveValue } from './settings.ts'
 import { inTurn } from './turns.ts'
@@ -84,17 +84,17 @@ async function join(context: Context): Promise<void> {
 }
 
 /** With this key, the push service knows whose messages it may pass on. */
-async function keyOf({ http }: Context, { url, token }: ServerPlace): Promise<string> {
-  const response = await http(`${url.replace(/\/+$/, '')}/api/push-key`, {
-    own: true,
-    timeout: patience,
-    headers: { Authorization: `Bearer ${token}` },
-  }).catch(() => {
-    throw new UserError(`${new URL(url).host} could not be reached.`)
-  })
-  const { key } = (response.ok ? JSON.parse(response.text) : {}) as { key?: string }
-  if (!key) throw new UserError(`The server answered with error ${response.status}.`)
-  return key
+async function keyOf(context: Context, { url, token }: ServerPlace): Promise<string> {
+  const response = await context
+    .http(`${url.replace(/\/+$/, '')}/api/push-key`, {
+      own: true,
+      timeout: patience,
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    .catch(() => {
+      throw new UserError(`${new URL(url).host} could not be reached.`)
+    })
+  return keyIn(context, url, response)
 }
 
 async function tellServer(

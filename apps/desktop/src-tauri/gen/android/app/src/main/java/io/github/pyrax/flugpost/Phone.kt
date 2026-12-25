@@ -217,7 +217,7 @@ class Phone(private val activity: Activity) : Plugin(activity) {
         val chosen = if (several == null) listOfNotNull(result.data?.data) else List(several.itemCount) { several.getItemAt(it).uri }
         chosen.map { uri ->
             if ((DocumentFile.fromSingleUri(activity, uri)?.length() ?: 0) > MOST_BYTES) error("This file is too large.")
-            val text = activity.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+            val text = activity.contentResolver.openInputStream(uri)?.use { textOf(it.readBytes()) }
             mapOf("name" to DocumentFile.fromSingleUri(activity, uri)?.name.orEmpty(), "text" to text.orEmpty())
         }
     }

@@ -32,8 +32,8 @@ export const ifShort = (url: string | null | undefined, most: number) =>
 /** Cuts to a number of bytes, because some services count those. */
 export function cutBytes(text: string, most: number): string {
   let kept = text
-  for (let size = sizeOf(kept); size > most; size = sizeOf(kept))
-    kept = whole(kept.slice(0, Math.floor((kept.length * (most - 4)) / size)))
+  for (let size = sizeOf(kept); size > most && kept; size = sizeOf(kept))
+    kept = whole(kept.slice(0, Math.max(0, Math.floor((kept.length * (most - 4)) / size))))
   return kept === text ? text : `${kept.trimEnd()}…`
 }
 export const sizeOf = (text: string) => new TextEncoder().encode(text).length
@@ -81,6 +81,13 @@ export const shortOf = (item: Item, length: number) =>
 /** What a chat shows below the linked title. Articles are short here, because everyone can open them. */
 export const bodyOf = (item: Item, length: number) =>
   item.kind === 'summary' ? cutLines(item.markdown, length) : withoutList(cut(said(item), length))
+
+/** The same for chats that know no HTML. They need no code for a < and would show it. */
+export const chatBodyOf = (item: Item, length: number) =>
+  bodyOf(
+    item.kind === 'summary' ? { ...item, markdown: item.markdown.replaceAll('&lt;', '<') } : item,
+    length,
+  )
 
 /** Cut inside a link, a summary would end in raw signs or a dead address. So it ends after a whole line. */
 const cutLines = (markdown: string, length: number) => {

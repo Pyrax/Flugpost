@@ -275,7 +275,7 @@ export const pluginCommandsOf = (registry: () => Registry) => {
             {
               ...manifest,
               source,
-              enabled: true,
+              enabled: old?.enabled ?? true,
               values: old?.values ?? {},
               installedAt: context.now(),
             },

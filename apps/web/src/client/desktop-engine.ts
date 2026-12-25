@@ -133,7 +133,10 @@ const http = httpOver(async (url, init) => {
     return await Promise.race([loadPage(invoke, url, init), hasEnded])
   } catch (problem) {
     const host = new URL(url).hostname
-    if (signal?.aborted || (await invoke<boolean>('has_address', { host }))) throw problem
+    if (signal?.aborted) throw problem
+    // In a bad network, the question for the address of a website can hang as long as the page itself.
+    const isKnown = invoke<boolean>('has_address', { host })
+    if (await Promise.race([isKnown, hasEnded])) throw problem
     throw new Error(`ENOTFOUND ${host}`)
   }
 })

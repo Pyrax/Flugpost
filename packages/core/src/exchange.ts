@@ -4,14 +4,17 @@ import { type SharedFile, type SharedFolder, wholeFile } from './clouds/types.ts
 import { webdavFolder } from './clouds/webdav.ts'
 import { type Context, UserError } from './context.ts'
 import { chunk } from './db.ts'
+import type { HttpResponse } from './http.ts'
 import { hashId, newId } from './id.ts'
 import { about, monthsOf, printOfMonth } from './months.ts'
 import { applyMutes } from './muting.ts'
+import { isHeldUp, isWebPage, signInFirst } from './online.ts'
 import { isEmpty, isLongAgo, lately, nameOf, namesOf, type Told, without } from './parts.ts'
 import {
   isResting,
   keep,
   type Place,
+  type Problem,
   type Progress,
   placeKey,
   problemOf,
@@ -64,7 +67,7 @@ export async function exchange({ place, ...round }: Round): Promise<Progress> {
     }
   } catch (error) {
     const { told, prints, seen, failed } = round.before
-    return { at, told, prints, seen, failed, ...problemOf(place, error) }
+    return { at, told, prints, seen, failed, ...(await troubleOf(round.context, place, error)) }
   }
 }
 
@@ -90,13 +93,23 @@ export type ServerPlace = Extract<Place, { kind: 'server' }>
 
 type FilePlace = Exclude<Place, { kind: 'server' }>
 
+/** In a hotel, a page of the network looks like the wrong answer of a storage or a server. */
+const troubleOf = async (context: Context, place: Place, error: unknown): Promise<Problem> =>
+  error instanceof UserError && 'url' in place && (await isHeldUp(context, place.url))
+    ? { error: signInFirst }
+    : problemOf(place, error)
+
 /** Telling everything did not work. */
-const failedNow = (
-  place: Place,
+const failedNow = async (
+  { context, place }: Pick<Round, 'context' | 'place'>,
   { failed }: Pick<Progress, 'failed'>,
   error: unknown,
   at: number,
-) => ({ at, count: (failed?.count ?? 0) + 1, problem: problemOf(place, error) }) as const
+) => ({
+  at,
+  count: (failed?.count ?? 0) + 1,
+  problem: await troubleOf(context, place, error),
+})
 
 async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
   const { context, place, before, isWanted, isAsked } = round
@@ -156,7 +169,7 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
     try {
       return { told: await tell(), isReached }
     } catch (error) {
-      failed = failedNow(place, before, error, now)
+      failed = await failedNow(round, before, error, now)
     }
   return { told, failed, isReached, ...failed?.problem }
 }
@@ -219,7 +232,7 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
     }
   } catch (error) {
     problem = error
-    if (isDue && !waits) state.failed = failedNow(place, state, error, now)
+    if (isDue && !waits) state.failed = await failedNow(round, state, error, now)
   }
   // Otherwise the next round would load what this one has sent.
   const sent = written.size > 0 ? await folder.list().catch(() => []) : []
@@ -228,7 +241,7 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   return {
     ...state,
     isReached: wasReached(state, written, problem),
-    ...(problem ? problemOf(place, problem) : waits && state.failed?.problem),
+    ...(problem ? await troubleOf(context, place, problem) : waits && state.failed?.problem),
   }
 }
 
@@ -383,17 +396,33 @@ export async function askServer(
   if (response.status === 401)
     throw new SignedOutError('The server does not accept the key of this device.')
   if (!response.ok) throw new UserError(reasonIn(response), response.status)
+  if (isWebPage(response.text)) throw new UserError(noServer(url))
   return response.text
 }
 
 /** A server says itself what is wrong, but something in between may answer with a page. */
-function reasonIn({ status, text }: { status: number; text: string }): string {
+function reasonIn({ status, text }: HttpResponse): string {
   try {
     const { error } = JSON.parse(text) as { error?: unknown }
     if (typeof error === 'string' && error) return error.slice(0, 300)
   } catch {}
   return `The server answered with error ${status}.`
 }
+
+/** The key in the answer of a server. In a hotel, a page of the network can come in its place. */
+export async function keyIn(
+  context: Context,
+  url: string,
+  { ok, status, text }: HttpResponse,
+): Promise<string> {
+  if (ok && isWebPage(text))
+    throw new UserError((await isHeldUp(context, url)) ? signInFirst : noServer(url))
+  const { key } = (ok ? JSON.parse(text) : {}) as { key?: string }
+  if (!key) throw new UserError(`The server answered with error ${status}.`)
+  return key
+}
+
+const noServer = (url: string) => `There is no Flugpost server at ${new URL(url).host}.`
 
 /** The folder where the devices meet, wherever it is. */
 async function openFolder(context: Context, place: FilePlace): Promise<SharedFolder> {

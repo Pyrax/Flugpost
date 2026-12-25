@@ -50,7 +50,7 @@ async function notionTable(
 }
 
 function notionValues(columns: NotionColumns, item: Item): Record<string, unknown> {
-  const text = (content: string) => [{ text: { content: content.slice(0, 2000) } }]
+  const text = (content: string) => [{ text: { content: cut(content, 2000) } }]
   const values: [string | undefined, unknown][] = [
     [columns.title ?? 'title', { title: text(item.title) }],
     [item.url ? columns.url : undefined, { url: item.url }],
@@ -61,7 +61,7 @@ function notionValues(columns: NotionColumns, item: Item): Record<string, unknow
     // A comma would split a tag in two there.
     [
       columns.multi_select,
-      { multi_select: item.tags.map((tag) => ({ name: tag.replace(/,/g, ' ').slice(0, 100) })) },
+      { multi_select: item.tags.map((tag) => ({ name: cut(tag.replace(/,/g, ' '), 100) })) },
     ],
     [columns.rich_text, { rich_text: text(item.outlet ?? '') }],
   ]
@@ -446,7 +446,11 @@ export const notes = inGroup({ group: 'notes', suggests: { bookmarks: true, summ
     help: 'Create an access token in Memos under Settings, Access Tokens. Older versions have it under Settings, My Account.',
     fields: [{ ...url, placeholder: 'https://memos.example.org' }, key],
     async send(context, { url = '', key }, item) {
-      const tags = item.tags.map((tag) => `#${tag.trim().replace(/[\s,]+/g, '-')}`).join(' ')
+      // Some feeds put a whole list of words into one tag.
+      const tags = cutBytes(
+        item.tags.map((tag) => `#${tag.trim().replace(/[\s,]+/g, '-')}`).join(' '),
+        2000,
+      )
       const text = `# ${escapeSigns(item.title)}\n\n${asMarkdown(item)}`
       // Every page of Memos answers with success, also to things that are sent there. It never lives below a path.
       const { origin } = new URL(at(url, ''))
