@@ -514,6 +514,11 @@ function shorten(name: string, result: unknown): string {
     })
   }
   if (name === 'articles.versions') return versionsText(result as Versions)
+  if (name === 'articles.markAllRead') {
+    // One time undoes it. Thousands of ids would not fit into an answer.
+    const { ids, at } = result as { ids: string[]; at: number }
+    return JSON.stringify({ count: ids.length, at })
+  }
   const text = JSON.stringify(
     name === 'feeds.list' ? inRows(result as FeedList) : result,
     (key, value) =>

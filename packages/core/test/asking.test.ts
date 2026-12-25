@@ -335,3 +335,41 @@ test('tells the assistant what is switched off, and that a feed was there alread
   // A long list has no room for what is not so.
   expect((await told('articles.list', {})).articles[0]).not.toHaveProperty('bookmarked')
 })
+
+test('undoes that everything was marked as read, however much it was', async () => {
+  const { client, pages, pass, replies, bodies, ask, allow } = await withAssistant(['Alpha'])
+  const items = Array.from({ length: 1200 }, (_, index) => ({ title: `News ${index}` }))
+  pages[address('Alpha')] = rss('Alpha', items)
+  pass(60)
+  await client.call('feeds.refresh', {})
+  const { articles } = await client.call('articles.list', {})
+  const [old = '', opened = '', again = ''] = articles.map(({ id }) => id)
+  const unread = async () => (await client.call('feeds.list', {})).unread
+  await client.call('articles.mark', { ids: [old], read: true })
+  const before = await unread()
+  expect(before).toBeGreaterThan(1000)
+
+  pass(1)
+  replies.push([['articles.markAllRead', {}]])
+  const first = await ask()
+  await allow(first.chatId, first.questions)
+  expect(await unread()).toBe(0)
+  const { count, at, ...rest } = JSON.parse(bodies.at(-1).messages.at(-1).content)
+  expect([count, rest]).toEqual([before, {}])
+
+  // What the person has read since then stays read.
+  pass(1)
+  await client.call('articles.track', { id: opened, seconds: 20 })
+  await client.call('articles.mark', { ids: [again], read: true })
+  replies.push([['articles.markAllRead', { undo: at }]])
+  const { chatId, questions } = await ask()
+  await allow(chatId, questions)
+  expect(await unread()).toBe(before - 2)
+  const { articles: left } = await client.call('articles.list', { ids: [old, opened, again] })
+  expect(left.map(({ read }) => read)).toEqual([true, true, true])
+
+  // A place beside it would sound as if only that was undone.
+  await expect(client.call('articles.markAllRead', { undo: at, query: 'x' })).rejects.toThrow(
+    'Send undo alone',
+  )
+})
