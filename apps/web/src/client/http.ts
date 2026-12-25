@@ -9,8 +9,12 @@ class SignedOut extends Error {}
 /** Marks made without a connection wait here and are sent when it is back. */
 const waitingKey = 'flugpost:waiting'
 const readWaiting = (): [string, unknown][] => JSON.parse(localStorage.getItem(waitingKey) ?? '[]')
-const wait = (name: string, input: unknown) =>
-  localStorage.setItem(waitingKey, JSON.stringify([...readWaiting(), [name, input]].slice(-500)))
+const wait = (name: string, input: unknown) => {
+  const all: [string, unknown][] = [...readWaiting(), [name, input]]
+  // However much someone reads on a long journey, what they wrote stays.
+  const kept = all.filter(([name], at) => name === 'articles.note' || at >= all.length - 500)
+  localStorage.setItem(waitingKey, JSON.stringify(kept))
+}
 
 /** What was marked here or on another device, and when. A list that was kept earlier does not know it. */
 type Marks = Record<string, Partial<Article> & { at: number }>
@@ -138,6 +142,12 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
     return answer
   }
 
+  /** Whoever has to sign in again finds there what they were writing, but nobody else who does it here. */
+  const mayWait = (name: string, error: unknown) =>
+    later.has(name) &&
+    (error instanceof TypeError ||
+      (error instanceof SignedOut && person === localStorage.getItem(personKey)))
+
   let isSending = false
   let failures = 0
   const sendWaiting = async () => {
@@ -180,16 +190,14 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
         void sendWaiting()
         return answer
       } catch (error) {
+        if (mayWait(name, error)) wait(name, input)
         // fetch() fails with a TypeError when there is no connection.
         if (!(error instanceof TypeError)) throw error
         if (isRead) {
           const old = await recall(key)
           if (old !== undefined) return old as never
         }
-        if (later.has(name)) {
-          wait(name, input)
-          return undefined as never
-        }
+        if (later.has(name)) return undefined as never
         throw new UserError(t('There is no connection to your server.'), 503)
       }
     },

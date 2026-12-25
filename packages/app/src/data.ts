@@ -1,4 +1,5 @@
 import type {
+  Article,
   ArticleRow,
   Client,
   CommandName,
@@ -310,11 +311,15 @@ const loadedRows = (): ArticleRow[] => [
 /** Puts other rows in the place of the loaded ones, wherever they are. */
 function changeRows(change: <Row extends ArticleRow>(row: Row) => Row): void {
   const update = <Data>(queryKey: QueryKey, changed: (data: Data) => Data) => {
-    // It is as old as before. Otherwise a list that is opened now would not be loaded again.
-    for (const { queryKey: key, state } of queries.getQueryCache().findAll({ queryKey }))
+    // It is as old as before. Otherwise a list that is opened now would not be loaded again, and an article that has
+    // changed on another device would stay as it was here.
+    for (const { queryKey: key, state } of queries.getQueryCache().findAll({ queryKey })) {
       queries.setQueryData<Data>(key, (data) => data && changed(data), {
         updatedAt: state.dataUpdatedAt,
       })
+      if (state.isInvalidated)
+        void queries.invalidateQueries({ queryKey: key, exact: true, refetchType: 'none' })
+    }
   }
   const inside = <Part extends { articles: ArticleRow[] }>(part: Part): Part => ({
     ...part,
@@ -330,7 +335,7 @@ function changeRows(change: <Row extends ArticleRow>(row: Row) => Row): void {
 }
 
 /** Changes rows in every loaded list at once, before the engine has answered. */
-export function patchArticles(ids: string[], patch: Partial<ArticleRow>): void {
+export function patchArticles(ids: string[], patch: Partial<Article>): void {
   const changed = new Set(ids)
   changeRows((row) => (changed.has(row.id) ? { ...row, ...patch } : row))
 }

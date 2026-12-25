@@ -267,6 +267,15 @@ test('the lists follow another device in what it chose, and not in what it read'
   stop()
 })
 
+test('an article that changed elsewhere is loaded again, also when another one was marked since', async () => {
+  const get = (id: string) => ['articles.get', { id }]
+  for (const id of ['one', 'two']) queries.setQueryData(get(id), { id, noteText: '' })
+  await queries.invalidateQueries({ queryKey: get('one') })
+  patchArticles(['two'], { read: true })
+  expect(queries.getQueryState(get('one'))?.isInvalidated).toBe(true)
+  expect(queries.getQueryState(get('two'))?.isInvalidated).toBe(false)
+})
+
 test('the newest summary is there from the start, and stays until there is another one', async () => {
   const db = openNodeDb(':memory:')
   const { client } = await visited(db)

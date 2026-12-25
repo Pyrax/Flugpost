@@ -456,12 +456,12 @@ async function changeOf(
   return { change, isStart: isStart === 1 && change.isTranslation }
 }
 
-/** Returns since when it is a bookmark. */
+/** Returns the note, and since when it is a bookmark. */
 export async function assertKnown({ db, userId }: Pick<Context, 'db' | 'userId'>, id = '') {
-  const known = await first<{ bookmarkedAt: number | null }>(
+  const known = await first<{ bookmarkedAt: number | null; note: string | null }>(
     db,
-    `SELECT (SELECT bookmarked_at FROM marks WHERE user_id = ? AND article_id = a.id) AS bookmarkedAt
-      FROM articles a WHERE a.id = ? AND ${isReachable}`,
+    `SELECT m.bookmarked_at AS bookmarkedAt, m.note FROM articles a
+      LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id WHERE a.id = ? AND ${isReachable}`,
     [userId, id, userId, userId],
   )
   if (!known) throw new UserError('This article is no longer available.', 404)

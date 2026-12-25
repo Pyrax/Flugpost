@@ -1286,3 +1286,31 @@ test('Home has the newest summary, and knows whether it was read', async () => {
   await write('next', 'day', 24)
   expect(await teaser()).toMatchObject({ id: 'next', read: false })
 })
+
+test('a note that another device has changed meanwhile keeps what both wrote', async () => {
+  const { client } = await setup(pages())
+  await client.call('feeds.add', { url: alpha })
+  const { articles } = await client.call('articles.list', {})
+  const id = articles[0]?.id as string
+  /** What is saved when someone wrote `text` on `before`, and the note is `now` by then. */
+  const saved = async (now: string, before: string, text: string) => {
+    await client.call('articles.note', { id, text: now })
+    const answer = await client.call('articles.note', { id, text, before })
+    const { note, noteText } = await client.call('articles.get', { id })
+    expect([answer, note]).toEqual([{ text: noteText }, noteText !== ''])
+    return noteText
+  }
+  expect(await saved('Milk', 'Milk', 'Eggs')).toBe('Eggs')
+  expect(await saved('Milk', '', 'Eggs')).toBe('Milk\n\nEggs')
+  expect(await saved('Milk\n\nEggs', '', 'Eggs')).toBe('Milk\n\nEggs')
+  expect(await saved('Milk and eggs', '', 'eggs')).toBe('Milk and eggs\n\neggs')
+  expect(await saved('Milk, eggs', 'Milk', 'Oat milk')).toBe('Oat milk, eggs')
+  expect(await saved('Eggs\n\nMilk', 'Milk', 'Milk and tea')).toBe('Eggs\n\nMilk and tea')
+  expect(await saved('Oat milk', 'milk', 'milk\nEggs')).toBe('Oat milk\n\nEggs')
+  expect(await saved('Oat milk', 'Milk', 'Eggs')).toBe('Oat milk\n\nEggs')
+  // Whoever removes a note only means what they have seen of it.
+  expect(await saved('Milk', 'Milk', '')).toBe('')
+  expect(await saved('Milk\n\nEggs', 'Milk', '')).toBe('Eggs')
+  expect(await saved('Oat milk', 'Milk', '')).toBe('Oat milk')
+  expect(await saved('', 'Milk', 'Milk\nEggs')).toBe('Milk\nEggs')
+})
