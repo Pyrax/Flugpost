@@ -49,14 +49,15 @@
 .reader-tools .button {
   font-weight: 500;
 }
-/* The keys j and k move here again and again, so its focus is a thin edge and no frame. It lies above the photo. */
+/* The keys j and k move here again and again, so its focus is a thin edge and no frame. It lies above the
+   photo, and it is ::after because the page of Night Market is drawn with ::before. */
 .reader:focus-visible {
   outline: none;
 }
 [data-keys] .article:has(> .reader:focus-visible) {
   position: relative;
 }
-[data-keys] .article:has(> .reader:focus-visible)::before {
+[data-keys] .article:has(> .reader:focus-visible)::after {
   content: "";
   position: absolute;
   z-index: 3;
