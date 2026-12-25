@@ -663,6 +663,10 @@ test('begins a teaser with the first words of the article, also when they look l
   const part = (html: string) => `<table>\n<tbody><tr>\n<td>${html}</td></tr></tbody></table>`
   const parts = part('<h1>The week</h1>') + part('<p>The council voted.</p>')
   expect(read(`${parts}<p>Settings</p>`)).toBe('The week. The council voted. Settings')
+  // Blogs from Google have such a table for each photo and its caption.
+  const photo =
+    '<table><tr><td><img src="https://a.example/1.jpg"></td></tr><tr><td>City archive</td></tr></table>'
+  expect(read(`${photo}<p>The council voted.</p>`)).toBe('The council voted.')
 })
 
 test('keeps numbers in tables that do not count the lines of code', () => {

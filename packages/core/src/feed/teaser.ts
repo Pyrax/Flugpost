@@ -36,15 +36,21 @@ const clean = (nodes: Node[]) => {
 const aside = new Set<string>(['h2', 'h3', 'h4', 'pre', 'figure', 'table'])
 
 /** The first sentences of an article, for lists. Headings, code, tables and what is below a photo tell little on their own. */
-export const teaserFrom = (nodes: Node[]): string =>
-  clean(nodes.filter((node) => typeof node === 'string' || !aside.has(node.tag) || isPage(node))) ||
-  clean(nodes)
+export const teaserFrom = (nodes: Node[]): string => {
+  const parts = nodes.filter(isPart)
+  const words = nodes.filter((node) => typeof node === 'string' || !aside.has(node.tag))
+  const isLetter = parts.length > 0 && toText(parts).length > toText(words).length
+  const tells = (node: Node) =>
+    typeof node === 'string' || !aside.has(node.tag) || isPage(node) || (isLetter && isPart(node))
+  return clean(nodes.filter(tells)) || clean(nodes)
+}
 
-/** Newsletters and old websites hold all of their text in one large table, or each part of it in a small one. */
+/** Old websites and many newsletters hold all of their text in one large table. */
 const isPage = (node: Node) =>
-  typeof node === 'object' &&
-  node.tag === 'table' &&
-  (toText([node]).length > 1000 || node.children.every(isOneCell))
+  typeof node === 'object' && node.tag === 'table' && toText([node]).length > 1000
+/** Other newsletters have a small table for each part of it. Among more text, it is a photo with its caption or a hint. */
+const isPart = (node: Node) =>
+  typeof node === 'object' && node.tag === 'table' && node.children.every(isOneCell)
 const isOneCell = (row: Node) =>
   typeof row === 'string' ? !row.trim() : row.children.filter(isElement).length === 1
 const isElement = (node: Node) => typeof node === 'object'
