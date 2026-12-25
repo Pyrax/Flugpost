@@ -202,8 +202,13 @@ export const isPrivate = (key: string) =>
  */
 export const addedTime = (addedAt: number) => Math.floor((4e12 - addedAt) / 10)
 
-/** For so long, devices tell each other what was read, and the summaries. An export has all of both. */
+/** For so long, devices tell each other what was read. An export has all of it. */
 export const sentDays = 120
+/** From when on the summaries travel every day. Those of the months before are in the files of months.ts. */
+export function summariesSince(time: number): number {
+  const date = new Date(time - sentDays * 86_400_000)
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth())
+}
 /** How long a device can be away and still learns what was removed in the meantime. */
 export const traceDays = 730
 
@@ -295,6 +300,34 @@ export async function readBookmarks(
   }))
 }
 
+export async function readSummaries(
+  db: Db,
+  userId: string,
+  condition: string,
+  params: number[],
+): Promise<Snapshot['summaries']> {
+  const rows = await db.all<Row>(
+    // One that also tells of emails stays with them.
+    `SELECT * FROM summaries WHERE user_id = ? AND kind <> 'visit' AND ${condition} AND sources NOT LIKE '%"id":"mail-%' ORDER BY created_at, id`,
+    [userId, ...params],
+  )
+  return rows.map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    topic: row.topic,
+    title: row.title,
+    content: row.content,
+    sources: JSON.parse(row.sources),
+    model: row.model,
+    prompt: row.prompt,
+    articles: row.articles,
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+    createdAt: row.created_at,
+    deleted: row.deleted === 1,
+  }))
+}
+
 function readAll(db: Db, userId: string, now: number, span: Span, idOf: (id: string) => string) {
   const isRecent = 'since' in span
   // Whole days, so that an old entry that drops out does not send everything again every few minutes.
@@ -343,11 +376,10 @@ function readAll(db: Db, userId: string, now: number, span: Span, idOf: (id: str
       `SELECT * FROM ai_texts WHERE user_id = ? AND ${isNoMail('article_id')} AND created_at > ? AND NOT ${isLeftAlone} ORDER BY created_at DESC LIMIT 1500`,
       [userId, Math.max(today - 14 * 86_400_000, keptSince)],
     ),
-    db.all<Row>(
-      // One that also tells of emails stays with them.
-      `SELECT * FROM summaries WHERE user_id = ? AND kind <> 'visit' AND (created_at > ? OR (deleted = 1 AND created_at > ?)) AND sources NOT LIKE '%"id":"mail-%'`,
-      [userId, since, keptSince],
-    ),
+    readSummaries(db, userId, '(created_at > ? OR (deleted = 1 AND created_at > ?))', [
+      isRecent ? since : Math.min(since, summariesSince(now)),
+      keptSince,
+    ]),
     isRecent ? changedVersions(db, userId, span.since) : sentVersions(db, userId, today),
   ])
 }
@@ -424,20 +456,6 @@ export async function takeSnapshot(
       contentIsStart: row.content_is_start === 1,
       createdAt: row.created_at,
     })),
-    summaries: summaries.map((row) => ({
-      id: row.id,
-      kind: row.kind,
-      topic: row.topic,
-      title: row.title,
-      content: row.content,
-      sources: JSON.parse(row.sources),
-      model: row.model,
-      prompt: row.prompt,
-      articles: row.articles,
-      startsAt: row.starts_at,
-      endsAt: row.ends_at,
-      createdAt: row.created_at,
-      deleted: row.deleted === 1,
-    })),
+    summaries,
   }
 }

@@ -7,7 +7,7 @@ import type { Http } from '../src/index.ts'
 import type { Snapshot } from '../src/snapshot.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
 import { createWebdav } from './services.ts'
-import { rss, setup } from './setup.ts'
+import { rss, setup, start } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
 const pages = {
@@ -40,6 +40,13 @@ const sizes = (snapshot: Snapshot) =>
     ),
   )
 
+const place = {
+  kind: 'webdav',
+  user: 'ada',
+  password: 'app password',
+  url: 'https://cloud.example/dav',
+} as const
+
 /** Two devices that meet in a storage and have everything of each other. `refuses` looks at what is sent there. */
 async function inStorage(refuses = (_: string): boolean => false) {
   const storage = createWebdav()
@@ -47,12 +54,6 @@ async function inStorage(refuses = (_: string): boolean => false) {
     options?.method === 'PUT' && refuses(options.body ?? '')
       ? Promise.resolve({ ok: false, status: 507, url, text: '', headers: new Headers() })
       : storage.http(url, options)
-  const place = {
-    kind: 'webdav',
-    user: 'ada',
-    password: 'app password',
-    url: 'https://cloud.example/dav',
-  } as const
   const device = () => setup({ ...pages }, { kind: 'phone' }, http)
   const [laptop, phone] = [await device(), await device()]
   await laptop.client.call('feeds.add', { url: feed })
@@ -295,6 +296,34 @@ test('a bookmark is not sent back because an AI wrote about it', async () => {
   expect((await phone.client.call('articles.get', { id })).title).toBe('Zwei')
 })
 
+test('old summaries leave the large file, and a new device still gets them', async () => {
+  const { laptop, phone, device, place, pass, written } = await inStorage()
+  const { id } = await laptop.client.call('summaries.create', { period: 'day' })
+  const summaries = async () =>
+    (await written(laptop)).map(({ name, has }) => [name, has.summaries ?? 0])
+  pass(day)
+  expect(await summaries()).toEqual([['flugpost large', 1]])
+  pass(200 * day)
+  expect(await summaries()).toEqual([
+    ['flugpost large', 0],
+    ['flugpost b202612', 1],
+  ])
+  pass(day)
+  expect(await summaries()).toEqual([])
+  const tablet = await device()
+  tablet.pass(202 * day)
+  await tablet.client.call('sync.connect', place)
+  expect(await tablet.client.call('summaries.list', {})).toMatchObject([{ id }])
+
+  // Whoever deletes it does not get it back from there.
+  await sync(phone)
+  await laptop.client.call('summaries.remove', { id })
+  pass(day)
+  expect(await summaries()).toContainEqual(['flugpost b202612', 0])
+  for (const one of [phone, laptop, phone]) await sync(one)
+  expect(await phone.client.call('summaries.list', {})).toEqual([])
+})
+
 test('a device that has just joined reads no text of a bookmark that it already told', async () => {
   const { laptop, device, place, pass } = await inStorage()
   await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Two')], bookmarked: true })
@@ -326,6 +355,69 @@ test('the file of a month that arrived without an answer is not sent again', asy
   await laptop.client.call('sync.now', {})
   storage.losesAnswer = false
   expect((await written(laptop)).map(({ name }) => name)).toEqual(['flugpost large'])
+})
+
+/** A storage in which a laptop keeps bookmarks from twelve months, and a phone whose connection or app may end. */
+async function withMonths() {
+  const storage = createWebdav()
+  const titles = Array.from({ length: 12 }, (_, month) => `From month ${month}`)
+  const items = titles.map((title, month) => ({ title, age: 1 + month * 31 * 24 }))
+  const laptop = await setup({ [feed]: rss('Alpha', items) }, { kind: 'phone' }, storage.http)
+  await laptop.client.call('feeds.add', { url: feed })
+  for (const title of titles)
+    await laptop.client.call('articles.mark', {
+      ids: [await idOf(laptop, title)],
+      bookmarked: true,
+    })
+  const file = join(mkdtempSync(join(tmpdir(), 'flugpost-')), 'data.db')
+  /** How many more requests are answered, and what happens to the others. */
+  const network = {
+    left: Number.POSITIVE_INFINITY,
+    end: (): Promise<never> => new Promise(() => {}),
+  }
+  const phone = () =>
+    setup(
+      { [feed]: rss('Alpha', []) },
+      { kind: 'phone' },
+      (url, options) => (network.left-- > 0 ? storage.http(url, options) : network.end()),
+      openNodeDb(file),
+    )
+  return { storage, laptop, phone, network, titles }
+}
+
+test('what has arrived stays when the app ends in the middle of a round', async () => {
+  const { storage, laptop, phone, network, titles } = await withMonths()
+  await (await phone()).client.call('sync.connect', place)
+  await laptop.client.call('sync.connect', place)
+  const before = storage.log.length
+  for (let opened = 1; opened <= 3; opened++) {
+    const { client, engine, pass } = await phone()
+    pass(opened * 5)
+    const isClosed = new Promise<never>((_, close) => {
+      network.end = () => {
+        close(new Error('closed'))
+        return new Promise(() => {})
+      }
+    })
+    network.left = 7
+    await Promise.race([client.call('sync.now', {}), isClosed]).catch(() => {})
+    // What each file repeats is only noted once, or it would soon be more than Cloudflare takes for one value.
+    const [row] = await engine.system.db.all<{ names: string }>(
+      "SELECT value ->> '$.told.names' AS names FROM settings WHERE key = 'device:sync'",
+    )
+    const names: string[] = JSON.parse(row?.names ?? '[]')
+    expect(names).toEqual([...new Set(names)])
+  }
+  network.left = Number.POSITIVE_INFINITY
+  const last = await phone()
+  expect((await bookmarks(last)).toSorted()).toEqual(titles.toSorted())
+  const months = storage.log.slice(before).filter((line) => /^GET .*b\d{6}\.json$/.test(line))
+  // Only the one at which the app ended is asked for again.
+  expect(months.length).toBeLessThanOrEqual(titles.length + 2)
+  // They are in the storage, so the phone does not tell of them as well.
+  last.pass(20)
+  await sync(last)
+  expect([...storage.files.keys()].filter((name) => name.endsWith('new.json'))).toEqual([])
 })
 
 test('a bookmark that was removed and saved again comes back on a device that has deleted its article', async () => {
@@ -451,6 +543,31 @@ test('what two devices change at the same time stays in the files', async () => 
   expect(marks.some(([article, isRead, at]) => article === id && isRead && at)).toBe(true)
 })
 
+test('a new storage counts when the connection breaks on the way, and the next round goes on from there', async () => {
+  const { storage, laptop, phone, network, titles } = await withMonths()
+  await laptop.client.call('sync.connect', place)
+  network.end = () => Promise.reject(new TypeError('fetch failed'))
+  const { client, pass } = await phone()
+  // Nothing says yet that this is the right place.
+  network.left = 1
+  await expect(client.call('sync.connect', place)).rejects.toThrow('could not be reached')
+  expect((await client.call('sync.state', {})).kind).toBeUndefined()
+  network.left = 9
+  expect((await client.call('sync.connect', place)).error).toContain('could not be reached')
+  network.left = Number.POSITIVE_INFINITY
+  const before = storage.log.length
+  pass(5)
+  expect((await client.call('sync.now', {})).error).toBeUndefined()
+  // The laptop has 13 files, and 8 of them had arrived.
+  expect(storage.log.slice(before).filter((line) => line.startsWith('GET'))).toHaveLength(5)
+  expect((await client.call('data.export', {})).bookmarks).toHaveLength(titles.length)
+
+  // A place that only shows its files is of no use.
+  const other = await setup({}, { kind: 'phone' }, storage.http)
+  storage.trouble = { status: 403, text: '', method: 'PUT' }
+  await expect(other.client.call('sync.connect', place)).rejects.toThrow('may not write')
+})
+
 /** A server and devices that sync with it. `older` is one that only knows how to answer with everything. */
 async function withServer(older = false, serverPages = pages) {
   const server = await setup(serverPages)
@@ -458,9 +575,9 @@ async function withServer(older = false, serverPages = pages) {
   /** What happens on a device while it waits for an answer. */
   const meanwhile: (() => Promise<unknown>)[] = []
   const service: Http = async (url, { body = '' } = {}) => {
-    const { data, seen, kept } = JSON.parse(body)
-    const input = older ? { data } : { data, seen, kept }
-    const answer = await server.client.call('sync.exchange', input)
+    const input = JSON.parse(body)
+    const { data, seen } = input
+    const answer = await server.client.call('sync.exchange', older ? { data } : input)
     requests.push({ data, seen, answer })
     await meanwhile.pop()?.()
     return { ok: true, status: 200, url, text: JSON.stringify(answer), headers: new Headers() }
@@ -489,7 +606,7 @@ async function withServer(older = false, serverPages = pages) {
   const pass = (minutes: number) => {
     for (const one of [server, laptop, phone]) one.pass(minutes)
   }
-  return { server, laptop, phone, pass, traffic, meanwhile, requests }
+  return { server, laptop, phone, pass, traffic, meanwhile, requests, service }
 }
 
 test('exchanges only what changed with a server', async () => {
@@ -613,6 +730,59 @@ test('a whole text takes the place of a teaser on the server, but not where othe
   expect(await sent()).toEqual([])
 })
 
+test('devices get more texts than one answer holds, and none of them twice', async () => {
+  const { server, laptop, pass, requests, service, meanwhile } = await withServer()
+  const { db } = server.engine.system
+  const count = async ({ client }: Device) =>
+    (await client.call('data.export', {})).bookmarks.length
+  /** The bookmarks that went in either direction since the last time. */
+  const texts = () =>
+    requests.splice(0).flatMap(({ data, answer }) => [...data.bookmarks, ...answer.bookmarks])
+  const { feeds } = await server.client.call('feeds.list', {})
+  const saved = Array.from({ length: 60 }, (_, index) => `saved-${index}`)
+  await db.run(
+    `INSERT INTO articles (id, feed_id, guid, title, excerpt, content, words, published_at, fetched_at, story_id)
+      SELECT value, ?, value, value, '', ?, 9000, ?, ?, value FROM json_each(?)`,
+    [feeds[0]?.id as string, 'harbour '.repeat(5000), start, start, JSON.stringify(saved)],
+  )
+  await db.run(
+    "INSERT INTO articles_fts (rowid, title, excerpt, content) SELECT n, title, '', '' FROM articles WHERE id LIKE 'saved-%'",
+  )
+  await server.client.call('articles.mark', { ids: saved, bookmarked: true })
+  // For a device that was there before, it is news.
+  pass(5)
+  const isLost = () => Promise.reject(new TypeError('fetch failed'))
+  texts()
+  meanwhile.push(isLost, async () => {})
+  expect((await laptop.client.call('sync.now', {})).error).toContain('could not be reached')
+  expect(texts()).toHaveLength(60)
+  // The second answer got lost, and only that one is needed again.
+  await sync(laptop)
+  expect(texts()).toHaveLength(10)
+  expect(await count(laptop)).toBe(60)
+
+  let left = 1
+  const phone = await setup({ ...pages }, { kind: 'phone' }, (url, options) => {
+    if (!url.startsWith('https://news.example/')) return undefined
+    return left-- > 0 ? service(url, options) : Promise.reject(new TypeError('fetch failed'))
+  })
+  const token = 'the key of this device'
+  const place = { kind: 'server', url: 'https://news.example', token } as const
+  // The connection breaks after the first answer. What was in it stays, and so does the place.
+  expect((await phone.client.call('sync.connect', place)).error).toContain('could not be reached')
+  expect(await count(phone)).toBe(50)
+  left = Number.POSITIVE_INFINITY
+  phone.pass(20)
+  texts()
+  for (let round = 0; round < 3; round++) {
+    await sync(phone)
+    pass(day)
+    phone.pass(day)
+  }
+  expect(await count(phone)).toBe(60)
+  expect(texts()).toHaveLength(10)
+})
+
 test('a server that lost something gets it back within a day', async () => {
   const { server, laptop, pass } = await withServer()
   pass(5)
@@ -731,19 +901,27 @@ test('a server that went back to a backup gets a bookmark again', async () => {
 })
 
 test('finishes a bookmark that is not in the search index because the app was closed', async () => {
-  const { laptop, phone, pass } = await withServer()
+  const { server, laptop, phone, pass } = await withServer()
   await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Two')], bookmarked: true })
   for (const one of [laptop, phone]) await sync(one)
   const { db } = phone.engine.system
-  await db.run(
-    "DELETE FROM articles_fts WHERE rowid = (SELECT n FROM articles WHERE title = 'Two')",
-  )
+  const missIt = () =>
+    db.run("DELETE FROM articles_fts WHERE rowid = (SELECT n FROM articles WHERE title = 'Two')")
+  await missIt()
   const found = async () =>
     (await phone.client.call('articles.list', { query: 'Two' })).articles.length
   expect(await found()).toBe(0)
   pass(day)
   await sync(phone)
   expect(await found()).toBe(1)
+
+  // It is still the only one that can give it to a server that lost it.
+  await missIt()
+  await server.engine.system.db.run('DELETE FROM marks')
+  await server.engine.system.db.run("DELETE FROM articles WHERE title = 'Two'")
+  pass(5 * day)
+  await sync(phone)
+  expect(await bookmarks(server)).toEqual(['Two'])
 })
 
 test('a backup that is restored during a round reaches the others with the next one', async () => {
