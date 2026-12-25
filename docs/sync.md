@@ -9,7 +9,7 @@ Your devices stay the same without a server of ours. Choose a place that all of 
 | OneDrive                                 | Works like Google Drive. The files are in `Apps/Flugpost`.                                                                                                         |
 | Nextcloud, pCloud, MagentaCLOUD and more | Every storage with WebDAV works, also a hard drive at home. For the known ones, a name and a password are enough. Nextcloud also needs the address of its website. |
 | A folder                                 | Only in the desktop app. Another program carries the folder to your other computers, such as Syncthing.                                                            |
-| A Flugpost server                        | [Your own](self-hosting.md), also used in the browser.                                                                                                             |
+| A Flugpost server                        | [Your own](self-hosting.md), also used in the browser. There, **Connect a phone** shows a code for the camera and an address to paste.                             |
 
 ## What is synced
 

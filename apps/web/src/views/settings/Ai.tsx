@@ -299,7 +299,8 @@ function PickModel({
                   onChange={(event) => choice.type(event.target.value)}
                   onKeyDown={(event) => {
                     const [first] = choice.rows.filter(Boolean)
-                    if (event.key !== 'Enter' || !isUnknown || !first) return
+                    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+                    if (!isUnknown || !first) return
                     // It was typed to find one, and is no model itself.
                     event.preventDefault()
                     choice.setModel(first)

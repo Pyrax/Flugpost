@@ -102,25 +102,25 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'markdown',
     'Markdown and Obsidian',
-    `a folder, such as one in an Obsidian vault, in which bookmarks, notes and summaries become files.${kind === 'server' ? ' It can be on this computer (only in Chrome or Edge with HTTPS, and while Flugpost is open there) or on the server, if the administrator allows it.' : ''} With **Name of your vault**, articles get **Open in Obsidian**.`,
+    `a folder, such as one in an Obsidian vault, in which bookmarks, notes and summaries become files.${kind === 'server' ? ' It can be on this computer (only in Chrome or Edge with HTTPS, while Flugpost is open there; after a restart it needs **Allow** again) or on the server, if the administrator allows it.' : ''} With **Name of your vault**, articles get **Open in Obsidian**.`,
   ],
   kind === 'server'
     ? [
         'sync',
         'Devices and account',
-        '**Connect a phone**, **Create a key** for apps, scripts and MCP (it is shown only once), sync with a cloud storage, signed-in devices and the password.',
+        '**Connect a phone**, **Create a key** for apps, scripts and MCP (shown only once), sync with a cloud storage, signed-in devices and the password.',
       ]
     : [
         'sync',
         'Sync',
-        `with Nextcloud or another storage with WebDAV, ${kind === 'desktop' ? 'a folder, ' : ''}a Flugpost server, or Google Drive, Dropbox and OneDrive if this build has them.`,
+        `with Nextcloud or another WebDAV storage, ${kind === 'desktop' ? 'a folder, ' : ''}Google Drive, Dropbox and OneDrive if this build has them, or a Flugpost server (**Connect a phone** there shows an address to paste).`,
       ],
   ...(kind === 'server' && role === 'owner'
     ? [
         [
           'people',
           'People and groups',
-          '**Invite someone** and, behind the three dots of a person, **New link to set a password**. Both make a link that works once and that the administrator passes on. Also groups that get feeds. Only administrators, such as this person, see this page.',
+          '**Invite someone** and, behind the three dots of a person, **New link to set a password**. Both make a link that works once, to pass on. Also groups that get feeds. Only administrators, such as this person, see this page.',
         ] satisfies Page,
       ]
     : []),

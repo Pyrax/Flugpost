@@ -1,5 +1,5 @@
 import { chatPanel, closeChat, openChat } from '@flugpost/app/chat'
-import { knownArticle, queries, queryOf, useClient } from '@flugpost/app/data'
+import { knownArticle, messageOf, queries, queryOf, useClient } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { canListen, pause, speech } from '@flugpost/app/speech'
 import { rememberUndo, toast, undoLast } from '@flugpost/app/toast'
@@ -185,11 +185,16 @@ export function useShortcuts(help: () => void) {
   const textSize = useTextSize()
   /** The open article, or the one that has the focus in a list. */
   const here = () => route.article ?? focused()
-  const article = async () => {
+  const whole = async () => {
     const id = here()
     if (!id) return undefined
-    return queries.fetchQuery(queryOf(client, 'articles.get', { id }))
+    return queries.fetchQuery(queryOf(client, 'articles.get', { id })).catch((error) => {
+      toast(messageOf(error), { tone: 'error' })
+      return undefined
+    })
   }
+  /** For most keys, what its list knows is enough, and that is here without a connection too. */
+  const article = async () => knownArticle(here() ?? '') ?? whole()
   /** Pages without a list have no next article. */
   const openNext = (step: 1 | -1) => {
     if (route.article || route.view === 'home' || isList(route.view)) openNeighbor(step)
@@ -254,7 +259,7 @@ export function useShortcuts(help: () => void) {
       const reading = speech.get()
       if (reading && (!route.article || reading.place.article === route.article))
         return pause(!reading.isPaused)
-      const now = await article()
+      const now = await whole()
       if (!now || !canListen()) return
       const { readAloud } = await import('@flugpost/app/article')
       void readAloud(client, now)

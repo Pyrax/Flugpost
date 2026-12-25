@@ -44,6 +44,18 @@ function renewed(answer: string, keptAt: number): unknown {
 /** Who is signed in on this browser, for all its windows. */
 export const personKey = 'flugpost:person'
 
+/**
+ * What was kept for one person, such as marks that still wait for the server, is not for the next one. Says whether
+ * there was someone else before.
+ */
+export async function meet(name: string, isNew = false): Promise<boolean> {
+  const before = localStorage.getItem(personKey)
+  const isOther = before !== name
+  if (isOther && (before || isNew)) await forgetPerson()
+  localStorage.setItem(personKey, name)
+  return isOther && Boolean(before)
+}
+
 /** Hears from the server, through one connection for all tabs where the browser can share it. */
 function listen(base: string, tell: (news: News) => void): () => void {
   // Hardly anyone has six tabs of it on a phone, so there each one keeps its own.
@@ -97,11 +109,17 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
     onSignedOut()
   }
 
+  /** Whom this window is for. The server takes nothing from it any more once someone else has signed in beside it. */
+  let person: string | null = null
   const post = async (name: string, input: unknown) => {
     const body = JSON.stringify(input ?? {})
+    person ??= localStorage.getItem(personKey)
     const response = await fetch(`${base}/call/${name}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(person && { 'X-Flugpost-Person': encodeURIComponent(person) }),
+      },
       body,
       // What someone was writing when they closed the page. Browsers allow only little of it.
       keepalive: globalThis.document?.hidden && body.length < 60_000,
@@ -248,9 +266,10 @@ const forgetReading = async () => {
 
 /** Leaves nothing of the person who was signed in on this browser: answers, waiting marks, their folder and push. */
 export const forgetPerson = async () => {
+  await Promise.allSettled([forgetReading(), forgetFolder(), forgetPush()])
+  // Last, because another window may still have added a mark in the meantime.
   localStorage.removeItem(waitingKey)
   localStorage.removeItem('flugpost:started')
-  await Promise.allSettled([forgetReading(), forgetFolder(), forgetPush()])
 }
 
 async function forgetPush() {

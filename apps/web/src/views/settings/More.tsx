@@ -3,10 +3,9 @@ import { readExport, useImport } from '@flugpost/app/feeds'
 import { t } from '@flugpost/app/language'
 import { about, useSettings } from '@flugpost/app/settings'
 import { canListen } from '@flugpost/app/speech'
-import { during, toast } from '@flugpost/app/toast'
 import { FolderOpen, X } from 'lucide-react'
 import { type ReactNode, useEffect, useRef } from 'react'
-import { saveToBrowserFolder, useBrowserFolder } from '../../app/folder.ts'
+import { allowFolder, fillFolder, useBrowserFolder } from '../../app/folder.ts'
 import { askToNotify, useNoticeState } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
 import {
@@ -82,7 +81,8 @@ function Words({
           placeholder={placeholder}
           {...field}
           onKeyDown={(event) => {
-            if (event.key !== 'Enter' && event.key !== ',') return
+            if ((event.key !== 'Enter' && event.key !== ',') || event.nativeEvent.isComposing)
+              return
             event.preventDefault()
             // The keyboard stays open for the next one.
             field.onBlur()
@@ -265,7 +265,7 @@ export function MarkdownSettings() {
 /** Browsers with folder access can write into a vault on this computer although the server is elsewhere. */
 function BrowserFolder() {
   const client = useClient()
-  const { name, supported, choose, forget } = useBrowserFolder()
+  const { name, problem, supported, choose, forget } = useBrowserFolder()
   if (!supported) return null
   return (
     <ChosenFolder
@@ -275,11 +275,11 @@ function BrowserFolder() {
           ? t('{name}. New files are written while Flugpost is open here.', { name })
           : t('This browser can write the files into a folder you choose.')
       }
+      problem={problem?.text}
       isChosen={Boolean(name)}
+      onAllow={problem?.canAllow ? () => void allowFolder(client) : undefined}
       onChoose={async () => {
-        if (!(await choose())) return
-        const count = await during(t('Saving the files'), saveToBrowserFolder(client))
-        toast(t('{n} files saved', { n: count }))
+        if (await choose()) await fillFolder(client)
       }}
       onStop={() => void forget()}
     />
@@ -292,6 +292,7 @@ const ChosenFolder = ({
   hint,
   problem,
   isChosen,
+  onAllow,
   onChoose,
   onStop,
 }: {
@@ -299,6 +300,8 @@ const ChosenFolder = ({
   hint: string
   problem?: string
   isChosen: boolean
+  /** The way out of the problem, where there is one. */
+  onAllow?: () => void
   onChoose: () => Promise<void>
   onStop: () => void
 }) => (
@@ -308,6 +311,11 @@ const ChosenFolder = ({
       <div className={cx('hint', problem && '!text-alert')}>{problem ?? hint}</div>
     </div>
     <span className="flex gap-2">
+      {onAllow && (
+        <Button small look="solid" onClick={onAllow}>
+          {t('Allow')}
+        </Button>
+      )}
       {isChosen && (
         <Button small onClick={onStop}>
           {t('Stop')}
