@@ -8,10 +8,10 @@ import {
 } from '@flugpost/core'
 import { partsOf, teaserWords, withoutTitle } from '@flugpost/core/content/whole'
 import { useEffect, useMemo } from 'react'
-import { withoutImage } from './content.ts'
 import { messageOf, patchArticles, queries, queryOf, useClient, useData, useMarks } from './data.ts'
 import { t } from './language.ts'
 import { readsOriginal } from './original.ts'
+import { comicOf, withoutImage } from './photo.ts'
 import { listenToArticle, waitToListen, wakeVoice } from './speech.ts'
 import { store } from './store.ts'
 import { during, toast } from './toast.ts'
@@ -115,8 +115,10 @@ const isMedia = (url: string) => /\/\/([\w-]+\.)*(youtube\.com|youtu\.be|vimeo\.
 
 const read = (html: string, article: Article): Node[] => {
   const nodes = withoutTitle(parseContent(html, article.url), article.title)
-  return article.imageUrl ? withoutImage(nodes, article.imageUrl) : nodes
+  return comicOf(nodes) ?? (article.imageUrl ? withoutImage(nodes, article.imageUrl) : nodes)
 }
+export const isComic = ({ minutes, teaser, content, url }: Article) =>
+  !minutes && comicOf(parseContent(teaser ?? content, url)) !== undefined
 const isBare = (nodes: Node[]) => countWords(toText(nodes)) < 4
 
 /** What the feed sent, or the summary in its place when that is only a title. */

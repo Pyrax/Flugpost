@@ -1,7 +1,8 @@
 import { parseContent } from '@flugpost/core'
 import { expect, test } from 'vitest'
 import { toHtml } from '../../core/src/content/html.ts'
-import { withoutImage, wordsBelow } from '../src/content.ts'
+import { wordsBelow } from '../src/content.ts'
+import { comicOf, withoutImage } from '../src/photo.ts'
 
 test('shows the photo above the title only once, and keeps the words beside it', () => {
   const photo = 'https://img.example/16x9-big/minister-100.jpg'
@@ -23,4 +24,14 @@ test('says below the first words of a post only what follows them', () => {
   expect(wordsBelow({ title: 'I made soup', excerpt: 'I made soup' })).toBe('')
   expect(wordsBelow({ title: 'I made…', excerpt: 'I made soup' })).toBe('soup')
   expect(wordsBelow({ title: 'Berlin', excerpt: 'Berlin has snow.' })).toBe('Berlin has snow.')
+})
+
+test('knows a comic, and writes what stands in the title of its picture below it', () => {
+  const comic =
+    '<img src="https://xkcd.com/1.png" title="Ask for the seat next to the map." alt="Ask">'
+  const read = (html: string) => comicOf(parseContent(html))
+  expect(toHtml(read(comic) ?? [])).toMatch(/^<img .*><p>Ask for the seat next to the map\.<\/p>$/)
+  expect(read(comic.replace(/title="[^"]+"/, 'title="IMG_2034"'))).toHaveLength(1)
+  expect(read(`${comic}<p>And a text.</p>`)).toBeUndefined()
+  expect(read('')).toBeUndefined()
 })

@@ -1,5 +1,6 @@
 import {
   askForWhole,
+  isComic,
   lookForEdits,
   readAloud,
   useReadOnOpen,
@@ -81,6 +82,9 @@ export function Reader({
   const { data: article, error, refetch } = useData('articles.get', { id })
   // A list has the title and the summary already, also when the text takes a while or does not come.
   const known = article ?? knownArticle(id)
+  // An article without a word may be a comic. Only its text tells, and nothing should come and go.
+  const mayHaveHero = article ? !isComic(article) : Boolean(known?.excerpt)
+  const hasHero = Boolean(known?.imageUrl) && mayHaveHero
   const scroller = useRef<HTMLElement>(null)
   useReadOnOpen(id)
   useEffect(() => {
@@ -112,7 +116,7 @@ export function Reader({
       >
         {known ? (
           <div key={known.id} className="reader-body">
-            {known.imageUrl && <Hero article={known} />}
+            {hasHero && <Hero article={known} />}
             {article ? (
               <Body article={article} list={list} />
             ) : (
