@@ -19,6 +19,7 @@ import { sourceOfShort } from '../feed/sources.ts'
 import { type Choice, readChoice } from '../mail/choice.ts'
 import { movingMarks, type Replacing, replacingKey } from '../moving.ts'
 import { applyMutes } from '../muting.ts'
+import { movingNotes } from '../notes.ts'
 import { isHeldUp, signInFirst } from '../online.ts'
 import { readOpml, writeOpml } from '../opml.ts'
 import { markOldRead } from '../readers.ts'
@@ -388,7 +389,8 @@ async function movedMarks({ db, userId, now }: Context, from: string, to: string
     const next = byGuid.get(guid) ?? (url && links.has(url) ? newLinks.get(url) : undefined)
     return next ? [[id, next.id]] : []
   })
-  return movingMarks(userId, pairs, now())
+  const time = now()
+  return [...movingMarks(userId, pairs, time), ...(await movingNotes(db, userId, pairs, time))]
 }
 
 /** How many articles a person got since then. A rule may have hidden some, and on a server others have their own feeds. */
