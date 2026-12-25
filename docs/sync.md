@@ -15,19 +15,21 @@ Your devices stay the same without a server of ours. Choose a place that all of 
 
 Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries, texts an AI wrote, what you have read, and the versions of articles that a website edited. Never keys, passwords, plugins, chats with the assistant or [emails](privacy.md#emails). [Privacy](privacy.md) says who can read it.
 
-Summaries and what you have read go to other devices for four months, and what an AI wrote for two weeks, or with its article for as long as that is a bookmark or has a note. A device that has them keeps them, but one that joins later does not get what is older. When you change to a new phone, **Export everything** on the old one, under Settings, Import and export, and import the file on the new one. It has all summaries and everything you have read.
+What you have read goes to other devices for four months, and what an AI wrote for two weeks, or with its article for as long as that is a bookmark or has a note. A device that has it keeps it, but one that joins later does not get what is older. The same goes for summaries of more than four months ago, when the place is a server. In a storage or a folder, all of them are there. **Export everything**, under Settings, Import and export, has everything in one file.
 
 The versions of an edited article go to your other devices when you have opened it, bookmarked it or written a note about it. Each device keeps those of the other articles for itself, or the files would be sent all day long.
 
 Every device keeps files of its own and reads those of the others. So no device ever writes over another, and the order in which they sync does not matter. When the same thing was changed on two devices, the latest change wins. A device syncs about every five minutes while Flugpost is open, and Android wakes it from time to time.
 
-`flugpost-….json` holds everything but the bookmarks and often has one or two megabytes. It is written again once a day, when anything in it is different. `flugpost-…new.json` holds what changed since, and usually has a few kilobytes. `flugpost-…b202612.json` holds the bookmarks and the articles with a note that appeared in December 2026, with their whole text and what an AI wrote about them. There is one for each month, and it is only written again when one of them comes or goes, or an AI writes about it. All have the same form, and you can open them in any editor.
+`flugpost-….json` holds everything but the bookmarks and often has one or two megabytes. It is written again once a day, when anything in it is different. `flugpost-…new.json` holds what changed since, and usually has a few kilobytes. `flugpost-…b202612.json` holds the bookmarks and the articles with a note that appeared in December 2026, with their whole text and what an AI wrote about them. When that month is more than four months ago, it also holds its summaries. There is one for each month, and it is only written again when one of them comes or goes, or an AI writes about it. All have the same form, and you can open them in any editor.
 
 When a storage refuses the large file or one of a month, for example because it is full, the device tries again after 10 minutes, then after 20 and so on, at most a day later. What is new still goes there every five minutes. **Sync now** tries at once.
 
-With a server, devices exchange everything once a day, and in between only what changed in the last two days and the other side has not seen yet. Of the bookmarks, both first say which texts they have, and only the others are sent. So something that a device did while it was offline for longer can take a day to reach the others, and so can the whole text of an older bookmark.
+With a server, devices exchange everything once a day, and in between only what changed in the last two days and the other side has not seen yet. Of the bookmarks, both first say which texts they have, and only the others are sent, a few megabytes at a time. So something that a device did while it was offline for longer can take a day to reach the others, and so can the whole text of an older bookmark.
 
-Deleted the files by accident? Every device writes its file again the next time.
+Deleted the files by accident? Every device writes its files again the next time.
+
+The files of a device that you no longer use stay there, with bookmarks and notes that you have deleted since. They bring nothing back, but a new device reads all of them once. To tidy up, delete all files of Flugpost in the storage, and every device writes its own again. The hidden folder of Google Drive is emptied in its settings, under “Manage apps”.
 
 ## Registration
 

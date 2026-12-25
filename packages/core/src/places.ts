@@ -36,6 +36,8 @@ export type Problem = Pick<SyncState, 'error' | 'signedOut' | 'isFull'>
 
 export interface Progress extends Problem {
   at: number
+  /** Whether the place can be used, although something in the round may have failed. */
+  isReached?: boolean
   /** When everything last went to the place, and what the place has seen since. */
   told?: Told
   /**

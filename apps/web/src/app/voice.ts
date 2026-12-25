@@ -1,6 +1,6 @@
 import { sayInParts, setVoice } from '@flugpost/app/speech'
+import { showPlaying } from './media-keys.ts'
 import { isTouch } from './platform.ts'
-import { showPlaying } from './playing.ts'
 import { shell } from './shell.ts'
 
 /** Browsers load their voices late, and some systems have none at all. */

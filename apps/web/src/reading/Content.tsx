@@ -5,6 +5,7 @@ import { ExternalLink, Play } from 'lucide-react'
 import { createElement, Fragment, memo, type ReactNode, useMemo } from 'react'
 import { pathOf, readRoute } from '../app/router.ts'
 import { Picture } from './Picture.tsx'
+import { keepPlace } from './playing.ts'
 
 type LinkFor = (href: string) => { href: string; label?: string; title?: string } | undefined
 
@@ -29,16 +30,6 @@ const render = (nodes: Node[], options: Options): ReactNode =>
   ))
 
 const roomFor = (cell: Node[]) => (toText(cell).length > 30 ? 'sentence' : undefined)
-
-/**
- * A closed article takes its player along. Browsers would keep it for the media keys, and whoever wants to go on with
- * their music would start a podcast that nothing on the screen can stop. Without an address, they forget it.
- */
-const forget = (player: HTMLMediaElement) => () =>
-  // It is still in the page at this moment. While Flugpost is developed, React also says so of one that stays.
-  queueMicrotask(() => {
-    if (!player.isConnected) player.src = ''
-  })
 
 /** What has a sign, a line or its beginning at one side. In an article of the other direction, it is on the other one. */
 const sided = new Set<Element['tag']>(['ul', 'ol', 'blockquote', 'pre'])
@@ -92,10 +83,13 @@ function renderElement(element: Element, options: Options): ReactNode {
         <Picture src={src} {...{ alt, title, width, height }} />
       ) : null
     case 'video':
+      if (!src || !options.trusted) return null
+      // biome-ignore lint/a11y/useMediaCaption: feeds do not send captions
+      return <video ref={keepPlace} src={src} controls preload="none" />
     case 'audio':
-      return src && options.trusted
-        ? createElement(tag, { ref: forget, src, controls: true, preload: 'none' })
-        : null
+      if (!src || !options.trusted) return null
+      // biome-ignore lint/a11y/useMediaCaption: feeds do not send captions
+      return <audio ref={keepPlace} src={src} controls preload="none" />
     case 'embed':
       // Players of other companies follow people around the web. They open only after a click, on their own page.
       return src && options.trusted ? <Embed src={src} /> : null
