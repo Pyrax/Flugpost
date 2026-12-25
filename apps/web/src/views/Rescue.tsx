@@ -28,6 +28,13 @@ const WaysBack = () => (
   </>
 )
 
+/** What else someone can do. Leaving in the middle would lose the rest, but a rescue that never works locks nobody out. */
+function wayOut(isHalf: boolean, found?: string, error?: unknown): string | undefined {
+  if (error) return storageTrouble(error) === 'full' ? undefined : t('Begin anew')
+  if (isHalf) return undefined
+  return t(found ? 'Not now' : 'Try again')
+}
+
 /** What the app on a device shows when its database is damaged. Nothing happens to the file before someone wants it. */
 export function Rescue() {
   const [found] = useState(damage.now)
@@ -61,7 +68,7 @@ export function Rescue() {
           {t(isHalf || error ? 'Go on' : 'Save what can be read')}
         </Button>
       }
-      also={isBusy || isHalf || error ? undefined : t(found ? 'Not now' : 'Try again')}
+      also={isBusy ? undefined : wayOut(isHalf, found, error)}
     >
       {isBusy
         ? t('Saving what can still be read. This can take a minute.')

@@ -46,7 +46,6 @@ async function startEngine(): Promise<Client> {
         ? wasAway(args as { since: number })
         : invoke(command, args as InvokeArgs, options as InvokeOptions),
   )
-  if (damage.now()) throw damage.error()
   /** Whether something has changed since Home was kept. */
   let isBehind = true
   /** On a phone, photos wait until someone leaves the app, and after that for Wi-Fi. */

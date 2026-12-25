@@ -10,6 +10,8 @@ export async function rescue(): Promise<Rescued> {
   const known = damage.now()
   // An interrupted rescue goes on with the same file.
   const isMoved = known && known !== 'gone' && known !== 'asked'
+  // Whoever closes the app in this moment comes back here.
+  if (!isMoved) damage.keep('asked')
   const file = isMoved ? known : await invoke<string>('db_aside')
   damage.keep(file)
   // Home may show what is lost now.

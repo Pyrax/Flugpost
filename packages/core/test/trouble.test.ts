@@ -255,6 +255,35 @@ test('still has the feeds and their articles when nobody can read any more who f
   expect((await client.call('articles.list', { limit: 5 })).articles).toHaveLength(5)
 })
 
+test('finds the feeds in the index of their addresses, and follows those whose articles are lost', async () => {
+  const { rescued, client } = await bringBack(await broken(['feeds']))
+  expect(rescued).toMatchObject({ feeds: 2, articles: 600, bookmarks: 3, isWhole: false })
+  const { feeds, folders } = await client.call('feeds.list', {})
+  expect(feeds.map(({ url }) => url).sort()).toEqual([url, 'https://beta.example/feed'].sort())
+  expect(folders).toHaveLength(1)
+
+  const without = await bringBack(await broken(['subscriptions', 'articles']))
+  // The marks are here, but nobody can open what they belong to.
+  expect(without.rescued).toMatchObject({ feeds: 2, articles: 0, bookmarks: 0 })
+  expect((await without.client.call('feeds.list', {})).feeds).toHaveLength(2)
+})
+
+test('keeps bookmarks without their feed, which takes them back when it comes again', async () => {
+  const file = await broken(['feeds', 'sqlite_autoindex_feeds_2'])
+  const { rescued, client, db } = await bringBack(file)
+  expect(rescued).toMatchObject({ feeds: 0, articles: 3, bookmarks: 3 })
+  const read = async () => (await client.call('articles.list', { view: 'bookmarks' })).articles
+  expect(new Set((await read()).map(({ feedTitle }) => feedTitle))).toEqual(
+    new Set(['Unknown feed']),
+  )
+  const items = Array.from({ length: 300 }, (_, at) => ({ title: `Article ${at}` }))
+  const again = await setup({ [url]: rss('Alpha', items) }, { kind: 'phone' }, undefined, db)
+  await again.client.call('feeds.add', { url })
+  const back = (await read()).filter(({ feedTitle }) => feedTitle === 'Alpha')
+  expect(back.length).toBeGreaterThan(0)
+  expect(await db.all("SELECT * FROM subscriptions WHERE feed_id = 'lost'")).toEqual([])
+})
+
 test('takes what the first half of a file has', async () => {
   const half = await bringBack(await broken([], 0.5))
   expect(half.rescued.articles).toBeGreaterThan(150)

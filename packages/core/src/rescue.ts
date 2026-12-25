@@ -1,6 +1,8 @@
 import { htmlToText } from './content/text.ts'
 import { countAll } from './counts.ts'
 import { type Db, first, runAll, storageTrouble } from './db.ts'
+import { hashId } from './id.ts'
+import { isNoMail } from './mail/privacy.ts'
 import { placeKey, stateKey } from './places.ts'
 import { readAgain } from './prune.ts'
 import { migrate } from './schema.ts'
@@ -50,6 +52,7 @@ export async function rescue(db: Db, file: string): Promise<Rescued> {
     const lost = await inFile(async () => {
       let lost = 0
       for (const { name } of tables) lost += await copy(db, name)
+      if (lost > 0) await copyAddresses(db)
       return lost
     })
     await migrate(db)
@@ -61,7 +64,7 @@ export async function rescue(db: Db, file: string): Promise<Rescued> {
     )
     const [found] = await db.all<Omit<Rescued, 'isWhole' | 'syncs'> & { syncs: number }>(
       `SELECT (SELECT count(*) FROM subscriptions WHERE deleted = 0) AS feeds, (SELECT count(*) FROM articles) AS articles,
-        (SELECT count(*) FROM marks WHERE bookmarked_at IS NOT NULL) AS bookmarks,
+        (SELECT count(*) FROM marks m JOIN articles a ON a.id = m.article_id WHERE m.bookmarked_at IS NOT NULL) AS bookmarks,
         EXISTS (SELECT 1 FROM settings WHERE key = ? AND value <> 'null') AS syncs`,
       [placeKey],
     )
@@ -121,28 +124,55 @@ async function copy(db: Db, table: string): Promise<number> {
   return lost
 }
 
+/** The index of their addresses is a second list of all feeds, and the address says which feed it is. */
+async function copyAddresses(db: Db): Promise<void> {
+  const feeds = await db
+    .all<{ url: string }>('SELECT url FROM old.feeds INDEXED BY sqlite_autoindex_feeds_2')
+    .catch(() => [])
+  await runAll(
+    db,
+    feeds
+      .filter(({ url }) => URL.canParse(url) && url.startsWith('http'))
+      .map(({ url }) => ({
+        sql: 'INSERT OR IGNORE INTO feeds (id, url, fetch_url, title) VALUES (?, ?, ?, ?)',
+        params: [hashId(url), url, url, new URL(url).host],
+      })),
+  )
+}
+
+/** What someone wants to keep of the feeds that are lost. */
+const strays = `FROM articles WHERE feed_id NOT IN (SELECT id FROM feeds) AND ${isNoMail('id')}
+  AND id IN (SELECT article_id FROM marks WHERE bookmarked_at IS NOT NULL OR note IS NOT NULL)`
+
 /** Makes everything fit together again: what belonged to a lost row, the numbers of unread articles, and the search. */
 async function tidy(db: Db, tables: string[], isWhole: boolean): Promise<void> {
   await runAll(db, [
+    ...(isWhole
+      ? []
+      : [
+          // Bookmarks and notes stay without their feed too, which takes them back when it comes again. Emails are still in
+          // their mailbox, and only their feed keeps them private.
+          {
+            sql: `INSERT OR IGNORE INTO feeds (id, url, fetch_url, title) SELECT DISTINCT 'lost', 'lost:', '', 'Unknown feed' ${strays}`,
+          },
+          { sql: `UPDATE articles SET feed_id = 'lost' WHERE id IN (SELECT id ${strays})` },
+          // Only a feed that somebody follows is visited and has more than bookmarks. Its folder and name are lost here,
+          // but every other device knows better.
+          {
+            sql: `INSERT INTO subscriptions (user_id, feed_id, added_at, updated_at) SELECT 'local', id, 0, 0 FROM feeds
+              WHERE id NOT IN (SELECT feed_id FROM subscriptions) AND id <> 'lost'
+              AND (fetched_at IS NOT NULL OR id IN (SELECT feed_id FROM articles))`,
+          },
+          {
+            sql: `UPDATE feeds SET etag = NULL, last_modified = NULL, next_fetch_at = 0, ${readAgain} WHERE mail IS NULL`,
+          },
+        ]),
     ...tables.map((name) => ({
       sql: `DELETE FROM ${name} WHERE rowid IN (SELECT "rowid" FROM pragma_foreign_key_check(?))`,
       params: [name],
     })),
     // The place to sync seems to know everything that this device has. It has to tell all of it once more.
     { sql: "UPDATE settings SET value = 'null' WHERE key = ?", params: [stateKey] },
-    ...(isWhole
-      ? []
-      : [
-          // Whoever has the articles of a feed followed it. Its folder and name are lost here, but every other device
-          // knows better.
-          {
-            sql: `INSERT INTO subscriptions (user_id, feed_id, added_at, updated_at) SELECT 'local', id, 0, 0 FROM feeds
-              WHERE id NOT IN (SELECT feed_id FROM subscriptions) AND id IN (SELECT feed_id FROM articles)`,
-          },
-          {
-            sql: `UPDATE feeds SET etag = NULL, last_modified = NULL, next_fetch_at = 0, ${readAgain} WHERE mail IS NULL`,
-          },
-        ]),
     ...countAll.map((sql) => ({ sql })),
   ])
   let last = 0
