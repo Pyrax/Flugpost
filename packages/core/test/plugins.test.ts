@@ -225,6 +225,19 @@ test('plugins show what they promise', async () => {
   expect(await run('cite', 'articleAction', { action: 'citation', article })).toBe(
     'copy: Lovelace, A. (2026, December 23). Old flaw is back. The News. https://news.example/flaw',
   )
+  const cite = (style: string, title: string, publishedAt = article.publishedAt) =>
+    run(
+      'cite',
+      'articleAction',
+      { action: 'citation', article: { ...article, title, publishedAt } },
+      {},
+      {},
+      { settings: { style } },
+    )
+  expect(await cite('mla', 'Is it over?', new Date(2026, 4, 5).getTime())).toBe(
+    'copy: Lovelace, Ada. “Is it over?” The News, 5 May 2026, https://news.example/flaw.',
+  )
+  expect(await cite('apa', 'Back in the U.S.')).toContain('23). Back in the U.S. The News. https')
 })
 
 test('news about the software someone uses', async () => {
