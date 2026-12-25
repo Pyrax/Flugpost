@@ -299,6 +299,24 @@ function ChatTools({ page }: { page?: boolean }) {
   const show = (next: Partial<Panel>) => chatPanel.set(({ open }) => ({ open, ...next }))
   return (
     <>
+      {/* It comes and goes, so the ones beside it stay where they are. */}
+      {chatId && (
+        <IconButton
+          label={t('Delete this chat')}
+          onClick={async () => {
+            const question = {
+              title: t('Delete this chat?'),
+              text: t('This cannot be undone.'),
+              action: t('Delete'),
+            }
+            if (!(await confirm(question))) return
+            await run('chat.remove', { id: chatId })
+            show({})
+          }}
+        >
+          <Trash2 className="size-[1.1rem]" />
+        </IconButton>
+      )}
       <IconButton
         label={t('New chat')}
         // Inside an article, the next question is most likely about it as well.
@@ -320,23 +338,6 @@ function ChatTools({ page }: { page?: boolean }) {
             : [{ heading: t('No earlier chats') }]
         }
       />
-      {chatId && (
-        <IconButton
-          label={t('Delete this chat')}
-          onClick={async () => {
-            const question = {
-              title: t('Delete this chat?'),
-              text: t('This cannot be undone.'),
-              action: t('Delete'),
-            }
-            if (!(await confirm(question))) return
-            await run('chat.remove', { id: chatId })
-            show({})
-          }}
-        >
-          <Trash2 className="size-[1.1rem]" />
-        </IconButton>
-      )}
       {!page && (
         <IconButton
           label={t('Open as a page')}
