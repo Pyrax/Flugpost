@@ -356,6 +356,31 @@ await step('saves the feeds as a file and reads it back', async () => {
   await sleep(4000)
   await snap('m13-imported')
 })
+await step('a plugin asks for a file', async () => {
+  shell(
+    `echo '{"name":"shop","dependencies":{"express":"5.0.0","left-pad":"1.0.0"}}' > /sdcard/Download/package.json`,
+  )
+  await go('#/settings/plugins')
+  await tap('button[aria-label="Add My software"]')
+  await sleep(2500)
+  await go('#/plugin/my-software')
+  await sleep(2500)
+  await snap('m13-plugin')
+  await press(/^Add an SBOM file\|/i)
+  await sleep(3000)
+  await snap('m13-file')
+  const front = shell('dumpsys activity activities | grep -E "ResumedActivity" | head -1')
+  log(front)
+  check(/documentsui|picker/i.test(front), 'nothing asked for the file')
+  if (spots(/^package\.json\|/).length === 0) {
+    log('the file is not in the list')
+    return back()
+  }
+  await press(/^package\.json\|/)
+  await sleep(3000)
+  await snap('m13-names')
+  check(spots(/2 names from/).length > 0, 'the plugin did not get the file')
+})
 await step('writes Markdown into a folder', async () => {
   // Written like the folder that Flugpost wants, but in small letters.
   shell('mkdir -p /sdcard/Documents/Vault/articles')
