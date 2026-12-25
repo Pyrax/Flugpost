@@ -249,6 +249,7 @@ test('asks nothing that would do nothing, and tells the assistant why', async ()
     [[['articles.mark', { ids: [foreign], read: true }]], 'None of the articles has the id'],
     [[['settings.update', { mode: 'system' }]], 'would change nothing'],
     [[['settings.update', {}]], 'would change nothing'],
+    [[['settings.update', { theme: 'Night market' }]], 'No theme here has this id'],
     [[['feeds.move', { ids: [ids.Alpha], folder: '' }]], 'would change nothing'],
     [[['articles.mark', { ids: [ids.Alpha] }]], 'Set read or bookmarked'],
     [[['rules.save', { kind: 'mute', name: 'All', spec: {} }]], 'Add at least one word'],
@@ -266,6 +267,75 @@ test('asks nothing that would do nothing, and tells the assistant why', async ()
   expect((await ask()).questions).toMatchObject([
     { input: { id: tech, name: 'Space' }, before: { name: 'Tech' }, names: { [tech]: 'Tech' } },
   ])
+})
+
+test('tells the assistant why a list is empty or not the one it wanted', async () => {
+  const { ids, engine, client, replies, bodies, ask } = await withAssistant(['Alpha'])
+  await client.call('feeds.move', { ids: [ids.Alpha ?? ''], folder: 'Science & Tech' })
+  await client.call('settings.update', {
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  })
+  replies.push([['articles.list', {}]], 'One.')
+  await ask()
+  const heard = JSON.parse(bodies.at(-1).messages.at(-1).content).articles[0].publishedAt
+  const wrong: [reply: Run, reason: string][] = [
+    [['articles.list', { search: 'climate' }], 'There is no field search'],
+    [['articles.list', { folderId: 'Tech' }], 'None of the folders has the id Tech'],
+    [['articles.countUnread', { feedId: 'Alpha' }], 'None of the feeds has the id Alpha'],
+    [['articles.list', { query: 'folder:Sports' }], 'There is no folder called “Sports”'],
+    [['articles.list', { query: 'news after:lastweek' }], 'Write a date such as'],
+    [['articles.list', { query: 'folder:"science & TECH" after:2026-12-01' }], '"title"'],
+    [['articles.list', { feedId: ids.Alpha }], '"title"'],
+    // The assistant puts a time that it was told into its next search.
+    [['articles.list', { query: `after:${heard}` }], '"title"'],
+  ]
+  for (const [reply, answer] of wrong) {
+    replies.push([reply], 'Oh.')
+    await ask()
+    expect(bodies.at(-1).messages.at(-1).content).toContain(answer)
+  }
+
+  // The id of a feed is made from its address, so nobody may learn this way what others here follow.
+  const eve = { userId: 'eve', role: 'member', isAi: true } as const
+  const search = engine.call(eve, 'articles.list', { feedId: ids.Alpha })
+  await expect(search).rejects.toThrow('None of the feeds has the id')
+})
+
+test('tells the assistant times as the person sees them, and what undoes a change as it is', async () => {
+  const { client, replies, bodies, ask, allow } = await withAssistant(['Alpha'])
+  await client.call('settings.update', { timeZone: 'Asia/Tokyo' })
+  const id = (await client.call('articles.list', {})).articles[0]?.id ?? ''
+  const heard = () => bodies.at(-1).messages.at(-1).content as string
+  // It came an hour before noon in London.
+  for (const [command, input] of [
+    ['articles.list', {}],
+    ['articles.get', { id }],
+  ] satisfies Run[]) {
+    replies.push([[command, input]], 'It came at eight.')
+    await ask()
+    expect(JSON.stringify(JSON.parse(heard()))).toContain('"publishedAt":"2026-12-23T20:00"')
+  }
+
+  const saved = { ids: [id], bookmarkedAt: Date.UTC(2026, 11, 1), bookmarked: true }
+  await client.call('articles.mark', saved)
+  replies.push([['articles.mark', { ids: [id], bookmarked: false }]], 'Removed.')
+  const { chatId, questions } = await ask()
+  await allow(chatId, questions)
+  expect(JSON.parse(heard())).toEqual({ bookmarkedAt: saved.bookmarkedAt })
+})
+
+test('shows the assistant every service that can be connected, and says when there is nothing', async () => {
+  const { client, replies, bodies, ask } = await withAssistant(['Alpha'])
+  const heard = () => bodies.at(-1).messages.at(-1).content as string
+  const { connectors } = await client.call('connections.catalog', {})
+  replies.push([['connections.catalog', {}]], 'All of these.')
+  await ask()
+  const known = (JSON.parse(heard()) as { name: string }[]).map(({ name }) => name)
+  expect(known).toEqual(connectors.map(({ name }) => name))
+
+  replies.push([['summaries.teaser', {}]], 'None yet.')
+  await ask()
+  expect(heard()).toBe('There is none.')
 })
 
 test('shows the assistant every feed of someone who has hundreds', async () => {

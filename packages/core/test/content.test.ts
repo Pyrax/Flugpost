@@ -271,6 +271,9 @@ test('reads what was made to keep the app busy at once', () => {
   const code = `<pre>${'\n'.repeat(200_000)}so</pre><p>${'~'.repeat(200_000)}</p>`
   expect(toText(fromMarkdown(toMarkdown(parseContent(code))))).toContain('so')
   expect(quiet('`'.repeat(300_000))).toHaveLength(300_000)
+  const line = '<p>The council met on Monday and agreed on a plan for the harbour.</p>'
+  const dots = parseContent(`<p>${'.'.repeat(200_000)}so</p>${line}`)
+  expect(continueTeaser(parseContent(line), dots).rest).toEqual([])
   // An AI that gets stuck repeats itself until its answer is full.
   expect(toText(fromMarkdown(`${'- '.repeat(5000)}so`))).toMatch(/^- .* so$/)
   // A pattern once tried every way to cut the number into pieces, and the app stood still for minutes or for good.
@@ -765,6 +768,11 @@ test('begins a teaser with the first words of the article, also when they look l
   const small = `<table>${row}<tr><td colspan="2"><p>The council voted.</p></td></tr></table>`
   expect(read(`${small}<p>Settings</p>`)).toBe('The week 24 December The council voted. Settings')
   expect(read(`${small}<p>${'It took a while. '.repeat(9)}</p>`)).toMatch(/^It took/)
+  const files =
+    '<table><tr><th>File</th><th>Size</th></tr><tr><td>app.apk</td><td>30.1 MB</td></tr></table>'
+  expect(read(`${files}<p>It no longer stops.</p>`)).toBe('It no longer stops.')
+  const story = 'The council voted on Friday to close the old bridge. <a href="/1">Read more</a>'
+  expect(read(`${part(`<p>${story}</p>`)}<p>Settings</p>`)).toMatch(/^The council voted/)
   // Blogs from Google have such a table for each photo and its caption.
   const photo =
     '<table><tr><td><img src="https://a.example/1.jpg"></td></tr><tr><td>City archive</td></tr></table>'

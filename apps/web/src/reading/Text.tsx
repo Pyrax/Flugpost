@@ -9,6 +9,7 @@ import { ChevronsDown } from 'lucide-react'
 import { type MouseEvent, type ReactNode, useState } from 'react'
 import { drawn, say } from '../app/wait.ts'
 import { Button, cx, Spinner } from '../ui/index.tsx'
+import { Remark } from '../ui/Remark.tsx'
 import { ArticleText, isFromBeforeEdit, useVersion, WithEdits } from './Change.tsx'
 import { Content } from './Content.tsx'
 import { EmailPictures } from './Email.tsx'
@@ -175,18 +176,13 @@ function More({
     )
   if (state === 'refused')
     return (
-      <p className="text-[0.9375rem] text-muted" role="status">
-        {note}{' '}
-        {article.more !== 'no' && (
-          <button
-            type="button"
-            className="ms-1 text-accent underline-offset-4 hover:underline"
-            onClick={(event) => void press(event, load)}
-          >
-            {t('Try again')}
-          </button>
-        )}
-      </p>
+      <Remark
+        role="status"
+        label={article.more !== 'no' && t('Try again')}
+        run={(event) => void press(event, load)}
+      >
+        {note}
+      </Remark>
     )
   if (state === 'here') return null
   return (

@@ -19,7 +19,7 @@ import { inParagraphs, inSentences, teaserFrom } from './teaser.ts'
  * To be raised when the same file gives another title or text than before. Then the first visit after the update takes
  * the difference quietly, instead of telling people that the website has edited its articles.
  */
-const parserVersion = 4
+const parserVersion = 5
 export const readWith = `${parserVersion}:`
 
 export interface ParsedFeed {

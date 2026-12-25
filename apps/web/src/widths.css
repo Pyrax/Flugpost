@@ -62,6 +62,10 @@
       right: calc(var(--chat) + 1.25rem + var(--inset-right));
       max-width: min(34rem, 100vw - var(--chat) - 2.5rem - var(--inset-left) - var(--inset-right));
     }
+    /* In the middle of the window, a message covers what the assistant offers. */
+    > .toasts {
+      right: calc(var(--chat) + var(--inset-right));
+    }
     .tree-toggle {
       display: none;
     }
@@ -202,7 +206,7 @@
 }
 
 /* The end of a list or page can be reached above the bar of the voice, and so can the field of the assistant. */
-.app:has(> .speech) :is(.list > .pane-scroll, .page-inner, .page-fill) {
+.app:has(> .speech) :is(.list > .pane-scroll, .page-inner) {
   padding-bottom: 5rem;
 }
 /* Nobody can scroll that field up. The bar grows with the letters, and may have a second row, see toast.css. */

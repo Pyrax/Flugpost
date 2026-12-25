@@ -263,6 +263,22 @@ test.each([
   for (const one of [laptop, phone]) expect(await feedOf(one)).toMatchObject(wanted)
 })
 
+test('a feed that is followed again on another device has the same unread articles on both', async () => {
+  const items = Array.from({ length: 12 }, (_, age) => ({ title: `Story ${age}`, age: age * 24 }))
+  const { laptop, phone, rounds, passAll } = await pair(items)
+  await rounds()
+  const [feed] = (await phone.client.call('feeds.list', {})).feeds
+  passAll(10 * day)
+  await phone.client.call('feeds.remove', { id: feed?.id ?? '' })
+  await rounds()
+  passAll(5 * hour)
+  await laptop.client.call('feeds.add', { url: alpha })
+  await rounds()
+  // All are older than a week by now, so only the latest five are for reading.
+  const latest = [0, 1, 2, 3, 4].map((age) => `Story ${age}`)
+  for (const { titles } of [laptop, phone]) expect(await titles('unread')).toEqual(latest)
+})
+
 test('a folder that was chosen on the second device is better than none on the first', async () => {
   const { device } = shared()
   const [phone, laptop] = [await device(), await device('desktop')]
