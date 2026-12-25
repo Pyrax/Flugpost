@@ -72,6 +72,18 @@ test('keeps a picture where it is when the website has a text for it', () => {
   expect(toHtml([...start, ...rest])).toBe(`${picture}${line}<p>It opens again soon.</p>`)
 })
 
+test('keeps the words of the feed below a picture when an AI has written a summary', () => {
+  const picture = '<img src="https://a.example/harbour.jpg">'
+  const article = {
+    title: 'Closed',
+    url: 'https://a.example/1',
+    excerpt: 'Storm closes harbour.',
+    change: { excerpt: 'Storm closes harbour.', originalExcerpt: 'The harbour was closed.' },
+    content: picture,
+  } as unknown as Article
+  expect(toHtml(readParts(article).start)).toBe(`${picture}<p>The harbour was closed.</p>`)
+})
+
 test('does not say the title again when a website has it below the date', () => {
   const line = '<p>The council met on Monday and agreed on a plan for the old harbour.</p>'
   const article = {

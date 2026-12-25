@@ -119,6 +119,11 @@
   margin-top: 1rem;
   font-size: 0.9375rem;
 }
+.change > .summary {
+  margin-top: 0.6rem;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
 .note {
   margin-top: 2.5rem;
   padding: 1rem 1.15rem 1.15rem;
