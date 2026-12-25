@@ -312,6 +312,20 @@ test('undoes several changes one by one or all at once', async () => {
   expect(await state(client)).toEqual(before)
 })
 
+test('a feed that was removed and added again gets back its name and folder', async () => {
+  const { client, ids, change } = await withAssistant()
+  await client.call('feeds.update', { id: ids.Beta, title: 'My own name' })
+  const before = await state(client)
+  const { chatId, all } = await change(
+    ['feeds.remove', { id: ids.Beta }],
+    ['feeds.add', { url: address('Beta') }],
+  )
+  const { feeds } = await state(client)
+  expect(feeds.find(({ id }) => id === ids.Beta)).toMatchObject({ title: 'Beta', folderId: null })
+  expect(await client.call('chat.undo', { chatId, steps: all })).toEqual({ isWhole: true })
+  expect(await state(client)).toEqual(before)
+})
+
 test('tells apart what was marked in one answer', async () => {
   const { client, ids, change } = await withAssistant()
   const { Alpha, Gamma, 'Alpha One': one = '', 'Alpha Two': two = '' } = ids

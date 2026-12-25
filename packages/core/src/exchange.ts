@@ -1,3 +1,4 @@
+import { changesSince, followAlerts, readForms } from './alerting.ts'
 import { LimitError, openCloud, SignedOutError } from './clouds/index.ts'
 import { type SharedFile, type SharedFolder, wholeFile } from './clouds/types.ts'
 import { webdavFolder } from './clouds/webdav.ts'
@@ -477,7 +478,7 @@ export async function bringIn(
       ).map(({ id, ...row }) => [id, row]),
     )
   const known = await filled()
-  const old = await readSettings(db, userId)
+  const [old, rules] = [await readSettings(db, userId), await readForms(context)]
   const hasNews = await mergeSnapshot(context, snapshot, restores)
   const followed = await filled()
   // Someone else on this server follows the feed for long, so its first visit is over. Or it was followed again
@@ -492,11 +493,13 @@ export async function bringIn(
   // Also without news, because the app may have been closed before this was done the last time.
   await applyMutes(context)
   if (!hasNews) return
-  const { order, mergeStories } = await readSettings(db, userId)
   const isMoved = [...known].some(([id, { folder, deleted }]) => {
     const there = followed.get(id)
     return !deleted && (there?.deleted || there?.folder !== folder)
   })
+  const isBack = [...known].some(([id, { deleted }]) => deleted && !followed.get(id)?.deleted)
+  await followAlerts(context, await changesSince(context, rules, isMoved || isBack), old)
+  const { order, mergeStories } = await readSettings(db, userId)
   if (isMoved || order !== old.order || mergeStories !== old.mergeStories) changed('lists')
   // What comes back is no recent change, so the other devices only learn of it when they are told everything.
   if (restores)
@@ -560,7 +563,7 @@ async function answerTo(
   const now = context.now()
   if (texts) return { ...about([], sent), savedAt: now, ...(await firstTexts(context, texts)) }
   if (seen) {
-    const news = without(await takeSnapshot(db, userId, now, lately(now)), seen)
+    const news = without(await takeSnapshot(db, userId, now, lately(now)), seen, true)
     const ids = news.bookmarks.map(({ id }) => id)
     return { ...news, ...(await firstTexts(context, ids)) }
   }

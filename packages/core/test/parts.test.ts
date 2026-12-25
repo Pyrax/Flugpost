@@ -6,6 +6,7 @@ import { createUser } from '../src/accounts.ts'
 import { forUser } from '../src/context.ts'
 import type { Http } from '../src/index.ts'
 import { nextMoment } from '../src/moments.ts'
+import { namesOf } from '../src/parts.ts'
 import { filesSince } from '../src/saving.ts'
 import type { Snapshot } from '../src/snapshot.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
@@ -1263,6 +1264,23 @@ test.each(['without an AI', 'with an AI'])(
     expect(await unread(server)).toEqual(['Three', 'Four'])
   },
 )
+
+test('sends a feed that was followed again only once to a device that does not know when it was removed', async () => {
+  const { server, pass, requests } = await withServer()
+  const { client } = server
+  const [followed] = (await client.call('feeds.list', {})).feeds
+  await client.call('feeds.remove', { id: followed?.id ?? '' })
+  pass(5)
+  await client.call('feeds.add', { url: feed })
+  // What a device says that has nothing new.
+  const { data } = requests.at(-1) ?? {}
+  const ask = (seen: string[]) => client.call('sync.exchange', { data, seen })
+  const got = await ask([])
+  expect(got.feeds).toMatchObject([{ url: feed, removedAt: expect.any(Number) }])
+  const feeds = got.feeds.map(({ removedAt: _, ...rest }) => rest)
+  for (const known of [got, { ...got, feeds }])
+    expect((await ask(namesOf(known))).feeds).toEqual([])
+})
 
 test('takes no server for a restored one that only has another clock or hears much from others', async () => {
   const { server, laptop, phone, pass, traffic } = await withServer()

@@ -12,6 +12,7 @@ import {
 import { command, UserError } from '../context.ts'
 import { receive } from '../exchange.ts'
 import { freeHere, lockHere } from '../locks.ts'
+import { holdAlerts } from '../notices.ts'
 import { leavePush } from '../phone-push.ts'
 import { syncState, writePlace } from '../places.ts'
 
@@ -63,8 +64,8 @@ export const syncCommands = {
         .describe('Whether a person waits for it. Then it also tries again what has just failed.'),
     }),
     async run(context, { isAsked }) {
-      if (isAsked) return syncNow(context)
-      await syncIfDue(context, 0)
+      const round: Promise<unknown> = isAsked ? syncNow(context) : syncIfDue(context, 0)
+      await holdAlerts(context, round)
       return syncState(context)
     },
   }),

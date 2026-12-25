@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test, vi } from 'vitest'
-import { type Db, UserError, type Value } from '../src/index.ts'
+import { createEngine, type Db, UserError, type Value } from '../src/index.ts'
 import { placeKey, stateKey } from '../src/places.ts'
 import { rescue } from '../src/rescue.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
@@ -133,6 +133,8 @@ test('tells an app when its server on Cloudflare goes on, and does not ask it ev
       pass(10)
       await engine.tick()
     }
+    // The app was closed and opened again.
+    await (await createEngine(engine.system)).tick()
     expect(asked).toBe(1)
   }
   // It may have been another problem of the server.
@@ -305,6 +307,40 @@ test('brings everything back when only an index is damaged', async () => {
   expect(noted.articles).toHaveLength(1)
 })
 
+test('says that something is missing when a page is as it was some time before', async () => {
+  // The power went before all pages were stored. SQLite reads the old ones without an error.
+  const insert = `INSERT INTO marks (user_id, article_id, bookmarked_at, updated_at)
+    SELECT 'local', id, 1, 1 FROM articles WHERE id NOT IN (SELECT article_id FROM marks) LIMIT 1`
+  const remove = 'DELETE FROM marks WHERE rowid = (SELECT max(rowid) - 1 FROM marks)'
+  // With both, the old page has as many rows as the new one.
+  for (const changes of [insert, `${remove}; ${insert}`]) {
+    const file = await broken([])
+    const before = readFileSync(file)
+    const old = new DatabaseSync(file)
+    old.exec(changes)
+    old.exec('PRAGMA journal_mode = DELETE')
+    old.close()
+    const after = readFileSync(file)
+    expect((await bringBack(file)).rescued).toMatchObject({ bookmarks: 4, isWhole: true })
+    const root = (((await making)?.get('marks') ?? 0) - 1) * page
+    // The last page of the table is where its first page points to.
+    const table = (after.readUInt32BE(root + 8) - 1) * page
+    let indexes = 0
+    for (let at = page; at < after.length; at += page) {
+      const isIndex = after[at] === 0x0a
+      const isSame = before.compare(after, at, at + page, at, at + page) === 0
+      if (isSame || !(isIndex || at === table)) continue
+      const mixed = Buffer.from(after)
+      before.copy(mixed, at, at, at + page)
+      writeFileSync(file, mixed)
+      const { rescued } = await bringBack(file)
+      if (isIndex) indexes++
+      expect(rescued).toMatchObject({ bookmarks: isIndex ? 4 : 3, isWhole: isIndex })
+    }
+    expect(indexes).toBeGreaterThan(1)
+  }
+})
+
 test('keeps the rest of a file with a hole in the middle, and visits its feeds as if for the first time', async () => {
   const file = await broken([0.5])
   const old = new DatabaseSync(file)
@@ -370,6 +406,19 @@ test('begins anew where nothing can be read', async () => {
   }
 })
 
+test('does not begin without room for the small file beside the new database', async () => {
+  const file = await broken(['articles_by_date'])
+  const db = openNew(join(folder, 'small.db'))
+  const all: Db['all'] = async (sql, params) => {
+    const rows = await db.all(sql, params)
+    // The app has opened it anew by then.
+    await db.all('PRAGMA foreign_keys = ON')
+    return rows as never
+  }
+  await expect(rescue({ ...db, all }, file)).rejects.toThrow('disk is full')
+  expect(await db.all('SELECT * FROM sqlite_schema')).toEqual([])
+})
+
 test('goes on with a rescue that was interrupted, and syncs everything once more after it', async () => {
   const file = await broken(['articles_by_date'])
   const old = new DatabaseSync(file)
@@ -381,14 +430,23 @@ test('goes on with a rescue that was interrupted, and syncs everything once more
   old.exec('PRAGMA journal_mode = DELETE')
   old.close()
   const db = openNew(join(folder, 'again.db'))
-  // The first time it ends while it takes over a table, and the second time when only the search is missing.
+  // The first time it ends while it takes over a table, and the second time in the middle of the search.
   let left = 40
-  for (const isOver of [() => --left <= 0, (sql: string) => sql.startsWith('SELECT n, id')]) {
+  let texts = 0
+  const isText = (sql: string) => sql.startsWith('SELECT n, id')
+  for (const isOver of [() => --left <= 0, (sql: string) => isText(sql) && ++texts > 5]) {
     const all: Db['all'] = (sql, params) =>
       isOver(sql) ? Promise.reject(new Error('database or disk is full')) : db.all(sql, params)
     await expect(rescue({ ...db, all }, file)).rejects.toThrow('disk is full')
   }
-  const rescued = await rescue(db, file)
+  // It does not read the first 250 texts again.
+  texts = 0
+  const all: Db['all'] = (sql, params) => {
+    if (isText(sql)) texts++
+    return db.all(sql, params)
+  }
+  const rescued = await rescue({ ...db, all }, file)
+  expect(texts).toBe(7 + 1)
   const counts = { feeds: 2, articles: 600, bookmarks: 3 }
   expect(rescued).toEqual({ ...counts, isWhole: true, syncs: true })
   expect(await db.all('SELECT value FROM settings WHERE key = ?', [stateKey])).toEqual([

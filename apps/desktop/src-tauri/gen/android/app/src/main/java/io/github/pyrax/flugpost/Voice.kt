@@ -92,7 +92,12 @@ object Voice : Playing {
     fun pace(rate: Float) = main.post { reading?.rate = rate }
 
     /** The podcasts of the page look at the timer there, because a page that is heard stays awake. */
-    fun sleep(after: Long) = main.post { sleepAt = if (after == 0L) 0L else SystemClock.elapsedRealtime() + after }
+    fun sleep(after: Long) = main.post {
+        // The page ends its timer too, now and then a moment earlier, and a call that is over must not begin the text again.
+        val isEnding = sleepAt != 0L && SystemClock.elapsedRealtime() >= sleepAt - 1_000
+        if (after == 0L && isEnding && reading?.isInterrupted == true) return@post
+        sleepAt = if (after == 0L) 0L else SystemClock.elapsedRealtime() + after
+    }
 
     fun stop() = main.post { end() }
 
@@ -137,6 +142,12 @@ object Voice : Playing {
         tell(now, "paused")
     }
 
+    private fun fallSilent() {
+        sleepAt = 0L
+        silenceOthers()
+        pause()
+    }
+
     private val forgotten = Runnable { end() }
 
     private fun end() {
@@ -155,14 +166,12 @@ object Voice : Playing {
         val now = reading ?: return
         val text = now.parts.getOrNull(now.at)
         if (text == null) {
+            if (isTimeOver) silenceOthers()
             tell(now, "over")
             return end()
         }
         // Not in the middle of a sentence.
-        if (isTimeOver) {
-            sleepAt = 0L
-            return pause()
-        }
+        if (isTimeOver) return fallSilent()
         val mine = ++turn
         val from = now.spoken
         spokenBefore = from
@@ -287,13 +296,21 @@ object Voice : Playing {
         app.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(request)
     }
 
+    /** Music that was asked to wait for a moment would begin again beside someone who sleeps. */
+    private fun silenceOthers() {
+        val last = focus ?: return
+        focus = null
+        listenToOthers(AudioManager.AUDIOFOCUS_GAIN)
+        app.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(last)
+    }
+
     private fun onOthers(change: Int) {
         val now = reading ?: return
         when (change) {
             AudioManager.AUDIOFOCUS_LOSS -> pause()
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK ->
                 if (!now.isPaused) pause(isInterrupted = true)
-            AudioManager.AUDIOFOCUS_GAIN -> if (now.isInterrupted) begin(now)
+            AudioManager.AUDIOFOCUS_GAIN -> if (now.isInterrupted) if (isTimeOver) fallSilent() else begin(now)
         }
     }
 

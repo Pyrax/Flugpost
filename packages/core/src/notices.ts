@@ -1,14 +1,17 @@
 import { readConnections } from './connectors/connections.ts'
 import { excerpt as shorten } from './content/text.ts'
 import type { Context } from './context.ts'
-import type { Statement } from './db.ts'
+import type { Db, Statement } from './db.ts'
 import { newId } from './id.ts'
 import { isMail } from './mail/privacy.ts'
 import { isQuiet } from './quiet.ts'
 import { readSettings, readValue, writeValue } from './settings.ts'
 
-/** held: over the maximum of the day. unsure: the AI had no clear answer. Both are listed, and nobody is told. */
-export type NoticeStatus = 'new' | 'seen' | 'held' | 'unsure' | 'asking' | 'rejected'
+/**
+ * held: over the maximum of the day. unsure: the AI had no clear answer. Both are listed, and nobody is told.
+ * withdrawn: taken back before anybody was told, see `followAlerts`.
+ */
+export type NoticeStatus = 'new' | 'seen' | 'held' | 'unsure' | 'asking' | 'rejected' | 'withdrawn'
 
 interface NoticeInput {
   userId: string
@@ -146,4 +149,51 @@ export async function announceNews(context: Context): Promise<void> {
     writeValue(userId, 'device:news-seen', articles[0]?.newest, now),
   ])
   changed('notices')
+}
+
+/** A round of sync that is under way for someone, and whether they have asked for new alerts since then. */
+interface Hold {
+  userId: string
+  since: number
+  isAsked?: boolean
+}
+const holds = new WeakMap<Db, Set<Hold>>()
+/**
+ * After that, a storage gives no answer, or the app slept and the background has told what came in the meantime. The
+ * background itself waits for two minutes at most, see client/tell.ts, and before that perhaps for the window.
+ */
+const longestHold = 80_000
+
+/** Alerts that come while someone syncs ring after that, because they may have changed on another device. */
+export function holdAlerts<Result>(context: Context, syncing: Promise<Result>): Promise<Result> {
+  const { db, userId, now } = context
+  const hold = { userId, since: now() }
+  holds.set(db, (holds.get(db) ?? new Set()).add(hold))
+  const release = () => {
+    clearTimeout(timer)
+    releaseAlerts(context, [hold])
+  }
+  const timer = setTimeout(release, longestHold)
+  return syncing.finally(release)
+}
+
+/** Whoever got a list without the alerts that were held hears that there is more. */
+export function releaseAlerts(context: Context, some = holdsFor(context)) {
+  for (const hold of some)
+    if (holds.get(context.db)?.delete(hold) && hold.isAsked) context.changed('notices')
+}
+
+const holdsFor = ({ db, userId, now }: Context) =>
+  [...(holds.get(db) ?? [])].filter(
+    (hold) => hold.userId === userId && now() - hold.since < longestHold,
+  )
+
+/** From when on alerts are held. */
+export const heldSince = (context: Context): number =>
+  Math.min(Number.MAX_SAFE_INTEGER, ...holdsFor(context).map(({ since }) => since))
+
+/** The same for a list that leaves them out. */
+export function leaveOutSince(context: Context): number {
+  for (const hold of holdsFor(context)) hold.isAsked = true
+  return heldSince(context)
 }

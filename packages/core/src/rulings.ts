@@ -101,13 +101,21 @@ export async function ruleStatements(
 }
 
 /** No AI may be asked about a private email. So the words decide alone, and without any, nothing does. */
-const askable = (feed: Feed, rule: Rule, spec: RuleSpec): RuleSpec | false =>
+export const askable = (
+  feed: Pick<Feed, 'id'>,
+  rule: Pick<Rule, 'outside'>,
+  spec: RuleSpec,
+): RuleSpec | false =>
   !isMail(feed.id) || rule.outside || !spec.question
     ? spec
     : spec.terms.length > 0 && { ...spec, question: undefined }
 
+/** What an alert needs to know. */
+type Teller = Pick<Rule, 'user_id' | 'id' | 'name' | 'outlet'>
+export type Hit = Pick<Fresh, 'id' | 'title' | 'storyId'>
+
 /** Without those that were hidden before, such as when a teaser or a title by an AI came later. */
-async function notMuted(db: Db, rule: Rule, hits: Fresh[]): Promise<Fresh[]> {
+async function notMuted(db: Db, rule: Teller, hits: Hit[]): Promise<Hit[]> {
   const muted = await db.all<{ id: string }>(
     'SELECT article_id AS id FROM marks WHERE user_id = ? AND muted = 1 AND article_id IN (SELECT value FROM json_each(?))',
     [rule.user_id, JSON.stringify(hits.map(({ id }) => id))],
@@ -173,11 +181,11 @@ export async function alertsLeft(
   return maxPerDay - (sent?.count ?? 0)
 }
 
-async function alerts(
+export async function alerts(
   db: Db,
-  rule: Rule,
+  rule: Teller,
   spec: RuleSpec,
-  all: Fresh[],
+  all: Hit[],
   now: number,
 ): Promise<Ruling[]> {
   const hits = await notMuted(db, rule, all)
@@ -207,7 +215,7 @@ async function alerts(
   return statements
 }
 
-async function readBy(db: Db, userId: string, hits: Fresh[]): Promise<Set<string>> {
+async function readBy(db: Db, userId: string, hits: Hit[]): Promise<Set<string>> {
   const rows = await db.all<{ id: string }>(
     `SELECT article_id AS id FROM marks WHERE user_id = ? AND read = 1
       AND article_id IN (SELECT value FROM json_each(?))`,
@@ -217,12 +225,12 @@ async function readBy(db: Db, userId: string, hits: Fresh[]): Promise<Set<string
 }
 
 /** Stories a rule has reported already. */
-async function toldStories(db: Db, rule: Rule, hits: Fresh[]): Promise<Set<string>> {
+async function toldStories(db: Db, rule: Teller, hits: Hit[]): Promise<Set<string>> {
   const told = new Set<string>()
   for (const part of chunk(hits.map(({ storyId }) => storyId))) {
     const rows = await db.all<{ storyId: string }>(
       `SELECT DISTINCT a.story_id AS storyId FROM articles a JOIN notices n ON n.article_id = a.id
-        WHERE a.story_id IN (${marks(part.length)}) AND n.user_id = ? AND n.rule_id = ? AND n.status NOT IN ('rejected', 'unsure')`,
+        WHERE a.story_id IN (${marks(part.length)}) AND n.user_id = ? AND n.rule_id = ? AND n.status NOT IN ('rejected', 'unsure', 'withdrawn')`,
       [...part, rule.user_id, rule.id],
     )
     for (const { storyId } of rows) told.add(storyId)

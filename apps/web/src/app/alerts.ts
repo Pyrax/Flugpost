@@ -1,13 +1,10 @@
 import { useClient, useData } from '@flugpost/app/data'
 import type { Client, Notice } from '@flugpost/core'
 import { useEffect, useRef } from 'react'
-import { inTurn, keepTold, placeOf, sortNotices, toldBefore } from './notices.ts'
+import { addTold, inTurn, keepTold, most, placeOf, sortNotices, toldBefore } from './notices.ts'
 import { platform } from './platform.ts'
 import { useRoute } from './router.ts'
 import { canPlay, isHeard, play } from './sound.ts'
-
-/** As many as the engine lists at once. */
-const most = 30
 
 /** Alerts and other news that arrive while the app is open. */
 export function useAlerts() {
@@ -42,8 +39,7 @@ export function useAlerts() {
     if (isPhone && document.hidden) return
     const tell = () => {
       const before = isPhone ? undefined : toldBefore()
-      // Another tab may know a newer one already, so what it wrote stays.
-      keepTold(before ? new Set([...before, ...told].slice(-300)) : told)
+      keepTold(before ? addTold(before, told) : told)
       const late = fresh.filter(({ id }) => !before?.has(id))
       if (isStart || late.length === 0) return
       // On a phone, a notification would come with a second sound, for something that is on the screen already.

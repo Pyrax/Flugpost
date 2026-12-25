@@ -7,7 +7,7 @@ import { bringIn } from '../exchange.ts'
 import { newId } from '../id.ts'
 import { mayAnnounce, saysOutside } from '../mail/privacy.ts'
 import { applyMutes, tryRule } from '../muting.ts'
-import { isNews, othersOf } from '../notices.ts'
+import { isNews, leaveOutSince, othersOf } from '../notices.ts'
 import { isUsable, type RuleSpec, readSpec, ruleSpec } from '../rules.ts'
 import {
   readSettings,
@@ -270,13 +270,18 @@ const listNotices = command({
     status: z.enum(['new', 'any']).default('any'),
     limit: z.number().int().min(1).max(100).default(30),
   }),
-  run: ({ db, userId, isForOthers }, { status, limit }) =>
-    db.all<Notice>(
+  run(context, { status, limit }) {
+    const { db, userId, isForOthers, now } = context
+    const isNew = status === 'new'
+    // A later time than now is from a clock that was ahead. Such an alert was told long ago.
+    const isHeld = "(kind = 'alert' AND created_at BETWEEN ? AND ?)"
+    return db.all<Notice>(
       `SELECT id, kind, title, ${isForOthers ? `${saysOutside('n', 'n.user_id')} AS body` : 'body'}, article_id AS articleId, summary_id AS summaryId, status, created_at AS createdAt
-        ${status === 'new' ? `, ${othersOf('n')} AS others` : ''} FROM notices n
-        WHERE ${isForOthers ? `${mayAnnounce('n', 'n.user_id')} AND ` : ''}user_id = ? AND status IN (${status === 'new' ? "'new'" : "'new', 'seen', 'held', 'unsure'"}) ORDER BY created_at DESC LIMIT ?`,
-      [userId, limit],
-    ),
+        ${isNew ? `, ${othersOf('n')} AS others` : ''} FROM notices n
+        WHERE ${isForOthers ? `${mayAnnounce('n', 'n.user_id')} AND ` : ''}user_id = ? AND status IN (${isNew ? "'new'" : "'new', 'seen', 'held', 'unsure'"}) ${isNew ? `AND NOT ${isHeld}` : ''} ORDER BY created_at DESC LIMIT ?`,
+      [userId, ...(isNew ? [leaveOutSince(context), now()] : []), limit],
+    )
+  },
 })
 
 const seeNotices = command({
