@@ -3,10 +3,10 @@ import { dense, hasDense } from './content/dense.ts'
 import { htmlToText } from './content/text.ts'
 import type { Context } from './context.ts'
 import { chunk, runAll } from './db.ts'
-import { hashId } from './id.ts'
 import { mayLeave } from './mail/privacy.ts'
 import { matches, type RuleSpec, type RuleTarget, readSpec } from './rules.ts'
 import { readValue, saveValue } from './settings.ts'
+import { inTurn } from './turns.ts'
 
 const day = 86_400_000
 /** For ever, as far as articles are concerned. */
@@ -82,21 +82,23 @@ async function* recent(
 }
 
 /**
- * All that is hidden, however old, except what is known already. In no order, because the database would have to sort
+ * All that is hidden, however old, or what a filter finds of it. In no order, because the database would have to sort
  * tens of thousands again for each portion.
  */
 async function* hiddenOnes(
   { db, userId }: Context,
-  known: Set<string>,
+  filter: Filter | undefined,
   feeds?: string[],
 ): AsyncGenerator<Candidate> {
   const all = await db.all<{ id: string }>(
     `SELECT a.id FROM marks m JOIN articles a ON a.id = m.article_id
-      WHERE m.user_id = ? AND m.muted = 1 ${feeds ? `AND ${ofFeeds}` : ''}`,
-    [userId, ...(feeds ? [JSON.stringify(feeds)] : [])],
+      WHERE m.user_id = ? AND m.muted = 1 ${feeds ? `AND ${ofFeeds}` : ''} ${filter ? `AND (${filter.sql})` : ''}`,
+    [userId, ...(feeds ? [JSON.stringify(feeds)] : []), ...(filter?.params ?? [])],
   )
-  const others = all.map(({ id }) => id).filter((id) => !known.has(id))
-  for (const ids of chunk(others, 250)) {
+  for (const ids of chunk(
+    all.map(({ id }) => id),
+    250,
+  )) {
     const rows = await db.all<Candidate>(
       `${candidates} WHERE a.id IN (SELECT value FROM json_each(?))`,
       [userId, userId, userId, JSON.stringify(ids)],
@@ -138,7 +140,7 @@ function wordsOf({ terms, match }: RuleSpec): string[] | undefined {
 
 /**
  * Finds at least every article with a word of these rules, or in the feeds of one without words, so that only few have to
- * be read. Returns nothing when a rule has no word to look for, only a pattern.
+ * be read. Returns nothing without a rule, and when one has no word to look for, only a pattern.
  */
 function roughly(specs: RuleSpec[], userId: string): Filter | undefined {
   const feeds: string[] = []
@@ -206,6 +208,7 @@ function roughly(specs: RuleSpec[], userId: string): Filter | undefined {
     ],
   ]
   const used = parts.filter(([list]) => list.length > 0)
+  if (used.length === 0) return
   return {
     sql: used.map(([, sql]) => sql).join(' OR '),
     params: used.flatMap(([, , params]) => params),
@@ -227,71 +230,121 @@ function targetOf({ content, tags, newTitle, excerpt, newExcerpt, ...row }: Cand
 }
 
 /**
- * What the mute rules were last applied to: a fingerprint of the rules, and for each feed its folder and when it came
- * or last changed. It is kept at the end, so that a phone does it again when Android closed the app in the middle.
+ * The mute rules that count for all that is here, and for each feed its folder and when it came or last changed. It is
+ * kept at the end, so that a phone does the rest again when Android closed the app in the middle.
  */
 interface Applied {
-  rules: string
+  specs: string[]
   feeds: Record<string, string>
 }
 const appliedKey = 'device:mutes'
 
-/**
- * Makes the mute rules count for articles that are already here: for all when a rule has changed, or for the feeds that
- * have moved or come back since the last time. Returns how many more or fewer are hidden now.
- */
-export async function applyMutes(context: Context): Promise<{ hidden: number; back: number }> {
-  const { db, userId, changed } = context
-  // Whoever changed the rule, it counts for private emails too. Nobody gets to see any of them here.
-  const everything = { ...context, isForOthers: false }
-  const [rules, followed, before] = await Promise.all([
-    db.all<{ spec: string }>(
+const rulesOf = async ({ db, userId }: Context) =>
+  (
+    await db.all<{ spec: string }>(
       "SELECT spec FROM rules WHERE user_id = ? AND kind = 'mute' AND enabled = 1 AND deleted = 0 ORDER BY id",
       [userId],
-    ),
+    )
+  ).map(({ spec }) => spec)
+
+const readAll = (specs: string[]) => specs.flatMap((spec) => readSpec(spec) ?? [])
+
+/** Everything that these rules may hide. One with only a pattern cannot be looked for, so it reads the latest articles. */
+async function* mayMatch(context: Context, specs: RuleSpec[], feeds?: string[]) {
+  const [named, patterns] = [true, false].map((isNamed) =>
+    specs.filter((spec) => isNamed === (roughly([spec], context.userId) !== undefined)),
+  ) as [RuleSpec[], RuleSpec[]]
+  const filter = roughly(named, context.userId)
+  if (filter) yield* recent(context, always, filter, feeds)
+  if (patterns.length > 0) yield* recent(context, always, undefined, feeds)
+}
+
+/**
+ * Makes the mute rules count for articles that are already here: a new one for all, and all of them for the feeds that
+ * have moved or come back since the last time. Returns how many more or fewer are hidden now.
+ */
+export const applyMutes = (context: Context): Promise<{ hidden: number; back: number }> =>
+  // A second one would find nothing to do, and the first one would then hide what a rule that is gone had found.
+  inTurn(context, 'mutes', () => applyInTurn(context))
+
+async function applyInTurn(context: Context): Promise<{ hidden: number; back: number }> {
+  const { db, userId, changed } = context
+  const [specs, followed, before] = await Promise.all([
+    rulesOf(context),
     db.all<{ id: string; state: string }>(
       "SELECT feed_id AS id, ifnull(folder_id, '') || ' ' || updated_at AS state FROM subscriptions WHERE user_id = ? AND deleted = 0",
       [userId],
     ),
-    readValue<Applied>(db, userId, appliedKey),
+    readValue<Partial<Applied>>(db, userId, appliedKey),
   ])
-  const applied: Applied = {
-    rules: hashId(JSON.stringify(rules)),
+  const now: Applied = {
+    specs,
     feeds: Object.fromEntries(followed.map(({ id, state }) => [id, state])),
   }
-  const feeds =
-    before?.rules === applied.rules
-      ? followed.flatMap(({ id, state }) => (before.feeds[id] === state ? [] : [id]))
-      : undefined
-  if (feeds?.length === 0) return { hidden: 0, back: 0 }
-  const specs = rules.flatMap(({ spec }) => readSpec(spec) ?? [])
-  const changes: { id: string; muted: boolean }[] = []
-  const check = (article: Candidate) => {
-    const target = targetOf(article)
-    const muted = !article.isKept && specs.some((spec) => matches(spec, target))
-    if (muted !== (article.muted === 1)) changes.push({ id: article.id, muted })
-  }
-  const seen = new Set<string>()
-  if (specs.length > 0)
-    for await (const article of recent(everything, always, roughly(specs, userId), feeds)) {
-      seen.add(article.id)
-      check(article)
-    }
-  // Without its rule, even something that was hidden long ago comes back.
-  for await (const article of hiddenOnes(context, seen, feeds)) check(article)
+  const { specs: known, feeds = {} } = before ?? {}
+  const news = known ? specs.filter((spec) => !known.includes(spec)) : specs
+  const gone = known?.filter((spec) => !specs.includes(spec))
+  const moved = followed.flatMap(({ id, state }) => (feeds[id] === state ? [] : [id]))
+  if (gone && news.length + gone.length + moved.length === 0) return { hidden: 0, back: 0 }
+  const changes = await changesOf(context, readAll(specs), {
+    news: readAll(news),
+    gone: gone && readAll(gone),
+    // Without the last time, all rules are new for all feeds.
+    moved: known ? moved : [],
+  })
   await runAll(
     db,
-    changes.map(({ id, muted }) => ({
-      // The time stays, because hiding is not something other devices need to hear about.
+    [...changes].map(([id, muted]) => ({
+      // The time stays, because hiding is not something other devices need to hear about. Someone may have kept the
+      // article since it was read.
       sql: `INSERT INTO marks (user_id, article_id, muted, updated_at) VALUES (?, ?, ?, 0)
-        ON CONFLICT (user_id, article_id) DO UPDATE SET muted = excluded.muted`,
+        ON CONFLICT (user_id, article_id) DO UPDATE SET muted = excluded.muted
+        WHERE excluded.muted = 0 OR (marks.bookmarked_at IS NULL AND marks.note IS NULL)`,
       params: [userId, id, Number(muted)],
     })),
   )
-  await saveValue(context, appliedKey, applied)
-  if (changes.length > 0) changed('articles', 'feeds', 'lists')
-  const hidden = changes.filter(({ muted }) => muted).length
-  return { hidden, back: changes.length - hidden }
+  await saveValue(context, appliedKey, now)
+  if (changes.size > 0) changed('articles', 'feeds', 'lists')
+  const hidden = [...changes.values()].filter(Boolean).length
+  const back = changes.size - hidden
+  // On Android, the window may have changed a rule while the background was at work here.
+  if (`${await rulesOf(context)}` === `${specs}`) return { hidden, back }
+  const more = await applyInTurn(context)
+  return { hidden: hidden + more.hidden, back: back + more.back }
+}
+
+/** Which articles are hidden from now on, and which come back. `gone` is missing when nobody knows what is over. */
+async function changesOf(
+  context: Context,
+  specs: RuleSpec[],
+  { news, gone, moved }: { news: RuleSpec[]; gone?: RuleSpec[]; moved: string[] },
+): Promise<Map<string, boolean>> {
+  const { userId } = context
+  // Whoever changed the rule, it counts for private emails too. Nobody gets to see any of them here.
+  const everything = { ...context, isForOthers: false }
+  const changes = new Map<string, boolean>()
+  const check = (article: Candidate, against = specs) => {
+    const target = targetOf(article)
+    const muted = !article.isKept && against.some((spec) => matches(spec, target))
+    if (muted !== (article.muted === 1)) changes.set(article.id, muted)
+  }
+  for await (const article of mayMatch(everything, news)) if (!article.muted) check(article, news)
+  if (moved.length > 0) {
+    for await (const article of mayMatch(everything, specs, moved)) check(article)
+    for await (const article of hiddenOnes(context, undefined, moved)) check(article)
+  }
+  if (gone?.length === 0) return changes
+  // Without its rule, even something that was hidden long ago comes back. So does what an edit has changed since, when no
+  // other rule may mean it.
+  const over = gone && roughly(gone, userId)
+  const left = roughly(
+    specs.filter((spec) => roughly([spec], userId)),
+    userId,
+  )
+  const filter = over &&
+    left && { sql: `${over.sql} OR NOT (${left.sql})`, params: [...over.params, ...left.params] }
+  for await (const article of hiddenOnes(context, filter)) check(article)
+  return changes
 }
 
 /** Shows what a rule would have found in the last week, so that nobody has to guess whether it works. */

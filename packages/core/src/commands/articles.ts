@@ -267,6 +267,8 @@ function readPage(
   const page = () => {
     let sql = `SELECT ${columnsFor(put(userId))}, ${place} AS place FROM articles a ${joins(input, userId, put)} ${aiJoin(put(userId))}
       WHERE ${where(input, userId, put)}`
+    // Without a number to compare with, SQLite would look at all articles instead of the few bookmarks.
+    if (input.view === 'bookmarks') sql += ' AND m.bookmarked_at > 0'
     if (input.savedSince)
       sql += ` AND m.saved_at > ${put(input.savedSince)} AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL)`
     if (input.since) sql += ` AND a.published_at > ${put(input.since)}`
