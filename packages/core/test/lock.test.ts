@@ -104,7 +104,12 @@ async function world(kind: Place) {
 
   const device = async (name: string, isWrong = 0) => {
     /** Without a network, or switched off in the middle of its work. And how long its AI thinks about each question. */
-    const state = { isGone: false, minutes: 0 }
+    const state = {
+      isGone: false,
+      minutes: 0,
+      /** What happens elsewhere while the website of the feed takes its time. */
+      meanwhile: undefined as (() => Promise<unknown>) | undefined,
+    }
     const files: Host['files'] = {
       read: async (folder, path) => disk.get(`${folder}/${path}`),
       write: async (folder, path, content) => void disk.set(`${folder}/${path}`, content),
@@ -119,6 +124,18 @@ async function world(kind: Place) {
         fetch: aiOf(name, state),
       },
       (url, options) => {
+        const { meanwhile } = state
+        if (url === feed && meanwhile) {
+          state.meanwhile = undefined
+          const text = one.pages[feed] ?? ''
+          return meanwhile().then(() => ({
+            ok: true,
+            status: 200,
+            url,
+            text,
+            headers: new Headers(),
+          }))
+        }
         // The feed and the pages of its articles.
         if (/^https:\/\/(alpha|site)\.example/.test(url)) return undefined
         const what = url.split('?')[0]?.split('/').at(-1)
@@ -579,6 +596,20 @@ test('an alert also rings when the title by an AI is here before its article', a
   publish([phone])
   await all(phone.tick())
   await live([phone], 6)
+  expect(articlesOf(paid)).toEqual(eachOnce)
+  expect(await phone.alerts()).toEqual(['New Five'])
+})
+
+test('an alert rings in the round in which the turn brings the title by another AI', async () => {
+  const { device, meet, publish, live, paid } = await world('a WebDAV storage')
+  const [laptop, phone] = [await device('laptop'), await device('phone')]
+  await meet([laptop, phone])
+  const alert = { kind: 'alert', name: 'In a title', spec: { terms: ['new five'] } } as const
+  await phone.client.call('rules.save', alert)
+  await live([phone, laptop], 11)
+  publish([laptop, phone])
+  phone.state.meanwhile = () => laptop.tick()
+  await all(phone.tick())
   expect(articlesOf(paid)).toEqual(eachOnce)
   expect(await phone.alerts()).toEqual(['New Five'])
 })

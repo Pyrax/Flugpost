@@ -118,7 +118,14 @@ export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme:
     return () => removeEventListener('scroll', onScroll, { capture: true })
   }, [])
   if (isPending) return <Loading />
-  if (error) return <Problem error={error} retry={retry} />
+  if (error)
+    return (
+      <div className="page">
+        <div className="page-inner panel page-panel">
+          <Problem error={error} retry={retry} />
+        </div>
+      </div>
+    )
   if (home.latest.length === 0) return <Nothing />
   return (
     <>
