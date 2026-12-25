@@ -5,7 +5,8 @@ import { decode, parseRoute, pathOf, type Route } from './route.ts'
 /** What different sizes of one picture have in common: the file name without its size and ending. */
 const pictureName = (url: string) => {
   const path = url.split(/[?#]/)[0] ?? url
-  const name = (path.split('/').at(-1) ?? '')
+  // Substack writes the address of a picture into another one.
+  const name = (path.split(/\/|%2F/i).at(-1) ?? '')
     .replace(/\.\w{3,4}$/, '')
     .replace(/([-_@](\d{2,4}x\d{2,4}|\d{2,4}[wpx]?|\dx|scaled|large|medium|small|thumb))+$/i, '')
   return name.length > 5 ? name : path
@@ -58,17 +59,29 @@ export function lengthChange(before: string, after: string): string {
   return `${words}, ${t(b < a ? '{n}% shorter' : '{n}% longer', { n: number(percent) })}`
 }
 
-/** Many articles start with the photo that is already shown above the title. */
+const isBlank = (node: Node) => (typeof node === 'string' ? !node.trim() : node.tag === 'br')
+
+/** Many articles start with the photo that is already shown above the title. The words beside it stay. */
 export function withoutImage(nodes: Node[], url: string): Node[] {
   const name = pictureName(url)
   const isSame = (node: Node | undefined): boolean =>
     typeof node === 'object' &&
     ((node.tag === 'img' && Boolean(node.src) && pictureName(node.src ?? '') === name) ||
-      (['figure', 'p', 'a'].includes(node.tag) &&
-        node.children.length <= 2 &&
-        isSame(node.children.find((child) => typeof child === 'object'))))
-  const at = nodes.slice(0, 3).findIndex(isSame)
-  return at < 0 ? nodes : nodes.filter((_, index) => index !== at)
+      (['figure', 'a'].includes(node.tag) && isAlone(node.children)))
+  /** The photo, and at most its caption. */
+  const isAlone = (children: Node[]) =>
+    children.filter((child) => !isBlank(child)).length <= 2 &&
+    isSame(children.find((child) => typeof child === 'object'))
+  const photoIn = (node: Node) =>
+    typeof node === 'object' && node.tag === 'p'
+      ? node.children.find((child) => typeof child === 'object')
+      : node
+  const at = nodes.slice(0, 3).findIndex((node) => isSame(photoIn(node)))
+  const block = nodes[at]
+  if (typeof block !== 'object') return nodes
+  const words = block.children.filter((child) => child !== photoIn(block))
+  const start = block.tag === 'p' ? words.findIndex((child) => !isBlank(child)) : -1
+  return nodes.toSpliced(at, 1, ...(start < 0 ? [] : [{ ...block, children: words.slice(start) }]))
 }
 
 /** The content parser only lets web addresses pass, so links inside the app travel under reserved names. */
