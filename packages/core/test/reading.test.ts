@@ -926,6 +926,44 @@ test('never hides or removes what someone keeps, and keeps unread articles for a
   expect(await titles()).toHaveLength(left.length + 1)
 })
 
+test('what someone has just read or kept is not cleaned up, however old it is', async () => {
+  const feed = 'https://many.example/rss'
+  const newest = Array.from({ length: 10 }, (_, n) => ({ title: `New ${n}` }))
+  const old = ['Read', 'Kept', 'Seen long ago'].map((title, n) => ({ title, age: 200 * 24 + n }))
+  const { client, engine, pass } = await setup({ [feed]: rss('Many', [...newest, ...old]) })
+  await client.call('feeds.add', { url: feed })
+  const { articles } = await client.call('articles.list', { limit: 200 })
+  const idOf = (name: string) => articles.find(({ title }) => title === name)?.id ?? ''
+  const left = async () => {
+    await engine.prune()
+    const { articles } = await client.call('articles.list', { limit: 200 })
+    return articles.map(({ title }) => title).filter((title) => !title.startsWith('New'))
+  }
+  await client.call('articles.mark', { ids: [idOf('Read'), idOf('Kept')], read: false })
+  await client.call('articles.mark', { ids: [idOf('Kept')], bookmarked: true })
+  await client.call('articles.mark', { ids: [idOf('Read')], read: true })
+  expect(await left()).toEqual(['Read', 'Kept'])
+  pass(80 * 24 * 60)
+  expect(await left()).toEqual(['Read', 'Kept'])
+  pass(11 * 24 * 60)
+  expect(await left()).toEqual(['Kept'])
+
+  // Nobody follows the feed any more, and a tap has taken the bookmark away. It can still be put back.
+  await client.call('feeds.remove', {
+    id: (await client.call('feeds.list', {})).feeds[0]?.id ?? '',
+  })
+  pass(3 * 24 * 60)
+  await client.call('articles.mark', { ids: [idOf('Kept')], bookmarked: false })
+  await engine.prune()
+  await client.call('articles.mark', { ids: [idOf('Kept')], bookmarked: true })
+  const { articles: kept } = await client.call('articles.list', { view: 'bookmarks' })
+  expect(kept.map(({ title }) => title)).toEqual(['Kept'])
+  await client.call('articles.mark', { ids: [idOf('Kept')], bookmarked: false })
+  pass(2 * 24 * 60)
+  await engine.prune()
+  await expect(client.call('articles.get', { id: idOf('Kept') })).rejects.toThrow()
+})
+
 test('unread articles stay for a year, or as long as someone wants, but not shorter than read ones', async () => {
   const feed = 'https://many.example/rss'
   const ages = [100, 200, 300, 400]

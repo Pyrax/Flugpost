@@ -298,6 +298,8 @@ test('a bookmark that was removed and saved again comes back on a device that ha
   pass(5)
   await sync(phone)
   await sync(laptop)
+  // It stays for a day, because someone may still have it on the screen.
+  pass(day)
   await laptop.engine.prune()
   expect(await laptop.engine.system.db.all('SELECT id FROM articles WHERE id = ?', [id])).toEqual(
     [],
