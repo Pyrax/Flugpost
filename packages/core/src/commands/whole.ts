@@ -12,6 +12,7 @@ import { indexAgainStatement } from '../search.ts'
 import {
   editedAt,
   keepVersions,
+  passOn,
   readTextAt,
   settleEdits,
   type Version,
@@ -29,37 +30,44 @@ interface Loaded extends Article {
   isLess?: boolean
 }
 
+interface Wish {
+  id: string
+  again: boolean
+}
+
+/** `isOne` when somebody wants this article, and not a folder all that were kept. */
+async function load(context: Context, { id, again }: Wish, isOne: boolean): Promise<Loaded> {
+  const article = await read(context, { id })
+  if (!article.url) throw new UserError('This article has no web address.')
+  if (article.full && !article.stale && !again) return article
+  const feed = await first<{ url: string }>(context.db, 'SELECT url FROM feeds WHERE id = ?', [
+    article.feedId,
+  ])
+  const page = await pageOf(context, article.url, feed?.url ?? '')
+  const title = article.change?.originalTitle ?? article.title
+  if (!names(page.text, title) && (await isHeldUp(context, article.url)))
+    throw new UserError(signInFirst)
+  const full = extractArticle(page.text, page.url)
+  const least = article.full
+    ? countWords(htmlToText(article.content)) / 2
+    : Math.max(60, article.words)
+  const old = article.teaser === undefined ? undefined : parseContent(article.content, article.url)
+  const nodes = parseContent(full?.html ?? '', article.url)
+  // Some websites ask for money after a few days, and then show less than before.
+  if (!full || full.words < least || (old && isCut(old, nodes)))
+    return withoutMore(context, article)
+  const isEdited = article.full && old !== undefined && isOtherText(old, nodes)
+  await storeFull(context, article, full, isEdited, isOne)
+  // While the website was asked, a translation may have come.
+  return { ...(await read(context, { id })), isEdited }
+}
+
 const loadFull = command({
   summary:
     'Load the full text of an article from its website, for feeds that only send a teaser. "again" also does that when it is here already, to see whether the website has edited it.',
   effect: 'write',
   input: z.object({ id: z.string(), again: z.boolean().default(false) }),
-  async run(context, { id, again }): Promise<Loaded> {
-    const article = await read(context, { id })
-    if (!article.url) throw new UserError('This article has no web address.')
-    if (article.full && !article.stale && !again) return article
-    const feed = await first<{ url: string }>(context.db, 'SELECT url FROM feeds WHERE id = ?', [
-      article.feedId,
-    ])
-    const page = await pageOf(context, article.url, feed?.url ?? '')
-    const title = article.change?.originalTitle ?? article.title
-    if (!names(page.text, title) && (await isHeldUp(context, article.url)))
-      throw new UserError(signInFirst)
-    const full = extractArticle(page.text, page.url)
-    const least = article.full
-      ? countWords(htmlToText(article.content)) / 2
-      : Math.max(60, article.words)
-    const old =
-      article.teaser === undefined ? undefined : parseContent(article.content, article.url)
-    const nodes = parseContent(full?.html ?? '', article.url)
-    // Some websites ask for money after a few days, and then show less than before.
-    if (!full || full.words < least || (old && isCut(old, nodes)))
-      return withoutMore(context, article)
-    const isEdited = article.full && old !== undefined && isOtherText(old, nodes)
-    await storeFull(context, article, full, isEdited)
-    // While the website was asked, a translation may have come.
-    return { ...(await read(context, { id })), isEdited }
-  },
+  run: (context, wish) => load(context, wish, true),
 })
 
 /** Whether a page has the title of the article, or begins like it. */
@@ -118,6 +126,7 @@ async function storeFull(
   { id, feedId, editedAt }: Article,
   { html, words }: { html: string; words: number },
   isEdited: boolean,
+  isOne: boolean,
 ): Promise<void> {
   const time = now()
   await db.batch([
@@ -129,6 +138,8 @@ async function storeFull(
     },
     indexAgainStatement(id, htmlToText(html)),
     { sql: 'UPDATE feeds SET without_more = 0 WHERE id = ?', params: [feedId] },
+    // Hundreds at once would all be in the small file, see exchange.ts. They have time until the next large one.
+    ...(isOne ? [passOn(id, time)] : []),
   ])
   if (!isEdited && editedAt === null) return
   await settleEdits(db, [id])
@@ -169,10 +180,10 @@ const versions = command({
 })
 
 /** The whole text where a feed sent only a teaser, for what would be of little use with the teaser alone. */
-export async function wholeArticle(context: Context, id: string): Promise<Article> {
+export async function wholeArticle(context: Context, id: string, isOne = true): Promise<Article> {
   const article = await read(context, { id })
   if (article.more === 'no' || article.words >= teaserWords || !article.url) return article
-  return loadFull.run(context, { id, again: false }).catch(() => article)
+  return load(context, { id, again: false }, isOne).catch(() => article)
 }
 
 export const wholeCommands = {

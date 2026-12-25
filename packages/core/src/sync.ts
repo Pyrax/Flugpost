@@ -21,7 +21,7 @@ import { ruleSpec } from './rules.ts'
 import { indexAgainStatement, indexMissingStatement } from './search.ts'
 import { settingRows } from './settings.ts'
 import { addedTime, aiTextsIn, isLeftAlone, isPrivate, type Snapshot } from './snapshot.ts'
-import { rememberKnown, sameTextAt, settleEdits, versionStatements } from './versions.ts'
+import { passOn, rememberKnown, sameTextAt, settleEdits, versionStatements } from './versions.ts'
 
 const day = 86_400_000
 
@@ -52,7 +52,7 @@ export async function mergeSnapshot(
     ...settingStatements(userId, news.settings),
   ])
   // First for the marks, which have to know of the edits, and below once more for those that are new.
-  const versions = await versionStatements(db, userId, news.versions ?? [], now)
+  const versions = await versionStatements(db, userId, news.versions ?? [], now, isShared)
   await runAll(db, versions)
   for (const { sql, params } of markStatements(userId, news, restores, now)) {
     await breathe()
@@ -68,7 +68,7 @@ export async function mergeSnapshot(
     ...seenStatements(userId, news),
     // Late, because a rule that is here already is not applied again when the app was closed in between.
     ...ruleStatements(userId, await rulesToTake(db, userId, news.rules, restores), restores),
-    ...(await bookmarkStatements(db, userId, news, isShared, isOnly)),
+    ...(await bookmarkStatements(context, news, isShared, isOnly)),
     ...versions,
     // A backup brings no news.
     ...aiTextStatements(userId, texts, new Set(restores ? [] : titled)),
@@ -376,9 +376,27 @@ const seenStatements = (userId: string, { marks: all }: Snapshot): Statement[] =
     params: [userId, JSON.stringify(ids), userId],
   }))
 
+type Saved = Snapshot['bookmarks'][number]
+
+/** Where there is only a teaser, the text that was saved is the better one. A server also tells the other devices. */
+const wholeStatements = (
+  { content, words }: Saved,
+  id: string,
+  now: number,
+  isShared: boolean,
+): Statement[] => [
+  {
+    // It may be from before an edit that this device has noticed.
+    sql: `UPDATE articles SET full_content = ?, full_outdated = iif(edited_at IS NULL, 2, 1), words = iif(edited_at IS NULL, ?, words)
+      WHERE id = ? AND words < ${teaserWords} AND full_content IS NULL`,
+    params: [content, words, id],
+  },
+  indexAgainStatement(id, htmlToText(content)),
+  ...(isShared ? [passOn(id, now)] : []),
+]
+
 async function bookmarkStatements(
-  db: Db,
-  userId: string,
+  { db, userId, now }: Context,
   { bookmarks, savedAt }: Snapshot,
   isShared: boolean,
   isOnly: boolean,
@@ -392,15 +410,14 @@ async function bookmarkStatements(
   for (const saved of bookmarks) {
     const { id } = saved
     const original = realId(id)
-    // Where the feed brought only a teaser, the text that was saved is the better one.
-    if (isOnly && saved.words >= teaserWords && here.get(original)?.isLong === 0) {
-      // It may be from before an edit that this device has noticed.
-      add(
-        `UPDATE articles SET full_content = ?, full_outdated = iif(edited_at IS NULL, 2, 1), words = iif(edited_at IS NULL, ?, words)
-          WHERE id = ? AND words < ${teaserWords} AND full_content IS NULL`,
-        [saved.content, saved.words, original],
-      )
-      statements.push(indexAgainStatement(original, htmlToText(saved.content)))
+    // A copy is only for this person.
+    for (const short of new Set([
+      ...(id === original ? [] : [id]),
+      ...(isOnly ? [original] : []),
+    ])) {
+      if (saved.words < teaserWords || here.get(short)?.isLong !== 0) continue
+      await breathe()
+      statements.push(...wholeStatements(saved, short, now(), isShared))
     }
     if (here.get(id)?.isFound) continue
     await breathe()

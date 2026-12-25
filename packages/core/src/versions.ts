@@ -336,6 +336,16 @@ export const readTextAt = (m: string) => `coalesce(${m}.text_at, ${m}.updated_at
 /** The same as a new value for an entry that changes in another way. Null when the article was never opened. */
 export const sameTextAt = `CASE WHEN marks.opened_at IS NOT NULL THEN ${readTextAt('marks')} END`
 
+/**
+ * A whole text can come long after the bookmark or the edit that it belongs to. This makes it a change of today, which
+ * the next round of syncing sends. A device says so of what it has loaded itself, and a server also of what a device
+ * sent, for the others. Versions belong to one person, and an article to all who read it.
+ */
+export const passOn = (id: string, now: number, userId?: string): Statement => ({
+  sql: `UPDATE marks SET whole_at = ? WHERE article_id = ? ${userId ? 'AND user_id = ?' : ''}`,
+  params: [now, id, ...(userId ? [userId] : [])],
+})
+
 /** SQL for whether an article was edited after someone read it. */
 const isEditedSince = `(marks.opened_at IS NOT NULL AND ${readTextAt('marks')} <
   coalesce(marks.edited_at, (SELECT a.edited_at FROM articles a WHERE a.id = marks.article_id)))`
@@ -441,13 +451,14 @@ export async function sentVersions(db: Db, userId: string, today: number): Promi
   const since = today - sentDays * day
   const wanted = await db.all<{ id: string }>(
     `SELECT m.article_id AS id FROM marks m WHERE m.user_id = ? AND m.saved_at > 0 AND ${hasVersions}
+      UNION SELECT m.article_id FROM marks m WHERE m.user_id = ? AND m.whole_at > ? AND m.opened_at IS NOT NULL AND ${hasVersions}
       UNION SELECT m.article_id FROM ${editedAfter} WHERE m.opened_at IS NOT NULL`,
-    [userId, since, userId, since, userId],
+    [userId, userId, since, since, userId, since, userId],
   )
   return versionsToSend(db, userId, wanted)
 }
 
-/** The same for what was edited, opened or kept after a point in time. */
+/** The same for what was edited, opened, kept or loaded as a whole after a point in time. */
 export async function changedVersions(
   db: Db,
   userId: string,
@@ -457,8 +468,9 @@ export async function changedVersions(
   const wanted = await db.all<{ id: string }>(
     `SELECT m.article_id AS id FROM marks m WHERE m.user_id = ? AND m.updated_at > ? AND ${isSent} AND ${hasVersions}
       UNION SELECT m.article_id FROM marks m WHERE m.user_id = ? AND m.saved_at > ? AND ${hasVersions}
+      UNION SELECT m.article_id FROM marks m WHERE m.user_id = ? AND m.whole_at > ? AND ${isSent} AND ${hasVersions}
       UNION SELECT m.article_id FROM ${editedAfter} WHERE ${isSent}`,
-    [userId, since, userId, since, since, userId, since, userId],
+    [userId, since, userId, since, userId, since, since, userId, since, userId],
   )
   return versionsToSend(db, userId, wanted)
 }
@@ -511,6 +523,7 @@ export async function versionStatements(
   userId: string,
   versions: SentVersion[],
   now: number,
+  isServer: boolean,
 ): Promise<Statement[]> {
   if (versions.length === 0) return []
   const sent = Map.groupBy(versions, ({ id }) => id)
@@ -548,6 +561,7 @@ export async function versionStatements(
         params: [id, userId, JSON.stringify([...kept])],
       },
       editStatement(userId, id, all),
+      ...(isServer && list.some(({ whole }) => whole !== null) ? [passOn(id, now, userId)] : []),
     )
   }
   return statements
