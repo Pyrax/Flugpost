@@ -157,12 +157,18 @@ const instructionsFor = ({ titles, summaries, language, instructions }: Choices)
 /** How many articles an AI improves in one go. */
 const portion = 24
 
+/** SQL for the choice that counts for an article, as in `choicesFor`. The general one is a parameter. */
+const chosen = (name: keyof Choices) =>
+  `coalesce(s.options ->> '$.ai.${name}', d.options ->> '$.ai.${name}', ?)`
+
 async function improveTexts(context: Context): Promise<void> {
   const { db, userId, now } = context
   const model = await modelFor(context, userId, 'texts')
   const decider = await modelFor(context, userId, 'decisions')
   if (!model || (await isResting(context, model))) return
   const { ai } = await readSettings(db, userId)
+  // Where nothing is wanted, nothing is noted either. Without the choices in here, the latest articles of such feeds
+  // would be read again every minute and stand before all others.
   const rows = await db.all<Omit<Job, 'choices'> & { feed: string; folder: string | null }>(
     `SELECT a.id, a.title, a.excerpt, substr(a.content, 1, 12000) AS content, coalesce(a.lang, f.lang) AS lang, a.edited_at AS editedAt, s.options AS feed,
       d.options AS folder, CASE WHEN EXISTS (SELECT 1 FROM subscriptions o WHERE o.feed_id = a.feed_id AND o.user_id <> s.user_id
@@ -171,8 +177,9 @@ async function improveTexts(context: Context): Promise<void> {
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN ai_texts t ON t.user_id = s.user_id AND t.article_id = a.id
       WHERE (t.article_id IS NULL OR (${isForgotten('t')} AND t.hidden = 0 AND ${isSettling})) AND ${mayLeave('a', 's.user_id')} AND ${isAwaited}
+        AND (${chosen('titles')} <> 'never' OR ${chosen('summaries')} OR ${chosen('language')} <> '')
       ORDER BY a.published_at DESC LIMIT ?`,
-    [userId, ...awaitedSince(now()), portion * 4],
+    [userId, ...awaitedSince(now()), ai.titles, Number(ai.summaries), ai.language, portion * 4],
   )
   const found = rows
     .map(({ feed, folder, ...row }): Job => {
