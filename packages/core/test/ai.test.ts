@@ -446,6 +446,21 @@ test('an alert that was waiting for an AI stays silent when it is deleted or pau
   // Without its question, there is nothing to ask either.
   const asked = JSON.stringify(bodies).match(/Question: [^\\]*/g)
   expect(asked).toEqual(['Question: Is it about Late?'])
+
+  // The same for an article that is hidden by the time that an AI is there.
+  isAway = true
+  await save('Hidden')
+  pages[feed] = rss('Alpha', [{ title: 'Burglars open a factory' }])
+  pass(60)
+  await engine.tick()
+  await client.call('rules.save', { kind: 'mute', name: 'No crime', spec: { terms: ['burglar'] } })
+  isAway = false
+  pass(7 * 60)
+  await engine.tick()
+  expect((await client.call('notices.list', {})).map(({ body }) => body)).toEqual([
+    'Plain · Alpha',
+    'Plain · Alpha',
+  ])
 })
 
 test('lets the assistant look things up but asks before it deletes', async () => {

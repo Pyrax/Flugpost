@@ -3,6 +3,7 @@ import { editedFolder } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { onlyUnread, searchExamples, useEmptyReason, useSearchHint } from '@flugpost/app/lists'
 import { ruleAbout } from '@flugpost/app/rule-about'
+import { useRules } from '@flugpost/app/rules'
 import { swipes } from '@flugpost/app/swipes'
 import { Suspense } from 'react'
 import { LeftFeed } from '../app/parts.tsx'
@@ -100,26 +101,7 @@ export function NothingHere({ route }: { route: Route }) {
         </Empty>
       )
     case 'alerts':
-      return (
-        <Empty
-          title={t('No alerts')}
-          action={
-            <Button
-              onClick={() => {
-                // There it stands in the list afterwards, and can be changed.
-                navigate({ view: 'settings', id: 'notifications' })
-                ruleAbout.set({ kind: 'alert' })
-              }}
-            >
-              {t('Set up an alert')}
-            </Button>
-          }
-        >
-          {t(
-            'Name the words that matter to you, and Flugpost tells you at once when they come up.',
-          )}
-        </Empty>
-      )
+      return <NoAlerts />
     case 'search':
       return route.id ? <NothingFound search={route.id} /> : <SearchHelp />
     case 'folder':
@@ -127,6 +109,44 @@ export function NothingHere({ route }: { route: Route }) {
     default:
       return <Empty title={t('No articles yet')}>{t('This feed has not sent any.')}</Empty>
   }
+}
+
+/** Without this, whoever has just set up an alert would read that there is none. */
+function NoAlerts() {
+  const alerts = useRules('alert')
+  if (!alerts) return null
+  // There a new one stands in the list afterwards, and can be changed.
+  const showAlerts = () => navigate({ view: 'settings', id: 'notifications' })
+  if (alerts.length > 0)
+    return (
+      <Empty
+        title={t('No matches yet')}
+        action={<Button onClick={showAlerts}>{t('Show my alerts')}</Button>}
+      >
+        {t(
+          alerts.some(({ rule }) => rule.enabled)
+            ? 'What matches one of your alerts appears here.'
+            : 'All your alerts are paused.',
+        )}
+      </Empty>
+    )
+  return (
+    <Empty
+      title={t('No alerts')}
+      action={
+        <Button
+          onClick={() => {
+            showAlerts()
+            ruleAbout.set({ kind: 'alert' })
+          }}
+        >
+          {t('Set up an alert')}
+        </Button>
+      }
+    >
+      {t('Name the words that matter to you, and Flugpost tells you at once when they come up.')}
+    </Empty>
+  )
 }
 
 const NothingFound = ({ search }: { search: string }) => (

@@ -1,4 +1,3 @@
-import { openChat } from '@flugpost/app/chat'
 import { useData } from '@flugpost/app/data'
 import { plural, t } from '@flugpost/app/language'
 import { store } from '@flugpost/app/store'
@@ -20,7 +19,7 @@ import { CheckNow } from '../reading/trouble.tsx'
 import { Count, cx, IconButton, IconLink } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { useAlertCount } from './alerts.ts'
-import { isAsking } from './asking.ts'
+import { askAssistant, isAsking } from './asking.ts'
 import { platform } from './platform.ts'
 import { isIncoming, navigate, pathOf, type Route } from './router.ts'
 
@@ -93,7 +92,7 @@ export function Top({ route }: { route: Route }) {
         <IconLink label={t('Search')} shortcut="/" to={{ view: 'search' }}>
           <Search className="size-[1.2rem]" />
         </IconLink>
-        <IconButton label={t('Assistant')} shortcut="a" onClick={() => openChat()}>
+        <IconButton label={t('Assistant')} shortcut="a" onClick={() => askAssistant()}>
           <MessageCircle className="size-[1.2rem]" />
         </IconButton>
         {pages.length > 0 && (

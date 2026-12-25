@@ -56,7 +56,7 @@ export async function readForPerson(context: Context): Promise<boolean> {
   return answered
 }
 
-/** Alerts with a question wait until an AI has said yes. */
+/** Alerts with a question wait until an AI has said yes. Nobody is told about an article that is hidden by now. */
 async function answerAlerts(context: Context): Promise<boolean> {
   const { db, userId, now, changed } = context
   const waiting = await db.all<{
@@ -71,7 +71,8 @@ async function answerAlerts(context: Context): Promise<boolean> {
     `SELECT n.id, n.rule_id AS ruleId, r.spec, a.title, a.excerpt, n.created_at AS createdAt,
       EXISTS (SELECT 1 FROM marks m WHERE m.user_id = n.user_id AND m.article_id = n.article_id AND m.read = 1) AS isRead FROM notices n
       JOIN rules r ON r.user_id = n.user_id AND r.id = n.rule_id AND r.enabled = 1 AND r.deleted = 0
-      JOIN articles a ON a.id = n.article_id WHERE n.user_id = ? AND n.status = 'asking' AND ${mayLeave('a', 'n.user_id')} ORDER BY n.created_at LIMIT 60`,
+      JOIN articles a ON a.id = n.article_id WHERE n.user_id = ? AND n.status = 'asking' AND ${mayLeave('a', 'n.user_id')}
+      AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.user_id = n.user_id AND m.article_id = n.article_id AND m.muted = 1) ORDER BY n.created_at LIMIT 60`,
     [userId],
   )
   if (waiting.length === 0) return false

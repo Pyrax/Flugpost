@@ -23,7 +23,11 @@ export function Statistics() {
   if (stats.isEmpty)
     return (
       <Empty title={t('Nothing here yet')}>
-        {t('This page shows how much your feeds send, and which of them you could drop.')}
+        {t('This page shows how much your feeds send, and which of them you could drop.')}{' '}
+        {stats.feeds.length > 0 &&
+          t(
+            'It counts what they publish from the day you follow them, so it fills in the next days.',
+          )}
       </Empty>
     )
   return (

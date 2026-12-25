@@ -494,6 +494,7 @@ body:has(.chat-panel, [data-view="chat"]) .toasts {
   overflow: hidden;
   margin-top: 0.5rem;
   text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
 .story-lead .story-title {
   -webkit-line-clamp: 5;
