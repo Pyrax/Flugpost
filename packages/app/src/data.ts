@@ -73,6 +73,7 @@ const readsFrom: Partial<Record<CommandName | 'head', Topic[]>> = {
   'ai.state': ['ai'],
   'ai.device': ['ai'],
   'accounts.me': ['accounts'],
+  'accounts.devices': ['accounts'],
   'accounts.list': ['accounts'],
   'groups.list': ['accounts', 'feeds'],
   'sync.state': ['settings', 'connections'],
