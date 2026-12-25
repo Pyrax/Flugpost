@@ -357,7 +357,7 @@ export function useReturnToPlace(route: Route): void {
     addEventListener('wheel', stop, { once: true, passive: true })
     addEventListener('keydown', stop, { once: true })
     addEventListener('touchstart', stop, { once: true, passive: true })
-    // Such as on the bar beside the page.
+    // Also for someone who drags the scroll bar.
     addEventListener('pointerdown', stop, { once: true, passive: true })
     return () => {
       stop()
