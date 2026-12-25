@@ -248,6 +248,7 @@ form[aria-busy] [type="submit"] {
   color: var(--muted);
   font-size: 0.875rem;
   line-height: 1.45;
+  text-wrap: pretty;
 }
 .input,
 .select select {

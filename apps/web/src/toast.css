@@ -81,6 +81,7 @@ body:has(.speech) .toasts {
   max-width: max-content;
   padding-block: 0.45rem;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 .toast-button {
   flex: none;

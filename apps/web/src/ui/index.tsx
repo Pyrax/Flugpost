@@ -133,7 +133,7 @@ export function Empty({
   return (
     <div className="empty">
       <h2 className="head text-xl">{title}</h2>
-      {children && <p className="max-w-[44ch] text-muted">{children}</p>}
+      {children && <p className="max-w-[44ch] text-balance text-muted">{children}</p>}
       {action && <div className="mt-2 flex flex-wrap justify-center gap-2">{action}</div>}
     </div>
   )
