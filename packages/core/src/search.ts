@@ -106,7 +106,10 @@ export async function assertThere(
   )
   if (folderId && !folders.some(({ id }) => id === folderId))
     throw new UserError(`None of the folders has the id ${folderId}. Look it up first.`)
-  if (feedId && !(await first(db, 'SELECT id FROM feeds WHERE id = ?', [feedId])))
+  // What others on this server follow is nobody's business. A bookmark may be from a feed that was never followed here.
+  const ofPerson = `SELECT 1 FROM subscriptions WHERE user_id = ? AND feed_id = ? UNION ALL
+    SELECT 1 FROM articles a JOIN marks m ON m.article_id = a.id WHERE m.user_id = ? AND a.feed_id = ? LIMIT 1`
+  if (feedId && !(await first(db, ofPerson, [userId, feedId, userId, feedId])))
     throw new UserError(`None of the feeds has the id ${feedId}. Look it up first.`)
   for (const { field, text } of readSearch(query).flat()) {
     if (field === 'folder' && !folders.some(({ name }) => plain(name).includes(plain(text))))

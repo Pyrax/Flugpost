@@ -270,7 +270,7 @@ test('asks nothing that would do nothing, and tells the assistant why', async ()
 })
 
 test('tells the assistant why a list is empty or not the one it wanted', async () => {
-  const { ids, client, replies, bodies, ask } = await withAssistant(['Alpha'])
+  const { ids, engine, client, replies, bodies, ask } = await withAssistant(['Alpha'])
   await client.call('feeds.move', { ids: [ids.Alpha ?? ''], folder: 'Science & Tech' })
   await client.call('settings.update', {
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -294,6 +294,11 @@ test('tells the assistant why a list is empty or not the one it wanted', async (
     await ask()
     expect(bodies.at(-1).messages.at(-1).content).toContain(answer)
   }
+
+  // The id of a feed is made from its address, so nobody may learn this way what others here follow.
+  const eve = { userId: 'eve', role: 'member', isAi: true } as const
+  const search = engine.call(eve, 'articles.list', { feedId: ids.Alpha })
+  await expect(search).rejects.toThrow('None of the feeds has the id')
 })
 
 test('tells the assistant times as the person sees them, and what undoes a change as it is', async () => {
