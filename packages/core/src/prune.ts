@@ -1,5 +1,6 @@
 import { staleDrafts } from './ai/draft.ts'
 import { isKept } from './aside.ts'
+import { connectionsKey } from './connectors/connections.ts'
 import type { System } from './context.ts'
 import { countAll } from './counts.ts'
 import { chunk, type Db, marks, type Statement } from './db.ts'
@@ -143,9 +144,14 @@ export async function prune(system: System): Promise<void> {
     },
     { sql: 'DELETE FROM notices WHERE created_at < ?', params: [now() - 60 * day] },
     staleDrafts(now()),
-    // Folders keep theirs, so that a file is never written over by another one.
+    // Folders keep theirs, so that a file is never written over by another one. A connected service keeps what it got of
+    // the bookmarks and notes there are. Otherwise the next note would add the article a second time.
     {
-      sql: "DELETE FROM deliveries WHERE target NOT LIKE 'folder:%' AND ifnull(sent_at, retry_at) < ?",
+      sql: `DELETE FROM deliveries AS d WHERE target NOT LIKE 'folder:%' AND ifnull(sent_at, retry_at) < ? AND NOT (
+        version IS NOT NULL AND EXISTS (SELECT 1 FROM marks m WHERE m.user_id = d.user_id AND m.article_id = d.item_id
+          AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL))
+        AND EXISTS (SELECT 1 FROM settings x, json_each(x.value) c WHERE x.user_id = d.user_id AND x.key = '${connectionsKey}'
+          AND c.value ->> 'id' = d.target))`,
       params: [now() - 60 * day],
     },
     {

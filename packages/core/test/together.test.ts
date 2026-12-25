@@ -376,6 +376,39 @@ test('sends bookmarks and alerts to a connection and tries again after a failure
   expect(JSON.stringify(connection)).not.toContain('hook.example')
 })
 
+test('changes the entry of a bookmark at a service, also when its note comes months later', async () => {
+  const app = await setup(pages())
+  const { client, engine, pages: web, requests, pass } = app
+  web['https://api.raindrop.io/rest/v1/raindrop'] = '{"item":{"_id":7}}'
+  web['https://api.raindrop.io/rest/v1/raindrop/7'] = '{"item":{"_id":7}}'
+  await client.call('feeds.add', { url: feed })
+  const { id: connection } = await client.call('connections.save', {
+    connector: 'raindrop',
+    values: { key: 'k' },
+    sends: { bookmarks: true },
+  })
+  pass(1)
+  const id = await bookmark(app, 'One')
+  await engine.tick()
+  pass(75 * 24 * 60)
+  await engine.prune()
+  requests.length = 0
+  await client.call('articles.note', { id, text: 'Later' })
+  pass(1)
+  await engine.tick()
+  const sent = requests.filter(({ url }) => url.includes('raindrop'))
+  expect(sent.map(({ url }) => url)).toEqual(['https://api.raindrop.io/rest/v1/raindrop/7'])
+
+  // What is left of a service that is gone does not stay for as long as the bookmark.
+  const { db } = engine.system
+  await db.run(
+    "INSERT INTO deliveries SELECT user_id, 'gone', item_id, version, sent_at, 0, NULL, NULL, NULL, NULL FROM deliveries",
+  )
+  pass(75 * 24 * 60)
+  await engine.prune()
+  expect(await db.all('SELECT target FROM deliveries')).toEqual([{ target: connection }])
+})
+
 test('knows how to talk to every service', async () => {
   const requests: string[] = []
   const bodies: Record<string, string> = {}
