@@ -267,6 +267,6 @@ export function stepText({ name, summary, failed }: Step): string {
   if (!failed) return t(done[name] ?? summary)
   const what = t(wishes[name] ?? summary)
   return failed === 'refused'
-    ? t('You said no: {what}', { what })
+    ? t('Not done: {what}', { what })
     : t('This did not work: {what}', { what })
 }
