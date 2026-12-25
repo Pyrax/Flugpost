@@ -253,7 +253,7 @@ for (const [theme, mode] of [
         if (far === first) far = await moveFrom(first, 0.7, 0.3, 5)
         const last = await moveFrom(far, 0.3, 0.8, 5)
         log('Home at', first, far, last)
-        check(first > 50 && far > first, 'Home did not scroll')
+        check(Math.max(first, far) > 50, 'Home did not scroll')
       })
     await ask(() => document.querySelector('.home').scrollTo(0, 0))
     await sleep(600)

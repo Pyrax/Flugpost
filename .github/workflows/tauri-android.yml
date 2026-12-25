@@ -19,7 +19,7 @@ jobs:
         include:
           - {
               name: build,
-              targets: "--target aarch64 --target armv7",
+              targets: "--target aarch64",
               file: flugpost-tauri,
               test: "no",
             }
@@ -41,7 +41,7 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v5
         with: { cache-read-only: false }
-      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-linux-android x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: apps/desktop/src-tauri, key: "${{ matrix.name }}" }
       - run: pnpm install --frozen-lockfile --filter @flugpost/desktop --filter @flugpost/web...
