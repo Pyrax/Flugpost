@@ -61,6 +61,21 @@ if (androidShell) {
   }
   fit()
   addEventListener('insets', fit)
+  // The web view enlarges the letters after everything else is worked out, and tells nobody.
+  const probe = document.createElement('i')
+  probe.hidden = true
+  probe.style.fontSize = '10px'
+  root.append(probe)
+  const measure = () => {
+    if (!document.hidden)
+      root.style.setProperty(
+        '--zoom',
+        `${Number.parseFloat(getComputedStyle(probe).fontSize) / 10}`,
+      )
+  }
+  measure()
+  addEventListener('insets', measure)
+  document.addEventListener('visibilitychange', measure)
 }
 
 if (shell) {

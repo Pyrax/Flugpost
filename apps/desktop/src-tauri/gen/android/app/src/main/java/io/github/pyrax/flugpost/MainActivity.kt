@@ -153,6 +153,8 @@ class MainActivity : TauriActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         web?.settings?.textZoom = (newConfig.fontScale * 100).toInt()
+        // The page measures its letters too.
+        tell("insets")
     }
 
     override fun onPause() {

@@ -372,3 +372,21 @@ export function useReturnToPlace(route: Route): void {
     }
   }, [route])
 }
+
+/**
+ * What someone pressed is gone with the page before. A screen reader would begin at the top of the whole app again, so
+ * it goes on in the new page. A page that knows a better place takes the focus first.
+ */
+export function useFocusOnPage(route: Route): void {
+  const path = pathOf(route)
+  const before = useRef(path)
+  useEffect(() => {
+    if (before.current === path) return
+    before.current = path
+    const timer = setTimeout(() => {
+      if (document.activeElement === document.body)
+        document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true })
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [path])
+}
