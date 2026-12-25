@@ -61,6 +61,18 @@ test('names a topic only in the title', () => {
   expect(factsOf(summary)[0]).toBe('Topic')
 })
 
+test('names the year of a summary from another one', () => {
+  vi.setSystemTime(at(9))
+  const day = { ...summary, kind: 'day' as const, topic: null, title: 'Thursday, 24 December' }
+  expect(factsOf(day)).toEqual(['Day', '09:00 AM', '3 articles'])
+  vi.setSystemTime(new Date(2027, 0, 2))
+  expect(factsOf(day)[1]).toBe('Dec 24, 2026')
+  expect(factsOf({ ...day, kind: 'week', startsAt: at(-7 * 24) })[1]).toBe(
+    'Dec 17, 2026 to Dec 24, 2026',
+  )
+  vi.useRealTimers()
+})
+
 test('tells the sources of the text from what was only read', () => {
   const { named, others } = sourcesOf(summary)
   expect([named, others].map((list) => list.map(({ id }) => id))).toEqual([['a', 'c'], ['b']])

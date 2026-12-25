@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useRun } from './data.ts'
 import { useKept } from './drafts.ts'
 import { play } from './feedback.ts'
-import { clock, clockAt, fullDate, plural, shortDate, t } from './language.ts'
+import { clock, clockAt, fullDate, isThisYear, plural, shortDate, t } from './language.ts'
 
 const summaryNames: Record<SummaryKind, string> = {
   visit: 'Briefing',
@@ -33,22 +33,25 @@ export const summaryFilters = (): [SummaryFilter, string][] => [
   ['topic', t('Topic')],
 ]
 
-/** The period a summary covers, such as Wednesday 23 December, or 17 Dec to 23 Dec. */
+/** The period a summary covers, such as Wednesday 23 December, 23 Dec 2025, or 17 Dec to 23 Dec. */
 function period({ kind, startsAt, endsAt }: Summary): string {
   const days = (endsAt - startsAt) / 86_400_000
-  return kind === 'day' || days <= 1.5
-    ? fullDate(endsAt - 60_000)
-    : t('{from} to {to}', { from: shortDate(startsAt), to: shortDate(endsAt - 60_000) })
+  const last = endsAt - 60_000
+  if (kind === 'day' || days <= 1.5) return isThisYear(last) ? fullDate(last) : shortDate(last)
+  return t('{from} to {to}', { from: shortDate(startsAt), to: shortDate(last) })
 }
 
-/** What kind a summary is, when, and how much went into it. The title of a day or a week is its date already. */
+/** What kind a summary is, when, and how much went into it. The title of a day or a week is its date already, without the year. */
 export function factsOf(summary: Summary): string[] {
   const when = period(summary)
   // Some regions say December 24 and not 24 December.
   const plain = (text: string) => text.replace(/,/g, '').split(' ').sort().join(' ')
   return [
     t(summaryNames[summary.kind]),
-    ...(summary.kind === 'week' || plain(summary.title) === plain(when) ? [] : [when]),
+    ...((summary.kind === 'week' && isThisYear(summary.startsAt)) ||
+    plain(summary.title) === plain(when)
+      ? []
+      : [when]),
     ...(summary.kind === 'day' ? [clock(summary.endsAt)] : []),
     plural(summary.articles, '{n} article', '{n} articles'),
   ]
