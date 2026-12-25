@@ -28,7 +28,7 @@
 | Where                   | How                                                                                                                                                                                        | Costs                     |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
 | Linux                   | [Build the app](docs/development.md#linux-app)                                                                                                                                             | nothing                   |
-| Android                 | [Build the app](docs/development.md#android-app)                                                                                                                                           | nothing                   |
+| Android, 64-bit         | [Build the app](docs/development.md#android-app)                                                                                                                                           | nothing                   |
 | Your own server         | `docker compose up -d`, see [Self-hosting](docs/self-hosting.md)                                                                                                                           | your server               |
 | Your Cloudflare account | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Pyrax/Flugpost), see [the guide](docs/cloudflare.md) | nothing for a small group |
 
