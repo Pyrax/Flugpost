@@ -44,7 +44,7 @@ Notion, Readwise, Todoist, Telegram, n8n and [many more](connectors.md) can be c
 
 ## HTTP API
 
-What the app does with your feeds, articles, summaries and settings can also be done by a script, if you have a server. Create a key under Settings, Devices and account. It does not open accounts, passwords, keys, plugins, mailboxes, chats with the assistant, or the import and export of everything.
+What the app does with your feeds, articles, summaries and settings can also be done by a script, if you have a server. Create a key under Settings, Devices and account. It does not open accounts, passwords, keys, plugins, mailboxes, the setup of AI and connected services, chats with the assistant, or the import and export of everything.
 
 ```sh
 curl https://news.example.org/api/call/articles.list \
