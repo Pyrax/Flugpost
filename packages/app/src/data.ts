@@ -267,7 +267,7 @@ const knownProblems: [RegExp, string][] = [
     /readonly database|unable to open database/,
     'Flugpost may not write to the folder of its data.',
   ],
-  [/org\.freedesktop\.Notifications/, 'This desktop has no service that shows notifications.'],
+  [/DBus\.Error\.ServiceUnknown/, 'This desktop has no service that shows notifications.'],
   [
     /malformed|not a database/,
     'The file flugpost.db with your data is damaged. Put a copy of it back, or move it away to start again.',

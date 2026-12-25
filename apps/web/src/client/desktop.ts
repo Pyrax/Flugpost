@@ -220,7 +220,7 @@ export async function startDesktop(): Promise<Client> {
       openLink,
       notify: ({ title, body }, path) =>
         void invoke('notify', { title, body, path }).catch((error) => {
-          // Once is enough to know why nothing arrives, but a test always gets an answer. It leads nowhere.
+          // Once is enough to know why nothing arrives. Only a test, which has no path, always gets an answer.
           if (path && isSilent) return
           isSilent = true
           toast(messageOf(error), { tone: 'error' })
