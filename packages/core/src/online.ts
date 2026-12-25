@@ -10,6 +10,9 @@ const glance: HttpOptions = { method: 'HEAD', onlyStart: true, maxBytes: 1000, t
 /** The feeds that got no answer because there was no network, until it is back. */
 export const cutOff = new WeakMap<Db, Set<string>>()
 
+/** When the network came back the last time, or the app was started. What had failed before that is due again. */
+export const onlineSince = new WeakMap<Db, number>()
+
 /** How many answers have come from the internet. Whoever still waits for one sees that there is a network. */
 const answers = new WeakMap<Db, number>()
 const countAnswers = (db: Db) => answers.get(db) ?? 0
@@ -197,13 +200,14 @@ export const isWebPage = (text: string) =>
 
 /**
  * After a round without a network, the feeds wait for some minutes, and so does what needs an AI or another service.
- * One small question tells whether the network is back, and then everything is due at once.
+ * One small question tells whether the network is back, and then everything is due at once. Tells whether that is so.
  */
-export async function lookForNetwork(system: System): Promise<void> {
+export async function lookForNetwork(system: System): Promise<boolean> {
   const { db, now } = system
   const put = cutOff.get(db)
-  if (!put || !((await isOnline(system, new Set())) ?? (await isAnyThere(system)))) return
+  if (!put || !((await isOnline(system, new Set())) ?? (await isAnyThere(system)))) return false
   cutOff.delete(db)
+  onlineSince.set(db, now())
   await db.batch([
     ...chunk([...put]).map((ids) => ({
       sql: `UPDATE feeds SET next_fetch_at = min(next_fetch_at, ?) WHERE id IN (${marks(ids.length)})`,
@@ -214,6 +218,7 @@ export async function lookForNetwork(system: System): Promise<void> {
       params: [troubleKey('%')],
     },
   ])
+  return true
 }
 
 export const hostIn = (url: string) => (URL.canParse(url) ? new URL(url).host : undefined)

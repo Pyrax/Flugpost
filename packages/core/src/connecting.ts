@@ -5,7 +5,7 @@ import { type Context, UserError } from './context.ts'
 import type { Db } from './db.ts'
 import { exchange, keepProgress } from './exchange.ts'
 import { isUntrusted, noTrust } from './http.ts'
-import { isHeldUp, isWebPage, signInFirst } from './online.ts'
+import { isHeldUp, isWebPage, onlineSince, signInFirst } from './online.ts'
 import {
   arrive,
   isCurrent,
@@ -148,12 +148,16 @@ export async function syncIfDue(context: Context, pause = 5 * minute): Promise<v
   await inTurn(context, 'due', async () => {
     const place = await readPlace(context)
     if (!place) return
-    const { at = 0, signedOut, refusals, limitedUntil = 0 } = (await readStatus(context)) ?? {}
+    const status = await readStatus(context)
+    const { at = 0, error, signedOut, refusals, limitedUntil = 0 } = status ?? {}
     const isRefused = signedOut || refusals
     const isLimited = context.now() < limitedUntil
+    // An error from before the network was back says nothing now. A later time is from a clock that was ahead.
+    const back = onlineSince.get(context.db) ?? 0
+    const isOver = error && at < back && back <= context.now()
     // A wrong password that is sent again and again gets the account locked. But some storages refuse by mistake.
     const least = isLimited ? 60 * minute : pause
-    const every = isRefused ? day : least
+    const every = isRefused ? day : isOver && !isLimited ? 0 : least
     // A time that lies ahead is from a clock that was wrong for a moment.
     if (Math.abs(context.now() - at) >= every) return syncNow(context, false)
     const met = isRefused && (await meet(context, place, least, refusals))

@@ -109,8 +109,18 @@ async function startEngine(): Promise<Client> {
     // A computer or a phone may keep the app open for weeks.
     if (lastTick - cleanedAt > 86_400_000) clean()
   })
+  /** What changed on another device comes before the news, which an old round may bring in already. */
+  const catchUp = () => void client.call('sync.now', { isAsked: false }).catch(() => {})
+  let isBack = false
   // A new connection may need a moment, and nobody should wait a minute for the news after a tunnel.
-  addEventListener('online', () => setTimeout(onTick, 1000))
+  addEventListener('online', () =>
+    setTimeout(() => {
+      // Someone may switch it on in the settings of the phone.
+      if (isAsleep()) isBack = true
+      else catchUp()
+      onTick()
+    }, 1000),
+  )
   // The same goes for a Wi-Fi after mobile data, for which the news may have waited.
   onWifi(() => setTimeout(onTick, 1000))
   await listen('refresh', () => void client.call('feeds.refresh', {}).catch(() => {}))
@@ -119,6 +129,8 @@ async function startEngine(): Promise<Client> {
   document.addEventListener('visibilitychange', () => {
     // Some people want nothing ahead of time over mobile data, also not at this moment.
     if (document.hidden) return void keep(navigator.onLine && !waitsForWifi())
+    if (isPhone && (isBack || Date.now() - leftAt > 5 * 60_000)) catchUp()
+    isBack = false
     hearBackground()
     // The clock may need another minute.
     if (isPhone) setTimeout(() => void (isAsleep() || work()), 1000)
