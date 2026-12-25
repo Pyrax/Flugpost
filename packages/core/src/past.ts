@@ -69,7 +69,9 @@ async function gapFor(db: Db, id: string, fresh: Fresh[], last: number): Promise
   )
   return new Map(
     people.map(({ userId, removedAt, addedAt }) => {
-      const isBetween = ({ publishedAt }: Fresh) => publishedAt > removedAt && publishedAt < addedAt
+      // The last visit would have brought what is older, unless the feed got it late.
+      const from = Math.max(removedAt, last)
+      const isBetween = ({ publishedAt }: Fresh) => publishedAt > from && publishedAt < addedAt
       return [userId, idsOf(fresh.filter(isBetween))]
     }),
   )

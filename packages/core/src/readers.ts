@@ -51,8 +51,8 @@ export function oldRead(now: number, id: string, userId?: string, days = 7): Sta
         (SELECT s.user_id, s.added_at, a.id, a.published_at,
           row_number() OVER (PARTITION BY s.user_id ORDER BY a.published_at DESC) AS place
           FROM subscriptions s JOIN articles a ON a.feed_id = s.feed_id
-          WHERE s.feed_id = ? AND s.deleted = 0 ${userId ? 'AND s.user_id = ?' : ''}
-          AND NOT (s.removed_at BETWEEN ? AND s.added_at AND a.published_at > s.added_at))
+          WHERE s.feed_id = ? AND ${userId ? 's.user_id = ?' : 's.deleted = 0'} AND NOT (s.added_at > ?
+            AND s.removed_at BETWEEN 1 AND s.added_at AND a.published_at > s.added_at + 60000))
         WHERE place > 5 AND published_at < min(?, max(added_at, ?) - ?) ON CONFLICT DO NOTHING`,
     params: [id, ...(userId ? [userId] : []), since, now, since, days * day],
   }

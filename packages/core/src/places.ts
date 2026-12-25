@@ -10,6 +10,11 @@ import { readValue, writeValue } from './settings.ts'
 export type Place = {
   /** Another one each time someone connects. So a slow round notices that it is no longer wanted. */
   id?: string
+  /**
+   * When this device came there for the first time. Until then, it and the others may have followed the same feeds
+   * without knowing of each other, so that nobody there has to know which of them were removed before.
+   */
+  metAt?: number
 } & (
   | { kind: 'server'; url: string; token: string }
   | { kind: 'folder'; folder: string }
@@ -84,18 +89,15 @@ export async function readStatus({ db, userId }: Context) {
   return row && (JSON.parse(row.value) as Status | null)
 }
 
-/**
- * Devices that come to the same place may have followed the same feeds before, without knowing of each other. Whether one
- * of them has removed a feed until then and followed it again says nothing to the others.
- */
-export async function arrive(context: Context, place: Place): Promise<void> {
-  const old = await readPlace(context)
-  // Someone only signs in again.
-  if (old && nameOf(old) === nameOf(place)) return
-  await context.db.run('UPDATE subscriptions SET removed_at = ? WHERE user_id = ?', [
-    context.now(),
-    context.userId,
-  ])
+const readMet = ({ db, userId }: Context) =>
+  readValue<Record<string, number>>(db, userId, 'device:met')
+
+/** Someone may only sign in again, or come back to a place where this device was before. */
+export async function meet(context: Context, place: Place): Promise<Place> {
+  const [old, met] = [await readPlace(context), await readMet(context)]
+  const name = accountOf(place)
+  const isThere = old && accountOf(old) === name
+  return { ...place, metAt: met?.[name] ?? (isThere ? (old.metAt ?? 0) : context.now()) }
 }
 
 /** Counts at once. A round that is on its way to the old place gives up. */
@@ -105,7 +107,9 @@ export async function writePlace(
   progress: Progress | null = null,
 ): Promise<void> {
   const time = context.now()
+  const met = place && { ...(await readMet(context)), [accountOf(place)]: place.metAt ?? 0 }
   await context.db.batch([
+    ...(met ? [writeValue(context.userId, 'device:met', met, time)] : []),
     writeValue(context.userId, placeKey, place && { ...place, id: newId(time) }, time),
     writeValue(context.userId, stateKey, progress, time),
   ])
@@ -136,6 +140,10 @@ export const nameOf = (place: Place) =>
     : 'url' in place
       ? new URL(place.url).host
       : clouds[place.kind].name
+
+/** Only the storages with an address say whose they are. */
+const accountOf = (place: Place) =>
+  `${place.kind} ${nameOf(place)}${place.kind === 'webdav' ? ` ${place.user}` : ''}`
 
 export async function syncState(context: Context): Promise<SyncState> {
   const [place, progress] = await Promise.all([readPlace(context), readStatus(context)])

@@ -180,7 +180,8 @@ function feedStatements(userId: string, feeds: Snapshot['feeds'], restores: bool
   // device that was offline in the meantime does not know that the feed was gone.
   const wasRemoved = '(subscriptions.deleted = 1 AND excluded.added_at > subscriptions.updated_at)'
   const isAgain = `(${wasRemoved}
-    OR excluded.removed_at > max(subscriptions.removed_at, subscriptions.added_at))`
+    OR excluded.removed_at > max(subscriptions.removed_at, subscriptions.added_at)
+    OR (excluded.added_at = subscriptions.added_at AND excluded.removed_at > subscriptions.removed_at))`
   const merge = mergeParts('subscriptions', times, restores, stays, {
     also: `added_at = iif(${isAgain}, excluded.added_at, subscriptions.added_at),
       removed_at = iif(${isAgain}, max(excluded.removed_at, iif(${wasRemoved}, subscriptions.updated_at, 0)),
