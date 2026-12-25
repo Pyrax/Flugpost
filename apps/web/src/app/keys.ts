@@ -17,9 +17,29 @@ import { goBack, isList, navigate, pageBox, type Route, useRoute } from './route
 /** Whether a field takes this key itself. A switch only takes those that change it. */
 const needsKey = (field: HTMLElement, key: string) =>
   field.isContentEditable ||
-  (field.matches('input:is([type="checkbox"], [type="radio"], [type="range"])')
+  (field.matches('audio, video, input:is([type="checkbox"], [type="radio"], [type="range"])')
     ? key === ' ' || key.startsWith('Arrow')
     : field.matches('input, textarea, select'))
+
+/** The player of a sound or a video that was clicked last. */
+let player: HTMLMediaElement | undefined
+
+/**
+ * Space and the arrows for that player. In the Linux app, the arrows would do nothing, and Space would turn the page
+ * after a click on the line of time. Whoever goes through the buttons of the player with Tab presses those instead.
+ * Chrome keeps all of these keys to itself.
+ */
+function playerKey(event: KeyboardEvent): void {
+  const key = nameOf(event)
+  if (key === 'Tab') player = undefined
+  if (!player || event.target !== player) return
+  if (key === 'ArrowRight') player.currentTime += 10
+  else if (key === 'ArrowLeft') player.currentTime -= 10
+  else if (key !== 'Space') return
+  else if (player.paused) void player.play().catch(() => {})
+  else player.pause()
+  event.preventDefault()
+}
 
 /** What waits for an answer and gets the keys until then. */
 const asking = 'dialog[open], [popover]:popover-open:not(.toasts)'
@@ -92,15 +112,20 @@ function useKeys(bindings: Record<string, (event: KeyboardEvent) => void>): void
     // An article takes the focus by itself. Only whoever uses keys wants to see it there.
     const root = document.documentElement
     const onKeys = () => root.toggleAttribute('data-keys', true)
-    const onPointer = () => root.removeAttribute('data-keys')
+    const onPointer = ({ target }: PointerEvent) => {
+      root.removeAttribute('data-keys')
+      player = target instanceof HTMLMediaElement ? target : undefined
+    }
     addEventListener('keydown', onKeys, { capture: true })
     addEventListener('pointerdown', onPointer, { capture: true })
     addEventListener('keydown', focusPage, { capture: true })
+    addEventListener('keydown', playerKey, { capture: true })
     addEventListener('keydown', onKey)
     return () => {
       removeEventListener('keydown', onKeys, { capture: true })
       removeEventListener('pointerdown', onPointer, { capture: true })
       removeEventListener('keydown', focusPage, { capture: true })
+      removeEventListener('keydown', playerKey, { capture: true })
       removeEventListener('keydown', onKey)
       clearTimeout(timer)
     }
