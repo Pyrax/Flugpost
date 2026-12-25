@@ -239,6 +239,8 @@ const rulesOf = async ({ db, userId }: Context) =>
     )
   ).map(({ spec }) => spec)
 
+export const hasMutes = async (context: Context) => (await rulesOf(context)).length > 0
+
 const readAll = (specs: string[]) => specs.flatMap((spec) => readSpec(spec) ?? [])
 
 /** Everything that these rules may hide. One with only a pattern cannot be looked for, so it reads the latest articles. */

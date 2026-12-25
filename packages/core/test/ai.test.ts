@@ -492,6 +492,34 @@ test('an alert that was waiting for an AI stays silent when it is deleted or pau
   ])
 })
 
+test('what an AI calls an article leaves the open list or rings at once, as a rule wants it', async () => {
+  const { client, engine, pages, pass } = await withAi(({ messages }) => {
+    const list: { id: string; title: string }[] = JSON.parse(messages[1].content)
+    return JSON.stringify(
+      list.map(({ id, title }) => ({ id, title: title.replace('地震', 'Quake') })),
+    )
+  })
+  const rule = { name: 'Quakes', spec: { terms: ['Quake'] } }
+  await client.call('rules.save', { ...rule, kind: 'alert' })
+  const told: string[][] = []
+  engine.subscribe((event) => event.type === 'changed' && told.push(event.topics))
+  /** What the app hears when the news are there already and the AI reads them. */
+  const topicsFor = async (title: string) => {
+    pages[feed] = rss('Alpha', [{ title }])
+    pass(60)
+    await client.call('feeds.refresh', {})
+    told.length = 0
+    await engine.tick()
+    return told.flat()
+  }
+  const topics = await topicsFor('地震')
+  expect(topics).toContain('notices')
+  expect(topics).not.toContain('lists')
+  expect(await client.call('notices.list', {})).toMatchObject([{ body: 'Quakes · Alpha' }])
+  await client.call('rules.save', { ...rule, kind: 'mute' })
+  expect(await topicsFor('地震 again')).toContain('lists')
+})
+
 test('lets the assistant look things up but asks before it deletes', async () => {
   const { client } = await withAi((body) => {
     const last = body.messages.at(-1)

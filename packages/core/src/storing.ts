@@ -10,7 +10,13 @@ import { isPage } from './feed/page.ts'
 import { articleId, type ParsedArticle, type ParsedFeed } from './feed/parse.ts'
 import { mayShow } from './http.ts'
 import { hashId, realId } from './id.ts'
-import { announceEdits, followNewMutes, withBefore } from './judging.ts'
+import {
+  announceRulings,
+  followNewMutes,
+  followNewTitles,
+  withBefore,
+  withTitles,
+} from './judging.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
 import { bothNotes } from './moving.ts'
 import { longestKeep } from './prune.ts'
@@ -125,9 +131,10 @@ export async function storeArticles(
   const rules = judged.length > 0 ? await rulesFor(db, feed.id) : []
   // Reading a long article takes a while, so not without a rule.
   const edits = rules.length > 0 ? edited.map(withBefore) : []
+  const titled = await withTitles(db, rules, news)
   const rulings = Map.groupBy(
     // All at once, because a story of both is one alert.
-    await ruleStatements(db, feed, rules, [...news, ...edits], now, past),
+    await ruleStatements(db, feed, rules, [...titled, ...edits], now, past),
     ({ articleId }) => articleId,
   )
   const statements = [
@@ -157,6 +164,7 @@ export async function storeArticles(
   const store = async () => {
     await runAll(db, statements)
     if (judged.length > 0) await followNewMutes(system, feed.id, rules, judged)
+    await followNewTitles(system, rules, titled)
     // On a device, nobody else can have brought one.
     const adopted = fresh.length > 0 && host.kind === 'server' ? await adoptCopies(db, feed) : []
     // The versions of a new article or bookmark may have come from another device before.
@@ -166,7 +174,7 @@ export async function storeArticles(
     ])
     if (versions.length + redated.length > 0) emit({ type: 'changed', topics: ['articles'] })
     else if (changed.length > 0) emit({ type: 'changed', topics: ['texts'] })
-    await announceEdits(
+    await announceRulings(
       system,
       edited.map(({ article }) => article.id).filter((id) => rulings.has(id)),
     )

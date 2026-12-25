@@ -1,6 +1,7 @@
 import { htmlToText } from '../content/text.ts'
 import { type Context, UserError } from '../context.ts'
 import { chunk, marks, runAll, type Statement } from '../db.ts'
+import { announceRulings } from '../judging.ts'
 import { mayLeave } from '../mail/privacy.ts'
 import { readSpec } from '../rules.ts'
 import { alertsLeft, judgeRewritten } from '../rulings.ts'
@@ -364,8 +365,9 @@ async function retell(
 ): Promise<void> {
   const better = texts.filter(({ title, summary }) => title || summary)
   if (better.length === 0) return
-  await judgeRewritten(context, better)
+  const found = await judgeRewritten(context, better)
   context.changed('articles')
+  await announceRulings(context, found, context.userId)
 }
 
 const clickbait =

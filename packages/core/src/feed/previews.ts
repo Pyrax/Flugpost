@@ -4,6 +4,7 @@ import { excerpt, htmlToText, toLine } from '../content/text.ts'
 import type { System } from '../context.ts'
 import type { Statement } from '../db.ts'
 import { type Http, mayOpen } from '../http.ts'
+import { announceRulings } from '../judging.ts'
 import { hostIn, isOnline } from '../online.ts'
 import { judgeRewritten } from '../rulings.ts'
 import { indexAgainStatement } from '../search.ts'
@@ -161,19 +162,23 @@ export async function fillGaps(system: System, limit = 48): Promise<boolean> {
       params: [id],
     })
   // Before they are stored, because a rule only counts for what an article did not say until now.
-  await judgeTeasers(system, teasers)
+  const found = await judgeTeasers(system, teasers)
   await db.batch(statements)
   system.emit({
     type: 'changed',
     topics: teasers.length > 0 ? ['articles', 'feeds', 'notices'] : ['articles'],
   })
+  await announceRulings(system, found)
   return rows.length === limit && !isOver
 }
 
 async function judgeTeasers({ db, now }: System, teasers: Parameters<typeof judgeRewritten>[1]) {
-  if (teasers.length === 0) return
+  if (teasers.length === 0) return []
   const people = await db.all<{ userId: string }>(
     'SELECT DISTINCT user_id AS userId FROM rules WHERE enabled = 1 AND deleted = 0',
   )
-  for (const { userId } of people) await judgeRewritten({ db, userId, now }, teasers)
+  const found: string[] = []
+  for (const { userId } of people)
+    found.push(...(await judgeRewritten({ db, userId, now }, teasers)))
+  return found
 }

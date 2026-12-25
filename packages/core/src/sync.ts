@@ -1,4 +1,5 @@
 import { isForgotten } from './ai/forgotten.ts'
+import { isTranslation } from './ai/rewrite.ts'
 import { breathe } from './breathe.ts'
 import { htmlToText } from './content/text.ts'
 import { teaserWords } from './content/whole.ts'
@@ -9,6 +10,7 @@ import { feedId } from './feed/parse.ts'
 import { mayOpen } from './http.ts'
 import { realId } from './id.ts'
 import { rulesToTake } from './mail/rules.ts'
+import { hasMutes, muteAgain } from './muting.ts'
 import { withoutKnown } from './parts.ts'
 import { isAlone } from './readers.ts'
 import { ruleSpec } from './rules.ts'
@@ -50,13 +52,14 @@ export async function mergeSnapshot(
     await breathe()
     await db.run(sql, params)
   }
+  const texts = await textsToTake(db, userId, aiTextsIn(news))
   await runAll(db, [
     ...seenStatements(userId, news),
     // Late, because a rule that is here already is not applied again when the app was closed in between.
     ...ruleStatements(userId, await rulesToTake(db, userId, news.rules, restores), restores),
     ...(await bookmarkStatements(db, userId, news, isShared, isOnly)),
     ...versions,
-    ...(await aiTextStatements(db, userId, aiTextsIn(news))),
+    ...aiTextStatements(userId, texts),
     ...summaryStatements(userId, news.summaries, restores),
   ])
   // The versions of an article may have come in a round before its mark.
@@ -67,6 +70,14 @@ export async function mergeSnapshot(
     )
   }
   await joinFolders(db, userId, now)
+  // People see the title by an AI from another device, so filters count for it as they do there. What someone has opened
+  // and translated is hidden on neither.
+  const titled = texts.filter((text) => (text.title ?? text.excerpt) && !isTranslation(text.prompt))
+  if (titled.length > 0 && (await hasMutes(context)))
+    await muteAgain(
+      context,
+      titled.map(({ id }) => id),
+    )
   return (await newest(db, userId, news)) !== before
 }
 
@@ -420,7 +431,7 @@ type SentText = Snapshot['aiTexts'][number]
  * What an AI wrote on its own stays when it is here already. A whole text was asked for, so the latest one counts, and
  * its title with it.
  */
-async function aiTextStatements(db: Db, userId: string, texts: SentText[]): Promise<Statement[]> {
+async function textsToTake(db: Db, userId: string, texts: SentText[]): Promise<SentText[]> {
   const ids = JSON.stringify(texts.map(({ id }) => id))
   const [rows, edits] = await Promise.all([
     db.all<{ id: string; time: number; isWhole: number }>(
@@ -443,11 +454,14 @@ async function aiTextStatements(db: Db, userId: string, texts: SentText[]): Prom
     if (known.isWhole) return content !== null && createdAt > known.time
     return (content ?? contentModel ?? contentPrompt) !== null
   }
-  const news = texts.filter(adds).flatMap((text) => {
+  return texts.filter(adds).flatMap((text) => {
     if (text.createdAt >= (editedAt.get(text.id) ?? 0)) return [text]
     // The other device may have read another title and other words than those that are here by now.
     return text.content === null ? [] : [{ ...text, title: null, excerpt: null, reason: null }]
   })
+}
+
+function aiTextStatements(userId: string, news: SentText[]): Statement[] {
   const isWanted = `excluded.content IS NOT NULL
     AND (ai_texts.content IS NULL OR excluded.created_at > ai_texts.created_at)`
   const take = (condition: string, columns: string[]) =>
