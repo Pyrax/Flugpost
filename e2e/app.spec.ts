@@ -522,11 +522,15 @@ test.describe('with a finger', () => {
     await page.setViewportSize({ width: 412, height: 915 })
     await page.goto('/#/home')
     const row = page.locator('.latest .row').nth(30)
-    await row.evaluate((it) => {
-      it.scrollIntoView()
-      it.closest('.home')?.scrollBy(0, -250)
-    })
-    await remembered(page)
+    /** Not at the edge, where a story above it would push it out of sight. */
+    const read = async () => {
+      await row.evaluate((it) => {
+        it.scrollIntoView()
+        it.closest('.home')?.scrollBy(0, -250)
+      })
+      await remembered(page)
+    }
+    await read()
     await page.setViewportSize({ width: 915, height: 412 })
     await expect(row).toBeInViewport({ ratio: 1 })
     // Also when the phone is turned while its article is open.
@@ -536,7 +540,7 @@ test.describe('with a finger', () => {
     await page.goBack()
     await expect(row).toBeInViewport({ ratio: 1 })
     // And behind another page, also when it is turned back afterwards.
-    await remembered(page)
+    await read()
     await page.goto('/#/settings')
     await expect(row).toBeHidden()
     await page.setViewportSize({ width: 915, height: 412 })
