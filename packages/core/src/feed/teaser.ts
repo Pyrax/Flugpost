@@ -37,7 +37,8 @@ const aside = new Set<string>(['h2', 'h3', 'h4', 'pre', 'figure', 'table'])
 
 /** The first sentences of an article, for lists. Headings, code, tables and what is below a photo tell little on their own. */
 export function teaserFrom(nodes: Node[]): string {
-  // A letter may have two cells beside each other, and only the line about unsubscribing below its table.
+  // A letter may hold its parts in tables, with only the line about unsubscribing below them. Among more text, a small
+  // table is a photo with its caption, as Blogger writes it, or a hint.
   const isLetter = toText(nodes.filter(isTable)).length > toText(nodes.filter(isWords)).length
   const isText = (node: Node) => (isTable(node) ? isLetter || isPage(node) : isWords(node))
   return clean(nodes.filter(isText)) || clean(nodes)
@@ -45,8 +46,5 @@ export function teaserFrom(nodes: Node[]): string {
 
 const isWords = (node: Node) => typeof node === 'string' || !aside.has(node.tag)
 const isTable = (node: Node): node is Element => typeof node === 'object' && node.tag === 'table'
-/** Newsletters and old websites hold all of their text in one large table, or each part of it in a small one. */
-const isPage = (table: Element) => toText([table]).length > 1000 || table.children.every(isOneCell)
-const isOneCell = (row: Node) =>
-  typeof row === 'string' ? !row.trim() : row.children.filter(isElement).length === 1
-const isElement = (node: Node) => typeof node === 'object'
+/** Old websites and many newsletters hold all of their text in one large table. */
+const isPage = (table: Element) => toText([table]).length > 1000

@@ -335,7 +335,8 @@ test('goes on where a teaser stopped, or keeps a summary above the article', () 
   }
   expect(goOn('<p>New York CNN —</p><p>Updated 10:14</p>')).toEqual([true, true, '<p>So.</p>'])
   const note = '<p>Correction: an earlier version had a wrong date</p>'
-  for (const lead of ['<p>It rained.</p>', '<ul><li>No ships</li><li>No new mayor</li></ul>', note])
+  const points = '<ul><li>No ships</li><li>No new mayor</li></ul>'
+  for (const lead of ['<p>It rained.</p>', '<pre>npm install cranes</pre>', points, note])
     expect(goOn(lead)).toEqual([true, true, `${lead}<p>So.</p>`])
 })
 
@@ -427,6 +428,9 @@ test('leaves out what blogs put around headings and code, and finds captions', (
     '<h2 id="why">Why</h2><p><a href="https://a.example/post/#why">Up</a></p>',
   )
   expect(read('<h2><a href="#why">Why</a> C#</h2>')).toContain('Why</a> C#')
+  const sign = '<a href="#why"><img src="https://a.example/link.svg"></a>'
+  expect(read(`<h2>${sign}Why</h2>`)).toBe('<h2>Why</h2>')
+  expect(read(`<h2>${sign}</h2>`)).toContain('<img')
   const numbered = (code: string) =>
     `<table><tr>\n<td><pre>1\n2\n</pre></td>\n<td><pre><code>${code}</code></pre></td></tr></table>`
   expect(read(numbered('a\nb'))).toBe('<pre><code>a\nb</code></pre>')
@@ -680,6 +684,10 @@ test('begins a teaser with the first words of the article, also when they look l
   const small = `<table>${row}<tr><td colspan="2"><p>The council voted.</p></td></tr></table>`
   expect(read(`${small}<p>Settings</p>`)).toBe('The week 24 December The council voted. Settings')
   expect(read(`${small}<p>${'It took a while. '.repeat(9)}</p>`)).toMatch(/^It took/)
+  // Blogs from Google have such a table for each photo and its caption.
+  const photo =
+    '<table><tr><td><img src="https://a.example/1.jpg"></td></tr><tr><td>City archive</td></tr></table>'
+  expect(read(`${photo}<p>The council voted.</p>`)).toBe('The council voted.')
 })
 
 test('keeps numbers in tables that do not count the lines of code', () => {
@@ -690,6 +698,8 @@ test('keeps numbers in tables that do not count the lines of code', () => {
   expect(cells('5\n1 2 3')).toContain('1 2 3')
   expect(cells('7\n8\n9')).not.toContain('8')
   expect(cells('7<br>8<br>')).not.toContain('8')
+  const boxes = (...lines: string[]) => lines.map((line) => `<div>${line}</div>`).join('')
+  expect(cells(boxes('7', '8', '9'), boxes('let a = 1', '', 'let b = 2'))).not.toContain('8')
   // What a program reads and writes.
   expect(cells('1 2', 'sum: 3')).toContain('1 2')
   expect(cells('1\n2\n3', '1\n4\n9')).toContain('2')
