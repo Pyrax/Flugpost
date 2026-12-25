@@ -25,6 +25,8 @@ Every device keeps files of its own and reads those of the others. So no device 
 
 When a storage refuses the large file or one of a month, for example because it is full, the device tries again after 10 minutes, then after 20 and so on, at most a day later. What is new still goes there every five minutes. **Sync now** tries at once.
 
+When a storage or a server does not accept the password or the key, the device tries it only once a day, or the account could get locked. In a strange network, another device or a firewall may have said no in its place. So Flugpost also looks every five minutes who answers at the address, without the password. When that is one that has not said no in the last day, such as the storage at home, it syncs at once.
+
 With a server, devices exchange everything once a day, and in between only what changed in the last two days and the other side has not seen yet. Of the bookmarks, both first say which texts they have, and only the others are sent, a few megabytes at a time. So something that a device did while it was offline for longer can take a day to reach the others, and so can the whole text of an older bookmark.
 
 When an older [backup](self-hosting.md#backup-and-updates) of the server was put back, each device notices it with its next sync and sends everything again, once. So what the devices know is there again within minutes, and what was deleted since stays deleted. For that, the server names each exchange and keeps the last 300 names. A device whose last one is missing there knows that the server is an older one. A restart, an update or another clock changes nothing about them.

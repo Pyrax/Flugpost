@@ -20,6 +20,7 @@ import {
   problemOf,
   readStatus,
   stateKey,
+  whoAnswers,
 } from './places.ts'
 import { markOldRead } from './readers.ts'
 import { readSettings, readValue, saveValue } from './settings.ts'
@@ -34,8 +35,10 @@ export interface Round<Kind extends Place = Place> {
   before: Progress
   /** Whether the place is still the one in use. */
   isWanted: () => Promise<boolean>
-  /** Whether a person waits for it. */
+  /** Whether it also tries again what has failed before, such as when a person waits for it. */
   isAsked?: boolean
+  /** Who was there just before it, see `whoAnswers`, until it lets the device in. */
+  met?: string
 }
 
 type Result = Omit<Progress, 'at'>
@@ -56,18 +59,19 @@ export async function keepProgress({ context, place, before }: Round, progress: 
  * Gives what is new here and takes what is new elsewhere. Returns what the next time has to know. What went wrong is a
  * part of that, because the rest of the round still counts.
  */
-export async function exchange({ place, ...round }: Round): Promise<Progress> {
-  const at = round.context.now()
+export async function exchange(round: Round): Promise<Progress> {
+  const { context, place } = round
+  const at = context.now()
   try {
     return {
       at,
       ...(place.kind === 'server'
-        ? await exchangeWithServer({ place, ...round })
-        : await exchangeFiles({ place, ...round })),
+        ? await exchangeWithServer(Object.assign(round, { place }))
+        : await exchangeFiles(Object.assign(round, { place }))),
     }
   } catch (error) {
     const { told, prints, seen, failed } = round.before
-    return { at, told, prints, seen, failed, ...(await troubleOf(round.context, place, error)) }
+    return { at, told, prints, seen, failed, ...(await troubleOf(round, error)) }
   }
 }
 
@@ -97,22 +101,33 @@ type ServerPlace = Extract<Place, { kind: 'server' }>
 
 type FilePlace = Exclude<Place, { kind: 'server' }>
 
-/** In a hotel, a page of the network looks like the wrong answer of a storage or a server. */
-const troubleOf = async (context: Context, place: Place, error: unknown): Promise<Problem> =>
-  error instanceof UserError && 'url' in place && (await isHeldUp(context, place.url))
-    ? { error: signInFirst }
-    : problemOf(place, error)
+async function troubleOf(round: Round, error: unknown): Promise<Problem> {
+  const { context, place, before, met } = round
+  // When someone new gave no clear answer after all, the others have still refused.
+  let refusals = met ? before.refusals : undefined
+  if (!(error instanceof UserError && 'url' in place))
+    return { ...problemOf(place, error), refusals }
+  if (error instanceof SignedOutError) {
+    refusals = { ...before.refusals }
+    // At once, because the device may be in another network soon.
+    for (const who of [met, await whoAnswers(context, place)])
+      if (who) refusals[who] = context.now()
+  }
+  // In a hotel, a page of the network looks like the wrong answer of a storage or a server.
+  const isHotel = await isHeldUp(context, place.url)
+  return { ...(isHotel ? { error: signInFirst } : problemOf(place, error)), refusals }
+}
 
 /** Telling everything did not work. */
 const failedNow = async (
-  { context, place }: Pick<Round, 'context' | 'place'>,
+  round: Round,
   { failed }: Pick<Progress, 'failed'>,
   error: unknown,
   at: number,
 ) => ({
   at,
   count: (failed?.count ?? 0) + 1,
-  problem: await troubleOf(context, place, error),
+  problem: await troubleOf(round, error),
 })
 
 async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
@@ -127,6 +142,7 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
     const names = new Set([...(told?.names ?? []), ...namesOf(recent)])
     const ask = async (input: Sent) => {
       const text = read(await askServer(context, place, { ...input, moment }))
+      round.met = undefined
       const answer: Answer = check(text)
       const { wanted, more = [], names: known = [], ...state } = text as Partial<Answer>
       if (await isWanted()) await bringIn(context, answer)
@@ -200,6 +216,7 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   const files = (await folder.list()).filter(({ name }) =>
     /^flugpost(-[a-z0-9]+)?\.json$/.test(name),
   )
+  round.met = undefined
   const arrived = await readFiles(round, folder, files)
   if (!arrived) return {}
   const { own, names, state } = arrived
@@ -250,7 +267,7 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   return {
     ...state,
     isReached: wasReached(state, written, problem),
-    ...(problem ? await troubleOf(context, place, problem) : waits && state.failed?.problem),
+    ...(problem ? await troubleOf(round, problem) : waits && state.failed?.problem),
   }
 }
 

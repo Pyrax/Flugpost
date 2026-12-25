@@ -1,7 +1,14 @@
 import { z } from 'zod'
 import { pasted, safest, webAddress } from '../address.ts'
 import { cloudKinds } from '../clouds/types.ts'
-import { connect, connectServer, finishCloud, startCloud, syncNow } from '../connecting.ts'
+import {
+  connect,
+  connectServer,
+  finishCloud,
+  startCloud,
+  syncIfDue,
+  syncNow,
+} from '../connecting.ts'
 import { command, UserError } from '../context.ts'
 import { receive } from '../exchange.ts'
 import { syncState, writePlace } from '../places.ts'
@@ -53,7 +60,11 @@ export const syncCommands = {
         .default(true)
         .describe('Whether a person waits for it. Then it also tries again what has just failed.'),
     }),
-    run: (context, { isAsked }) => syncNow(context, isAsked),
+    async run(context, { isAsked }) {
+      if (isAsked) return syncNow(context)
+      await syncIfDue(context, 0)
+      return syncState(context)
+    },
   }),
   'sync.connect': command({
     summary:
