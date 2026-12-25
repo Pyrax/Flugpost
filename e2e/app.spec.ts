@@ -252,6 +252,11 @@ test('works with a mouse: buttons at an article, a feed into another folder, a l
 
 test('a screen reader goes on in the page that was opened', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
+  // The line of a feed that goes takes the focus with it, so the next one gets it.
+  await page.goto('/#/feeds')
+  await page.getByRole('button', { name: 'Options for Tagwerk' }).press('Enter')
+  await page.getByRole('menuitem', { name: 'Unsubscribe' }).press('Enter')
+  await expect(page.getByRole('button', { name: 'Options for Tech' })).toBeFocused()
   await page.goto('/#/settings')
   const link = page.getByRole('link', { name: 'Muting and filters' })
   // It leaves with its page, and the focus with it.
@@ -263,11 +268,6 @@ test('a screen reader goes on in the page that was opened', async ({ page }) => 
   await page.goto('/#/home')
   const story = page.locator('.home').getByRole('link', { name: /^Night trains return/ })
   await expect(story.first()).toHaveAttribute('lang', 'en')
-  // The line of a feed that goes takes the focus with it, so the next one gets it.
-  await page.goto('/#/feeds')
-  await page.getByRole('button', { name: 'Options for Tagwerk' }).press('Enter')
-  await page.getByRole('menuitem', { name: 'Unsubscribe' }).press('Enter')
-  await expect(page.getByRole('button', { name: 'Options for Tech' })).toBeFocused()
 })
 
 test('follows something by its name on a phone', async ({ page }) => {
