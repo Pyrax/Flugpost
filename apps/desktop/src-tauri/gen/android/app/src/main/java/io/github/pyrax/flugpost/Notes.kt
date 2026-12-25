@@ -51,8 +51,6 @@ object Notes {
             .setContentTitle(note.getString("title"))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            // Whoever has the app open sees there what the server tells, and only needs to find it later.
-            .setSilent(isFromServer && MainActivity.current?.get()?.isVisible == true)
         // Android bundles several of them. Without this one, a tap on the bundle would only open the app.
         val list = path.split('/').take(2).joinToString("/")
         val bundle = build(context, channel, list, list).setGroupSummary(true)

@@ -13,8 +13,7 @@ interface Joined {
   endpoint: string
   service: string
   timeZone: string
-  /** Since when it tells this phone something, and when it last heard from this phone. */
-  since: number
+  /** When it last answered this phone. The phone asks every day. */
   at: number
 }
 
@@ -46,14 +45,23 @@ export async function phonePush(context: Context): Promise<PhonePush> {
   return { server: new URL(server.url).host, isOn, service: isOn ? joined.service : undefined }
 }
 
-/** When the server last told this phone about new articles, or began with it. Nothing while that is off. */
-export async function lastTold(context: Context): Promise<number | undefined> {
+/**
+ * When the server last told this phone about new articles, and whether it has given no sign of life for two days.
+ * Nothing while that is off.
+ */
+export async function newsFromServer(
+  context: Context,
+): Promise<{ heardAt: number; isGone: boolean } | undefined> {
   if (!context.host.push) return undefined
   const joined = await readJoined(context)
   const address = joined && (await context.host.push.current())
+  if (!address) return undefined
+  const now = context.now()
   // A later time is from a clock that was ahead for a while.
-  const times = [joined?.since ?? 0, address?.heardAt ?? 0].filter((time) => time <= context.now())
-  return address ? Math.max(0, ...times) : undefined
+  const [heardAt = 0, answeredAt = 0] = [address.heardAt ?? 0, joined.at].map((time) =>
+    time <= now ? time : 0,
+  )
+  return { heardAt, isGone: Math.max(heardAt, answeredAt) < now - 2 * day }
 }
 
 /** Signs this phone up with its push service, and tells the server how to reach it there. */
@@ -114,9 +122,7 @@ async function tellServer(
   const { url, id: place } = server
   const { timeZone } = await readSettings(context.db, context.userId)
   await askServer(context, server, 'push.add', { endpoint, keys, timeZone }, patience)
-  const at = context.now()
-  const since = (await readJoined(context))?.since ?? at
-  const joined: Joined = { url, place, key: known, endpoint, service, timeZone, since, at }
+  const joined: Joined = { url, place, key: known, endpoint, service, timeZone, at: context.now() }
   await saveValue(context, key, joined)
   context.changed('settings')
 }

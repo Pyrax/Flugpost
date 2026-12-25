@@ -61,7 +61,7 @@ Android lets no app wait for messages all the time, so a push service passes the
 - **Google**, on phones with Google Play. You need no account with Firebase, and the app has no closed code of Google for it.
 - **Another app that you choose**, such as [ntfy](https://docs.ntfy.sh/). Install it before you turn this on. Flugpost finds it through [UnifiedPush](https://unifiedpush.org/users/distributors/), and Android asks when there are several. A server of your own for it needs an address with `https://`. If it is in your own network, allow it with `FLUGPOST_ALLOW_PRIVATE_NETWORK`.
 
-The phone then leaves messages about new articles to the server. It still tells you itself about emails that only it knows, about alerts that it finds first, and about new articles when the server says nothing for too long. Some websites refuse servers. Messages about new articles then leave them out, unless the server has said nothing for a while.
+The phone then leaves messages about new articles to the server. They leave out websites that refuse servers. The phone still tells you itself about emails that only it knows and about alerts that it finds first, and about new articles again when it has not reached your server for two days.
 
 What these services can see is written under [Privacy](privacy.md#messages-from-your-server).
 

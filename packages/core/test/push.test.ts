@@ -403,17 +403,15 @@ test('either the server or the phone tells about new articles', async () => {
   await pass(1)
   expect(await ownNews()).toEqual(['Your bill (Bank)', 'First (Orbit)'])
 
-  // A website that refuses servers: after its time and one more hour, the phone no longer waits for the server.
+  // Also about a website that refuses servers.
   hidden.add(site)
   await publish('Sixth')
-  await pass(1)
+  for (let round = 0; round < 12; round++) await pass(30)
   expect(await ownNews()).toHaveLength(2)
-  for (let round = 0; round < 3; round++) await pass(30)
-  expect(await ownNews()).toEqual(['Sixth (Orbit)', 'Your bill (Bank)', 'First (Orbit)'])
 })
 
-test('the phone takes over from a silent server, and repeats nothing', async () => {
-  const { client, phone, hidden, connect, pass, write, publish, sent, ownNews } = await pair()
+test('the phone goes on where the server stopped, and repeats nothing', async () => {
+  const { client, phone, hidden, net, connect, pass, write, publish, sent, ownNews } = await pair()
   const rounds = async (hours: number) => {
     for (let round = 0; round < 2 * hours; round++) await pass(30)
   }
@@ -421,31 +419,50 @@ test('the phone takes over from a silent server, and repeats nothing', async () 
   await client.call('settings.update', { notifications: { everyMinutes } })
   await client.call('feeds.add', { url: site })
   await connect()
-  await phone.client.call('push.join', {})
+  const heard = () => sent.splice(0).map(({ message }) => message.body)
+  await pass(1)
   await rounds(1)
-  await publish('First')
-  expect(sent.splice(0).map(({ message }) => message.body)).toEqual(['First (Orbit)'])
-  await rounds(6)
-  expect(await ownNews()).toEqual([])
-
-  // This one comes soon after the last message of the server, which then finds nothing any more.
+  // What came shortly before is not lost when this is turned on and off again.
+  write('First')
   hidden.add(site)
-  write('Second')
-  await rounds(8)
-  expect(await ownNews()).toEqual(['Second (Orbit)'])
-
-  hidden.clear()
-  await rounds(24)
-  sent.length = 0
-  await publish('Third')
-  expect(sent.map(({ message }) => message.body)).toEqual(['Third (Orbit)'])
+  await pass(10)
+  await phone.client.call('push.join', {})
   await pass(1)
   await phone.client.call('push.leave', {})
+  await rounds(1)
+  expect(await ownNews()).toEqual(['First (Orbit)'])
+
+  await phone.client.call('push.join', {})
+  hidden.clear()
+  await rounds(2)
+  heard()
+  await publish('Second')
+  expect(heard()).toEqual(['Second (Orbit)'])
   await rounds(6)
-  expect(await ownNews()).toEqual(['Second (Orbit)'])
-  write('Fourth')
+
+  // The server is gone, and this one came right after its last message.
+  hidden.add(site)
+  net.isOff = true
+  write('Third')
+  await rounds(24)
+  expect(await ownNews()).toEqual(['First (Orbit)'])
+  await rounds(48)
+  expect(await ownNews()).toEqual(['Third (Orbit)', 'First (Orbit)'])
+
+  // It is back.
+  hidden.clear()
+  net.isOff = false
+  await rounds(30)
+  heard()
+  await publish('Fourth')
+  expect(heard()).toEqual(['Fourth (Orbit)'])
   await rounds(6)
-  expect(await ownNews()).toEqual(['Fourth (Orbit)', 'Second (Orbit)'])
+  await phone.client.call('push.leave', {})
+  await rounds(6)
+  expect(await ownNews()).toHaveLength(2)
+  write('Fifth')
+  await rounds(6)
+  expect(await ownNews()).toEqual(['Fifth (Orbit)', 'Third (Orbit)', 'First (Orbit)'])
 })
 
 test('a service on the phone hears of all news, which the phone then does not show twice', async () => {
