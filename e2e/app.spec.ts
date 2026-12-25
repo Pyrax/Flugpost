@@ -443,6 +443,24 @@ test.describe('with a finger', () => {
     await expect(page).toHaveURL(/home$/)
   })
 
+  test('a list stands as before after an article and the page of its feed', async ({ page }) => {
+    await page.goto('/#/unread')
+    const row = page.locator('.list .row').nth(8)
+    await row.scrollIntoViewIfNeeded()
+    const place = () => row.evaluate((it) => Math.round(it.getBoundingClientRect().top))
+    // In the upper half, because the last row on the screen would be there after a small step as well.
+    await page.locator('.list > .pane-scroll').evaluate((box) => box.scrollBy(0, 200))
+    await expect.poll(place).toBeLessThan(500)
+    const before = await place()
+    await row.tap()
+    await page.locator('.reader a[href^="#/feed/"]').tap()
+    await expect(page).toHaveURL(/#\/feed\/\w+$/)
+    await page.goBack()
+    await expect(page.locator('.reader-title')).toBeVisible()
+    await page.goBack()
+    await expect.poll(place).toBe(before)
+  })
+
   test.describe('in the Android app', () => {
     test.use({ contextOptions: { reducedMotion: 'no-preference' } })
 

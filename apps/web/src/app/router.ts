@@ -250,6 +250,9 @@ export const pageBox = () =>
 const rows = new Map<number, { id: string | undefined; top: number }>()
 const topOf = (element: Element) => element.getBoundingClientRect().top
 
+const rowOf = (id = '') =>
+  boxOf('list')?.querySelector<HTMLElement>(`.row[data-id="${CSS.escape(id)}"]`)
+
 function keepRow(): void {
   const box = boxOf('list')
   if (!box) return
@@ -306,6 +309,10 @@ export function returnTo(part: keyof typeof parts, goal: Element | null | undefi
   places.set(seen.place, known.set(part, box.scrollTop))
 }
 
+/** Whether a part was made anew behind an article, and gets its old place from useReturnToPlace. */
+export const isToReturn = (part: keyof typeof parts): boolean =>
+  isReturn && boxOf(part)?.scrollTop === 0 && Boolean(places.get(seen.place)?.get(part))
+
 /** Whoever goes back finds the page the way they left it, as soon as it is long enough again. */
 export function useReturnToPlace(route: Route): void {
   const before = useRef(route)
@@ -324,7 +331,12 @@ export function useReturnToPlace(route: Route): void {
         // What comes late can still move the page, so it has to be there for a moment.
         const times = bringBack(part, top) ? (still.get(part) ?? 0) + 1 : 0
         if (times < 4) still.set(part, times)
-        else wanted.delete(part)
+        else {
+          wanted.delete(part)
+          // Someone may have gone on to an article further down before they went to another page.
+          if (part === 'list' && isSameList && !route.article)
+            rowOf(last.article)?.scrollIntoView({ block: 'nearest' })
+        }
       }
       if (wanted.size > 0 && ++frames < 90) frame = requestAnimationFrame(restore)
     }
