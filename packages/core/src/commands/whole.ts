@@ -12,6 +12,7 @@ import { indexAgainStatement } from '../search.ts'
 import {
   editedAt,
   keepVersions,
+  passOn,
   readTextAt,
   settleEdits,
   type Version,
@@ -128,6 +129,7 @@ async function storeFull(
     },
     indexAgainStatement(id, htmlToText(html)),
     { sql: 'UPDATE feeds SET without_more = 0 WHERE id = ?', params: [feedId] },
+    passOn(id, time),
   ])
   if (!isEdited && editedAt === null) return
   await settleEdits(db, [id])

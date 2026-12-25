@@ -269,6 +269,11 @@ export const migrations: string[][] = [
     `UPDATE settings SET value = json_remove(value, '$.told') WHERE key = 'device:sync'
       AND EXISTS (SELECT 1 FROM rules r WHERE r.user_id = settings.user_id AND r.spec LIKE '%"mail-%')`,
   ],
+  // When a whole text of the article came here that other devices may not have, see `passOn` in versions.ts.
+  [
+    'ALTER TABLE marks ADD COLUMN whole_at INTEGER',
+    'CREATE INDEX marks_whole ON marks (user_id, whole_at) WHERE whole_at IS NOT NULL',
+  ],
 ]
 
 async function versionOf(db: Db): Promise<number> {

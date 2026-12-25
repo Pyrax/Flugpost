@@ -22,8 +22,9 @@ export async function keptTexts(context: Context): Promise<Kept[]> {
   const least = (await isAlone(db)) ? 0 : 1
   const rows = await db.all<{ id: string; worth: number }>(
     `SELECT a.id, CASE WHEN a.n NOT IN (SELECT rowid FROM articles_fts WHERE rowid = a.n) THEN -1
-      WHEN a.words >= ${teaserWords} THEN 2 WHEN a.full_content IS NOT NULL OR a.id LIKE '%~%' THEN 1
-      ELSE ${least} END AS worth FROM marks m JOIN articles a ON a.id = m.article_id
+      WHEN a.words >= ${teaserWords} OR (a.full_content IS NOT NULL AND a.full_outdated = 1) THEN 2
+      WHEN a.full_content IS NOT NULL THEN 1
+      WHEN a.id LIKE '%~%' THEN 0 ELSE ${least} END AS worth FROM marks m JOIN articles a ON a.id = m.article_id
       WHERE m.user_id = ? AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) AND ${isNoMail('m.article_id')}`,
     [userId],
   )

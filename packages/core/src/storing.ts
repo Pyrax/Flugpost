@@ -584,8 +584,8 @@ function correction(
  * the article itself. Returns which articles that were.
  */
 async function adoptCopies(db: Db, feed: Target): Promise<string[]> {
-  const copies = await db.all<{ id: string; content: string; isLonger: number }>(
-    `SELECT a.id, a.content, a.words >= ${teaserWords} AND b.words < ${teaserWords} AND b.full_content IS NULL AS isLonger
+  const copies = await db.all<{ id: string; content: string; words: number; isLonger: number }>(
+    `SELECT a.id, ifnull(a.full_content, a.content) AS content, a.words, a.words >= ${teaserWords} AND b.words < ${teaserWords} AND b.full_content IS NULL AS isLonger
       FROM feeds f JOIN articles a ON a.feed_id = f.id JOIN articles b ON b.id = substr(a.id, 1, instr(a.id, '~') - 1)
       WHERE f.url > ? AND f.url < ? AND b.feed_id = ?`,
     // Every address of the form "feed#only-person".
@@ -593,7 +593,7 @@ async function adoptCopies(db: Db, feed: Target): Promise<string[]> {
   )
   if (copies.length === 0) return []
   const isOnly = await isAlone(db)
-  for (const { id, content, isLonger } of copies) {
+  for (const { id, content, words, isLonger } of copies) {
     // The website may no longer have the whole text. But what one person brought is not for the others to read.
     if (isLonger && !isOnly) continue
     const article = realId(id)
@@ -601,8 +601,8 @@ async function adoptCopies(db: Db, feed: Target): Promise<string[]> {
       ...(isLonger
         ? [
             {
-              sql: 'UPDATE articles SET full_content = (SELECT content FROM articles WHERE id = ?), full_outdated = 2 WHERE id = ?',
-              params: [id, article],
+              sql: 'UPDATE articles SET full_content = ?, full_outdated = 2, words = ? WHERE id = ?',
+              params: [content, words, article],
             },
             indexAgainStatement(article, htmlToText(content)),
           ]

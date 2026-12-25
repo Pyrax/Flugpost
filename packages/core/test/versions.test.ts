@@ -12,6 +12,11 @@ const story = (text: string): Item => ({ title: 'Storm', guid: 'storm', text: `<
 const first = 'The storm has reached the coast and 12 people were injured.'
 const second = 'The storm has reached the coast and 15 people were injured.'
 
+const saved = (count: number): Item => ({
+  title: 'Harbour',
+  text: `<p>There are ${count} ships.</p>`,
+})
+
 type Engine = Awaited<ReturnType<typeof setup>>
 
 const idOf = async ({ client }: Engine, name = 'Storm') =>
@@ -272,11 +277,35 @@ const place = {
   url: 'https://cloud.example/dav',
 } as const
 
-/** Devices that share a storage, each with a web of its own, because each sees a feed at another time. */
-async function shared(items: Item[]) {
+const ownServer = {
+  kind: 'server',
+  url: 'https://news.example',
+  token: 'the key of this device',
+} as const
+
+/** How a server answers its devices, and how many versions went in both directions with each round. */
+function serving(server: Engine) {
+  const counts: number[][] = []
+  const http: NonNullable<Parameters<typeof setup>[2]> = (url, options) => {
+    if (!url.endsWith('/sync.exchange')) return undefined
+    const input = JSON.parse(options?.body ?? '{}')
+    return server.client.call('sync.exchange', input).then((answer) => {
+      counts.push([input.data, answer].map(({ versions }) => versions?.length ?? 0))
+      const text = JSON.stringify(answer)
+      return { ok: true, status: 200, url, text, headers: new Headers() }
+    })
+  }
+  return { counts, http }
+}
+
+/**
+ * Devices that share a storage or a server, each with a web of its own, because each sees a feed at another time.
+ */
+async function shared(items: Item[], server?: Engine) {
   const storage = createWebdav()
+  const { counts, http } = server ? serving(server) : { counts: [], http: storage.http }
   const device = async () => {
-    const one = await setup({ [alpha]: rss('Alpha', items) }, { kind: 'phone' }, storage.http)
+    const one = await setup({ [alpha]: rss('Alpha', items) }, { kind: 'phone' }, http)
     return {
       ...one,
       sync: async () =>
@@ -290,8 +319,9 @@ async function shared(items: Item[]) {
   }
   const [laptop, phone] = [await device(), await device()]
   await laptop.client.call('feeds.add', { url: alpha })
-  for (const one of [laptop, phone]) await one.client.call('sync.connect', place)
-  return { storage, laptop, phone }
+  for (const one of [laptop, phone])
+    await one.client.call('sync.connect', server ? ownServer : place)
+  return { storage, counts, laptop, phone }
 }
 
 test('a device shows the versions that only another one has fetched', async () => {
@@ -660,26 +690,12 @@ test('a very long article leaves room for the versions of others', async () => {
 
 test('a server and a device tell each other every version only once', async () => {
   const server = await setup()
-  const counts: number[][] = []
-  const pages = { [alpha]: rss('Alpha', [story(first)]) }
-  const phone = await setup(pages, { kind: 'phone' }, (url, options) => {
-    if (!url.endsWith('/sync.exchange')) return undefined
-    const input = JSON.parse(options?.body ?? '{}')
-    return server.client.call('sync.exchange', input).then((answer) => {
-      counts.push([input.data, answer].map(({ versions }) => versions?.length ?? 0))
-      const text = JSON.stringify(answer)
-      return { ok: true, status: 200, url, text, headers: new Headers() }
-    })
-  })
+  const { counts, http } = serving(server)
+  const phone = await setup({ [alpha]: rss('Alpha', [story(first)]) }, { kind: 'phone' }, http)
   await phone.client.call('feeds.add', { url: alpha })
   const id = await idOf(phone)
   await phone.client.call('articles.track', { id })
-  const place = {
-    kind: 'server',
-    url: 'https://news.example',
-    token: 'the key of this phone',
-  } as const
-  await phone.client.call('sync.connect', place)
+  await phone.client.call('sync.connect', ownServer)
   const visit = async (text: string) => {
     phone.pages[alpha] = rss('Alpha', [story(text)])
     for (const one of [phone, server]) one.pass(day)
@@ -693,6 +709,53 @@ test('a server and a device tell each other every version only once', async () =
     await visit(text)
     expect(counts.length).toBeGreaterThan(2)
     expect(counts.filter((count) => count.join() !== '0,0')).toEqual([[2, 0]])
+  }
+})
+
+test('the whole text of an old edit reaches the other devices with the next round, and only once', async () => {
+  for (const server of [undefined, await setup({ [alpha]: rss('Alpha', [story(first)]) })]) {
+    const { laptop, phone, storage, counts } = await shared([story(first), saved(1)], server)
+    const devices = [laptop, phone]
+    const all = [...devices, ...(server ? [server] : [])]
+    const round = async (minutes: number) => {
+      for (const one of all) one.pass(minutes)
+      for (const one of devices) await one.sync()
+    }
+    const visit = async (items: Item[]) => {
+      for (const one of all) {
+        one.pages[alpha] = rss('Alpha', items)
+        await one.engine.tick()
+      }
+    }
+    await round(0)
+    await visit([story(first), saved(1)])
+    const [id, kept] = [await idOf(laptop), await idOf(laptop, 'Harbour')]
+    await laptop.client.call('articles.mark', { ids: [kept], bookmarked: true })
+    // All have fetched the edits, and have told each other everything since.
+    for (let week = 0; week < 3; week++) {
+      await round(7 * day)
+      await visit([story(second), saved(2)])
+      for (const one of devices) await one.client.call('articles.track', { id })
+    }
+    await round(0)
+    laptop.pages[link] = page(second)
+    laptop.pages['https://site.example/Harbour'] = page('Two ships are here.')
+    for (const one of [id, kept]) await laptop.client.call('articles.loadFull', { id: one })
+    await round(5)
+    const whole = expect.stringContaining(sentence.trim())
+    for (const one of [id, kept])
+      expect(await versionsOf(phone, one, 'whole')).toEqual([undefined, whole])
+    // Nobody keeps the first one, so its text stays among the versions.
+    const read = async (id: string) => (await phone.client.call('articles.get', { id })).content
+    expect(await read(kept)).toEqual(whole)
+    expect(await read(id)).not.toEqual(whole)
+
+    const state = () => [...storage.files.values()].map(({ version }) => version)
+    const before = state()
+    counts.length = 0
+    for (let next = 0; next < 4; next++) await round(5)
+    expect(state()).toEqual(before)
+    expect(counts.filter((count) => count.join() !== '0,0')).toEqual([])
   }
 })
 

@@ -277,13 +277,23 @@ export async function readBookmarks(
         'contentIsStart', json(iif(t.content_is_start = 1, 'true', 'false')), 'createdAt', t.created_at)
         FROM ai_texts t WHERE t.user_id = m.user_id AND t.article_id = m.article_id AND NOT ${isLeftAlone})`
       : 'NULL'
+  const kept = keptAfter('m', { isOwn })
+  // The whole text may come long after the bookmark.
+  const isWanted = since < 0 ? kept : `(${kept} OR m.whole_at > ?)`
   const rows = await db.all<Row>(
     `SELECT a.id, f.url AS feed_url, a.guid, a.url, a.title, a.excerpt, a.author, a.image_url, a.words, a.published_at,
       ${content} AS content, ${ai} AS ai FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
-      WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND ${keptAfter('m', { isOwn })}
+      WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND ${isWanted}
       AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) AND a.published_at BETWEEN ? AND ?
       ${only ? 'AND a.id IN (SELECT value FROM json_each(?))' : ''} ORDER BY a.published_at, a.id`,
-    [userId, since, ...(isOwn ? [since] : []), ...between, ...(only ? [JSON.stringify(only)] : [])],
+    [
+      userId,
+      since,
+      ...(isOwn ? [since] : []),
+      ...(since < 0 ? [] : [since]),
+      ...between,
+      ...(only ? [JSON.stringify(only)] : []),
+    ],
   )
   return rows.map((row) => ({
     id: idOf(row.id),

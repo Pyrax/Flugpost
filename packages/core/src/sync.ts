@@ -1,7 +1,7 @@
 import { isForgotten } from './ai/forgotten.ts'
 import { isTranslation } from './ai/rewrite.ts'
 import { breathe } from './breathe.ts'
-import { htmlToText } from './content/text.ts'
+import { countWords, htmlToText } from './content/text.ts'
 import { teaserWords } from './content/whole.ts'
 import type { Context } from './context.ts'
 import { articlesOf, idsAtOnce, privateFeed, withCopies } from './copies.ts'
@@ -17,7 +17,7 @@ import { ruleSpec } from './rules.ts'
 import { indexAgainStatement, indexMissingStatement } from './search.ts'
 import { settingRows } from './settings.ts'
 import { addedTime, aiTextsIn, isLeftAlone, isPrivate, type Snapshot } from './snapshot.ts'
-import { rememberKnown, sameTextAt, settleEdits, versionStatements } from './versions.ts'
+import { passOn, rememberKnown, sameTextAt, settleEdits, versionStatements } from './versions.ts'
 
 const day = 86_400_000
 
@@ -46,7 +46,7 @@ export async function mergeSnapshot(
     ...settingStatements(userId, news.settings),
   ])
   // First for the marks, which have to know of the edits, and below once more for those that are new.
-  const versions = await versionStatements(db, userId, news.versions ?? [], now)
+  const versions = await versionStatements(db, userId, news.versions ?? [], now, isShared)
   await runAll(db, versions)
   for (const { sql, params } of markStatements(userId, news, restores, now)) {
     await breathe()
@@ -57,7 +57,7 @@ export async function mergeSnapshot(
     ...seenStatements(userId, news),
     // Late, because a rule that is here already is not applied again when the app was closed in between.
     ...ruleStatements(userId, await rulesToTake(db, userId, news.rules, restores), restores),
-    ...(await bookmarkStatements(db, userId, news, isShared, isOnly)),
+    ...(await bookmarkStatements(context, news, isShared, isOnly)),
     ...versions,
     ...aiTextStatements(userId, texts),
     ...summaryStatements(userId, news.summaries, restores),
@@ -360,9 +360,14 @@ const seenStatements = (userId: string, { marks: all }: Snapshot): Statement[] =
     params: [userId, JSON.stringify(ids), userId],
   }))
 
+/** Where another device knows of an edit, it has counted only the words of the teaser, but sends the whole text. */
+function textIn({ content, words }: Snapshot['bookmarks'][number]) {
+  const text = htmlToText(content)
+  return { text, words: Math.max(words, countWords(text)) }
+}
+
 async function bookmarkStatements(
-  db: Db,
-  userId: string,
+  { db, userId, now }: Context,
   { bookmarks, savedAt }: Snapshot,
   isShared: boolean,
   isOnly: boolean,
@@ -376,15 +381,20 @@ async function bookmarkStatements(
   for (const saved of bookmarks) {
     const { id } = saved
     const original = realId(id)
-    // Where the feed brought only a teaser, the text that was saved is the better one.
-    if (isOnly && saved.words >= teaserWords && here.get(original)?.isLong === 0) {
+    // Where there is only a teaser, the text that was saved is the better one. A copy is not for others to read.
+    const own = new Set([...(id === original ? [] : [id]), ...(isOnly ? [original] : [])])
+    for (const short of own) {
+      if (here.get(short)?.isLong !== 0) continue
+      const { text, words } = textIn(saved)
+      if (words < teaserWords) continue
       // It may be from before an edit that this device has noticed.
       add(
         `UPDATE articles SET full_content = ?, full_outdated = iif(edited_at IS NULL, 2, 1), words = iif(edited_at IS NULL, ?, words)
           WHERE id = ? AND words < ${teaserWords} AND full_content IS NULL`,
-        [saved.content, saved.words, original],
+        [saved.content, words, short],
       )
-      statements.push(indexAgainStatement(original, htmlToText(saved.content)))
+      statements.push(indexAgainStatement(short, text))
+      if (isShared) statements.push(passOn(short, now()))
     }
     if (here.get(id)?.isFound) continue
     await breathe()
@@ -399,6 +409,7 @@ async function bookmarkStatements(
         [source, url, saved.feedUrl, feedId(saved.feedUrl)],
       )
     }
+    const { text, words } = textIn(saved)
     add(
       `INSERT OR IGNORE INTO articles (id, feed_id, guid, url, title, excerpt, content, author, image_url, words, published_at,
         fetched_at, story_id) SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM feeds WHERE id = ?`,
@@ -411,16 +422,14 @@ async function bookmarkStatements(
         saved.content,
         saved.author,
         saved.imageUrl,
-        saved.words,
+        words,
         saved.publishedAt,
         savedAt,
         id,
         source,
       ],
     )
-    statements.push(
-      indexMissingStatement(id, saved.title, saved.excerpt, htmlToText(saved.content)),
-    )
+    statements.push(indexMissingStatement(id, saved.title, saved.excerpt, text))
   }
   return statements
 }

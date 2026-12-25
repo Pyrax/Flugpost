@@ -20,6 +20,7 @@ const pages = {
 const later = { [feed]: rss('Alpha', [{ title: 'One' }]) }
 const day = 24 * 60
 type Device = Awaited<ReturnType<typeof setup>>
+type Pair = Awaited<ReturnType<typeof inStorage>>
 
 const idOf = async ({ client }: Device, name: string) =>
   (await client.call('articles.list', {})).articles.find(({ title }) => title === name)
@@ -796,6 +797,82 @@ test('a whole text takes the place of a teaser on the server, but not where othe
     await createUser(server.engine.system, { name, role: 'member' })
   await save('Three')
   expect(await sent()).toEqual([])
+})
+
+const whole = `<html><body><article>${'<p>The harbour is closed until the storm is over, and nobody knows when that will be.</p>'.repeat(20)}</article></body></html>`
+
+test('the whole text of an old bookmark travels with the next round, and only once', async () => {
+  const found = async ({ client }: Device) =>
+    (await client.call('articles.list', { query: 'storm' })).articles.map(({ title }) => title)
+  /** A year ago, both devices saved it and have told each other everything since. */
+  const save = async ({ laptop, phone, pass }: Pick<Pair, 'laptop' | 'phone' | 'pass'>) => {
+    const id = await idOf(phone, 'Two')
+    await laptop.client.call('articles.mark', { ids: [id], bookmarked: true })
+    for (let round = 0; round < 3; round++) {
+      for (const one of [laptop, phone]) await sync(one)
+      pass(round < 2 ? 365 * day : 5)
+    }
+    phone.pages['https://site.example/Two'] = whole
+    await phone.client.call('articles.loadFull', { id })
+  }
+
+  const storage = await inStorage()
+  await save(storage)
+  expect(await storage.written(storage.phone)).toEqual([
+    { name: 'flugpost small', has: { bookmarks: 1, feeds: 1 } },
+  ])
+  await sync(storage.laptop)
+  expect(await found(storage.laptop)).toEqual(['Two'])
+  for (let round = 0; round < 4; round++) {
+    storage.pass(5)
+    for (const one of [storage.laptop, storage.phone])
+      expect(await storage.written(one)).toEqual([])
+  }
+
+  const online = await withServer()
+  await save(online)
+  const { laptop, phone, server, traffic, pass } = online
+  const text = { bookmarks: 1, feeds: 1 }
+  expect(await traffic(phone)).toEqual({ sent: text, got: {} })
+  expect(await found(server)).toEqual(['Two'])
+  expect(await traffic(laptop)).toEqual({ sent: {}, got: text })
+  expect(await found(laptop)).toEqual(['Two'])
+  for (let round = 0; round < 4; round++) {
+    pass(5)
+    for (const one of [laptop, phone]) expect(await traffic(one)).toEqual({ sent: {}, got: {} })
+  }
+})
+
+test('a server also takes the whole text of an article that its feed no longer had', async () => {
+  const { server, laptop, phone, pass } = await withServer(false, later)
+  for (const name of ['Ada', 'Ben'])
+    await createUser(server.engine.system, { name, role: 'member' })
+  const id = await idOf(phone, 'Two')
+  await phone.client.call('articles.mark', { ids: [id], bookmarked: true })
+  const round = async () => {
+    for (const one of [phone, laptop]) await sync(one)
+  }
+  await round()
+  pass(5 * day)
+  await round()
+  pass(5)
+  phone.pages['https://site.example/Two'] = whole
+  await phone.client.call('articles.loadFull', { id })
+  await round()
+  const found = async () =>
+    Promise.all(
+      [server, laptop].map(async ({ client }) =>
+        (await client.call('articles.list', { query: 'storm' })).articles.map(({ title }) => title),
+      ),
+    )
+  expect(await found()).toEqual([['Two'], ['Two']])
+  // The text also stays when the feed brings the article after all, as long as nobody else reads it.
+  await server.engine.system.db.run('DELETE FROM users')
+  server.pages[feed] = pages[feed] as string
+  pass(day)
+  await server.engine.tick()
+  expect(await found()).toEqual([['Two'], ['Two']])
+  expect(await idOf(server, 'Two')).toBe(id)
 })
 
 test('devices get more texts than one answer holds, and none of them twice', async () => {
