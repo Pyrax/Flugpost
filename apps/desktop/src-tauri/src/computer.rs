@@ -58,15 +58,18 @@ fn lead_to(app: &AppHandle, path: Option<String>) {
 }
 
 /// The link that a browser started Flugpost with. Any website can hold one, so only the two kinds that the page knows
-/// pass, see arrivals.ts.
+/// pass, see arrivals.ts. The menu of the icon names a place in the app instead, see flugpost.desktop.
 fn link_in(args: impl IntoIterator<Item = String>) -> Option<String> {
-    args.into_iter()
-        .skip(1)
-        .find_map(|arg| match Url::parse(&arg).ok()?.scheme() {
+    args.into_iter().skip(1).find_map(|arg| {
+        if arg.starts_with("#/") {
+            return Some(arg);
+        }
+        match Url::parse(&arg).ok()?.scheme() {
             "feed" => Some(format!("add:{arg}")),
             "flugpost" => Some(arg),
             _ => None,
-        })
+        }
+    })
 }
 
 fn show(app: &AppHandle) {
@@ -487,7 +490,8 @@ mod tests {
         assert_eq!(link(feed), Some(format!("add:{feed}")));
         let server = "flugpost://connect?url=https%3A%2F%2Fnews.example&key=once";
         assert_eq!(link(server), Some(server.into()));
-        for other in ["https://alpha.example", "file:///etc/passwd", "#/settings"] {
+        assert_eq!(link("#/search"), Some("#/search".into()));
+        for other in ["https://alpha.example", "file:///etc/passwd"] {
             assert_eq!(link(other), None);
         }
     }
