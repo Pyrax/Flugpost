@@ -101,9 +101,9 @@ addEventListener('hashchange', arrive)
 
 /** A link to the page that is open already leads back to its top. */
 addEventListener('click', (event) => {
-  const { target, ctrlKey, metaKey, shiftKey } = event
+  const { target, defaultPrevented, ctrlKey, metaKey, shiftKey } = event
   const link = target instanceof Element && target.closest('a')
-  if (!link || link.getAttribute('href') !== pathOf(current)) return
+  if (!link || defaultPrevented || link.getAttribute('href') !== pathOf(current)) return
   if (!ctrlKey && !metaKey && !shiftKey) event.preventDefault()
   for (const box of document.querySelectorAll('.home, .page, .pane-scroll')) {
     if (box.contains(link) || !box.checkVisibility()) continue

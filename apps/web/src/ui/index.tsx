@@ -15,7 +15,7 @@ import {
 } from 'react'
 import { photoFrom } from '../app/photos.ts'
 import { platform } from '../app/platform.ts'
-import { useLayer } from '../app/router.ts'
+import { navigate, pathOf, type Route, readRoute, useLayer } from '../app/router.ts'
 
 export const cx = (...names: (string | false | null | undefined)[]) =>
   names.filter(Boolean).join(' ')
@@ -76,6 +76,33 @@ export function IconButton({
     >
       {children}
     </button>
+  )
+}
+
+/** One that leads to a page, which can also open in a new tab. */
+export function IconLink({
+  label,
+  shortcut,
+  className,
+  to,
+  ...props
+}: ComponentProps<'a'> & { label: string; shortcut?: string; to: Route }) {
+  const href = pathOf(to)
+  return (
+    <a
+      aria-label={label}
+      title={shortcut ? `${label} (${shortcut})` : label}
+      {...props}
+      href={href}
+      // By itself, the link would open a moment later, when an iPhone no longer brings up the keyboard for the search.
+      onClick={(event) => {
+        const isOpen = href === pathOf(readRoute())
+        if (isOpen || event.ctrlKey || event.metaKey || event.shiftKey) return
+        event.preventDefault()
+        navigate(to)
+      }}
+      className={cx('icon-button', className)}
+    />
   )
 }
 
