@@ -447,3 +447,18 @@ test('articles that all lead to the same page keep a bookmark each when their fe
   const saved = await client.call('articles.list', { view: 'bookmarks' })
   expect(saved.articles.map(({ title }) => title).sort()).toEqual(['One', 'Two'])
 })
+
+test('brings back no feed that only someone else on the server ever followed', async () => {
+  const { engine } = await setup({ [alpha]: rss('Alpha', [{ title: 'One' }]) })
+  const [ada, ben] = await Promise.all(
+    ['Ada', 'Ben'].map(async (name) =>
+      engine.client(await createUser(engine.system, { name, role: 'member' }), 'member'),
+    ),
+  )
+  const { id } = (await ada?.call('feeds.add', { url: alpha })) ?? { id: '' }
+  await expect(ben?.call('feeds.restore', { id })).rejects.toThrow(/not followed this feed before/)
+  expect((await ben?.call('feeds.list', {}))?.feeds).toEqual([])
+  await ada?.call('feeds.remove', { id })
+  await ada?.call('feeds.restore', { id })
+  expect((await ada?.call('feeds.list', {}))?.feeds).toHaveLength(1)
+})
