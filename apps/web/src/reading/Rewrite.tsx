@@ -1,6 +1,6 @@
 import { queries, useData, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
-import { preferOriginal } from '@flugpost/app/original'
+import { preferOriginal, showVersion } from '@flugpost/app/original'
 import { store } from '@flugpost/app/store'
 import type { Article, Input } from '@flugpost/core'
 import { WandSparkles } from 'lucide-react'
@@ -31,6 +31,7 @@ export function Rewrite({ article }: { article: Article }) {
     )
     if (done) {
       queries.setQueryData(['articles.get', { id }], done)
+      showVersion(done, false)
       preferOriginal(id, false)
       hideEdits(id)
       // Whoever was far down in the article would be at the end of the shorter one.

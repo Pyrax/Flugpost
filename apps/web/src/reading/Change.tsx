@@ -1,7 +1,7 @@
 import { guessLanguage, langOf, lengthChange } from '@flugpost/app/content'
-import { patchArticles, queries, useRun } from '@flugpost/app/data'
+import { queries, useRun } from '@flugpost/app/data'
 import { longTime, t } from '@flugpost/app/language'
-import { inVersion, preferOriginal, useIsOriginal } from '@flugpost/app/original'
+import { preferOriginal, showVersion, useIsOriginal } from '@flugpost/app/original'
 import { store } from '@flugpost/app/store'
 import { type Article, parseContent, toText } from '@flugpost/core'
 import { ChevronDown } from 'lucide-react'
@@ -44,10 +44,7 @@ function useTitles(id: string) {
   return async (original: boolean) => {
     if ((await run('articles.showOriginal', { id, original })) === false) return
     const article = queries.getQueryData<Article>(['articles.get', { id }])
-    if (!article) return
-    const { title, excerpt, ai, change } = inVersion(article, original)
-    const patch = { title, excerpt, ai, change }
-    patchArticles([id], patch)
+    if (article) showVersion(article, original)
   }
 }
 
