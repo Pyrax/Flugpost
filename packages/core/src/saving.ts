@@ -3,7 +3,13 @@ import { type Article, articleCommands } from './commands/articles.ts'
 import { wholeArticle } from './commands/whole.ts'
 import { paragraphs } from './connectors/texts.ts'
 import type { Item } from './connectors/types.ts'
-import { escapeSigns, escapeText, firstLine, toMarkdown } from './content/markdown.ts'
+import {
+  escapeSigns,
+  escapeText,
+  firstLine,
+  toMarkdown,
+  withoutElements,
+} from './content/markdown.ts'
 import { parseContent } from './content/nodes.ts'
 import { inVersion } from './content/version.ts'
 import { shownText } from './content/whole.ts'
@@ -91,7 +97,9 @@ export async function articleItem(
   const article = isChoice ? inVersion(found, version === 'original') : found
   const byAi = isChoice && version === 'ai' ? article.change : null
   const { title, url, author, feedTitle, publishedAt, noteText, change } = article
-  const text = byAi?.content ?? toMarkdown(parseContent(shownText(article), url))
+  const text = byAi?.content
+    ? withoutElements(byAi.content)
+    : toMarkdown(parseContent(shownText(article), url))
   const body = markdown.fullText ? text : article.excerpt
   const tags = tagsOf(markdown.tags, article.tags.slice(0, 5))
   const day = isoDay(publishedAt, timeZone)
@@ -167,7 +175,7 @@ export async function summaryItem(
   const ai = summary.model ? 'Written by AI.' : undefined
   const body = paragraphs(
     ai && `*${ai}*`,
-    content,
+    withoutElements(content),
     sources.length > 0 && `## Sources\n\n${sources.join('\n')}`,
   )
   const name = `Summaries/${day} ${fileName(title)}`

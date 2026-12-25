@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { extractArticle } from '../src/content/extract.ts'
 import { toHtml } from '../src/content/html.ts'
-import { firstLine } from '../src/content/markdown.ts'
+import { firstLine, withoutElements } from '../src/content/markdown.ts'
 import { htmlToText } from '../src/content/text.ts'
 import { continueTeaser, shownText } from '../src/content/whole.ts'
 import { pageMark, parsePage, readFeed } from '../src/feed/page.ts'
@@ -102,6 +102,11 @@ test('reads the name of an HTML element in Markdown as a word, and never as that
   const html =
     '<details>\n<summary>H<sub>2</sub>O</summary>\n\n**Wet**\n\n</details><p>a<br>b<ul><li>c</ul>'
   expect(read(html)).toBe('H2O\nWet\na\nb\nc')
+
+  // In a file, other programs have to read the same.
+  expect(withoutElements('- The <dialog> in `<dialog>` at <https://a.example>, <b>so</b>')).toBe(
+    '- The &lt;dialog> in `<dialog>` at <https://a.example>, <b>so</b>',
+  )
 
   // It is text then, and nothing that runs.
   const unsafe = `<script>steal()</script>\n\n<div onclick="steal()">a <style>b</style></div>\n

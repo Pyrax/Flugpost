@@ -35,6 +35,16 @@ function wordsIn(markdown: string): (html: string, isInSentence?: boolean) => bo
   }
 }
 
+/** The same words for other programs, which would take them for elements. Code and addresses stay as they are. */
+export function withoutElements(markdown: string): string {
+  const isWord = wordsIn(markdown)
+  return markdown.replace(
+    /(?<!`)(`+|~~~+)(?!`)[\s\S]*?\1|<(?=[a-z/!?])(?!https?:|mailto:)/gi,
+    (found, code: string | undefined, at: number) =>
+      code || !isWord(markdown.slice(at), true) ? found : '&lt;',
+  )
+}
+
 /** Markdown from an AI or a plugin takes the same safe route as article HTML. */
 export function fromMarkdown(markdown: string): Node[] {
   const isWord = wordsIn(markdown)
