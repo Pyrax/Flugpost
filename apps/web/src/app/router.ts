@@ -230,6 +230,22 @@ export const pageBox = () =>
   )
 
 /**
+ * The rows of a list in the portions that are in sight. The others are not drawn yet, and the browser would have to lay
+ * out all of them only to say where they are.
+ */
+export function rowsInSight(): HTMLElement[] {
+  const box = boxOf('list')
+  if (!box) return []
+  const sight = box.getBoundingClientRect()
+  return [...box.querySelectorAll('.rows')]
+    .filter((portion) => {
+      const { top, bottom } = portion.getBoundingClientRect()
+      return bottom > sight.top && top < sight.bottom
+    })
+    .flatMap((portion) => [...portion.querySelectorAll<HTMLElement>('.row')])
+}
+
+/**
  * The first article in sight of a list, and how far below its top. Articles that were never drawn only guess their
  * height, so after a hundred of them the number alone leads somewhere else.
  */
@@ -240,7 +256,7 @@ function keepRow(): void {
   const box = boxOf('list')
   if (!box) return
   const start = topOf(box)
-  const row = [...box.querySelectorAll<HTMLElement>('.row')].find((row) => topOf(row) >= start)
+  const row = rowsInSight().find((row) => topOf(row) >= start)
   if (row) rows.set(seen.place, { id: row.dataset.id, top: topOf(row) - start })
 }
 

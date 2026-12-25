@@ -76,14 +76,24 @@
   grid-template-columns: minmax(0, 1fr) auto;
   padding: 0.95rem 1.25rem;
   width: 100%;
+}
+/* What is far away is not drawn, and its height is a guess until it is. The rows of a list go together, see List.tsx. */
+.rows,
+.latest > .row {
   content-visibility: auto;
   contain-intrinsic-size: auto 6rem;
-  /* A row gets its height when it is drawn, and Safari kept the list still at that only with iOS 27. */
+  /* Safari kept a list still while its rows get their real height only with iOS 27. */
   @supports not (overflow-anchor: auto) {
     content-visibility: visible;
   }
 }
-.row + .row::before {
+.rows {
+  contain-intrinsic-size: auto calc(var(--count) * 7.9rem);
+  /* The frame around the row with the focus reaches out of the first and the last one. */
+  overflow-clip-margin: 4px;
+}
+.row + .row::before,
+.rows + .rows > .row:first-child::before {
   content: "";
   position: absolute;
   inset: 0 1.25rem auto;
