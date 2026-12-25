@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+GenericName=Feed reader
+Comment=Read the news of all your websites in one place
+Keywords=RSS;Atom;feed;news;reader;podcast;newsletter;blog;
+Categories={{categories}}
+Exec={{exec}} %u
+MimeType=x-scheme-handler/feed;x-scheme-handler/flugpost;
+Icon={{icon}}
+StartupWMClass={{exec}}
+Terminal=false

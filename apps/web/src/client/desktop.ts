@@ -142,6 +142,13 @@ const isSeen = () =>
     document.addEventListener('visibilitychange', look)
   })
 
+/** Takes a notification or a link that somebody has clicked on this computer, also before this page was there. */
+async function goOn(): Promise<void> {
+  const path = await invoke<string | null>('take_path')
+  if (path?.startsWith('#')) location.hash = path
+  else if (path) arrive(path)
+}
+
 /** Whether this computer cannot show any notifications. */
 let isSilent = false
 
@@ -251,12 +258,11 @@ export async function startDesktop(): Promise<Client> {
     return null
   }
 
-  await Promise.all([
-    listen<string | null>('open', ({ payload }) => {
-      if (payload) location.hash = payload
-    }),
-    isIphone && takePath().then(arrive, report),
-  ])
+  if (isIphone) await takePath().then(arrive, report)
+  if (!isPhone) {
+    await listen('open', goOn)
+    await goOn()
+  }
 
   // iOS also starts the app to look for news. With its screens, that would count as a visit and ask the AI for a briefing.
   const early = isIphone && document.hidden ? startEngine() : undefined

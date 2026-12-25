@@ -122,6 +122,7 @@ function windowKeys(refresh: () => void, search: () => void): Record<string, () 
     'Ctrl+=': () => wish('larger'),
     'Ctrl+-': () => wish('smaller'),
     'Ctrl+0': () => wish('normal'),
+    'Ctrl+p': () => print(),
     'Ctrl+w': () => wish('close'),
     'Ctrl+q': () => wish('quit'),
     F11: () => wish('full'),
