@@ -110,7 +110,7 @@
   .top {
     container: top / inline-size;
   }
-  @container top (max-width: 50rem) {
+  @container top (max-width: 54rem) {
     .nav {
       gap: 1rem;
     }
@@ -149,8 +149,9 @@
       }
     }
   }
-  @container top (max-width: 29.5rem) {
-    .nav .count {
+  @container top (max-width: 32rem) {
+    .nav .count,
+    .tools > :is(.check-all, .bell-off) {
       display: none;
     }
   }
