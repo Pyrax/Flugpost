@@ -345,6 +345,8 @@ test.describe('with a finger', () => {
     await expect(title).not.toHaveText(first)
     await expect(assistant).toBeVisible()
     await page.setViewportSize({ width: 412, height: 915 })
+    // It has a place of its own above the article as soon as the page knows about its new size.
+    await page.waitForFunction(() => history.state.page !== undefined)
     await page.goBack()
     await expect(assistant).toBeHidden()
     await expect(title).toBeVisible()

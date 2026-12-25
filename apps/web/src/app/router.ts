@@ -394,8 +394,8 @@ export function useFocusOnPage(route: Route): void {
     const timer = setTimeout(() => {
       if (document.activeElement !== document.body) return
       const page = document.querySelector<HTMLElement>('#main')
-      const link = isReturn && page?.querySelector<HTMLElement>(`a[href="${CSS.escape(last)}"]`)
-      const place = link && link.checkVisibility() ? link : page
+      const link = page?.querySelector<HTMLElement>(`a[href="${CSS.escape(last)}"]`)
+      const place = isReturn && link?.checkVisibility() ? link : page
       place?.focus({ preventScroll: true })
     }, 300)
     return () => clearTimeout(timer)
