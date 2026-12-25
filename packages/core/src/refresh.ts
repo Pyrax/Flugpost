@@ -14,7 +14,7 @@ import { openPost, type Post } from './mail/post.ts'
 import { isMail } from './mail/privacy.ts'
 import { visitMail } from './mail/visit.ts'
 import { NoServer } from './mail/wire.ts'
-import { cutOff, isHeldUp } from './online.ts'
+import { cutOff, isHeldUp, noteAnswer } from './online.ts'
 import { longestKeep } from './prune.ts'
 import { forgetOldNames, oldRead, type Reader, readersOf } from './readers.ts'
 import { askedToWait, cachedFor, type Hearing, habit, isTold, pauseAfter } from './rhythm.ts'
@@ -328,6 +328,7 @@ async function askWebsite(
     answer.isThere = isThere
     answer.isOther = !isThere
     if (!isThere || isAtHome(feed.url)) return
+    noteAnswer(db)
     desk.isOnline = true
     desk.silence = 0
   }

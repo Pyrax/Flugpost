@@ -236,3 +236,35 @@ test('loads the alerts and filters of another device again after the connection 
   // Someone may be reading in an open list.
   expect(topics).not.toContain('lists')
 })
+
+test('says soon that there is no server, or no network at all, when someone checks for news', async () => {
+  const check = () => httpClient('./api', () => {}).call('feeds.refresh', {})
+  reply = () => undefined
+  await expect(check()).rejects.toThrow('There is no connection to your server.')
+  vi.stubGlobal('navigator', { onLine: false })
+  await expect(check()).rejects.toThrow('This device is offline.')
+
+  vi.stubGlobal('navigator', { onLine: true })
+  vi.useFakeTimers()
+  // The check itself may take minutes, but a server that is there answers other questions.
+  let isDead = true
+  vi.stubGlobal('fetch', (url: string, { signal }: RequestInit) => {
+    const isLong = url.endsWith('feeds.refresh')
+    if (!isDead && !isLong) return Promise.resolve(Response.json({}))
+    const answer = new Promise((done) => {
+      if (!isDead) setTimeout(done, 90_000, Response.json({ added: 1, broken: [] }))
+    })
+    const end = new Promise((_, reject) =>
+      signal?.addEventListener('abort', () => reject(signal.reason)),
+    )
+    return Promise.race([answer, end])
+  })
+  const failed = expect(check()).rejects.toThrow('There is no connection to your server.')
+  await vi.advanceTimersByTimeAsync(20_000)
+  await failed
+  isDead = false
+  const slow = expect(check()).resolves.toMatchObject({ added: 1 })
+  await vi.advanceTimersByTimeAsync(90_000)
+  await slow
+  vi.useRealTimers()
+})

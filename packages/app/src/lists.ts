@@ -65,6 +65,19 @@ export const offlineLine = () =>
     ? undefined
     : t('This device is offline. Your feeds load again as soon as it is back online.')
 
+type Checked = Output<'feeds.refresh'>
+
+/** Why nothing came, when that is the network. Where nothing had to be asked, only this device can tell. */
+const networkLine = ({ trouble }: Checked) => (trouble === undefined ? offlineLine() : trouble)
+
+const brokenLine = (broken: Checked['broken'], first: Checked['broken'][number], count: number) =>
+  offlineLine() ??
+  (count === 1
+    ? t('{name} could not be loaded: {problem}', { name: first.title, problem: first.error })
+    : broken.length === count
+      ? t('None of your feeds could be loaded.')
+      : plural(broken.length, '{n} feed could not be loaded.', '{n} feeds could not be loaded.'))
+
 /**
  * Checks one feed or all of them, and says what came of it. Some feeds are always down for a while, so among many only
  * their own page tells about it. It is worth an error when most of them failed, such as without a connection. Those that
@@ -84,6 +97,8 @@ export function useRefresh(
     if (!result) return
     await takeIn?.()
     const { added, broken } = result
+    const problem = waiting + added === 0 && networkLine(result)
+    if (problem) return toast(problem, { tone: 'error', of: 'feeds.refresh' })
     const count = id
       ? 1
       : queries.getQueryData<Output<'feeds.list'>>(['feeds.list', {}])?.feeds.length
@@ -96,25 +111,13 @@ export function useRefresh(
             ? plural(added, '{n} new article', '{n} new articles')
             : t('Nothing new'),
       )
-    toast(
-      offlineLine() ??
-        (count === 1
-          ? t('{name} could not be loaded: {problem}', { name: first.title, problem: first.error })
-          : broken.length === count
-            ? t('None of your feeds could be loaded.')
-            : plural(
-                broken.length,
-                '{n} feed could not be loaded.',
-                '{n} feeds could not be loaded.',
-              )),
-      {
-        tone: 'error',
-        // The next check takes it away, whatever that one says.
-        of: 'feeds.refresh',
-        action:
-          showBroken && !id && navigator.onLine ? { label: t('Show'), run: showBroken } : undefined,
-      },
-    )
+    toast(brokenLine(broken, first, count), {
+      tone: 'error',
+      // The next check takes it away, whatever that one says.
+      of: 'feeds.refresh',
+      action:
+        showBroken && !id && navigator.onLine ? { label: t('Show'), run: showBroken } : undefined,
+    })
   }
 }
 

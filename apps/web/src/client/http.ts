@@ -100,6 +100,16 @@ const missed: EngineEvent = {
 const patience = 20_000
 class NoAnswer extends TypeError {}
 
+const noConnection = () =>
+  new UserError(
+    t(
+      navigator.onLine === false
+        ? 'This device is offline.'
+        : 'There is no connection to your server.',
+    ),
+    503,
+  )
+
 /** Sends one question to the server. */
 async function ask(base: string, name: string, input: unknown, person: string | null) {
   const body = JSON.stringify(input ?? {})
@@ -175,7 +185,11 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
     if (!ok) throw new UserError(answer?.error ?? problem, status)
     return answer
   }
+  /** Nobody knows how long this takes, so a quick question tells whether the server is there at all. */
+  const check = async (input: unknown) =>
+    (await Promise.all([post('feeds.refresh', input), post('accounts.me', {})]))[0]
   const load = (name: string, input: unknown) => {
+    if (name === 'feeds.refresh') return check(input)
     if (!kept.has(name)) return post(name, input)
     const key = keyOf(name, input)
     const asked = post(name, input).then((answer) => {
@@ -237,7 +251,7 @@ export function httpClient(base: string, onSignedOut: () => void): Client {
           if (old !== undefined) return old as never
         }
         if (later.has(name)) return undefined as never
-        throw new UserError(t('There is no connection to your server.'), 503)
+        throw noConnection()
       }
     },
     subscribe(listener) {

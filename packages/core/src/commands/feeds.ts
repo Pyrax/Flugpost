@@ -19,7 +19,7 @@ import { sourceOfShort } from '../feed/sources.ts'
 import { type Choice, readChoice } from '../mail/choice.ts'
 import { movingMarks, type Replacing, replacingKey } from '../moving.ts'
 import { applyMutes } from '../muting.ts'
-import { isHeldUp, signInFirst } from '../online.ts'
+import { isHeldUp, signInFirst, troubleDuring } from '../online.ts'
 import { readOpml, writeOpml } from '../opml.ts'
 import { markOldRead } from '../readers.ts'
 import { type FeedRow, refreshDue, refreshFeed } from '../refresh.ts'
@@ -422,6 +422,15 @@ const refresh = command({
           WHERE f.error IS NOT NULL ${id ? 'AND f.id = ?' : ''} ORDER BY title COLLATE NOCASE`,
         id ? [userId, id] : [userId],
       )
+    const wait = async (visits: Promise<number>) => {
+      // One that rests was not asked, and says nothing about the network.
+      const hasFailed = async () => (await broken()).some(({ error }) => error !== tooFast)
+      const trouble = await troubleDuring(context, visits, hasFailed)
+      // Without a network nobody waits until each website has failed. The visits go on, and may still bring something.
+      const isWorthIt = trouble || (await visits) > 0
+      const added = isWorthIt ? await countNew(context, start, id) : 0
+      return { added, broken: await broken(), trouble }
+    }
     if (id) {
       const feed = await first<FeedRow>(
         db,
@@ -429,8 +438,7 @@ const refresh = command({
           WHERE f.id = ?`,
         [userId, id],
       )
-      const added = feed ? await refreshFeed(context, feed) : 0
-      return { added: added && (await countNew(context, start, id)), broken: await broken() }
+      return wait(feed ? refreshFeed(context, feed) : Promise.resolve(0))
     }
     // Feeds checked in the last two minutes are left alone, so pressing the button twice does no harm. One that failed
     // is tried at once, because someone may just have repaired it. A website that asked us to slow down gets its rest.
@@ -440,10 +448,11 @@ const refresh = command({
         AND id IN (SELECT feed_id FROM subscriptions WHERE user_id = ? AND deleted = 0)`,
       [context.now() - 120_000, context.now(), tooFast, tooFast, context.userId],
     )
-    const added = await refreshDue(context, context.host.visitsAtOnce ?? 500, (done, total) =>
-      context.emit({ type: 'refresh', done, total, userId }),
+    return wait(
+      refreshDue(context, context.host.visitsAtOnce ?? 500, (done, total) =>
+        context.emit({ type: 'refresh', done, total, userId }),
+      ),
     )
-    return { added: added && (await countNew(context, start)), broken: await broken() }
   },
 })
 
