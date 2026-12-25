@@ -560,7 +560,7 @@ async function answerTo(
   const now = context.now()
   if (texts) return { ...about([], sent), savedAt: now, ...(await firstTexts(context, texts)) }
   if (seen) {
-    const news = without(await takeSnapshot(db, userId, now, lately(now)), seen)
+    const news = without(await takeSnapshot(db, userId, now, lately(now)), seen, true)
     const ids = news.bookmarks.map(({ id }) => id)
     return { ...news, ...(await firstTexts(context, ids)) }
   }
