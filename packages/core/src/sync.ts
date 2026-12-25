@@ -95,9 +95,10 @@ function feedStatements(userId: string, feeds: Snapshot['feeds'], restores: bool
   const sql = `INSERT INTO subscriptions (user_id, feed_id, folder_id, folder_changed_at, title, title_changed_at,
     options, options_changed_at, added_at, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (user_id, feed_id) DO UPDATE SET ${parts.map(({ set }) => set).join(', ')},
-    updated_at = CASE WHEN ${winsFeed} THEN max(excluded.updated_at, subscriptions.updated_at + 1)
+    -- A feed that a group assigned stays. Whoever removed it only believes that from a later time than their own.
+    updated_at = CASE WHEN ${winsFeed} THEN max(subscriptions.updated_at + 1,
+      excluded.updated_at + (excluded.deleted = 1 AND subscriptions.group_id IS NOT NULL))
       ELSE subscriptions.updated_at END,
-    -- A feed that a group assigned stays.
     deleted = CASE WHEN subscriptions.group_id IS NOT NULL THEN 0 WHEN ${winsFeed} THEN excluded.deleted
       ELSE subscriptions.deleted END
     WHERE ${[winsFeed, ...parts.map(({ wins }) => wins)].join(' OR ')}`

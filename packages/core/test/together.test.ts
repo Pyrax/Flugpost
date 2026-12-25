@@ -625,6 +625,11 @@ test('gives a group its feeds and takes them back', async () => {
   await expect(member.call('feeds.remove', { id: feedId })).rejects.toThrow(
     'comes from the group Press',
   )
+  // A phone does not know about groups and removes it. The answer of the server has to win there.
+  const data = await member.call('data.export', {})
+  const feeds = data.feeds.map((entry) => ({ ...entry, deleted: true, updatedAt: start + 1000 }))
+  const answer = await member.call('sync.exchange', { data: { ...data, feeds } })
+  expect(answer.feeds).toMatchObject([{ deleted: false, updatedAt: start + 1001 }])
   await expect(member.call('accounts.list', {})).rejects.toThrow('Only an administrator')
   await owner.call('groups.save', { id: groupId, name: 'Media', members: [id], feeds: [feedId] })
   expect((await member.call('feeds.list', {})).folders.map(({ name }) => name)).toEqual(['Media'])
@@ -632,6 +637,6 @@ test('gives a group its feeds and takes them back', async () => {
   expect(await member.call('feeds.list', {})).toMatchObject({ feeds: [], folders: [] })
   // Someone who is invited into a group has its feeds from the first day.
   const { id: newcomer } = await owner.call('accounts.invite', { name: 'Cleo', groups: [groupId] })
-  const { feeds, folders } = await engine.client(newcomer, 'member').call('feeds.list', {})
-  expect([feeds.length, folders[0]?.name]).toEqual([1, 'Media'])
+  const seen = await engine.client(newcomer, 'member').call('feeds.list', {})
+  expect([seen.feeds.length, seen.folders[0]?.name]).toEqual([1, 'Media'])
 })
