@@ -92,7 +92,12 @@ export function Top({ route }: { route: Route }) {
         <IconLink label={t('Search')} shortcut="/" to={{ view: 'search' }}>
           <Search className="size-[1.2rem]" />
         </IconLink>
-        <IconButton label={t('Assistant')} shortcut="a" onClick={() => askAssistant()}>
+        <IconButton
+          label={t('Assistant')}
+          shortcut="a"
+          className="to-chat"
+          onClick={() => askAssistant()}
+        >
           <MessageCircle className="size-[1.2rem]" />
         </IconButton>
         {pages.length > 0 && (
