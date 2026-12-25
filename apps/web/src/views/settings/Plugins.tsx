@@ -229,7 +229,7 @@ function Gallery({
     <Section
       title={t('Add plugins')}
       about={t(
-        'Each one runs in a closed frame. It reads your articles only if it says so, and reaches only the sites it names.',
+        'Small extras for Flugpost. Each one reads your articles only if it says so, and reaches only the websites it names.',
       )}
     >
       {[...new Set(cards.map(({ group }) => group))].map((group) => (

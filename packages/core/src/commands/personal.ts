@@ -306,7 +306,10 @@ const importData = command({
   access: 'person',
   input: z.object({ data: z.unknown() }),
   async run(context, { data }) {
-    const snapshot = checkSnapshot(data, 'This is not a Flugpost export.')
+    const snapshot = checkSnapshot(
+      data,
+      'Flugpost cannot read this file. It takes one that “Export everything” has saved. For a list of feeds, choose “Import feeds”.',
+    )
     const before = await countKept(context)
     await bringIn(context, snapshot, true)
     context.changed('lists')
