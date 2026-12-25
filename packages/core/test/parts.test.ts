@@ -40,6 +40,13 @@ const sizes = (snapshot: Snapshot) =>
     ),
   )
 
+const place = {
+  kind: 'webdav',
+  user: 'ada',
+  password: 'app password',
+  url: 'https://cloud.example/dav',
+} as const
+
 /** Two devices that meet in a storage and have everything of each other. `refuses` looks at what is sent there. */
 async function inStorage(refuses = (_: string): boolean => false) {
   const storage = createWebdav()
@@ -47,12 +54,6 @@ async function inStorage(refuses = (_: string): boolean => false) {
     options?.method === 'PUT' && refuses(options.body ?? '')
       ? Promise.resolve({ ok: false, status: 507, url, text: '', headers: new Headers() })
       : storage.http(url, options)
-  const place = {
-    kind: 'webdav',
-    user: 'ada',
-    password: 'app password',
-    url: 'https://cloud.example/dav',
-  } as const
   const device = () => setup({ ...pages }, { kind: 'phone' }, http)
   const [laptop, phone] = [await device(), await device()]
   await laptop.client.call('feeds.add', { url: feed })
@@ -279,6 +280,58 @@ test('the file of a month that arrived without an answer is not sent again', asy
   await laptop.client.call('sync.now', {})
   storage.losesAnswer = false
   expect((await written(laptop)).map(({ name }) => name)).toEqual(['flugpost large'])
+})
+
+/** A storage in which a laptop keeps bookmarks from twelve months, and a phone whose connection or app may end. */
+async function withMonths() {
+  const storage = createWebdav()
+  const titles = Array.from({ length: 12 }, (_, month) => `From month ${month}`)
+  const items = titles.map((title, month) => ({ title, age: 1 + month * 31 * 24 }))
+  const laptop = await setup({ [feed]: rss('Alpha', items) }, { kind: 'phone' }, storage.http)
+  await laptop.client.call('feeds.add', { url: feed })
+  for (const title of titles)
+    await laptop.client.call('articles.mark', {
+      ids: [await idOf(laptop, title)],
+      bookmarked: true,
+    })
+  const file = join(mkdtempSync(join(tmpdir(), 'flugpost-')), 'data.db')
+  /** How many more requests are answered, and what happens to the others. */
+  const network = {
+    left: Number.POSITIVE_INFINITY,
+    end: (): Promise<never> => new Promise(() => {}),
+  }
+  const phone = () =>
+    setup(
+      { [feed]: rss('Alpha', []) },
+      { kind: 'phone' },
+      (url, options) => (network.left-- > 0 ? storage.http(url, options) : network.end()),
+      openNodeDb(file),
+    )
+  return { storage, laptop, phone, network, titles }
+}
+
+test('what has arrived stays when the app ends in the middle of a round', async () => {
+  const { storage, laptop, phone, network, titles } = await withMonths()
+  await (await phone()).client.call('sync.connect', place)
+  await laptop.client.call('sync.connect', place)
+  const before = storage.log.length
+  for (let opened = 1; opened <= 3; opened++) {
+    const { client, pass } = await phone()
+    pass(opened * 5)
+    const isClosed = new Promise<never>((_, close) => {
+      network.end = () => {
+        close(new Error('closed'))
+        return new Promise(() => {})
+      }
+    })
+    network.left = 7
+    await Promise.race([client.call('sync.now', {}), isClosed]).catch(() => {})
+  }
+  network.left = Number.POSITIVE_INFINITY
+  expect((await bookmarks(await phone())).toSorted()).toEqual(titles.toSorted())
+  const months = storage.log.slice(before).filter((line) => /^GET .*b\d{6}\.json$/.test(line))
+  // Only the one at which the app ended is asked for again.
+  expect(months.length).toBeLessThanOrEqual(titles.length + 2)
 })
 
 test('a bookmark that was removed and saved again comes back on a device that has deleted its article', async () => {

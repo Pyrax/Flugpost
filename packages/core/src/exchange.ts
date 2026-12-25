@@ -226,11 +226,8 @@ async function writeAll(
 type Arrived = NonNullable<Awaited<ReturnType<typeof readFiles>>>
 
 /** Takes over what other devices wrote. Undefined when the place is no longer in use. */
-async function readFiles(
-  { context, before, isWanted }: Round<FilePlace>,
-  folder: SharedFolder,
-  files: SharedFile[],
-) {
+async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: SharedFile[]) {
+  const { context, before, isWanted } = round
   const state = {
     told: before.told,
     prints: { ...before.prints },
@@ -245,11 +242,13 @@ async function readFiles(
     step().catch((error: unknown) => {
       problem ??= error
     })
-  const found: { file: SharedFile; data: { savedAt?: number } }[] = []
-  for (const file of files) {
+  type Found = { file: SharedFile; data: { savedAt?: number } }
+  /** Undefined when there is nothing new in it. */
+  const load = async (file: SharedFile) => {
+    let found: Found | undefined
     if (file.version && before.seen?.[file.id] === file.version) {
       state.seen[file.id] = file.version
-      continue
+      return found
     }
     await attempt(async () => {
       const text = await folder.read(file)
@@ -262,12 +261,10 @@ async function readFiles(
       }
       const data = read(text)
       // Otherwise another device is still writing it.
-      if (data) found.push({ file: { ...file, version }, data })
+      if (data) found = { file: { ...file, version }, data }
     })
-    if (!(await isWanted())) return undefined
+    return found
   }
-  // The latest one first, so that a new device never takes the word of one that nobody uses any more.
-  found.sort((a, b) => (b.data.savedAt ?? 0) - (a.data.savedAt ?? 0))
   const bringFile = async (name: string, data: { savedAt?: number }) => {
     const isOwn = own.has(name)
     const prints = isOwn ? state.prints[name] : undefined
@@ -288,11 +285,31 @@ async function readFiles(
     // The person has chosen a place again where this device was before.
     else state.prints[name] = [print]
   }
-  for (const { file, data } of found)
-    await attempt(async () => {
+  const bring = ({ file, data }: Found) =>
+    attempt(async () => {
       await bringFile(file.name, data)
       if (file.version) state.seen[file.id] = file.version
     })
+  const { months = [], others = [] } = Object.groupBy(files, ({ name }) =>
+    isMonth(name) ? 'months' : 'others',
+  )
+  const all: Found[] = []
+  for (const file of others) {
+    const found = await load(file)
+    if (found) all.push(found)
+    if (!(await isWanted())) return undefined
+  }
+  // The latest one first, so that a new device never takes the word of one that nobody uses any more.
+  all.sort((a, b) => (b.data.savedAt ?? 0) - (a.data.savedAt ?? 0))
+  for (const found of all) await bring(found)
+  // There can be hundreds of these. Each one counts at once, because the app may be closed before the last.
+  for (const file of months) {
+    const found = await load(file)
+    if (!(await isWanted())) return undefined
+    if (!found) continue
+    await bring(found)
+    await keepProgress(round, { ...before, ...state, seen: { ...before.seen, ...state.seen } })
+  }
   return { own, names, state, problem }
 }
 
@@ -328,6 +345,9 @@ async function openFolder(context: Context, place: FilePlace): Promise<SharedFol
 /** What a snapshot holds, whenever it was taken. */
 const printOf = (snapshot: object) => hashId(JSON.stringify({ ...snapshot, savedAt: 0 }))
 
+const monthName = /b\d{6}(?=\.json$)/
+const isMonth = (name: string) => monthName.test(name)
+
 /** The names of the files of this device. `anew` gives it others. */
 async function ownFiles(context: Context, anew = false) {
   let id = anew ? undefined : await readValue<string>(context.db, context.userId, 'device:id')
@@ -339,7 +359,7 @@ async function ownFiles(context: Context, anew = false) {
   const month = (name: string) => `flugpost-${id}${name}.json`
   /** Which month a file is for, when it is one of this device. */
   const monthIn = (name: string) => {
-    const [found] = /b\d{6}(?=\.json$)/.exec(name) ?? []
+    const [found] = monthName.exec(name) ?? []
     return found && month(found) === name ? found : undefined
   }
   const has = (name: string) => name === large || name === small || monthIn(name) !== undefined
