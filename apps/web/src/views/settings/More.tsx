@@ -22,7 +22,7 @@ import {
 import { Waiting } from '../../ui/Waiting.tsx'
 import { useOpmlFiles } from '../Feeds.tsx'
 import { Permission } from './Notifications.tsx'
-import { Section } from './parts.tsx'
+import { Section, TimeField } from './parts.tsx'
 
 /** A list of short words, such as topics or tags. Enter or a comma adds one. */
 function Words({
@@ -129,15 +129,7 @@ export function SummarySettings() {
       />
       <div className="setting">
         <label htmlFor="summary-time">{t('Ready at')}</label>
-        <input
-          id="summary-time"
-          type="time"
-          className="input !w-auto"
-          value={digests.at}
-          onChange={(event) =>
-            event.target.value && void set({ digests: { at: event.target.value } })
-          }
-        />
+        <TimeField id="summary-time" value={digests.at} onSave={(at) => set({ digests: { at } })} />
       </div>
       <Switch
         label={t('Tell me when one is ready')}
@@ -191,7 +183,9 @@ export function MarkdownSettings() {
         about={t(
           canSave
             ? 'Bookmarks, notes and summaries become plain text files with title, source, date and tags at the top. Obsidian and other programs read them directly.'
-            : 'Flugpost cannot write into a folder here. What you choose counts for single files and for your connections.',
+            : kind === 'web'
+              ? 'To write into a folder, open Flugpost in Chrome or Edge on a computer, at an address that starts with https://, or ask your administrator to allow a folder on the server. What you choose here counts for single files and for your connections.'
+              : 'Flugpost cannot write into a folder here. What you choose counts for single files and for your connections.',
         )}
       >
         {me.can.folder && nameFolder && (

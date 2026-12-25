@@ -7,7 +7,7 @@ import type { Feed } from '@flugpost/core'
 import { hostOf } from '@flugpost/core'
 import { ExternalLink, Eye, X } from 'lucide-react'
 import { type ReactNode, useId } from 'react'
-import { platform } from '../app/platform.ts'
+import { isTouch, platform } from '../app/platform.ts'
 import {
   Button,
   cx,
@@ -333,8 +333,18 @@ function Words({
   children?: ReactNode
 }) {
   const id = useId()
+  /** The arrows lead from the field into the list below it, and back. */
+  const move = (event: React.KeyboardEvent<HTMLElement>) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+    const all = [...event.currentTarget.querySelectorAll<HTMLElement>('input, [data-sender]')]
+    const next = step && all[all.indexOf(event.target as HTMLElement) + step]
+    if (!next) return
+    event.preventDefault()
+    next.focus()
+  }
   return (
-    <div className="field">
+    // biome-ignore lint/a11y/noStaticElementInteractions: the keys belong to the field and the list
+    <div className="field" onKeyDown={move}>
       <label htmlFor={id}>{label}</label>
       {list.length > 0 && (
         <ul className="flex flex-wrap gap-1.5">
@@ -387,12 +397,19 @@ function Senders({
       aria-label={t('Recent senders')}
       className="max-h-52 overflow-y-auto rounded-ui border border-line"
     >
-      {senders.slice(0, 40).map(({ address, name, count }) => (
+      {senders.slice(0, 40).map(({ address, name, count }, index) => (
         <li key={address} className="border-line not-first:border-t">
           <button
             type="button"
-            className="flex w-full items-center gap-3 px-3 py-2 text-start hover:bg-raised"
-            onClick={() => onChoose(address)}
+            className="flex w-full items-center gap-3 px-3 py-2 text-start -outline-offset-2 hover:bg-raised"
+            data-sender
+            // Tab stops at the first one only, and the arrows lead to the others.
+            tabIndex={index > 0 ? -1 : 0}
+            onClick={({ currentTarget }) => {
+              onChoose(address)
+              // The list is gone with that. A finger would bring up the keyboard.
+              if (!isTouch()) currentTarget.closest('.field')?.querySelector('input')?.focus()
+            }}
           >
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[0.9375rem]">{name || address}</span>

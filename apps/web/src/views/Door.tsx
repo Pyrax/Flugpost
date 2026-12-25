@@ -227,7 +227,11 @@ function Form({
         type="password"
         autoComplete={newPassword ? 'new-password' : 'current-password'}
         autoFocus={first === 'password'}
-        hint={newPassword ? t('At least 10 characters') : undefined}
+        hint={
+          newPassword
+            ? t('At least 10 characters')
+            : !about && t('Forgotten? Ask your administrator for a link.')
+        }
         minLength={newPassword ? 10 : undefined}
         required
         value={password}
