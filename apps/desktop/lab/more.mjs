@@ -126,8 +126,11 @@ await step('asks before it notifies', async () => {
   check(/Flugpost/.test(shown), 'there is no notification')
   shell('cmd statusbar expand-notifications')
   await snap('m6-notification', 1500)
-  shell('cmd statusbar collapse')
-  await sleep(800)
+  // A slow emulator may open them only now, and then the next back button would close them instead.
+  do {
+    shell('cmd statusbar collapse')
+    await sleep(1500)
+  } while (/NotificationShade/.test(shell('dumpsys window | grep mCurrentFocus')))
   log(
     shell('dumpsys notification | grep -A3 "NotificationChannel{" | grep -A1 flugpost').slice(
       0,
