@@ -35,7 +35,7 @@ jobs:
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v5
-      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-linux-android armv7-linux-androideabi
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: apps/desktop/src-tauri, key: android }
       - run: pnpm install --frozen-lockfile --filter @flugpost/desktop --filter @flugpost/web...
