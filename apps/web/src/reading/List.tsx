@@ -5,7 +5,7 @@ import { plainRow } from '@flugpost/app/settings'
 import { shown } from '@flugpost/app/shown'
 import type { ArticleRow } from '@flugpost/core'
 import { Fragment, useEffect, useMemo, useRef } from 'react'
-import { cameBack, isIncoming, type Route } from '../app/router.ts'
+import { cameBack, forgetListPlace, isIncoming, type Route } from '../app/router.ts'
 import { Pointed } from '../mouse/late.tsx'
 import { Loading, Problem, Spinner } from '../ui/index.tsx'
 import { ListHead } from './ListHead.tsx'
@@ -53,7 +53,10 @@ export function ArticleList({ route, title }: { route: Route; title: string }) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: another list starts at its top
   useEffect(() => {
-    if (!cameBack()) scroller.current?.scrollTo(0, 0)
+    if (cameBack()) return
+    scroller.current?.scrollTo(0, 0)
+    // After loading the page again, new articles may stand above the old place, and nobody has seen those yet.
+    if (settings?.readOnScroll !== false) forgetListPlace()
   }, [route.view, route.id])
 
   useReturnToRow(scroller, route.article)
