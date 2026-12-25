@@ -324,11 +324,17 @@ export async function checkHome(client: Client): Promise<void> {
   )
 }
 
-/** Whether this is a list with something in it that is on the screen or behind an open article. */
-const isBeingRead = (query: Query): boolean =>
-  query.queryKey[0] === 'articles.list' &&
-  query.isActive() &&
-  Boolean((query.state.data as Pages | undefined)?.pages[0]?.articles.length)
+/**
+ * Whether this is a list with something in it that is on the screen or behind an open article. Bookmarks and what a
+ * search has found are not meant, because they lose nothing when they are loaded again.
+ */
+function isBeingRead(query: Query): boolean {
+  const [name, input] = query.queryKey
+  if (name !== 'articles.list' || !query.isActive()) return false
+  const { view, query: words } = input as ListInput
+  const [page] = (query.state.data as Pages | undefined)?.pages ?? []
+  return view !== 'bookmarks' && !words && Boolean(page?.articles.length)
+}
 
 /**
  * Whether an open list stays as it is. Loaded again, it loses what was read since, and with that its place. Only rules
