@@ -2,7 +2,7 @@ import type { Settings, Source, Summary, SummaryKind } from '@flugpost/core'
 import { useState } from 'react'
 import { useRun } from './data.ts'
 import { play } from './feedback.ts'
-import { clock, fullDate, plural, shortDate, t } from './language.ts'
+import { clock, clockAt, fullDate, plural, shortDate, t } from './language.ts'
 
 const summaryNames: Record<SummaryKind, string> = {
   visit: 'Briefing',
@@ -119,7 +119,7 @@ export function scheduleLine(
   const days = Math.round(
     (next.setHours(12, 0, 0, 0) - new Date(now).setHours(12, 0, 0, 0)) / 86_400_000,
   )
-  const at = digests.at
+  const at = clockAt(digests.at)
   if (days === 0) return t('The next one comes today at {at}.', { at })
   if (days === 1) return t('The next one comes tomorrow at {at}.', { at })
   return t('The next one comes on {day} at {at}.', { day: fullDate(next.getTime()), at })

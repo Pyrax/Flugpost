@@ -1,5 +1,7 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { factsOf, scheduleLine, sourcesOf, toShare } from '../src/summaries.ts'
+
+vi.stubGlobal('navigator', { language: 'en-US' })
 
 const digests = {
   daily: true,
@@ -14,8 +16,8 @@ const digests = {
 const at = (hours: number) => new Date(2026, 11, 24, hours).getTime()
 
 test('says when the next summary comes', () => {
-  expect(scheduleLine(digests, 'every', at(5))).toBe('The next one comes today at 07:00.')
-  expect(scheduleLine(digests, 'every', at(9))).toBe('The next one comes tomorrow at 07:00.')
+  expect(scheduleLine(digests, 'every', at(5))).toBe('The next one comes today at 07:00 AM.')
+  expect(scheduleLine(digests, 'every', at(9))).toBe('The next one comes tomorrow at 07:00 AM.')
   expect(scheduleLine({ ...digests, daily: false }, 'every', at(9))).toBe('None write themselves.')
 })
 

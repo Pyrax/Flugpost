@@ -1,6 +1,8 @@
 import { describeCommands, type Pending } from '@flugpost/core'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { askLines, askText } from '../src/asking.ts'
+
+vi.stubGlobal('navigator', { language: 'en-US' })
 
 const names = { a: 'Kernel Weekly', b: 'Hafenpost', f: 'Tech', r: 'Flaws' }
 const asked = (name: string, input: object, more: Partial<Pending> = {}): Pending => ({
@@ -68,6 +70,14 @@ test('says from what to what a setting changes, in the words of the settings', (
     // Nobody should lose something that the question did not name. The time stays the same.
     'Summaries, Topics: Space → none',
     'AI, Translate titles and summaries into: Never → German',
+  ])
+})
+
+test('writes a time of day like everywhere else', () => {
+  const at = (quietFrom: string) => ({ notifications: { quietFrom } })
+  expect(said('settings.update', at('21:00'), { before: at('22:00') })).toEqual([
+    'Change your settings',
+    'Notifications, Quiet hours from: 10:00 PM → 09:00 PM',
   ])
 })
 
