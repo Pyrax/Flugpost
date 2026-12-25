@@ -180,6 +180,8 @@ function folderTarget(context: Context, settings: Settings): Target {
   }
 }
 
+const atOnce = 20
+
 /** What a target has not received yet, oldest first. A failed item comes back when its pause is over. */
 function dueFor({ db, userId, now }: Context, { id, parts, updates }: Target): Promise<Due[]> {
   if (parts.length === 0) return Promise.resolve([])
@@ -203,7 +205,7 @@ function dueFor({ db, userId, now }: Context, { id, parts, updates }: Target): P
     `SELECT x.kind, x.id, x.time, ifnull(d.tries, 0) AS tries, d.version IS NOT NULL AS isAgain, ifnull(d.error LIKE '%answered with error 424%', 0) AS wasPartial
       FROM (${selects.join(' UNION ALL ')}) x LEFT JOIN deliveries d ON d.user_id = ? AND d.target = ? AND d.item_id = x.id
       WHERE (d.item_id IS NULL AND x.is_new) OR d.retry_at <= ? OR (x.kind IN (${updates.map((kind) => `'${kind}'`)}) AND d.error IS NULL AND d.version < x.time)
-      ORDER BY x.time LIMIT 20`,
+      ORDER BY x.time LIMIT ${atOnce}`,
     [...params, userId, id, now()],
   )
 }
@@ -293,6 +295,12 @@ async function deliverTo(context: Context, target: Target): Promise<void> {
     }
   }
   if (due.length > 0) context.changed('connections')
+  if (due.length < atOnce) return
+  // A folder takes all bookmarks of a year in one go, unless someone chooses another one in the meantime. A service would
+  // refuse so many, so its next ones wait for the next round.
+  const settings = await readSettings(context.db, context.userId)
+  if (target.id === `folder:${settings.markdown.folder}`)
+    await deliverTo(context, folderTarget(context, settings))
 }
 
 const messageOf = (error: unknown) =>
