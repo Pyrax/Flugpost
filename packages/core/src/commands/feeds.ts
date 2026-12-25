@@ -356,7 +356,6 @@ interface Known {
   id: string
   guid: string
   url: string | null
-  isMarked: number
 }
 
 /** Articles by their links. In some feeds, many of them lead to the same page, and then a link says nothing. */
@@ -372,19 +371,17 @@ const byLink = (articles: Known[]) =>
  * to the same one, because then two bookmarks would become one.
  */
 async function movedMarks({ db, userId, now }: Context, from: string, to: string) {
-  const articlesOf = (id: string) =>
-    db.all<Known>(
-      `SELECT a.id, a.guid, a.url, m.article_id IS NOT NULL AS isMarked FROM articles a
-        LEFT JOIN marks m ON m.article_id = a.id AND m.user_id = ? WHERE a.feed_id = ?`,
-      [userId, id],
-    )
-  const [old, fresh] = await Promise.all([articlesOf(from), articlesOf(to)])
+  const [old = [], fresh = []] = await Promise.all(
+    [from, to].map((id) =>
+      db.all<Known>('SELECT id, guid, url FROM articles WHERE feed_id = ?', [id]),
+    ),
+  )
   const guids = new Set(old.map(({ guid }) => guid))
   const byGuid = new Map(fresh.map((article) => [article.guid, article]))
   const [links, newLinks] = [byLink(old), byLink(fresh.filter(({ guid }) => !guids.has(guid)))]
-  const pairs = old.flatMap(({ id, guid, url, isMarked }) => {
+  const pairs = old.flatMap(({ id, guid, url }) => {
     const next = byGuid.get(guid) ?? (url && links.has(url) ? newLinks.get(url) : undefined)
-    return isMarked && next ? [[id, next.id]] : []
+    return next ? [[id, next.id]] : []
   })
   return movingMarks(userId, pairs, now())
 }
