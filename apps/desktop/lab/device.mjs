@@ -187,6 +187,8 @@ export const go = async (hash) => {
 }
 export const open = async () => {
   shell(`am force-stop ${app}`)
+  // Android cancels the jobs of the app a moment later, also those of the next start.
+  await sleep(4000)
   const answer = shell(
     `am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${app}/io.github.pyrax.flugpost.MainActivity`,
     60_000,

@@ -293,10 +293,10 @@ await step('an alert arrives while the app is closed', async () => {
 await step('the phone itself does not tell it again', async () => {
   shell('service call notification 1')
   const before = shown().length
-  // The phone looks at a feed every 30 minutes at most.
+  // The phone looks at a quiet feed twice a day.
   shell('settings put global auto_time 0')
   const seconds = Number(shell('date +%s'))
-  shell(`date @${seconds + 35 * 60}`)
+  shell(`date @${seconds + 13 * 3600}`)
   log('clock', shell('date'))
   await refresh()
   log(before, shown(), told())
