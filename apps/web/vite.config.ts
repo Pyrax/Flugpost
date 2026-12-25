@@ -99,6 +99,15 @@ const demo = (): Plugin => ({
   },
 })
 
+/**
+ * The backgrounds of the themes are AVIF, which takes half the space of WebP. The app for Linux runs in the WebKit of
+ * Ubuntu, which is built without it and would show nothing. So it gets the WebP files beside them.
+ */
+const pictures =
+  process.env.TAURI_ENV_PLATFORM === 'linux'
+    ? [{ find: /(\/pictures\/.+)\.avif$/, replacement: '$1.webp' }]
+    : []
+
 /** Only the apps for Linux and Android get them. The web app is public, and its server has registrations of its own. */
 const clouds = process.env.TAURI_ENV_PLATFORM ? registrationsFrom(process.env) : {}
 /** Only the app asks for it. The files of the web app keep their names as long as nothing in them changes. */
@@ -109,11 +118,15 @@ export default defineConfig({
   define: { __CLOUDS__: JSON.stringify(clouds), __BUILD__: JSON.stringify(build) },
   plugins: [react(), tailwind(), contentPolicy(), onlyWoff2(), demo()],
   resolve: {
-    alias: {
-      'cssomnom/parse': fileURLToPath(
-        new URL('../../packages/core/src/content/no-styles.ts', import.meta.url),
-      ),
-    },
+    alias: [
+      {
+        find: 'cssomnom/parse',
+        replacement: fileURLToPath(
+          new URL('../../packages/core/src/content/no-styles.ts', import.meta.url),
+        ),
+      },
+      ...pictures,
+    ],
   },
   worker: { format: 'es' },
   server: { port: 5173, proxy: { '/api': server } },

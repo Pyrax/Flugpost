@@ -19,7 +19,7 @@ The packages for Android and Linux take minutes to build. GitHub builds and meas
 | Files that import each other    | none                                             | [biome.json](../biome.json)                 |
 | Unused files, exports, packages | none                                             | [knip.json](../knip.json)                   |
 | Duplicated lines                | 0.5 %                                            | [.jscpd.json](../.jscpd.json)               |
-| Size of each app                | about a tenth above its size on 24 December 2026 | [scripts/measure.ts](../scripts/measure.ts) |
+| Size of each app                | up to a tenth above its size on 25 December 2026 | [scripts/measure.ts](../scripts/measure.ts) |
 
 Complexity is [cognitive complexity](https://redirect.sonarsource.com/doc/cognitive-complexity.html): every branch and loop counts, and counts more the deeper it is nested. Lines are lines of code: Biome leaves out text between tags, comments and long strings, so a file or a screen can look longer than its number. Tests may be as long and complex as they like. No other file has an exception, and a `biome-ignore` comment for one of these limits fails too. Rust and Kotlin are few lines so far and only checked for copies.
 
@@ -35,7 +35,7 @@ The total of lines and packages has no limit and only shows where the project is
 
 ## How it grew
 
-The size of the web app is compressed. What a browser really loads on the first visit is about 90 kB more: the theme with its font and its picture.
+The size of the web app is compressed. What a browser really loads on the first visit is about 40 kB more: the theme with its font and its picture.
 
 | State                       | Web, to start | Phone, code |      .apk |      .deb | Lines of code | Functions above 25 | Files above 600 lines | Duplicated |
 | --------------------------- | ------------: | ----------: | --------: | --------: | ------------: | -----------------: | --------------------: | ---------: |
@@ -45,6 +45,6 @@ The size of the web app is compressed. What a browser really loads on the first 
 | 24 December 2026, `0b1aeef` |        220 kB |      972 kB |  29.86 MB |   8.62 MB |        52,064 |                 18 |                    10 |     0.35 % |
 | 24 December 2026, `d19ee1c` |        206 kB |    the same | not built | not built |        48,561 |                  0 |                     0 |     0.00 % |
 
-Until `0b1aeef`, the Android app had screens of its own, written with Lynx. Now it is the web app as well. Between `0b1aeef` and `d19ee1c`, parts that the browser never asks for left the web app: all of its files together went from 5.3 to 3.4 MB.
+Until `0b1aeef`, the Android app had screens of its own, written with Lynx. Now it is the web app as well. Between `0b1aeef` and `d19ee1c`, parts that the browser never asks for left the web app: all of its files together went from 5.3 to 3.4 MB. On 25 December, pictures as AVIF took them from 3.7 to 2.9 MB.
 
 Add a row with every release.
