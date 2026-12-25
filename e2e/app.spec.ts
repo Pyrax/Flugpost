@@ -1016,6 +1016,55 @@ test.describe('with a finger', () => {
     await expect(paragraph).toBeInViewport({ ratio: 1 })
   })
 
+  test('the end of a page can be reached above the bar that reads aloud, however high that is', async ({
+    page,
+  }) => {
+    // The Chrome of a test has no voices. This one begins and never ends.
+    await page.addInitScript(() => {
+      const voice = { lang: 'en-GB', localService: true } as SpeechSynthesisVoice
+      speechSynthesis.getVoices = () => [voice]
+      speechSynthesis.speak = () => {}
+      Object.assign(globalThis, { SpeechSynthesisUtterance: class {} })
+    })
+    await page.setViewportSize({ width: 320, height: 568 })
+    await page.goto('/#/unread')
+    await page.getByRole('link', { name: /Night trains return/ }).tap()
+    await page.getByRole('button', { name: 'More' }).tap()
+    await page.getByRole('menuitem', { name: 'Read aloud' }).tap()
+    const bar = page.getByRole('region', { name: 'Reading aloud' })
+    await expect(bar).toBeVisible()
+    const isFree = (page: Element, line: string) => {
+      page.scrollTop = page.scrollHeight
+      const last = [...page.querySelectorAll(line)].at(-1)
+      const bar = document.querySelector('.speech')
+      if (!last || !bar) return false
+      return last.getBoundingClientRect().bottom < bar.getBoundingClientRect().top
+    }
+    await page.goto('/#/home')
+    const home = page.locator('.home')
+    // More articles come at the end, until there are no more.
+    let count = 0
+    const isComplete = async () => {
+      const before = count
+      count = await home.evaluate((home) => {
+        home.scrollTop = home.scrollHeight
+        return home.querySelectorAll('.row').length
+      })
+      return count > 0 && count === before
+    }
+    await expect.poll(isComplete, { intervals: [300] }).toBe(true)
+    const settings = page.locator('.settings .article > .pane-scroll')
+    for (const size of ['16px', '32px']) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size
+      }, size)
+      await page.goto('/#/home')
+      await expect.poll(() => home.evaluate(isFree, '.latest .row .meta')).toBe(true)
+      await page.goto('/#/settings/demo')
+      await expect.poll(() => settings.evaluate(isFree, 'button')).toBe(true)
+    }
+  })
+
   test('shows what a website has changed in an article since it was read', async ({ page }) => {
     await page.goto('/#/all')
     await page.getByRole('link', { name: /Fake updates.*Edited/ }).tap()
