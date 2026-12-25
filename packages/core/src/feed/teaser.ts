@@ -7,8 +7,8 @@ const added = [
   /^submitted by \/?u\/\S+(?: to \/?r\/\S+)?/,
   /^\[link\] \[comments\]$/,
   /^(?:Article URL|Comments URL|Points|# Comments): \S+$/,
-  // WordPress and Medium
-  /^The post .+ (?:appeared first|first appeared) on .{1,60}$/,
+  // WordPress, always at the end, and Medium
+  /^The post .+ (?:appeared first|first appeared) on .{1,60}$(?![\s\S]{200})/,
   /^.+ was originally published in .+ on Medium\b.*$/,
   /^arXiv:\S+ Announce Type: \S+ Abstract: /,
   /^(?:© \d{4}|Learn more about your ad choices|Hosted on Acast)\b.{0,90}$/,
@@ -40,6 +40,11 @@ export const teaserFrom = (nodes: Node[]): string =>
   clean(nodes.filter((node) => typeof node === 'string' || !aside.has(node.tag) || isPage(node))) ||
   clean(nodes)
 
-/** Newsletters and old websites hold all of their text in a table. */
+/** Newsletters and old websites hold all of their text in one large table, or each part of it in a small one. */
 const isPage = (node: Node) =>
-  typeof node === 'object' && node.tag === 'table' && toText([node]).length > 1000
+  typeof node === 'object' &&
+  node.tag === 'table' &&
+  (toText([node]).length > 1000 || node.children.every(isOneCell))
+const isOneCell = (row: Node) =>
+  typeof row === 'string' ? !row.trim() : row.children.filter(isElement).length === 1
+const isElement = (node: Node) => typeof node === 'object'
