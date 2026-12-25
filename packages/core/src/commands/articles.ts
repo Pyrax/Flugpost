@@ -9,6 +9,7 @@ import { type Context, command, UserError } from '../context.ts'
 import { type Db, first, type Put, parameters } from '../db.ts'
 import { mayShow } from '../http.ts'
 import { allowedBy, isMail, isNoMail, mayLeave } from '../mail/privacy.ts'
+import { isReachable } from '../readers.ts'
 import { findsOnlyKept, searchHelp, searchSql } from '../search.ts'
 import { readSettings, type Settings } from '../settings.ts'
 import { editedAt, hereAt, readTextAt, sameTextAt } from '../versions.ts'
@@ -441,10 +442,6 @@ async function changeOf(
   }
   return { change, isStart: isStart === 1 && change.isTranslation }
 }
-
-/** Someone can only mark what one of their feeds brought, or what they kept. It takes the person twice. */
-const isReachable = `(EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = ? AND s.feed_id = a.feed_id)
-  OR EXISTS (SELECT 1 FROM marks k WHERE k.user_id = ? AND k.article_id = a.id))`
 
 export async function assertKnown({ db, userId }: Pick<Context, 'db' | 'userId'>, id = '') {
   if (
