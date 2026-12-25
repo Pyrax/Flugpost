@@ -605,15 +605,16 @@ test('a server and a device tell each other every version only once', async () =
   const visit = async (text: string) => {
     phone.pages[alpha] = rss('Alpha', [story(text)])
     for (const one of [phone, server]) one.pass(day)
+    // The first round of a day sends everything anyway.
+    await phone.client.call('sync.now', {})
+    counts.length = 0
     await phone.engine.tick()
     for (let round = 0; round < 3; round++) await phone.client.call('sync.now', {})
   }
   for (const text of [second, first]) {
-    counts.length = 0
     await visit(text)
     expect(counts.length).toBeGreaterThan(2)
-    // Before the feeds, the first round of a day sends everything anyway. What this visit has found comes after that.
-    expect(counts.slice(1).filter((count) => count.join() !== '0,0')).toEqual([[2, 0]])
+    expect(counts.filter((count) => count.join() !== '0,0')).toEqual([[2, 0]])
   }
 })
 

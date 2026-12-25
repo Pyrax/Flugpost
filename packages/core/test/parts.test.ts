@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import type { Http } from '../src/index.ts'
 import type { Snapshot } from '../src/snapshot.ts'
@@ -36,16 +39,20 @@ const sizes = (snapshot: Snapshot) =>
     ),
   )
 
-/** Two devices that meet in a storage and have everything of each other. */
-async function inStorage() {
+/** Two devices that meet in a storage and have everything of each other. `refuses` looks at what is sent there. */
+async function inStorage(refuses = (_: string): boolean => false) {
   const storage = createWebdav()
+  const http = (...[url, options]: Parameters<Http>) =>
+    options?.method === 'PUT' && refuses(options.body ?? '')
+      ? Promise.resolve({ ok: false, status: 507, url, text: '', headers: new Headers() })
+      : storage.http(url, options)
   const place = {
     kind: 'webdav',
     user: 'ada',
     password: 'app password',
     url: 'https://cloud.example/dav',
   } as const
-  const device = () => setup({ ...pages }, { kind: 'phone' }, storage.http)
+  const device = () => setup({ ...pages }, { kind: 'phone' }, http)
   const [laptop, phone] = [await device(), await device()]
   await laptop.client.call('feeds.add', { url: feed })
   for (const { client } of [laptop, phone]) await client.call('sync.connect', place)
@@ -61,7 +68,9 @@ async function inStorage() {
     return [...storage.files]
       .filter(([name, { version }]) => before.get(name) !== version)
       .map(([name, { text }]) => ({
-        name: name.replace(/-[a-z0-9]+?(new)?\.json/, (_, small) => (small ? ' small' : ' large')),
+        name: name.replace(/-[a-z0-9]+?(new|b\d{6})?\.json/, (_, part = 'large') =>
+          part === 'new' ? ' small' : ` ${part}`,
+        ),
         has: sizes(JSON.parse(text)),
       }))
   }
@@ -104,7 +113,7 @@ test('writes only what changed, and everything once a day', async () => {
   expect(await unread(phone)).toEqual([])
 })
 
-test('a new device gets everything from both files of the others', async () => {
+test('a new device gets everything from all files of the others', async () => {
   const { laptop, device, place, pass } = await inStorage()
   pass(5)
   await laptop.client.call('articles.note', { id: await idOf(laptop, 'Two'), text: 'Remember' })
@@ -133,7 +142,7 @@ test('goes on after the clock was ahead, and after someone deleted the files', a
   expect((await written(laptop)).map(({ name }) => name)).toEqual(['flugpost large'])
 })
 
-test('keeps to its two files in a folder, which has no versions, and after choosing the place again', async () => {
+test('keeps to its files in a folder, which has no versions, and after choosing the place again', async () => {
   const disk = new Map<string, string>()
   const files = {
     read: async (_: string, name: string) => disk.get(name),
@@ -198,6 +207,140 @@ test('a bookmark brings its feed along, because a new device reads the latest fi
   tablet.pass(10)
   await tablet.client.call('sync.connect', place)
   expect(await bookmarks(tablet)).toEqual(['Two'])
+})
+
+test('the texts of bookmarks travel once, and not every day', async () => {
+  const { storage, laptop, phone, device, place, pass, written } = await inStorage()
+  const [one, two] = [await idOf(laptop, 'One'), await idOf(laptop, 'Two')]
+  await laptop.client.call('articles.mark', { ids: [one, two], bookmarked: true })
+  pass(day)
+  const names = async (device: Device) => (await written(device)).map(({ name }) => name)
+  expect((await names(laptop)).toSorted()).toEqual(['flugpost b202612', 'flugpost large'])
+  await sync(phone)
+  for (let days = 0; days < 3; days++) {
+    pass(day)
+    // It was read, which changes the large file but none of the bookmarks.
+    await laptop.client.call('articles.mark', { ids: [one], read: days % 2 === 0 })
+    expect(await written(laptop)).toEqual([{ name: 'flugpost large', has: { feeds: 1, marks: 2 } }])
+    await sync(phone)
+  }
+  const tablet = await device()
+  tablet.pages[feed] = rss('Alpha', [])
+  tablet.pass(5 * day)
+  await tablet.client.call('sync.connect', place)
+  expect((await bookmarks(tablet)).toSorted()).toEqual(['One', 'Two'])
+
+  // Whatever is no bookmark any more leaves the file, and does not come back from there.
+  await laptop.client.call('articles.mark', { ids: [one, two], bookmarked: false })
+  await sync(laptop)
+  pass(day)
+  expect(await written(laptop)).toEqual([
+    { name: 'flugpost large', has: { feeds: 1, marks: 2 } },
+    { name: 'flugpost b202612', has: {} },
+  ])
+  for (let round = 0; round < 2; round++) for (const one of [phone, laptop]) await sync(one)
+  expect(await bookmarks(phone)).toEqual([])
+  pass(day)
+  tablet.pass(5 * day)
+  for (const one of [phone, tablet]) await sync(one)
+  expect(await bookmarks(tablet)).toEqual([])
+  expect([...storage.files.values()].some(({ text }) => text.includes('Two.'))).toBe(false)
+})
+
+test('a device that has just joined reads no text of a bookmark that it already told', async () => {
+  const { laptop, device, place, pass } = await inStorage()
+  await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Two')], bookmarked: true })
+  pass(5 * day)
+  await sync(laptop)
+  const tablet = await device()
+  tablet.pages[feed] = rss('Alpha', [])
+  tablet.pass(5 * day)
+  await tablet.client.call('sync.connect', place)
+  expect(await bookmarks(tablet)).toEqual(['Two'])
+  const { db } = tablet.engine.system
+  const { all } = db
+  let texts = 0
+  db.all = async (sql, params) => {
+    const rows = await all.call(db, sql, params)
+    texts += JSON.stringify(rows).split('<p>Two.</p>').length - 1
+    return rows as never
+  }
+  tablet.pass(5)
+  await sync(tablet)
+  expect(texts).toBe(0)
+})
+
+test('the file of a month that arrived without an answer is not sent again', async () => {
+  const { storage, laptop, pass, written } = await inStorage()
+  await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Two')], bookmarked: true })
+  pass(day)
+  storage.losesAnswer = true
+  await laptop.client.call('sync.now', {})
+  storage.losesAnswer = false
+  expect((await written(laptop)).map(({ name }) => name)).toEqual(['flugpost large'])
+})
+
+test('a feed that someone left does not come back with its bookmarks', async () => {
+  const { laptop, device, place, pass, written } = await inStorage()
+  await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Two')], bookmarked: true })
+  pass(day)
+  await sync(laptop)
+  const { feeds } = await laptop.client.call('feeds.list', {})
+  await laptop.client.call('feeds.remove', { id: feeds[0]?.id as string })
+  pass(day)
+  expect(await written(laptop)).toHaveLength(2)
+  const tablet = await device()
+  tablet.pass(2 * day + 5)
+  await tablet.client.call('sync.connect', place)
+  expect(await bookmarks(tablet)).toEqual(['Two'])
+  expect((await tablet.client.call('feeds.list', {})).feeds).toEqual([])
+})
+
+test('a copy of a database gets files of its own, also for the bookmarks', async () => {
+  const { storage, laptop, phone, pass } = await inStorage()
+  await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Two')], bookmarked: true })
+  pass(day)
+  await sync(laptop)
+  const file = join(mkdtempSync(join(tmpdir(), 'flugpost-')), 'data.db')
+  await laptop.engine.system.db.run('VACUUM INTO ?', [file])
+  const copy = await setup({ ...pages }, { kind: 'phone' }, storage.http, openNodeDb(file))
+  copy.pass(day + 5)
+  pass(5)
+  await copy.client.call('articles.mark', { ids: [await idOf(copy, 'Three')], bookmarked: true })
+  await laptop.client.call('articles.mark', { ids: [await idOf(laptop, 'Four')], bookmarked: true })
+  for (let days = 0; days < 3; days++) {
+    for (const one of [laptop, copy, phone]) await sync(one)
+    for (const { pass } of [laptop, copy, phone]) pass(day)
+  }
+  for (const one of [laptop, copy, phone])
+    expect((await bookmarks(one)).toSorted()).toEqual(['Four', 'Three', 'Two'])
+  expect([...storage.files.keys()].filter((name) => name.endsWith('b202612.json'))).toHaveLength(3)
+})
+
+test('a storage that refuses the large file is not asked every five minutes, and still gets the news', async () => {
+  let sent = 0
+  let isRefused = false
+  const { laptop, phone, pass } = await inStorage((body) => {
+    if (body.includes('"isPart":true')) return false
+    if (isRefused) sent++
+    return isRefused
+  })
+  pass(day)
+  isRefused = true
+  await read(laptop, 'One')
+  for (let minutes = 0; minutes < 65; minutes += 5) {
+    await laptop.engine.tick()
+    pass(5)
+  }
+  expect(sent).toBe(3)
+  expect(await laptop.client.call('sync.state', {})).toMatchObject({ isFull: true })
+  // The phone cannot send its own large file either.
+  await phone.client.call('sync.now', {})
+  expect(await unread(phone)).toEqual(['Two', 'Three', 'Four'])
+  // Someone made room and does not want to wait.
+  isRefused = false
+  await sync(laptop)
+  expect(await laptop.client.call('sync.state', {})).not.toHaveProperty('isFull', true)
 })
 
 test('sends what was done while the clock was behind', async () => {

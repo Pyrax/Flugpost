@@ -11,7 +11,14 @@ import { isReachable } from './readers.ts'
 import { ruleSpec } from './rules.ts'
 import { indexAgainStatement, indexMissingStatement } from './search.ts'
 import { settingRows } from './settings.ts'
-import { addedTime, isLeftAlone, isPrivate, type Snapshot, takeSnapshot } from './snapshot.ts'
+import {
+  addedTime,
+  isLeftAlone,
+  isPrivate,
+  type Snapshot,
+  sentDays,
+  takeSnapshot,
+} from './snapshot.ts'
 import { rememberKnown, sameTextAt, settleEdits, versionStatements } from './versions.ts'
 
 /**
@@ -505,8 +512,14 @@ async function joinFolders(db: Db, userId: string, now: number): Promise<void> {
  * the app may have been closed before one was in the search index.
  */
 async function withoutKnown(db: Db, userId: string, sent: Snapshot, now: number) {
-  const here = await takeSnapshot(db, userId, now, undefined, (id) => id)
-  return { ...without(sent, namesOf(here)), bookmarks: sent.bookmarks }
+  const here = await takeSnapshot(
+    db,
+    userId,
+    now,
+    { days: sentDays, bookmarks: 'none' },
+    (id) => id,
+  )
+  return without(sent, namesOf(here))
 }
 
 /**
