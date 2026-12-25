@@ -1,10 +1,13 @@
 import type { System } from './context.ts'
 import { runAll, type Statement } from './db.ts'
 import { noAnswer } from './feed/health.ts'
-import { cutOff, hostIn, isOnline } from './online.ts'
+import { cutOff, hostIn, isNoneThere, isOnline } from './online.ts'
 
 const minute = 60_000
 const day = 24 * 60 * minute
+
+/** How many websites are asked at the same time. */
+export const parallel = 6
 
 interface Silent {
   id: string
@@ -20,6 +23,9 @@ export interface Silence {
   isOnline: boolean
   missing: Map<string, string>
   unanswered: Map<string, Silent>
+  /** How many websites in a row were silent that had answered the last time, and whether the network is gone. */
+  silence: number
+  isCut?: Promise<boolean>
 }
 
 /**
@@ -31,12 +37,18 @@ export async function judge(system: System, desk: Silence): Promise<void> {
   const { db, now, emit } = system
   const silent = [...desk.unanswered.values()]
   const missing = [...desk.missing]
+  const { isCut } = desk
   desk.missing.clear()
   desk.unanswered.clear()
+  Object.assign(desk, { silence: 0, isCut: undefined })
   // Read before the question, because the next round may begin meanwhile.
   const hasAnswer = desk.isOnline
   const websites = new Set(silent.map((feed) => hostIn(feed.fetch_url)))
-  const isThere = silent.length > 0 ? await isOnline(system, websites) : undefined
+  const isThere = (await isCut)
+    ? false
+    : silent.length > 0
+      ? await isOnline(system, websites)
+      : undefined
   // Where nothing has ever answered, nobody can say it. But a feed that fails again is probably to blame itself.
   const isUnsure = isThere === undefined && !hasAnswer
   const cut = silent.filter(({ failures }) => isThere === false || (isUnsure && failures === 0))
@@ -48,12 +60,13 @@ export async function judge(system: System, desk: Silence): Promise<void> {
     silent.map((feed) =>
       isThere === false
         ? {
-            sql: 'UPDATE feeds SET next_fetch_at = ? WHERE id = ? AND fetched_at IS ?',
-            params: [now() + 5 * minute, feed.id, feed.fetched_at],
+            sql: 'UPDATE feeds SET next_fetch_at = ?, error = ifnull(error, ?) WHERE id = ? AND fetched_at IS ?',
+            params: [now() + 5 * minute, noAnswer, feed.id, feed.fetched_at],
           }
         : failureStatement(feed, now(), 0, longest),
     ),
   )
+  if (isThere === false) emit({ type: 'changed', topics: ['feeds'] })
   // Someone who is offline finds no website at all. One that is missing while others answer is really not there.
   if (missing.length === 0 || !(isThere ?? hasAnswer)) return
   await runAll(
@@ -64,6 +77,19 @@ export async function judge(system: System, desk: Silence): Promise<void> {
     })),
   )
   emit({ type: 'changed', topics: ['feeds'] })
+}
+
+/**
+ * Whether the network seems to be gone. Each website can take 20 seconds until it counts as silent, so nobody waits for
+ * all the others then. They come together with the ones that gave no answer.
+ */
+export async function isCutOff(system: System, desk: Silence): Promise<boolean> {
+  if (desk.silence < parallel) return false
+  const websites = [...desk.unanswered.values()].map(({ fetch_url }) => hostIn(fetch_url))
+  desk.isCut ??= isNoneThere(system, new Set(websites))
+  if (await desk.isCut) return true
+  Object.assign(desk, { silence: 0, isCut: undefined })
+  return false
 }
 
 /**

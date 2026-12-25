@@ -18,7 +18,7 @@ import { cutOff, hostIn, isOnline } from './online.ts'
 import { longestKeep } from './prune.ts'
 import { forgetOldNames, oldRead, type Reader, readersOf } from './readers.ts'
 import { askedToWait, cachedFor, type Hearing, habit, isTold, pauseAfter } from './rhythm.ts'
-import { failureStatement, judge, type Silence } from './silence.ts'
+import { failureStatement, isCutOff, judge, parallel, type Silence } from './silence.ts'
 import { compareArticles, type Found, type Round, storeArticles } from './storing.ts'
 import { inTurn } from './turns.ts'
 
@@ -48,9 +48,6 @@ export interface FeedRow extends Hearing {
 const minute = 60_000
 const hour = 60 * minute
 const day = 24 * hour
-
-/** How many websites are asked at the same time. */
-const parallel = 6
 
 /** What is under way in one database. */
 interface Desk extends Silence {
@@ -85,6 +82,7 @@ async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Prom
     isOnline: false,
     missing: new Map(),
     unanswered: new Map(),
+    silence: 0,
     wanted: new Set(),
     done: new Set(),
     users: 0,
@@ -229,6 +227,10 @@ const oneByOne = <T>({ db }: System, part: 'read' | 'store', work: () => Promise
 async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<number> {
   const website = originOf(feed)
   if (restOf(system, desk, website) || (await isVisited(system, feed))) return 0
+  if (!isAtHome(feed.url) && (await isCutOff(system, desk))) {
+    desk.unanswered.set(feed.id, feed)
+    return 0
+  }
   const added = await visitWebsite(system, desk, feed, website)
   // The website may have asked for a rest while this visit was on its way.
   const until = restOf(system, desk, website)
@@ -325,7 +327,9 @@ async function askWebsite(
   const arrive = (isThere: boolean) => {
     answer.isThere = isThere
     answer.isOther = !isThere
-    if (isThere && !isAtHome(feed.url)) desk.isOnline = true
+    if (!isThere || isAtHome(feed.url)) return
+    desk.isOnline = true
+    desk.silence = 0
   }
   if (await isVisited(system, feed)) return 0
   // Many websites send the same file again instead of saying that nothing is new. What is taken from it also depends on
@@ -388,7 +392,10 @@ async function noteFailure(
   const isNew = isOther && rest === undefined && feed.failures === 0
   const isUnsure = (problem === noWebsite || isNew) && feed.error !== problem
   if (isUnsure) desk.missing.set(feed.id, problem)
-  if (rest === undefined) desk.unanswered.set(feed.id, feed)
+  if (rest === undefined) {
+    desk.unanswered.set(feed.id, feed)
+    if (feed.failures === 0) desk.silence++
+  }
   await db.batch([
     {
       sql: 'UPDATE feeds SET error = ? WHERE id = ?',

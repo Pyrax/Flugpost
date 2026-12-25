@@ -153,6 +153,25 @@ test('a network that ends in the middle of a round breaks no feed', async () => 
   expect((await states()).filter(({ error }) => error)).toEqual([])
 })
 
+test('nobody waits for each of many websites when the network is gone', async () => {
+  let isOffline = false
+  const { client, engine, names, pass, requests, states, wait } = await follow(40, {
+    isSilent: () => isOffline,
+  })
+  for (const name of names) await client.call('feeds.add', { url: site(name) })
+  pass(60)
+  isOffline = true
+  requests.length = 0
+  await client.call('feeds.refresh', {})
+  expect(requests.length).toBeLessThan(20)
+  const { feeds } = await client.call('feeds.list', {})
+  expect(feeds.filter(({ error }) => error).length).toBe(40)
+  isOffline = false
+  await engine.tick()
+  await wait(1)
+  expect((await states()).filter(({ error, failures }) => error || failures)).toEqual([])
+})
+
 test('the page of a hotel takes the place of no feed and no article', async () => {
   const links = (names: string[]) =>
     names.map((name, index) => `<h2><a href="/pages/${index}">${name}</a></h2>`).join('')

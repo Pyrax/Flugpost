@@ -50,6 +50,25 @@ async function askLast(
 }
 
 /**
+ * Whether the network is gone in the middle of a round, where several `silent` websites had answered the last time. So
+ * some others are asked at the same moment. More than one, because many blogs share the same provider.
+ */
+export async function isNoneThere(
+  { db, http }: System,
+  silent: Set<string | undefined>,
+): Promise<boolean> {
+  const rows = await db.all<Witness>(
+    `SELECT url, fetch_url FROM feeds WHERE mail IS NULL AND fetched_at IS NOT NULL AND url NOT LIKE '%${pageMark}'
+      ORDER BY random() LIMIT 50`,
+  )
+  const others = rows
+    .filter(({ fetch_url: url }) => !isAtHome(url) && !silent.has(hostIn(url)))
+    .slice(0, 5)
+  const signs = await Promise.all(others.map((row) => lookAt(http, row)))
+  return signs.length > 0 && !signs.includes('feed')
+}
+
+/**
  * After a first start without a network, no website is known that works. So any of those that gave no answer is asked,
  * and another one the next time.
  */
