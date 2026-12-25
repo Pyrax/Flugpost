@@ -15,6 +15,7 @@ import { rulesToTake } from './mail/rules.ts'
 import { hasMutes, muteAgain } from './muting.ts'
 import { takeNotes } from './notes.ts'
 import { withoutKnown } from './parts.ts'
+import { forgetVisits } from './prune.ts'
 import { isAlone } from './readers.ts'
 import { ruleSpec } from './rules.ts'
 import { indexAgainStatement, indexMissingStatement } from './search.ts'
@@ -42,7 +43,9 @@ export async function mergeSnapshot(
   const news = snapshot.isPart ? sent : await withoutKnown(db, userId, sent, now)
   const before = await newest(db, userId, news)
   await runAll(db, [
-    // First, because this looks which folders are gone.
+    // Before anything else, because visits go on meanwhile, and one that begins too early would ring.
+    returnStatement(userId, news.feeds),
+    // Then these, because they look which folders are gone.
     ...feedStatements(userId, news.feeds, restores),
     ...(isOnly ? moveStatements(news, now) : []),
     ...folderStatements(userId, news.folders, restores),
@@ -148,6 +151,23 @@ function folderStatements(userId: string, folders: Snapshot['folders'], restores
     ],
   }))
 }
+
+/**
+ * A feed that was removed here and followed again elsewhere since then starts like a new one here too, as in
+ * subscribing.ts, so what came in between is no news. Whoever only takes a removal back follows it since an earlier time.
+ * The address stays, because no other device may know any more where the website has sent the feed.
+ */
+const returnStatement = (userId: string, feeds: Snapshot['feeds']): Statement => ({
+  sql: `${forgetVisits} WHERE id IN (SELECT j.value ->> 0 FROM json_each(?) j WHERE NOT EXISTS
+    (SELECT 1 FROM subscriptions s WHERE s.feed_id = j.value ->> 0
+      AND (s.deleted = 0 OR (s.user_id = ? AND s.updated_at >= j.value ->> 1))))`,
+  params: [
+    JSON.stringify(
+      feeds.flatMap(({ url, addedAt, deleted }) => (deleted ? [] : [[feedId(url), addedAt]])),
+    ),
+    userId,
+  ],
+})
 
 function feedStatements(userId: string, feeds: Snapshot['feeds'], restores: boolean): Statement[] {
   const times = {
