@@ -345,8 +345,9 @@ await step('saves the feeds as a file and reads it back', async () => {
   await sleep(1000)
   await tap('[role="menuitem"]', 'Import')
   await sleep(3000)
-  // A busy emulator loses a tap now and then.
-  if (await ask(() => Boolean(document.querySelector('[role="menuitem"]')))) {
+  // A busy emulator loses a tap now and then. The page alone does not tell, because the menu only goes once it is seen.
+  const front = shell('dumpsys activity activities | grep -E "ResumedActivity" | head -1')
+  if (!/documentsui|picker/i.test(front)) {
     log('LOST a tap')
     await tap('[role="menuitem"]', 'Import')
     await sleep(3000)
