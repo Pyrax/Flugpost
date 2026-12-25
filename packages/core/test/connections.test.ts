@@ -158,6 +158,22 @@ test('a bookmark that only reached the page of a hotel is sent again', async () 
   expect(app.got(home).map(({ title }) => title)).toEqual(['One', 'One'])
 })
 
+test('a bookmark goes to a script at home once, also while the internet is gone', async () => {
+  const script = 'http://192.168.1.5/save'
+  let isGone = false
+  const app = await connected({ bookmarks: true }, 'webhook', { url: script }, (url) => {
+    if (url !== script) return isGone ? Promise.reject(new Error('ENOTFOUND')) : undefined
+    const text = '<!DOCTYPE html><title>Saved</title>'
+    return Promise.resolve({ ok: true, status: 200, url, text, headers: new Headers() })
+  })
+  await app.client.call('feeds.add', { url: feed })
+  app.pass(1)
+  isGone = true
+  await app.client.call('articles.mark', { ids: [await idOf(app, 'One')], bookmarked: true })
+  for (let round = 0; round < 6; round++) await app.work(10)
+  expect(app.got(script).map(({ title }) => title)).toEqual(['One'])
+})
+
 test('takes a key without the signs around it that nobody sees', async () => {
   const keys: unknown[] = []
   const { client } = await setup({}, {}, (_, options) => {
