@@ -29,6 +29,9 @@ export function comicOf(nodes: Node[]): Node[] | undefined {
   return picture && (countWords(title) > 3 ? [...nodes, { tag: 'p', children: [title] }] : nodes)
 }
 
+/** So small, it is there for lists. Then the photo above the title is a larger one, from the website of the article. */
+const isThumbnail = ({ width }: Element) => Number(width) >= 100 && Number(width) < 200
+
 const isBlank = (node: Node) => (typeof node === 'string' ? !node.trim() : node.tag === 'br')
 
 /** Many articles start with the photo that is already shown above the title. The words beside it stay. */
@@ -36,7 +39,9 @@ export function withoutImage(nodes: Node[], url: string): Node[] {
   const name = pictureName(url)
   const isSame = (node: Node | undefined): boolean =>
     typeof node === 'object' &&
-    ((node.tag === 'img' && Boolean(node.src) && pictureName(node.src ?? '') === name) ||
+    ((node.tag === 'img' &&
+      Boolean(node.src) &&
+      (isThumbnail(node) || pictureName(node.src ?? '') === name)) ||
       (['figure', 'a'].includes(node.tag) && isAlone(node.children)))
   /** The photo, and at most its caption. */
   const isAlone = (children: Node[]) =>
