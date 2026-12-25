@@ -98,7 +98,7 @@ const cutLines = (markdown: string, length: number) => {
   return lines.length > length / 2 ? `${lines}\n\n…` : start
 }
 
-/** A headline such as "2. Bundesliga" would become a list that counts from 1. With this space it stays as it is. */
+/** Headlines such as "2. Bundesliga" would become one list that counts on from the first. With this space they stay. */
 const withoutList = (text: string) => text.replace(/^(\s*\d+[.)])[ \t]/gm, '$1\u00a0')
 
 /** The same with its linked title above, as Markdown that is then written the way a chat wants it. */

@@ -46,6 +46,7 @@ export const printOfMonth = ({ bookmarks, feeds, marks, summaries }: Kept) => {
         one.author,
         one.imageUrl,
         one.words,
+        ...(one.discussion ? [one.discussion] : []),
         ...(one.ai ? [one.ai.createdAt] : []),
       ]),
       feeds.map(({ url, deleted }) => [url, deleted]),

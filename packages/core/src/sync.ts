@@ -1,11 +1,13 @@
 import { isForgotten } from './ai/forgotten.ts'
 import { isTranslation } from './ai/rewrite.ts'
 import { breathe } from './breathe.ts'
-import { htmlToText } from './content/text.ts'
+import { parseContent } from './content/nodes.ts'
+import { htmlToText, toText } from './content/text.ts'
 import { teaserWords } from './content/whole.ts'
 import type { Context } from './context.ts'
 import { articlesOf, idsAtOnce, privateFeed, withCopies } from './copies.ts'
 import { chunk, type Db, runAll, type Statement } from './db.ts'
+import { waysOf } from './feed/discussion.ts'
 import { feedId } from './feed/parse.ts'
 import { mayOpen } from './http.ts'
 import { realId } from './id.ts'
@@ -399,13 +401,17 @@ async function bookmarkStatements(
         [source, url, saved.feedUrl, feedId(saved.feedUrl)],
       )
     }
+    const nodes = parseContent(saved.content)
+    // Older versions leave out where people discuss it, but their texts still have the lines about that.
+    const { url, discussion } = waysOf(saved.url ?? undefined, saved.discussion, nodes)
     add(
-      `INSERT OR IGNORE INTO articles (id, feed_id, guid, url, title, excerpt, content, author, image_url, words, published_at,
-        fetched_at, story_id) SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM feeds WHERE id = ?`,
+      `INSERT OR IGNORE INTO articles (id, feed_id, guid, url, discussion, title, excerpt, content, author, image_url, words,
+        published_at, fetched_at, story_id) SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM feeds WHERE id = ?`,
       [
         id,
         saved.guid,
-        saved.url,
+        url ?? null,
+        discussion ?? null,
         saved.title,
         saved.excerpt,
         saved.content,
@@ -418,9 +424,7 @@ async function bookmarkStatements(
         source,
       ],
     )
-    statements.push(
-      indexMissingStatement(id, saved.title, saved.excerpt, htmlToText(saved.content)),
-    )
+    statements.push(indexMissingStatement(id, saved.title, saved.excerpt, toText(nodes)))
   }
   return statements
 }

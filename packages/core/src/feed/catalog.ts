@@ -1,39 +1,5 @@
-/** In the order in which they are offered: first what most people read. */
-export const topics = [
-  'World',
-  'Business',
-  'Science',
-  'Technology',
-  'Culture',
-  'Sport',
-  'Climate',
-  'Space',
-  'Design',
-  'AI',
-  'Development',
-  'Security',
-  'Threat intelligence',
-] as const
-export const languages = ['en', 'de', 'fr', 'es'] as const
-
-export interface CatalogFeed {
-  title: string
-  url: string
-  topic: (typeof topics)[number]
-  language: (typeof languages)[number]
-  about: string
-  /** About how many articles it sends each day, when that is a lot. */
-  perDay?: number
-}
-
-const list = (
-  topic: CatalogFeed['topic'],
-  language: CatalogFeed['language'],
-  feeds: [title: string, url: string, about: string, perDay?: number][],
-) =>
-  feeds.map(
-    ([title, url, about, perDay]): CatalogFeed => ({ title, url, topic, language, about, perDay }),
-  )
+import { everyday } from './everyday.ts'
+import { type CatalogFeed, list } from './topics.ts'
 
 /** A hand-picked start. `pnpm check:catalog` visits every address, so dead feeds get noticed. */
 export const catalog: CatalogFeed[] = [
@@ -246,7 +212,7 @@ export const catalog: CatalogFeed[] = [
     ['Smashing Magazine', 'https://www.smashingmagazine.com/feed/', 'Design for the web'],
   ]),
   ...list('Development', 'en', [
-    ['Lobsters', 'https://lobste.rs/rss', 'Links about computing'],
+    ['Lobsters', 'https://lobste.rs/rss', 'Links about computing', 20],
     ['GitHub Blog', 'https://blog.github.com/feed/', 'Product and engineering'],
     ['Cloudflare Blog', 'https://blog.cloudflare.com/rss/', 'Networks and performance'],
     ['CSS-Tricks', 'https://css-tricks.com/feed/', 'Front-end techniques'],
@@ -288,7 +254,7 @@ export const catalog: CatalogFeed[] = [
     ],
   ]),
   ...list('Sport', 'de', [
-    ['kicker', 'https://newsfeed.kicker.de/news/aktuell', 'Fußball und mehr'],
+    ['kicker', 'https://newsfeed.kicker.de/news/aktuell', 'Fußball und mehr', 20],
     ['Sportschau', 'https://www.sportschau.de/index~rss2.xml', 'Sportnachrichten der ARD'],
   ]),
   ...list('Space', 'en', [
@@ -317,4 +283,6 @@ export const catalog: CatalogFeed[] = [
       'Klimapolitik und Energiewende',
     ],
   ]),
+  // Whoever types a name such as Le Monde gets the outlet itself first, and then its parts.
+  ...everyday,
 ]

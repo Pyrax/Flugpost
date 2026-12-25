@@ -8,7 +8,7 @@ import {
   useSetAside,
   useUnsubscribe,
 } from '@flugpost/app/feeds'
-import { editedFolder } from '@flugpost/app/folders'
+import { editedFolder, useTellPlace } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { useMarkAll, useRefresh } from '@flugpost/app/lists'
 import { aboutChoice, isMailAddress, mailWindow } from '@flugpost/app/mail'
@@ -16,9 +16,6 @@ import { toast } from '@flugpost/app/toast'
 import type { Feed, Folder } from '@flugpost/core'
 import {
   Archive,
-  ArrowDown,
-  ArrowUp,
-  ArrowUpToLine,
   CheckCheck,
   Download,
   Ellipsis,
@@ -55,7 +52,8 @@ import {
 } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { Discover } from './Discover.tsx'
-import { AiOptions, FolderMenu } from './Folder.tsx'
+import { AiOptions } from './Folder.tsx'
+import { FoldAll, FolderSection } from './FolderSection.tsx'
 import { AsideFeeds, BrokenFeeds, lastArticle, NewAddress } from './Leaving.tsx'
 import { PackagesDialog, usePackageFile } from './Packages.tsx'
 import { Found, NewsAbout, openFeed, ServicesFor, Trouble } from './Sources.tsx'
@@ -66,8 +64,8 @@ type Tab = 'yours' | 'discover' | 'statistics'
 export function Feeds({ tab = 'yours' }: { tab?: string }) {
   const now: Tab = tab === 'discover' || tab === 'statistics' ? tab : 'yours'
   const page = useRef<HTMLDivElement>(null)
-  // Whoever goes back is brought to their old place after this.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the tabs share one page, and each starts at its top
+  // Whoever was there before is brought to their old place after this.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the tabs share one page, and each has its own place
   useLayoutEffect(() => {
     page.current?.scrollTo(0, 0)
   }, [now])
@@ -88,7 +86,7 @@ export function Feeds({ tab = 'yours' }: { tab?: string }) {
             onChange={(next) =>
               navigate(
                 { view: 'feeds', id: next === 'yours' ? undefined : next },
-                { replace: true },
+                { replace: true, goesOn: 'far' },
               )
             }
           />
@@ -267,26 +265,17 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
           )}
         </Empty>
       )}
+      {!words && <FoldAll folders={data.folders} />}
       {folders.map(({ folder, feeds }) => (
-        <section key={folder.id}>
-          <FolderHead folder={folder} folders={data.folders} />
-          {feeds.length > 0 ? (
-            feeds.map(row)
-          ) : (
-            <p className="py-3 text-muted text-sm">
-              {t('This folder is empty.')}{' '}
-              {data.feeds.length > 0 && (
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => editedFolder.set({ id: folder.id })}
-                >
-                  {t('Choose feeds')}
-                </button>
-              )}
-            </p>
-          )}
-        </section>
+        <FolderSection
+          key={folder.id}
+          folder={folder}
+          all={data}
+          // Whoever looks for a feed sees it in a closed folder too.
+          staysOpen={Boolean(words)}
+        >
+          {feeds.map(row)}
+        </FolderSection>
       ))}
       {rest.length > 0 && (
         <section>
@@ -426,51 +415,6 @@ function FeedRow(props: FeedActions) {
   )
 }
 
-function FolderHead({ folder, folders }: { folder: Folder; folders: Folder[] }) {
-  const run = useRun()
-  const { id, name } = folder
-  const ids = folders.map((folder) => folder.id)
-  const at = ids.indexOf(id)
-  const move = (to: number) =>
-    run('folders.sort', { ids: ids.toSpliced(at, 1).toSpliced(to, 0, id) })
-  const lift = async () => {
-    // It leaves the screen with that, so somebody should read where it is.
-    if ((await move(0)) !== false) toast(t('{name} is at the top now', { name }))
-  }
-  return (
-    <div className="whole-line flex items-center gap-2 border-line border-b pb-1.5">
-      <h2 className="head min-w-0 flex-1 wrap-anywhere text-xl">
-        <a href={pathOf({ view: 'folder', id })} className="hover:underline">
-          {name}
-        </a>
-      </h2>
-      <FolderMenu
-        folder={folder}
-        more={[
-          // From the second place, moving up does the same.
-          at > 1 && {
-            label: t('Move to the top'),
-            icon: <ArrowUpToLine />,
-            run: () => void lift(),
-          },
-          {
-            label: t('Move up'),
-            icon: <ArrowUp />,
-            disabled: at === 0,
-            run: () => void move(at - 1),
-          },
-          {
-            label: t('Move down'),
-            icon: <ArrowDown />,
-            disabled: at === ids.length - 1,
-            run: () => void move(at + 1),
-          },
-        ]}
-      />
-    </div>
-  )
-}
-
 /** No folder has this id. */
 const newFolder = 'new'
 
@@ -484,6 +428,14 @@ function EditFeed({
   onClose: () => void
 }) {
   const run = useRun()
+  const tell = useTellPlace()
+  const [before] = useState(feed.folderId)
+  const latest = useRef(() => {})
+  latest.current = () => {
+    if (feed.folderId !== before) tell(feed, before)
+  }
+  // Not earlier: above this window, a message covers its buttons, and nobody could press what is in it.
+  useEffect(() => () => latest.current(), [])
   const [url, setUrl] = useState(feed.url)
   const title = useDraft(feed.title, (next) => run('feeds.update', { id: feed.id, title: next }))
   const set = (options: Feed['options']) => run('feeds.update', { id: feed.id, options })

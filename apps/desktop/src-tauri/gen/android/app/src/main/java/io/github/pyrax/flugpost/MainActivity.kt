@@ -28,7 +28,6 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
-import kotlin.time.Duration.Companion.hours
 
 /** The window around the web app. What else Android does for the page is in Phone.kt. */
 class MainActivity : TauriActivity() {
@@ -64,7 +63,8 @@ class MainActivity : TauriActivity() {
         // The page itself lies below the buttons of Android, so they need no gray ground.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
-        path = savedInstanceState?.let(::placeBefore) ?: Arrival.of(intent).also { isCalled = it.isNotEmpty() }
+        // Android has ended the app in the background. The page knows what was open, see arrivals.ts.
+        path = if (savedInstanceState != null) "again" else Arrival.of(intent).also { isCalled = it.isNotEmpty() }
         current = WeakReference(this)
         RefreshJob.finish()
         RefreshJob.schedule(this)
@@ -135,22 +135,6 @@ class MainActivity : TauriActivity() {
         // Whoever opens the app sees by themselves what is new. Behind one notification, others may still be of use.
         if (isCalled) isCalled = false else Notes.clear(this)
         ReadingService.showAgain(this)
-    }
-
-    override fun onSaveInstanceState(state: Bundle) {
-        super.onSaveInstanceState(state)
-        val place = web?.url?.substringAfter('#', "")?.takeIf { it.startsWith("/") } ?: return
-        state.putString(PLACE, "#$place")
-        state.putLong(TIME, System.currentTimeMillis())
-    }
-
-    /**
-     * Android may have ended the app in the background, and whoever comes back soon finds the same article. After a
-     * longer time the news on Home are worth more.
-     */
-    private fun placeBefore(state: Bundle): String {
-        val age = System.currentTimeMillis() - state.getLong(TIME)
-        return if (age in 0..1.hours.inWholeMilliseconds) state.getString(PLACE).orEmpty() else ""
     }
 
     /** The web view asks for the size of text only at its start. */
@@ -290,9 +274,6 @@ class MainActivity : TauriActivity() {
     }
 
     companion object {
-        private const val PLACE = "place"
-        private const val TIME = "time"
-
         var current: WeakReference<MainActivity>? = null
             private set
 
