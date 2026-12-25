@@ -20,6 +20,7 @@ use tauri::{
 };
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_window_state::{AppHandleExt, StateFlags, WindowExt};
 
 const TRAY: &str = "tray";
 
@@ -32,19 +33,34 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 fn show(app: &AppHandle) {
     // Whoever starts it again in that moment keeps this one.
     LEAVING.store(false, Relaxed);
-    if let Some(window) = app.get_webview_window(WINDOW) {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+    let handle = app.clone();
+    // Its events lock its place in the main thread. Beside them, both could wait for each other forever.
+    let _ = app.run_on_main_thread(move || {
+        if let Some(window) = handle.get_webview_window(WINDOW) {
+            if !window.is_visible().unwrap_or(true) {
+                let _ = window.restore_state(StateFlags::POSITION);
+            }
+            let _ = window.show();
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    });
+}
+
+/// A hidden window says that it is not maximised, so this is kept before.
+fn hide(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(WINDOW)
+        && window.is_visible().unwrap_or(false)
+    {
+        let _ = app.save_window_state(StateFlags::MAXIMIZED);
+        let _ = window.hide();
     }
 }
 
 /// The window goes at once. Its page then saves what someone was writing, brings the last changes to the other devices
 /// and says when it is done, see startEngine in desktop.ts. A page that says nothing is not waited for any longer.
 fn leave(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window(WINDOW) {
-        let _ = window.hide();
-    }
+    hide(app);
     LEAVING.store(true, Relaxed);
     let _ = app.emit("leave", ());
     let app = app.clone();
@@ -270,10 +286,8 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(
             tauri_plugin_window_state::Builder::default()
-                .with_state_flags(
-                    tauri_plugin_window_state::StateFlags::all()
-                        - tauri_plugin_window_state::StateFlags::VISIBLE,
-                )
+                // Whether it is maximised is kept in hide().
+                .with_state_flags(StateFlags::all() - StateFlags::VISIBLE - StateFlags::MAXIMIZED)
                 .build(),
         )
         .plugin(
@@ -361,6 +375,7 @@ pub fn run() {
             };
             let window = builder.build()?;
             window.set_zoom(zoom)?;
+            window.restore_state(StateFlags::MAXIMIZED)?;
             #[cfg(target_os = "linux")]
             revive(&window)?;
 
@@ -371,7 +386,7 @@ pub fn run() {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 if window.state::<Options>().read().background {
-                    let _ = window.hide();
+                    hide(window.app_handle());
                 } else {
                     leave(window.app_handle());
                 }
