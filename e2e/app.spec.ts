@@ -1016,6 +1016,60 @@ test.describe('with a finger', () => {
     await expect(paragraph).toBeInViewport({ ratio: 1 })
   })
 
+  test('keeps the place on Feeds and in a summary when the phone is turned', async ({ page }) => {
+    const upright = { width: 412, height: 480 }
+    const onItsSide = { width: 915, height: 412 }
+    const feeds = page.locator('.page')
+    const place = (box: Locator) => box.evaluate((it) => it.scrollTop)
+    /** Whatever was in the upper third is there again, here and after another page. */
+    const turn = async (box: Locator, piece: Locator, other: string) => {
+      await page.setViewportSize(upright)
+      await expect(piece).toBeVisible()
+      await piece.evaluate((it) => {
+        it.scrollIntoView()
+        it.closest('.page, .reader')?.scrollBy(0, -100)
+      })
+      const isThere = () => expect(piece).toBeInViewport({ ratio: 1 })
+      await remembered(page)
+      const before = await place(box)
+      await page.setViewportSize(onItsSide)
+      await isThere()
+      await page.setViewportSize(upright)
+      await expect.poll(() => place(box)).toBe(before)
+
+      await page.goto(other)
+      await expect(piece).toBeHidden()
+      await page.setViewportSize(onItsSide)
+      await page.goBack()
+      await isThere()
+    }
+    // On its side, there are two columns of them.
+    await page.goto('/#/feeds/discover')
+    await turn(feeds, feeds.locator('.feed-row').nth(20), '/#/home')
+
+    await page.goto('/#/summaries')
+    await page.locator('.list .row').first().tap()
+    const text = page.locator('.reader')
+    await turn(text, text.locator('.prose > *').nth(6), '/#/feeds')
+  })
+
+  test('a turn does not lead to a feed that a filter has shown before', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 480 })
+    await page.goto('/#/feeds')
+    const field = page.getByLabel('Filter your feeds')
+    const row = page.locator('.feed-row').last()
+    await field.fill((await row.locator('a').textContent()) ?? '')
+    await row.evaluate((it) => it.scrollIntoView())
+    await remembered(page)
+    // It is far below again, and nothing has scrolled.
+    await field.fill('')
+    await field.blur()
+    await remembered(page)
+    await page.setViewportSize({ width: 915, height: 412 })
+    await remembered(page)
+    await expect(row).not.toBeInViewport()
+  })
+
   test('shows what a website has changed in an article since it was read', async ({ page }) => {
     await page.goto('/#/all')
     await page.getByRole('link', { name: /Fake updates.*Edited/ }).tap()
