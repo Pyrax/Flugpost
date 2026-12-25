@@ -1,0 +1,197 @@
+/*
+ * On paper there is only what someone reads, in dark letters on white, whatever the theme looks like. It is as long as it
+ * is, so nothing scrolls. These rules win over those of every theme, which name more than they do.
+ */
+@page {
+  margin: 1.8cm 1.5cm;
+}
+@media print {
+  :root {
+    color-scheme: light !important;
+    --ink: #111 !important;
+    --muted: #555 !important;
+    --read: #111 !important;
+    --bg: #fff !important;
+    --panel: #fff !important;
+    --raised: #f3f3f3 !important;
+    --line: #ccc !important;
+    --accent: #111 !important;
+    --ai: #555 !important;
+    --on-scene: #111 !important;
+    --alert: #111 !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    box-shadow: none !important;
+    clip-path: none !important;
+    outline: none !important;
+    text-shadow: none !important;
+  }
+  html,
+  body,
+  #root,
+  .app,
+  .main,
+  .reading,
+  .split,
+  .pane,
+  .pane-scroll,
+  .reader-body,
+  .page,
+  .page-fill,
+  .home,
+  .talk {
+    display: block !important;
+    container: none !important;
+    isolation: auto !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    background: none !important;
+  }
+  .main {
+    /* The numbers of a list stand beside its text, and Chrome cuts off what reaches into the margin of the page. */
+    padding-inline: 0.8cm !important;
+    /* The letters of the screen are read from further away. */
+    zoom: 0.8;
+  }
+  /* One that nobody has scrolled to yet is still pale. */
+  img {
+    background: none !important;
+    opacity: 1 !important;
+  }
+  .app > :not(.main),
+  dialog,
+  button,
+  audio,
+  video,
+  iframe,
+  .segments,
+  .reader-tools,
+  .list-edge,
+  .pointed,
+  .filters,
+  .tree,
+  .reader-blank,
+  :is(.reading, .split):has(.reader-text, .settings-body) > .list,
+  .pane::before,
+  .pane::after,
+  .exhibit-floor,
+  .airship-hero :is(.scene, .ship > img, .ship-glow, .ship-name),
+  .fresh,
+  .reader-text ~ *,
+  .reader-end svg,
+  summary svg,
+  details:is(.change, .group:not(.origin)),
+  .row::after,
+  .story-title::before {
+    display: none !important;
+  }
+  /* Paper is narrow, and there a screen shows the list first. */
+  .split > .article:has(.reader-text, .settings-body) {
+    display: block !important;
+  }
+  /* What is folded cannot be opened there. */
+  :is(.origin, .reader-text > details:not(.change))::details-content {
+    content-visibility: visible;
+    height: auto;
+  }
+  .reader-text,
+  .settings-body {
+    max-width: none;
+    padding: 0 !important;
+  }
+  .reader-body > :has(+ .reader-text) {
+    margin: 0 0 1.5rem !important;
+    padding: 0 !important;
+  }
+  /* Only the photo stays of the airship. Chrome would also leave the first page empty for it. */
+  .airship-hero,
+  .airship-hero > *,
+  .airship-hero :is(.ship, .ship-board, canvas) {
+    container: none !important;
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    transform: none !important;
+  }
+  /* WebKitGTK prints every canvas as a black box, and the airship carries its photo on one. */
+  @supports (-webkit-hyphenate-limit-before: 4) and (not (font: -apple-system-body)) {
+    .airship,
+    .airship-hero {
+      display: none !important;
+    }
+  }
+  /* On Home, the words of some stories lie on their photo. */
+  .story,
+  .story * {
+    background: none !important;
+    color: var(--ink) !important;
+  }
+  .pane-head {
+    padding: 0 !important;
+    border: 0;
+    > h1 {
+      position: static !important;
+      width: auto !important;
+      height: auto !important;
+      font-size: 1.75rem;
+    }
+  }
+  .day {
+    position: static;
+    padding-inline: 0;
+    background: none;
+  }
+  .row {
+    content-visibility: visible;
+    padding-inline: 0;
+  }
+  .row::before {
+    inset-inline: 0 !important;
+  }
+  :is(.row, .story, .day, tr, li, img, figure, canvas) {
+    break-inside: avoid;
+  }
+  :is(.day, h1, h2, h3, h4) {
+    break-after: avoid;
+  }
+  .prose :is(pre, table, math) {
+    overflow: visible;
+  }
+  .prose pre {
+    white-space: pre-wrap;
+  }
+  .prose table {
+    display: table;
+  }
+  .prose :is(td, th) {
+    padding: 0.3em 0.45em;
+  }
+  .prose img {
+    width: auto;
+    max-height: 60vh;
+  }
+  /* The end of an article is only its address there. */
+  .reader-end {
+    position: static;
+    display: block;
+    padding: 0;
+    border: 0;
+    > a {
+      display: inline;
+      overflow-wrap: anywhere;
+    }
+    > a::after {
+      content: attr(href);
+    }
+  }
+}
