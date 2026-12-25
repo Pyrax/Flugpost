@@ -388,8 +388,8 @@
       var(--sky-photo) 60% 34% / 34rem auto;
     color: var(--on-scene);
   }
-  --sky-photo: url("@flugpost/themes/pictures/altitude/day.webp");
+  --sky-photo: url("@flugpost/themes/pictures/altitude/day.avif");
   &[data-mode="dark"] {
-    --sky-photo: url("@flugpost/themes/pictures/altitude/night.webp");
+    --sky-photo: url("@flugpost/themes/pictures/altitude/night.avif");
   }
 }

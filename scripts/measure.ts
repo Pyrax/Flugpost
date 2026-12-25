@@ -11,7 +11,7 @@ import { gzipSync } from 'node:zlib'
 /** In kB. Raise one only on purpose, and say in the commit what people get for the additional size. */
 const sizes = {
   webStart: 180,
-  webAll: 3_750,
+  webAll: 3_200,
   apk: 28_000,
   deb: 9_500,
   appImage: 95_000,

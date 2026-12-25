@@ -1,3 +1,4 @@
+import { globSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { type Colors, palettes, themeOf, themes } from '../src/index.ts'
 
@@ -97,4 +98,16 @@ test.each(themes)('an entry of a menu that removes something stays readable in $
     ({ alert, ink, raised }) => contrast(alert, mix(ink, 0.09, raised)) < 4.5,
   )
   expect(weak).toEqual([])
+})
+
+test('every picture is there twice, because the app for Linux cannot show AVIF', () => {
+  const files = globSync('{airship,altitude,night-market}/*.{avif,webp}', {
+    cwd: new URL('../pictures', import.meta.url),
+  })
+  const namesOf = (end: string) =>
+    files.filter((file) => file.endsWith(end)).map((file) => file.slice(0, -end.length))
+  // The grain is so fine that only WebP without any loss keeps it.
+  const pictures = namesOf('.webp').filter((name) => name !== 'airship/grain')
+  expect(pictures.length).toBeGreaterThan(20)
+  expect(namesOf('.avif').sort()).toEqual(pictures.sort())
 })
