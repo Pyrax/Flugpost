@@ -1,5 +1,5 @@
 import { dense } from './dense.ts'
-import { type Node, parseContent } from './nodes.ts'
+import { type Element, isIcon, type Node, parseContent } from './nodes.ts'
 
 /** What ends a line of text. */
 export const breaking = new Set<string>([
@@ -16,6 +16,22 @@ export const breaking = new Set<string>([
   'hr',
 ])
 
+const elementsIn = ({ children }: Element) => children.filter((child) => typeof child === 'object')
+
+/** A number or a letter, and not several. */
+const isSingle = (node: Element): boolean => {
+  const parts = elementsIn(node)
+  return parts.length < 2 && parts.every(isSingle)
+}
+
+/** What a fraction says in one line of text. Without a sign between its parts, one half would be 12. */
+export const inLine = (fraction: Element): Node[] =>
+  elementsIn(fraction).flatMap((part, at) => [
+    // A binomial coefficient has no line.
+    at === 0 ? '' : fraction.linethickness ? ' ' : '/',
+    ...(isSingle(part) ? [part] : ['(', part, ')']),
+  ])
+
 export function toText(nodes: Node[]): string {
   let text = ''
   const walk = (node: Node) => {
@@ -23,7 +39,7 @@ export function toText(nodes: Node[]): string {
       text += node.replace(/\s+/g, ' ')
       return
     }
-    for (const child of node.children) walk(child)
+    for (const child of node.tag === 'mfrac' ? inLine(node) : node.children) walk(child)
     if (breaking.has(node.tag)) text += '\n'
     else if (node.tag === 'td' || node.tag === 'th') text += ' '
   }
@@ -58,7 +74,7 @@ export function titleToLine(html: string): string {
 export function firstImage(nodes: Node[]): string | undefined {
   for (const node of nodes) {
     if (typeof node === 'string') continue
-    if (node.tag === 'img') return node.src
+    if (node.tag === 'img' && !isIcon(node)) return node.src
     const nested = firstImage(node.children)
     if (nested) return nested
   }

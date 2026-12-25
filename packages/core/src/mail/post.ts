@@ -88,27 +88,29 @@ export interface Post {
   close(): void
 }
 
-export function openPost(host: Host): Post {
+export function openPost(host: Host, now: () => number): Post {
   const lines = new Map<
     string,
-    { last: Promise<unknown>; opening?: Promise<Mailbox>; account?: string }
+    { last: Promise<unknown>; opening?: Promise<Mailbox>; account?: string; used: number }
   >()
   const leave = (opening?: Promise<Mailbox>) =>
     void opening?.then((mailbox) => mailbox.close()).catch(() => {})
   return {
     use(owner, account, work) {
       const name = `${owner} ${account.id}`
-      const line = lines.get(name) ?? { last: Promise.resolve() }
+      const line = lines.get(name) ?? { last: Promise.resolve(), used: 0 }
       lines.set(name, line)
       const mine = line.last.then(async () => {
         // A refused password is not tried again for every feed. Some providers lock a mailbox after a few times.
         const same = JSON.stringify(account)
-        if (line.account !== same) {
+        // An iPhone may have stood still for hours since the last one, and no server waits that long.
+        if (line.account !== same || now() - line.used > 5 * 60_000) {
           leave(line.opening)
           line.opening = undefined
           line.account = same
         }
         line.opening ??= open(host, account)
+        line.used = now()
         const { opening } = line
         const mailbox = await opening
         try {
@@ -120,6 +122,8 @@ export function openPost(host: Host): Post {
           line.opening = error instanceof TooLate ? Promise.reject(error) : undefined
           line.opening?.catch(() => {})
           throw error instanceof UserError ? error : new NoServer(lost)
+        } finally {
+          line.used = now()
         }
       })
       line.last = mine.catch(() => {})

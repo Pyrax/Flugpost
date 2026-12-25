@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Context } from './context.ts'
+import { type Context, UserError } from './context.ts'
 import type { Db } from './db.ts'
 import { isRecord } from './fields.ts'
 
@@ -163,7 +163,7 @@ const settingsSchema = z.object({
       at: hour.default('07:00'),
       topics: z
         .array(z.string().trim().min(1).max(80))
-        .max(12)
+        .max(12, 'At most 12 topics fit.')
         .default([])
         .describe('A daily summary for each of these topics'),
       notify: z.boolean().default(true),
@@ -188,7 +188,10 @@ const settingsSchema = z.object({
         .max(200)
         .default('')
         .describe('Name of the Obsidian vault for "Open in Obsidian"'),
-      tags: z.array(z.string().trim().min(1).max(60)).max(20).default(['flugpost']),
+      tags: z
+        .array(z.string().trim().min(1).max(60))
+        .max(20, 'At most 20 tags fit.')
+        .default(['flugpost']),
       fullText: z.boolean().default(true).describe('Save the whole article, not only its summary'),
       summaries: z.boolean().default(true).describe('Save summaries too'),
     })
@@ -304,6 +307,11 @@ export interface Trouble {
   message: string
   until: number
 }
+
+export const troubleOf = (error: unknown, until: number): Trouble => ({
+  message: error instanceof UserError ? error.message : 'This failed for an unknown reason.',
+  until,
+})
 
 export const troubleKey = (step: string) => `device:trouble:${step}`
 

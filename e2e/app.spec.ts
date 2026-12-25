@@ -166,6 +166,21 @@ test('goes back to the same place, and closes what is on top first', async ({ pa
   await expect(page.getByRole('heading', { level: 1, name: /Flamingos return/ })).toBeVisible()
   await page.goBack()
   await expect.poll(where).toEqual(place)
+  // An action in a menu goes back from the page, and not only from the menu.
+  await story.click()
+  const more = page.getByRole('article').getByRole('button', { name: 'More' })
+  await more.click()
+  await page.getByRole('menuitem', { name: 'Mark as unread' }).click()
+  await expect(page).toHaveURL(/#\/home$/)
+  // From one article to the next, the way back leads to the list, also after a menu was closed.
+  await page.goto('/#/unread')
+  await page.getByRole('link', { name: /Night trains return/ }).click()
+  await more.click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Next article' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Night trains return/ })).toBeHidden()
+  await page.goBack()
+  await expect(page).toHaveURL(/#\/unread$/)
 
   await page.goto('/#/settings/connections')
   await page.getByRole('button', { name: 'Telegram' }).click()
@@ -413,9 +428,21 @@ test.describe('with a finger', () => {
         return Promise.all(clock.map(({ finished }) => finished)).then(() => undefined)
       })
       const story = home.getByRole('link', { name: /Flamingos return/ }).first()
-      const place = () => home.evaluate((box) => box.scrollTop)
+      const place = (link: Locator) =>
+        link.evaluate((it) => Math.round(it.getBoundingClientRect().top))
+      /** Rows get their height when they are drawn, so the page moves for a few more frames after a jump. */
+      const rest = (link: Locator) =>
+        link.evaluate(async (it) => {
+          for (let still = 0, last = Number.NaN; still < 5; ) {
+            await new Promise(requestAnimationFrame)
+            const { top } = it.getBoundingClientRect()
+            still = top === last ? still + 1 : 0
+            last = top
+          }
+        })
       const goThereAndBack = async (link: Locator) => {
-        const before = await place()
+        await rest(link)
+        const before = await place(link)
         await link.dispatchEvent('click')
         await expect(page.locator('.reader-title')).toBeVisible()
         await expect(home).toBeHidden()
@@ -424,7 +451,7 @@ test.describe('with a finger', () => {
         // While it moves, parts of both pages are there. Nothing of the old one may stay.
         await expect(page.locator('[data-glide], .leaving, .flight')).toHaveCount(0)
         await expect(link).toBeInViewport()
-        expect(await place()).toBe(before)
+        expect(await place(link)).toBe(before)
       }
       // The summary names stories that stand further down. Whoever comes back is still at the summary.
       await goThereAndBack(source)

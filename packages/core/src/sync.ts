@@ -46,7 +46,7 @@ export async function mergeSnapshot(
     ...(await bookmarkStatements(db, userId, news, isShared)),
     ...versions,
     ...(await aiTextStatements(db, userId, news.aiTexts)),
-    ...summaryStatements(userId, news.summaries),
+    ...summaryStatements(userId, news.summaries, restores),
   ])
   // The versions of an article may have come in a round before its mark.
   for (const marks of chunk(news.marks, idsAtOnce)) {
@@ -60,52 +60,79 @@ export async function mergeSnapshot(
 }
 
 /** SQL for whether an entry of the snapshot beats the one that is here. */
-const isNewer = (table: string, restores: boolean) =>
-  `excluded.updated_at > ${table}.updated_at${restores ? ` OR (${table}.deleted = 1 AND excluded.deleted = 0)` : ''}`
-const later = (table: string) => `updated_at = max(excluded.updated_at, ${table}.updated_at + 1)`
+const isNewer = (table: string, restores: boolean, time = 'updated_at') =>
+  `excluded.${time} > ${table}.${time}${restores ? ` OR (${table}.deleted = 1 AND excluded.deleted = 0)` : ''}`
+
+/**
+ * SQL that merges an entry whose columns each have a time of their own, because two devices can change it without knowing
+ * of each other. `updated_at` is the time of `deleted`. Where two times are the same, all devices have to take the same
+ * value.
+ */
+function mergeParts(table: string, times: Record<string, string>, restores: boolean, stays = '0') {
+  const isWanted = `(${isNewer(table, restores)}
+    OR (excluded.updated_at = ${table}.updated_at AND excluded.deleted > ${table}.deleted))`
+  const parts = Object.entries(times).map(([column, time]) => {
+    const wins = `(excluded.${time} > ${table}.${time} OR (excluded.${time} = ${table}.${time}
+      AND ifnull(excluded.${column}, '') > ifnull(${table}.${column}, '')))`
+    const set = `${column} = CASE WHEN ${wins} THEN excluded.${column} ELSE ${table}.${column} END,
+      ${time} = max(excluded.${time}, ${table}.${time})`
+    return { wins, set }
+  })
+  return `DO UPDATE SET ${parts.map(({ set }) => set).join(', ')},
+    updated_at = CASE WHEN ${isWanted} THEN max(excluded.updated_at, ${table}.updated_at + 1)
+      ELSE ${table}.updated_at END,
+    deleted = CASE WHEN ${stays} THEN 0 WHEN ${isWanted} THEN excluded.deleted ELSE ${table}.deleted END
+    WHERE ${[isWanted, ...parts.map(({ wins }) => wins)].join(' OR ')}`
+}
 
 function folderStatements(userId: string, folders: Snapshot['folders'], restores: boolean) {
-  const sql = `INSERT INTO folders (id, user_id, name, position, options, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (user_id, id) DO UPDATE SET name = excluded.name, position = excluded.position, options = excluded.options,
-    ${later('folders')}, deleted = excluded.deleted WHERE ${isNewer('folders', restores)}`
-  return folders.map(({ id, name, position, options, updatedAt, deleted }) => ({
+  const times = {
+    name: 'name_changed_at',
+    position: 'position_changed_at',
+    options: 'options_changed_at',
+  }
+  const sql = `INSERT INTO folders (id, user_id, name, name_changed_at, position, position_changed_at, options,
+    options_changed_at, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (user_id, id) ${mergeParts('folders', times, restores)}`
+  return folders.map((folder) => ({
     sql,
-    params: [id, userId, name, position, JSON.stringify(options), updatedAt, Number(deleted)],
+    // A version without these times changes a folder as a whole.
+    params: [
+      folder.id,
+      userId,
+      folder.name,
+      folder.nameChangedAt ?? folder.updatedAt,
+      folder.position,
+      folder.positionChangedAt ?? folder.updatedAt,
+      JSON.stringify(folder.options),
+      folder.optionsChangedAt ?? folder.updatedAt,
+      folder.deletedChangedAt ?? folder.updatedAt,
+      Number(folder.deleted),
+    ],
   }))
 }
 
 function feedStatements(userId: string, feeds: Snapshot['feeds'], restores: boolean): Statement[] {
-  // The folder, the name and the options each have a time of their own, because two devices can follow a feed without
-  // knowing of each other. Where two times are the same, all devices have to take the same one.
-  const winsFeed = `(${isNewer('subscriptions', restores)}
-    OR (excluded.updated_at = subscriptions.updated_at AND excluded.deleted > subscriptions.deleted))`
-  const parts = Object.entries({
+  const times = {
     folder_id: 'folder_changed_at',
     title: 'title_changed_at',
     options: 'options_changed_at',
-  }).map(([column, time]) => {
-    const wins = `(excluded.${time} > subscriptions.${time} OR (excluded.${time} = subscriptions.${time}
-      AND ifnull(excluded.${column}, '') > ifnull(subscriptions.${column}, '')))`
-    const set = `${column} = CASE WHEN ${wins} THEN excluded.${column} ELSE subscriptions.${column} END,
-      ${time} = max(excluded.${time}, subscriptions.${time})`
-    return { wins, set }
-  })
+    aside: 'aside_changed_at',
+  }
+  // A feed that a group assigned stays.
+  const stays = 'subscriptions.group_id IS NOT NULL'
   const sql = `INSERT INTO subscriptions (user_id, feed_id, folder_id, folder_changed_at, title, title_changed_at,
-    options, options_changed_at, added_at, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (user_id, feed_id) DO UPDATE SET ${parts.map(({ set }) => set).join(', ')},
-    updated_at = CASE WHEN ${winsFeed} THEN max(excluded.updated_at, subscriptions.updated_at + 1)
-      ELSE subscriptions.updated_at END,
-    -- A feed that a group assigned stays.
-    deleted = CASE WHEN subscriptions.group_id IS NOT NULL THEN 0 WHEN ${winsFeed} THEN excluded.deleted
-      ELSE subscriptions.deleted END
-    WHERE ${[winsFeed, ...parts.map(({ wins }) => wins)].join(' OR ')}`
+    options, options_changed_at, aside, aside_changed_at, added_at, updated_at, deleted)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) ${mergeParts('subscriptions', times, restores, stays)}`
   const taken = feeds
     .filter(({ url }) => !url.includes('#only-'))
     .flatMap((feed): Statement[] => {
       const id = feedId(feed.url)
       // Files of the first versions have one time for all of it. Then an empty one never replaces what someone typed.
       const time = feed.updatedAt < feed.addedAt + 1000 ? addedTime(feed.addedAt) : feed.updatedAt
-      const options = JSON.stringify(feed.options)
+      const { aside = false, ...options } = feed.options
+      const isPlain = Object.keys(feed.options).length === 0
+      const optionsChangedAt = feed.optionsChangedAt ?? (isPlain ? 0 : time)
       return [
         {
           sql: 'INSERT OR IGNORE INTO feeds (id, url, fetch_url, site_url, title) VALUES (?, ?, ?, ?, ?)',
@@ -120,8 +147,10 @@ function feedStatements(userId: string, feeds: Snapshot['feeds'], restores: bool
             feed.folderChangedAt ?? (feed.folderId === null ? 0 : time),
             feed.title,
             feed.titleChangedAt ?? (feed.title === null ? 0 : time),
-            options,
-            feed.optionsChangedAt ?? (options === '{}' ? 0 : time),
+            JSON.stringify(options),
+            feed.chosenAt ?? optionsChangedAt,
+            Number(aside),
+            feed.asideChangedAt ?? optionsChangedAt,
             feed.addedAt,
             feed.updatedAt,
             Number(feed.deleted),
@@ -157,7 +186,8 @@ function settingStatements(userId: string, settings: Snapshot['settings']) {
 function ruleStatements(userId: string, rules: Snapshot['rules'], restores: boolean) {
   const sql = `INSERT INTO rules (id, user_id, kind, name, spec, enabled, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (user_id, id) DO UPDATE SET kind = excluded.kind, name = excluded.name, spec = excluded.spec,
-    enabled = excluded.enabled, ${later('rules')}, deleted = excluded.deleted WHERE ${isNewer('rules', restores)}`
+    enabled = excluded.enabled, updated_at = max(excluded.updated_at, rules.updated_at + 1), deleted = excluded.deleted
+    WHERE ${isNewer('rules', restores)}`
   return rules.flatMap(({ id, kind, name, spec, enabled, updatedAt, deleted }) => {
     const { success, data } = ruleSpec.safeParse(spec)
     if (!success) return []
@@ -213,7 +243,8 @@ function markStatements(
     muted = CASE WHEN ${bookmark} IS NULL AND ${noteText} IS NULL THEN marks.muted ELSE 0 END,
     updated_at = max(excluded.updated_at, marks.updated_at),
     ${changedAt('bookmarked_at', 'bookmark_changed_at')}, ${changedAt('note', 'note_changed_at')}
-    WHERE excluded.updated_at > marks.updated_at OR ${isTextNews} OR ${winsBookmark} OR ${winsNote}`
+    WHERE excluded.updated_at > marks.updated_at OR ${isTextNews} OR ${winsBookmark} OR ${winsNote}
+    OR excluded.seconds > marks.seconds OR (excluded.opened_at IS NOT NULL AND marks.opened_at IS NULL)`
   const rows = all.map(
     ([
       articleId,
@@ -378,14 +409,18 @@ async function aiTextStatements(
   ]
 }
 
-const summaryStatements = (userId: string, summaries: Snapshot['summaries']): Statement[] =>
+const summaryStatements = (
+  userId: string,
+  summaries: Snapshot['summaries'],
+  restores: boolean,
+): Statement[] =>
   summaries.map((summary) => ({
     sql: `INSERT INTO summaries (id, user_id, kind, topic, title, content, sources, model, prompt, articles, starts_at, ends_at,
       created_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, id) DO UPDATE SET
       topic = excluded.topic, title = excluded.title, content = excluded.content, sources = excluded.sources,
       model = excluded.model, prompt = excluded.prompt, articles = excluded.articles, starts_at = excluded.starts_at,
-      ends_at = excluded.ends_at, created_at = excluded.created_at, deleted = excluded.deleted
-      WHERE excluded.created_at > summaries.created_at`,
+      ends_at = excluded.ends_at, created_at = max(excluded.created_at, summaries.created_at + 1), deleted = excluded.deleted
+      WHERE ${isNewer('summaries', restores, 'created_at')}`,
     params: [
       summary.id,
       userId,
@@ -411,8 +446,17 @@ const summaryStatements = (userId: string, summaries: Snapshot['summaries']): St
  * another device that is still on its way wins.
  */
 async function joinFolders(db: Db, userId: string, now: number): Promise<void> {
+  // This device may have given a folder a new name while another one, that did not know of it, joined the folder with
+  // its own. The name then counts for what is left.
+  await db.run(
+    `UPDATE folders SET name = gone.name, name_changed_at = gone.time, updated_at = max(folders.updated_at, gone.time)
+      FROM (SELECT name, max(name_changed_at) AS time, options ->> '$.joined' AS joined FROM folders
+        WHERE user_id = ? AND deleted = 1 AND joined IS NOT NULL GROUP BY joined) gone
+      WHERE folders.user_id = ? AND folders.id = gone.joined AND folders.deleted = 0 AND gone.time > folders.name_changed_at`,
+    [userId, userId],
+  )
   const folders = await db.all<{ id: string; name: string; options: string; deleted: number }>(
-    `SELECT id, name, options, deleted FROM folders f WHERE user_id = ? AND (deleted = 0
+    `SELECT id, name, json_remove(options, '$.joined') AS options, deleted FROM folders f WHERE user_id = ? AND (deleted = 0
       OR EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = f.user_id AND s.folder_id = f.id)
       OR EXISTS (SELECT 1 FROM rules r WHERE r.user_id = f.user_id AND instr(r.spec, json_quote(f.id)) > 0))
       ORDER BY deleted, id`,
@@ -438,12 +482,14 @@ async function joinFolders(db: Db, userId: string, now: number): Promise<void> {
           ? []
           : [
               {
-                sql: "UPDATE folders SET options = ?, updated_at = ? WHERE user_id = ? AND id = ? AND options = '{}' AND ? <> '{}'",
-                params: [options, now, userId, keep.id, options],
+                sql: `UPDATE folders SET options = ?, options_changed_at = ?, updated_at = ?
+                  WHERE user_id = ? AND id = ? AND options = '{}' AND ? <> '{}'`,
+                params: [options, now, now, userId, keep.id, options],
               },
               {
-                sql: 'UPDATE folders SET deleted = 1, updated_at = ? WHERE user_id = ? AND id = ?',
-                params: [now, userId, id],
+                sql: `UPDATE folders SET deleted = 1, updated_at = ?, options = json_set(options, '$.joined', ?), options_changed_at = ?
+                  WHERE user_id = ? AND id = ?`,
+                params: [now, keep.id, now, userId, id],
               },
             ]),
       ])
@@ -538,8 +584,9 @@ async function newest(db: Db, userId: string, snapshot: Snapshot): Promise<strin
       )
       .join(" || ' ' || ")
   const short = {
-    folders: 'updated_at',
-    subscriptions: 'updated_at + folder_changed_at + title_changed_at + options_changed_at',
+    folders: 'updated_at + name_changed_at + position_changed_at + options_changed_at',
+    subscriptions:
+      'updated_at + folder_changed_at + title_changed_at + options_changed_at + aside_changed_at',
     settings: 'updated_at',
     rules: 'updated_at',
     summaries: 'created_at',

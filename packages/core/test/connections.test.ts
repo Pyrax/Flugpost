@@ -102,6 +102,18 @@ test('keeps what is waiting, and sends it again when asked', async () => {
   expect(app.got().at(-1)).toMatchObject({ title: 'One' })
 })
 
+test('takes a key without the signs around it that nobody sees', async () => {
+  const keys: unknown[] = []
+  const { client } = await setup({}, {}, (_, options) => {
+    keys.push(options?.headers?.Authorization)
+    return undefined
+  })
+  const values = { url: 'https://read.example/\u200b', key: '\u200bmy key\ufeff ' }
+  const save = () => client.call('connections.save', { connector: 'readeck', values })
+  await expect(save()).rejects.toThrow('read.example')
+  expect(keys).toEqual(['Bearer my key'])
+})
+
 test('does not add an article twice whose id at the service is unknown', async () => {
   const values = { url: 'https://read.example', key: 'k' }
   const app = await connected({ bookmarks: true }, 'readeck', values)
@@ -190,6 +202,35 @@ test('sends a note that was written later', async () => {
   expect(first.markdown).not.toContain('Ada')
   expect(note.path).toContain('Note')
   expect(note.markdown).toContain('Ask Ada about this')
+})
+
+test('keeps what was connected and disconnected while a slow service still answered', async () => {
+  let answer = () => {}
+  const waiting = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  const { client } = await setup({}, {}, (url) =>
+    url === hook ? waiting.then(() => replyOf(url)) : replyOf(url),
+  )
+  const save = (name: string, url: string) =>
+    client.call('connections.save', { connector: 'webhook', name, values: { url } })
+  const { id } = await save('Old', 'https://old.example')
+  const slow = save('Slow', hook)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  await save('New', 'https://new.example')
+  await client.call('connections.remove', { id })
+  answer()
+  await slow
+  const names = (await client.call('connections.list', {})).map(({ name }) => name)
+  expect(names).toEqual(['New', 'Slow'])
+})
+
+const replyOf = async (url: string): Promise<HttpResponse> => ({
+  ok: true,
+  status: 200,
+  url,
+  text: 'ok',
+  headers: new Headers(),
 })
 
 test('asks for a real address and for nothing a service cannot take', async () => {

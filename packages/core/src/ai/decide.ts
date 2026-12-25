@@ -1,7 +1,7 @@
 import type { System } from '../context.ts'
 import { chunk } from '../db.ts'
-import { problemOf, readJson } from './answer.ts'
-import { askFor } from './ask.ts'
+import { problemOf, readAnswer, readJson, send } from './answer.ts'
+import { askFor, endTrouble } from './ask.ts'
 import { type Model, modelFor } from './connections.ts'
 import { isAboutText, isSmall } from './device.ts'
 import { detailOf, headersOf, urlBeside, urlOf } from './openai.ts'
@@ -135,14 +135,15 @@ async function askDecisionModel(
             ),
           },
         ]
-  const response = await system.host.fetch(url, {
+  const response = await send(system, url, {
     method: 'POST',
     headers: headersOf(target),
     body: JSON.stringify({ model: target.model, ...body }),
   })
   if (!response.ok) throw problemOf(response.status, await detailOf(response))
-  const { usage, answers } = readDecisions(await response.json())
+  const { usage, answers } = readDecisions(await readAnswer(response))
   await system.db.batch([usageStatement(userId, target, 'decisions', usage, system.now())])
+  await endTrouble(system, userId, 'decisions')
   return answers
 }
 

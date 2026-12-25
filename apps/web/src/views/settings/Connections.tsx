@@ -430,7 +430,12 @@ function OwnLinks() {
       <form
         className="mt-3 flex flex-wrap items-end gap-3"
         onSubmit={once(async () => {
-          if (await set({ shareLinks: [...shareLinks, { name, url }] })) {
+          const link = { name: name.trim(), url: url.trim() }
+          // The same one again takes the place of the first, because twice in the menu helps nobody.
+          const others = shareLinks.filter(
+            (other) => other.name !== link.name || other.url !== link.url,
+          )
+          if (await set({ shareLinks: [...others, link] })) {
             setName('')
             setUrl('')
           }

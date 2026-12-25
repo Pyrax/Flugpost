@@ -35,7 +35,8 @@ export function parseRoute(hash: string): Route {
   return route
 }
 
-const decode = (text: string) => {
+/** An address that somebody made up may not be one that can be read. */
+export const decode = (text: string) => {
   try {
     return decodeURIComponent(text)
   } catch {

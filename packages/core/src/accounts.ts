@@ -330,8 +330,9 @@ export async function saveGroup(
   await context.db.batch([
     {
       // Whoever gave the folder a name of their own keeps it.
-      sql: `UPDATE folders SET name = ?, updated_at = ? WHERE group_id = ? AND name = (SELECT name FROM groups WHERE id = ?)`,
-      params: [group.name, context.now(), id, id],
+      sql: `UPDATE folders SET name = ?, name_changed_at = ?, updated_at = ? WHERE group_id = ?
+        AND name = (SELECT name FROM groups WHERE id = ?)`,
+      params: [group.name, context.now(), context.now(), id, id],
     },
     {
       sql: 'INSERT INTO groups (id, name, created_at) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name',

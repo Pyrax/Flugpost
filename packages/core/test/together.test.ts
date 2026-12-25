@@ -124,19 +124,37 @@ test('an export brings back what was removed after it', async () => {
   const one = await bookmark(app, 'One')
   const two = await bookmark(app, 'Two')
   await client.call('articles.note', { id: one, text: 'Mine' })
+  const summary = await client.call('summaries.create', { period: 'day' })
   const data = await client.call('data.export', {})
   pass(1)
   await client.call('articles.mark', { ids: [one], bookmarked: false })
   await client.call('articles.note', { id: one, text: '' })
   await client.call('articles.note', { id: two, text: 'Written later' })
   await client.call('feeds.remove', { id })
+  await client.call('summaries.remove', { id: summary.id })
   pass(1)
 
   expect(await client.call('data.import', { data })).toEqual({ feeds: 1, bookmarks: 1, rules: 0 })
   expect((await client.call('feeds.list', {})).feeds).toHaveLength(1)
   const read = async (id: string) => (await client.call('articles.get', { id })).noteText
   expect([await read(one), await read(two)]).toEqual(['Mine', 'Written later'])
+  expect(await client.call('summaries.list', {})).toMatchObject([{ id: summary.id }])
   expect(await client.call('data.import', { data })).toEqual({ feeds: 0, bookmarks: 0, rules: 0 })
+})
+
+test('a summary that an export brings back does not take the place of the newest one', async () => {
+  const { engine, client, pass } = await setup(pages())
+  await client.call('feeds.add', { url: feed })
+  const old = await client.call('summaries.create', { period: 'day' })
+  pass(1)
+  const fresh = await client.call('summaries.create', { period: 'day' })
+  await engine.system.db.run("UPDATE summaries SET model = 'large'")
+  const data = await client.call('data.export', {})
+  pass(1)
+  await client.call('summaries.remove', { id: old.id })
+  await client.call('data.import', { data })
+  expect(await client.call('summaries.list', {})).toHaveLength(2)
+  expect(await client.call('summaries.teaser', {})).toMatchObject({ id: fresh.id })
 })
 
 test('bookmarks keep their mark and their whole text on another server', async () => {
@@ -173,6 +191,22 @@ test('bookmarks keep their mark and their whole text on another server', async (
     'goes on and on',
   )
   expect(hasTimes(await next.client.call('data.export', {}))).toBe(true)
+})
+
+test('a bookmark that was marked as unread stays so when its feed arrives on a server', async () => {
+  const [old, next] = [await setup(pages()), await setup(pages())]
+  await old.client.call('feeds.add', { url: feed })
+  const [article] = (await old.client.call('articles.list', { view: 'all' })).articles
+  const ids = [article?.id ?? '']
+  for (const change of [{ read: true }, { read: false, bookmarked: true }]) {
+    old.pass(1)
+    await old.client.call('articles.mark', { ids, ...change })
+    await next.client.call('data.import', { data: await old.client.call('data.export', {}) })
+  }
+  next.pass(5)
+  await next.engine.tick()
+  const { articles } = await next.client.call('articles.list', { view: 'bookmarks' })
+  expect(articles).toMatchObject([{ id: ids[0], read: false }])
 })
 
 test('finds imported bookmarks, and nobody gets at those of others by their id', async () => {

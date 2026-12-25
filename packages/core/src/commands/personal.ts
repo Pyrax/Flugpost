@@ -19,6 +19,7 @@ import {
 } from '../settings.ts'
 import { checkSnapshot, takeSnapshot } from '../snapshot.ts'
 import { sinceOf, type Visit, visitGap, visitKey } from '../visit.ts'
+import { forgetTrouble } from './ai.ts'
 import { type ArticleRow, articleCommands } from './articles.ts'
 
 const day = 86_400_000
@@ -113,7 +114,8 @@ const updateSettings = command({
   summary: 'Change one or more settings. Leave out what should stay the same.',
   effect: 'write',
   input: settingsPatch,
-  async run({ db, userId, now, changed }, input) {
+  async run(context, input) {
+    const { db, userId, now, changed } = context
     const time = now()
     const statements: Statement[] = settingRows(input).map(([key, value]) =>
       writeValue(userId, key, value, time),
@@ -122,6 +124,7 @@ const updateSettings = command({
     if (input.markdown?.folder)
       statements.push(retry(userId, `folder:${input.markdown.folder}`, time))
     if (statements.length > 0) await db.batch(statements)
+    if (input.ai || input.digests) await forgetTrouble(context)
     changed('settings', 'articles')
     return readSettings(db, userId)
   },

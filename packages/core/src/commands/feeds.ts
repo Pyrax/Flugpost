@@ -4,9 +4,9 @@ import { syncIfDue } from '../connecting.ts'
 import { excerpt } from '../content/text.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { joinReadCounts, unreadCount } from '../counts.ts'
-import { first, parameters, runAll, type Statement } from '../db.ts'
+import { first, type Put, parameters, runAll, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
-import { completeUrl, discover, type FeedCandidate, findAt } from '../feed/discover.ts'
+import { completeUrl, discover, type FeedCandidate, findAt, nothingAt } from '../feed/discover.ts'
 import { isGone, tooFast } from '../feed/health.ts'
 import { sourceOfShort } from '../feed/sources.ts'
 import { newId } from '../id.ts'
@@ -117,19 +117,17 @@ const list = command({
         [userId],
       ),
     ])
-    const known = new Set(folders.map((folder) => folder.id))
     const newest = Math.max(0, ...rows.map(({ fetchedAt }) => fetchedAt ?? 0))
-    const all = rows.map(({ failures, ...row }): Feed => {
-      const { aside: _, ...chosen } = JSON.parse(row.options)
-      return {
+    const all = rows.map(
+      ({ failures, ...row }): Feed => ({
         ...row,
         isGone: isGone({ ...row, failures }, newest),
         isAside: row.isAside === 1,
-        folderId: row.folderId && known.has(row.folderId) ? row.folderId : null,
-        options: chosen,
+        folderId: folders.some(({ id }) => id === row.folderId) ? row.folderId : null,
+        options: JSON.parse(row.options),
         mail: readChoice(row.mail),
-      }
-    })
+      }),
+    )
     // SQLite would put Ö behind Z.
     all.sort((a, b) => a.title.localeCompare(b.title))
     const feeds = all.filter(({ isAside }) => !isAside)
@@ -177,9 +175,7 @@ const find = command({
       }
       const feeds = await (source ? findAt(source, url, http) : discover(url, http))
       if (feeds.length > 0) return { feeds }
-      throw new UserError(
-        `No articles were found at ${url}. Check the spelling, or try the name of the website.`,
-      )
+      throw new UserError(nothingAt(url))
     } catch (error) {
       if (error instanceof UserError) throw error
       throw new UserError(
@@ -231,6 +227,9 @@ const add = command({
   },
 })
 
+const changeOptions = (options: object, time: number, put: Put) =>
+  `options = json_patch(options, ${put(JSON.stringify(options))}), options_changed_at = ${put(time)}`
+
 const update = command({
   summary:
     'Rename a feed, move it to a folder or change its options, such as the instructions for the AI',
@@ -253,8 +252,7 @@ const update = command({
     const sets = [
       title !== undefined && `title = ${put(title || null)}, title_changed_at = ${put(time)}`,
       folderId !== undefined && `folder_id = ${put(folderId)}, folder_changed_at = ${put(time)}`,
-      options !== undefined &&
-        `options = json_patch(options, ${put(JSON.stringify(options))}), options_changed_at = ${put(time)}`,
+      options !== undefined && changeOptions(options, time, put),
     ].filter(Boolean)
     if (sets.length === 0) return
     await db.run(
@@ -552,9 +550,16 @@ const updateFolder = command({
     const { db, userId, now, changed } = context
     const same = name && (await findFolder(context, name))
     if (same && same.id !== id) throw new UserError(nameIsTaken)
+    const time = now()
+    const { params, put } = parameters()
+    const sets = [
+      name !== undefined && `name = ${put(name)}, name_changed_at = ${put(time)}`,
+      options !== undefined && changeOptions(options, time, put),
+    ].filter(Boolean)
+    if (sets.length === 0) return
     await db.run(
-      `UPDATE folders SET name = coalesce(?, name), options = json_patch(options, ?), updated_at = ? WHERE user_id = ? AND id = ?`,
-      [name ?? null, JSON.stringify(options ?? {}), now(), userId, id],
+      `UPDATE folders SET ${sets.join(', ')}, updated_at = ? WHERE user_id = ? AND id = ?`,
+      [...params, time, userId, id],
     )
     changed('feeds')
   },
@@ -566,7 +571,7 @@ const sortFolders = command({
   input: z.object({ ids: z.array(z.string()).max(500) }),
   async run({ db, userId, now, changed }, { ids }) {
     const statements: Statement[] = ids.map((id, index) => ({
-      sql: 'UPDATE folders SET position = ?, updated_at = ? WHERE user_id = ? AND id = ?',
+      sql: 'UPDATE folders SET position = ?, position_changed_at = ? WHERE user_id = ? AND id = ?',
       params: [index, now(), userId, id],
     }))
     await runAll(db, statements)

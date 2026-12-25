@@ -123,8 +123,13 @@ const addConnection = command({
       .string()
       .trim()
       .max(500)
-      // Examples show the key with this word in front.
-      .transform((key) => key.replace(/^Bearer\s+/i, ''))
+      // Examples show the key with this word in front. Signs that nobody sees come along from some pages.
+      .transform((key) => key.replace(/^Bearer\s+/i, '').replace(/[\s\p{Cf}]/gu, ''))
+      // Nothing else can be sent, and the service would seem to be out of reach.
+      .refine(
+        (key) => /^[!-~]*$/.test(key),
+        'This key contains a sign that no key has. Copy it again at the service.',
+      )
       .optional(),
     shared: z
       .boolean()
@@ -183,7 +188,7 @@ const addConnection = command({
   },
 })
 
-/** What went wrong with the connections of before says nothing about the ones of now. */
+/** What went wrong with the connections and settings of before says nothing about the ones of now. */
 export async function forgetTrouble({ db, userId, now, changed }: Context) {
   await db.batch(
     ['ai', 'summaries'].map((step) => writeValue(userId, troubleKey(step), null, now())),
@@ -335,7 +340,12 @@ const rewrite = command({
     const target = language || ai.language
     if (style === 'translate' && !target) throw new UserError('Choose a language first.')
     const wish = { ...textOf(article), style, language: target, wishes }
-    const work = rewriteArticle(context, wish).then((written) => save(context, article, written))
+    // From the title alone, an AI would make something up. It can still translate the title.
+    if (style !== 'translate' && !wish.text.trim())
+      throw new UserError('This article has no text that AI could rewrite.')
+    const work = rewriteArticle(context, wish).then(({ content, ...written }) =>
+      save(context, article, { ...written, content: content || null }),
+    )
     const isOver = () => {}
     rewriting.set(userId, work.then(isOver, isOver))
     await work
