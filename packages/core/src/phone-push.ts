@@ -1,7 +1,8 @@
 import { type Context, type PushAddress, UserError } from './context.ts'
 import { askServer, type ServerPlace } from './exchange.ts'
-import { inTurn, type Place, readPlace } from './places.ts'
+import { type Place, readPlace } from './places.ts'
 import { readSettings, readValue, saveValue } from './settings.ts'
+import { inTurn } from './turns.ts'
 
 /** What the server of this phone knows for push. */
 interface Joined {

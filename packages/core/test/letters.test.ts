@@ -165,7 +165,7 @@ describe('strange servers', () => {
       }
       return { ...wire, receive }
     }
-    const post = openPost(slow)
+    const post = openPost(slow, Date.now)
     const visit = () => post.use('me', { ...account, password: 'x' }, (box) => box.folders())
     const both = Promise.allSettled([visit(), visit()])
     await vi.advanceTimersByTimeAsync(10 * 60_000)

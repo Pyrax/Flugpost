@@ -293,6 +293,20 @@ test('asks the domain of a Mastodon handle where the person lives', async () => 
   ])
 })
 
+test('takes a name with a server for a person on Mastodon, and says what to do with an email address', async () => {
+  const { client } = await setup({
+    'https://social.example/.well-known/webfinger?resource=acct:ada@social.example':
+      '{"aliases":["https://social.example/@ada"]}',
+    'https://social.example/@ada.rss': rss('Ada'),
+    'https://ada@blog.example/': '<link rel="alternate" type="application/rss+xml" href="/feed">',
+    'https://ada@blog.example/feed': rss('The blog of this domain'),
+  })
+  const find = (url: string) => client.call('feeds.find', { url })
+  expect((await find('ada@social.example')).feeds).toMatchObject([{ title: 'Ada' }])
+  await expect(find('ada@blog.example')).rejects.toThrow('This looks like an email address')
+  await expect(find('git@code.example:ada/reader.git')).rejects.not.toThrow('email')
+})
+
 test('offers the feed of a WordPress site for the link of a post, not its comments', async () => {
   const { http } = web({
     'https://a.example/post/feed/':

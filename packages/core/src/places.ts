@@ -1,7 +1,6 @@
 import { clouds, FullError, SignedOutError } from './clouds/index.ts'
 import type { CloudKind, Tokens } from './clouds/types.ts'
 import { type Context, UserError } from './context.ts'
-import type { Db } from './db.ts'
 import { isUntrusted, noTrust } from './http.ts'
 import { newId } from './id.ts'
 import type { Told } from './parts.ts'
@@ -50,26 +49,6 @@ export interface Progress extends Problem {
 
 export const placeKey = 'secret:sync'
 export const stateKey = 'device:sync'
-
-const lines = new WeakMap<Db, Map<string, Promise<unknown>>>()
-
-/** Work of the same name happens one after the other for each person. */
-export function inTurn<Result>(
-  { db, userId }: Context,
-  name: string,
-  run: () => Promise<Result>,
-): Promise<Result> {
-  const line = lines.get(db) ?? new Map<string, Promise<unknown>>()
-  lines.set(db, line)
-  const key = `${name} ${userId}`
-  const result = (line.get(key) ?? Promise.resolve()).then(run, run)
-  line.set(key, result)
-  const leave = () => {
-    if (line.get(key) === result) line.delete(key)
-  }
-  result.then(leave, leave)
-  return result
-}
 
 export const readPlace = (context: Context) =>
   readValue<Place | null>(context.db, context.userId, placeKey)

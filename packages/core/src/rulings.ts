@@ -3,7 +3,7 @@ import { htmlToText } from './content/text.ts'
 import type { Context } from './context.ts'
 import { chunk, type Db, first, marks, runAll, type Statement } from './db.ts'
 import { isMail } from './mail/privacy.ts'
-import { noticeStatement } from './notices.ts'
+import { isNews, noticeStatement } from './notices.ts'
 import { matches, type RuleSpec, readSpec } from './rules.ts'
 
 const day = 86_400_000
@@ -47,20 +47,23 @@ export const rulesFor = (db: Db, feedId: string, userId?: string) =>
     userId ? [feedId, userId] : [feedId],
   )
 
-/** Hides muted articles, bookmarks wanted ones and raises alerts for each reader of the feed. */
+/** Hides muted articles, bookmarks wanted ones and raises alerts for each reader of the feed, except about their `past`. */
 export async function ruleStatements(
   db: Db,
   feed: Feed,
   rules: Rule[],
   fresh: Judged[],
   now: number,
+  past = new Map<string, Set<string>>(),
 ): Promise<Statement[]> {
   const statements: Statement[] = []
   for (const rule of rules) {
     // A damaged rule of one person must not stop the feed for everyone.
     const spec = readSpec(rule.spec)
     if (!spec) continue
-    const hits = await hitsOf(spec, feed, rule, fresh)
+    const old = rule.kind === 'mute' ? undefined : past.get(rule.user_id)
+    const meant = old?.size ? fresh.filter(({ id }) => !old.has(id)) : fresh
+    const hits = await hitsOf(spec, feed, rule, meant)
     if (hits.length === 0) continue
     if (rule.kind === 'mute') statements.push(...hits.map((hit) => hiding(rule, hit)))
     // The first visit brings old articles. Those are not news.
@@ -189,7 +192,7 @@ export async function judgeRewritten(
     isNews: number
   }>(
     `SELECT a.id, a.story_id AS storyId, a.feed_id AS feedId, a.title, a.excerpt, substr(a.content, 1, 30000) AS content, a.author, a.tags,
-      a.fetched_at > s.added_at + 60000 AS isNews FROM articles a
+      ${isNews} AS isNews FROM articles a JOIN feeds f ON f.id = a.feed_id
       JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0 WHERE a.id IN (${marks(texts.length)})`,
     [userId, ...texts.map(({ id }) => id)],
   )

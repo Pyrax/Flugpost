@@ -37,3 +37,9 @@ export const noticeStatement = (notice: NoticeInput): Statement => ({
     notice.now,
   ],
 })
+
+/**
+ * What was in a feed when this person or this device came to it is its past. The device can come later: after a sync,
+ * from a backup, or when there was no connection.
+ */
+export const isNews = 'a.fetched_at > max(s.added_at, ifnull(f.first_at, 0)) + 60000'

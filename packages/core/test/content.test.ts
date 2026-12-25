@@ -5,7 +5,7 @@ import { firstLine } from '../src/content/markdown.ts'
 import { continueTeaser } from '../src/content/whole.ts'
 import { pageMark, parsePage, readFeed } from '../src/feed/page.ts'
 import { parseFeed } from '../src/feed/parse.ts'
-import { diffWords, fromMarkdown, parseContent, toMarkdown } from '../src/index.ts'
+import { diffWords, fromMarkdown, parseContent, toMarkdown, toText } from '../src/index.ts'
 import { compilePattern } from '../src/pattern.ts'
 import { fileName, frontMatter } from '../src/saving.ts'
 
@@ -51,6 +51,27 @@ test('writes Markdown that reads back the same', () => {
     | 1 | x\\|y |"
   `)
   expect(toMarkdown(fromMarkdown(markdown))).toBe(markdown)
+
+  const poem = parseContent(
+    '<p>Roses<br>are <i>red</i> <br>\n- so</p><blockquote>One<br>two</blockquote>',
+  )
+  expect(toMarkdown(poem)).toBe('Roses  \nare *red*  \n\\- so\n\n> One  \n> two')
+  expect(toText(fromMarkdown(toMarkdown(poem)))).toBe('Roses\nare red\n- so\nOne\ntwo')
+})
+
+test('escapes numbers only where they would begin a list, and so that nobody sees it', () => {
+  const html =
+    '<p><b>Cologne,</b> 24. December.</p><p>2. Bundesliga: <a href="https://a.example/">3. and</a> 4. place</p><p>1) - one</p>'
+  const markdown = toMarkdown(parseContent(html))
+  expect(markdown).toMatchInlineSnapshot(`
+    "**Cologne,** 24. December.
+
+    2\\. Bundesliga: [3. and](https://a.example/) 4. place
+
+    1\\) - one"
+  `)
+  expect(toText(fromMarkdown(markdown))).toBe(toText(parseContent(html)))
+  expect(toMarkdown(parseContent('<h2>2. Bundesliga<br>today</h2>'))).toBe('## 2. Bundesliga today')
 })
 
 test('loses nothing in quotes, lists and tables', () => {
@@ -139,6 +160,69 @@ test('keeps the size of pictures, so that their place is there before they are',
   ])
 })
 
+test('finds the file of a film in the tag inside of it', () => {
+  const html = `<video controls><source src="/1.webm" type="video/webm"><source src="/1.mp4">No film here</video>
+    <picture><source srcset="/2.webp"><img src="/2.jpg"></picture><audio><source src="/3.mp3"></audio>`
+  expect(parseContent(html, 'https://a.example/')).toMatchObject([
+    { tag: 'video', src: 'https://a.example/1.webm' },
+    { tag: 'img', src: 'https://a.example/2.jpg' },
+    { tag: 'audio', src: 'https://a.example/3.mp3' },
+  ])
+  expect(toText(parseContent(html))).toBe('')
+  // WordPress also adds the files in a text as enclosures.
+  const { articles } = parseFeed(
+    `<rss version="2.0"><channel><title>A</title>${[
+      '<![CDATA[<audio><source src="https://a.example/3.mp3?_=1"></audio>]]>',
+      'Words',
+    ]
+      .map(
+        (text, at) =>
+          `<item><guid>${at}</guid><description>${text}</description><enclosure url="https://a.example/3.mp3" type="audio/mpeg"/></item>`,
+      )
+      .join('')}</channel></rss>`,
+    'https://a.example/rss',
+  )
+  expect(articles.map(({ content }) => content.match(/<audio/g)?.length)).toEqual([1, 1])
+  const isPublic = (url: string) => !url.includes('//192.168.')
+  expect(
+    parseContent('<audio><source src="http://192.168.0.1/x"></audio>', null, isPublic),
+  ).toEqual([])
+})
+
+test('shows a formula once and as a formula', () => {
+  const half = '<math><mfrac><mn>1</mn><mrow><mn>2</mn><mi>a</mi></mrow></mfrac></math>'
+  const source = '<annotation encoding="application/x-tex">\\frac{1}{2a}</annotation>'
+  const katex = half
+    .replace('<math>', '<span class="katex-mathml"><math display="block"><semantics>')
+    .replace('</math>', `${source}</semantics></math></span><span class="katex-html">2a1</span>`)
+  expect(toHtml(parseContent(`<p>Take ${half}.</p>`))).toBe(`<p>Take ${half}.</p>`)
+  expect(toHtml(parseContent(`<p>Take ${katex}.</p>`))).toBe(
+    `<p>Take ${half.replace('<math>', '<math><mrow>').replace('</math>', '</mrow></math>')}.</p>`,
+  )
+  // A line of text has no room for a fraction, and without its line it is another number.
+  const nodes = parseContent(
+    `<p>Take ${half} or ${half.replace(/<mrow>.*<.mrow>/, '<mn>2</mn>')}.</p>`,
+  )
+  expect([toText(nodes), toMarkdown(nodes)]).toEqual(Array(2).fill('Take 1/(2a) or 1/2.'))
+  // The copy is better than nothing.
+  expect(toText(parseContent('<p>So <span class="katex-html">E=mc</span>.</p>'))).toBe('So E=mc.')
+  const choose = '<math><mfrac linethickness="0"><mi>n</mi><mi>k</mi></mfrac></math>'
+  expect(toHtml(parseContent(choose))).toBe(`<p>${choose}</p>`)
+  expect(toText(parseContent(choose))).toBe('n k')
+})
+
+test('keeps a small picture in its line, and never puts it above an article', () => {
+  const icon = '<img src="https://a.example/icon.png" width="16" height="16">'
+  const photo = '<img src="https://a.example/photo.jpg" width="800" height="450">'
+  const html = `${icon} Sunny until ${icon} Friday${photo}`
+  expect(toHtml(parseContent(html))).toMatch(/^<p><img.*> Sunny until <img.*> Friday<img.*><\/p>$/)
+  const { articles } = parseFeed(
+    `<rss version="2.0"><channel><title>A</title><item><guid>1</guid><description><![CDATA[${html}]]></description></item></channel></rss>`,
+    'https://a.example/rss',
+  )
+  expect(articles[0]?.imageUrl).toBe('https://a.example/photo.jpg')
+})
+
 test('goes on counting where a list goes on below a picture', () => {
   const nodes = parseContent(
     '<ol><li>Peel</li></ol><hr><ol start="2"><li>Cut</li><li>Fry</li></ol>',
@@ -147,6 +231,12 @@ test('goes on counting where a list goes on below a picture', () => {
   const markdown = '1. Peel\n\n---\n\n2. Cut\n3. Fry'
   expect(toMarkdown(nodes)).toBe(markdown)
   expect(toMarkdown(fromMarkdown(markdown))).toBe(markdown)
+  // The ten best of something are often told from the last to the first.
+  const down = parseContent(
+    '<ol reversed start="10"><li>D</li><li>C</li></ol><hr><ol reversed><li>B</li> <li>A</li></ol>',
+  )
+  expect(parseContent(toHtml(down))).toEqual(down)
+  expect(toMarkdown(down)).toBe('10. D\n9. C\n\n---\n\n2. B\n1. A')
 })
 
 test('goes on where a teaser stopped, or keeps a summary above the article', () => {
@@ -178,6 +268,40 @@ test('goes on where a teaser stopped, or keeps a summary above the article', () 
   expect(continueTeaser([], whole)).toMatchObject({ start: [], rest: whole, goesOn: true })
 })
 
+test('keeps the player of a feed, and shows its table once', () => {
+  const read = (html: string) => parseContent(html, 'https://a.example/')
+  const join = (teaser: string, whole: string) => {
+    const { start, rest } = continueTeaser(read(teaser), read(whole))
+    return [toHtml(start), toHtml(rest)]
+  }
+  const talk = '<p>Ada Example talks about ferries.</p>'
+  const more = '<p>She has steered one for years.</p>'
+  const sound = (file: string) => `<audio src="https://a.example/${file}"></audio>`
+  expect(join(sound('1.mp3?from=feed') + talk, talk + more)).toEqual([
+    sound('1.mp3?from=feed') + talk,
+    more,
+  ])
+  expect(join(`${talk}<p>${sound('1.mp3')}</p>`, talk + more)).toEqual([
+    talk,
+    sound('1.mp3') + more,
+  ])
+  expect(join(sound('1.mp3?from=feed'), sound('1.mp3') + talk)).toEqual(['', sound('1.mp3') + talk])
+
+  const table = `<table>${'<tr><td>Hamburg to Helgoland</td><td>every hour</td></tr>'.repeat(5)}</table>`
+  expect(join(talk + table + more, talk + table + more + talk)).toEqual([talk + table + more, talk])
+})
+
+test('does not repeat the title above a whole article, in any writing', () => {
+  const page = (title: string, text: string) =>
+    `<html><head><title>${title} | Post</title></head><body><article><h1>${title}</h1>${`<p>${text}</p>`.repeat(9)}</article></body></html>`
+  for (const [title, text] of [
+    ['Night trains return', 'From March they connect eleven cities again.'],
+    ['Мост через гавань закрыт', 'Мэр говорит, что ремонт займёт целый год.'],
+    ['東京で大雪、交通に影響', '鉄道と空の便に遅れが出ている。長い文章は途中で改行されるべきだ。'],
+  ] as const)
+    expect(extractArticle(page(title, text), 'https://news.example/')?.html).not.toContain(title)
+})
+
 test('does not try to read a page that would take forever', () => {
   const text = `<p>${'word '.repeat(80)}</p>`.repeat(5)
   const nested = (depth: number) => `${'<div>'.repeat(depth)}${text}${'</div>'.repeat(depth)}`
@@ -196,6 +320,36 @@ test('takes the best picture and a short name from a feed', () => {
   )
   expect(title).toBe('Phys.org')
   expect(articles[0]?.imageUrl).toBe('https://img.example/700.jpg')
+})
+
+test('keeps all pictures and videos of a post on Mastodon', () => {
+  const file = (name: string, type: string, about = '') =>
+    `<media:content url="https://files.example/${name}" type="${type}" fileSize="9" medium="${type.split('/')[0]}">
+      <media:rating scheme="urn:simple">nonadult</media:rating>
+      ${about && `<media:description type="plain">${about}</media:description>`}</media:content>`
+  const post = (id: number, text: string, files: string) =>
+    `<item><guid isPermaLink="true">https://social.example/@ada/${id}</guid><link>https://social.example/@ada/${id}</link>
+      ${text && `<description>&lt;p&gt;${text}&lt;/p&gt;</description>`}${files}</item>`
+  const { articles } = parseFeed(
+    `<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>Ada</title><link>https://social.example/@ada</link>
+      ${post(1, 'Two photos', file('1.jpg', 'image/jpeg', 'A "red" boat') + file('2.jpg', 'image/jpeg'))}
+      ${post(2, 'A film', file('3.mp4', 'video/mp4'))}
+      ${post(3, '', file('4.mp4', 'video/mp4', 'Waves at night'))}
+      ${post(4, 'One photo', file('5.jpg', 'image/jpeg'))}</channel></rss>`,
+    'https://social.example/@ada.rss',
+  )
+  const image = (name: string, about = '') =>
+    `<p><img src="https://files.example/${name}" alt="${about}"></p>`
+  expect(articles).toMatchObject([
+    {
+      title: 'Two photos',
+      imageUrl: 'https://files.example/1.jpg',
+      content: `<p>Two photos</p>${image('1.jpg', 'A &quot;red&quot; boat')}${image('2.jpg')}`,
+    },
+    { title: 'A film', content: '<video src="https://files.example/3.mp4"></video><p>A film</p>' },
+    { title: 'Waves at night', content: '<video src="https://files.example/4.mp4"></video>' },
+    { content: '<p>One photo</p>', imageUrl: 'https://files.example/5.jpg' },
+  ])
 })
 
 test('reads the posts of a Telegram channel', () => {

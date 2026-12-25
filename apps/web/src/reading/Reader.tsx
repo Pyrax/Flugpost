@@ -7,7 +7,15 @@ import {
 } from '@flugpost/app/article'
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { guessLanguage, langOf } from '@flugpost/app/content'
-import { knownArticle, queries, queryOf, useClient, useData, useRun } from '@flugpost/app/data'
+import {
+  knownArticle,
+  patchArticles,
+  queries,
+  queryOf,
+  useClient,
+  useData,
+  useRun,
+} from '@flugpost/app/data'
 import { longTime, plural, t } from '@flugpost/app/language'
 import { ruleAbout } from '@flugpost/app/rule-about'
 import { rememberPlace, shown } from '@flugpost/app/shown'
@@ -325,6 +333,7 @@ function Note({ article }: { article: Article }) {
   const keep = async () => {
     if (text.trim() === article.noteText.trim()) return
     if ((await run('articles.note', { id: article.id, text })) === false) return
+    patchArticles([article.id], { note: Boolean(text.trim()) })
     play('save')
     toast(t('Note saved'))
   }

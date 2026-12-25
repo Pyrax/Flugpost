@@ -1,4 +1,4 @@
-import { noUse } from './ai/answer.ts'
+import { isUnreached, noUse } from './ai/answer.ts'
 import { askFor } from './ai/ask.ts'
 import { modelFor } from './ai/connections.ts'
 import { decide } from './ai/decide.ts'
@@ -38,6 +38,7 @@ export interface Summary {
   articles: number
   startsAt: number
   endsAt: number
+  /** When it was written, or later for one that a backup brought back after it was deleted, see sync.ts. */
   createdAt: number
 }
 
@@ -94,7 +95,7 @@ export async function teaseSummary(context: Context): Promise<Teaser | null> {
     context.db,
     `SELECT id, kind, topic, title, substr(content, 1, 2000) AS content, articles, starts_at AS startsAt, ends_at AS endsAt,
       created_at AS createdAt FROM summaries y WHERE user_id = ? AND deleted = 0 AND kind <> 'visit' AND model IS NOT NULL
-      ${context.isForOthers ? `AND ${mayTell('y', 'y.user_id')}` : ''} ORDER BY created_at - (kind = 'topic') * ${day / 2} DESC LIMIT 1`,
+      ${context.isForOthers ? `AND ${mayTell('y', 'y.user_id')}` : ''} ORDER BY ends_at - (kind = 'topic') * ${day / 2} DESC, created_at DESC LIMIT 1`,
     [context.userId],
   )
   if (!row) return null
@@ -366,11 +367,22 @@ interface DigestState {
 }
 
 /**
+ * Whether the AI is not to blame: someone may only be offline for a while, or Android ended the connection when the app
+ * was left. An AI that is silent for minutes otherwise (504) is too slow, and would be the next time too. One that breaks
+ * off has written half an answer, which costs as much each time.
+ */
+async function isCutOff({ host }: Context, error: unknown, begin: number): Promise<boolean> {
+  if (isUnreached(error)) return true
+  const mayBeLeft = error instanceof UserError && [503, 504].includes(error.status)
+  return mayBeLeft && Boolean(await host.wasAway?.(begin))
+}
+
+/**
  * Writes the summaries that are due today and tells whether there are any. After a day offline, today's is still made once.
  * When the AI fails three times, the summary is put together without it, because a plain one is better than none.
  */
 export async function writeDueSummaries(context: Context): Promise<boolean> {
-  const { db, userId, now, host } = context
+  const { db, userId, now } = context
   const begin = now()
   const { digests, timeZone } = await readSettings(db, userId)
   const { date, time, weekday } = localTime(now(), timeZone)
@@ -419,11 +431,9 @@ export async function writeDueSummaries(context: Context): Promise<boolean> {
     }
   } catch (error) {
     const { failures, since = now() } = state
-    const status = error instanceof UserError ? error.status : 500
-    // Someone may only be offline for a while, or Android ended the connection when the app was left. An AI that is
-    // silent for minutes otherwise (504) is too slow, and would be the next time too.
-    const isCutOff = status === 503 || (status === 504 && (await host.wasAway?.(begin)))
-    const isPatient = isCutOff && now() - since < 3 * 3600_000
+    // The next day has a summary of its own.
+    const mayWait = time < '23:30' && now() - since < 3 * 3600_000
+    const isPatient = mayWait && (await isCutOff(context, error, begin))
     await keep({ ...state, since, failures: isPatient ? failures : failures + 1 })
     throw error
   }

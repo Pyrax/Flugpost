@@ -11,7 +11,7 @@ import { choices, useSettings } from '@flugpost/app/settings'
 import { toast } from '@flugpost/app/toast'
 import type { Settings } from '@flugpost/core'
 import { useEffect, useState } from 'react'
-import { askToNotify } from '../../app/notify.ts'
+import { askToNotify, mayNotify, useNoticeState } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
 import { pathOf } from '../../app/router.ts'
 import { isIphone } from '../../app/shell.ts'
@@ -132,22 +132,9 @@ export function Notifications() {
 
 /** Without the permission of the browser or the phone, nothing would ever show up. */
 export function Permission() {
-  const [state, setState] = useState(platform().noticeState())
+  const state = useNoticeState()
   const { kind, openNoticeSettings } = platform()
   const isPhone = kind === 'phone'
-  useEffect(() => {
-    const look = () =>
-      void platform()
-        .renewNoticeState?.()
-        .then(() => setState(platform().noticeState()))
-    look()
-    document.addEventListener('visibilitychange', look)
-    return () => document.removeEventListener('visibilitychange', look)
-  }, [])
-  const ask = async () => {
-    await askToNotify()
-    setState(platform().noticeState())
-  }
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pb-3 text-[0.9375rem]">
       {state === 'yes' ? (
@@ -177,7 +164,7 @@ export function Permission() {
             )}
           </span>
           {state === 'ask' && (
-            <Button small onClick={() => void ask()}>
+            <Button small onClick={() => void askToNotify()}>
               {t('Allow')}
             </Button>
           )}
@@ -322,7 +309,7 @@ function Push({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }
     try {
       const worker = await navigator.serviceWorker.ready
       if (next) {
-        if (!(await platform().mayNotify()))
+        if (!(await mayNotify()))
           throw new Error(t('The browser blocks notifications for this page.'))
         const { key } = (await (await fetch('./api/push-key')).json()) as { key: string }
         const subscription = await worker.pushManager.subscribe({

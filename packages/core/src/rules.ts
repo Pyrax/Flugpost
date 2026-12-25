@@ -62,7 +62,7 @@ export function isUsable(term: string): boolean {
 /** A word in the singular also finds its plural, and the other way round. The first ending that fits counts. */
 const forms: [ending: RegExp, forms: string][] = [
   [/([^aeiou])y$/i, '$1(?:y|ies)'],
-  [/ies$/i, '(?:ies|ie|y)'],
+  [/(\p{L})ies$/iu, '$1(?:ies|ie|y)'],
   [/(\p{L}{3}[^su])s$/iu, '$1s?'],
   [/([sxz]|[cs]h)$/i, '$1(?:es)?'],
   // The plural of many German words.

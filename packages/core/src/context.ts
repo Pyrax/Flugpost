@@ -126,7 +126,10 @@ export type EngineEvent =
       /** Which articles were marked how. Open lists take it over and stay as they are otherwise. */
       marks?: { ids: string[]; read?: boolean; bookmarked?: boolean }
     }
-  /** The next words of an answer. One without words says that the answer begins. */
+  /**
+   * The next words of an answer. One without words says that the answer begins, and one without a message that the
+   * question is stored.
+   */
   | { type: 'chat'; chatId: string; messageId: string; text: string; userId: string }
   /**
    * The paragraphs of a translation that are finished so far, all of them each time. A new title stands above them, so

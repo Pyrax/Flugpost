@@ -3,7 +3,7 @@ import { command } from '../context.ts'
 import { readSpec } from '../rules.ts'
 import { isoDay } from '../saving.ts'
 import { readSettings } from '../settings.ts'
-import { hereAt, rememberKnown, sameTextAt } from '../versions.ts'
+import { hereAt, readsEdit, rememberKnown, sameTextAt } from '../versions.ts'
 import { assertKnown } from './articles.ts'
 
 const day = 86_400_000
@@ -172,12 +172,16 @@ const track = command({
   async run(context, { id, seconds, textAt }) {
     await assertKnown(context, id)
     const { db, userId, now } = context
+    // The time of the mark stays. It tells when someone last chose read or unread, and another device may be later. Only
+    // a mark that nobody made, such as that of an old article, gets one, and one of an article that was edited since.
+    // Else the other devices would not hear of it, or a day later.
     await db.run(
       `INSERT INTO marks (user_id, article_id, opened_at, seconds, updated_at, text_at)
         SELECT ?, a.id, ?, ?, ?, ifnull(?, ${hereAt('a', 'm')})
         FROM articles a LEFT JOIN marks m ON m.user_id = ? AND m.article_id = a.id WHERE a.id = ?
         ON CONFLICT (user_id, article_id) DO UPDATE SET opened_at = coalesce(marks.opened_at, excluded.opened_at),
-        seconds = marks.seconds + excluded.seconds, ${rememberKnown}, updated_at = excluded.updated_at,
+        seconds = marks.seconds + excluded.seconds, ${rememberKnown},
+        updated_at = iif(marks.updated_at = 0 OR ${readsEdit}, excluded.updated_at, marks.updated_at),
         text_at = max(excluded.text_at, ifnull(${sameTextAt}, 0))`,
       [userId, now(), Math.round(seconds), now(), textAt ?? null, userId, id],
     )

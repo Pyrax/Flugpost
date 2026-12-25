@@ -3,7 +3,7 @@ import { excerpt as shorten } from './content/text.ts'
 import type { Context } from './context.ts'
 import type { Statement } from './db.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
-import { noticeStatement } from './notices.ts'
+import { isNews, noticeStatement } from './notices.ts'
 import { newsFromServer } from './phone-push.ts'
 import { isQuiet } from './quiet.ts'
 import { readSettings, readValue, type Settings, writeValue } from './settings.ts'
@@ -56,7 +56,7 @@ const freshOf = (
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
       LEFT JOIN folders d ON d.user_id = s.user_id AND d.id = s.folder_id AND d.deleted = 0
       WHERE a.fetched_at > ? AND a.fetched_at <= ? AND iif(${isNoMail('a.feed_id')}, a.fetched_at > ? AND ${web.sql}, ${isNew})
-      AND a.fetched_at > s.added_at + 60000 AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0
+      AND ${isNews} AND ifnull(m.read, 0) = 0 AND ifnull(m.muted, 0) = 0
       AND coalesce(json_extract(s.options, '$.notify'), json_extract(d.options, '$.notify'), 1) = 1 ORDER BY a.published_at DESC LIMIT 3`,
     [
       userId,
@@ -145,7 +145,7 @@ export async function announceNews(context: Context): Promise<void> {
   const server = await newsFromServer(context)
   const sent = await readValue<number | null>(db, userId, 'news-sent')
   // They were off until now. What came in the meantime is not told afterwards.
-  if (sent === null) {
+  if (!sent) {
     const [top] = await db.all<{ n: number }>('SELECT ifnull(max(n), 0) AS n FROM articles')
     await db.batch([
       writeValue(userId, 'news-sent', now, now),
@@ -158,7 +158,7 @@ export async function announceNews(context: Context): Promise<void> {
   }
   const pause = notifications.everyMinutes * minute
   // A later time is from a clock that was ahead for a while.
-  const last = !sent || sent > now + pause ? now - pause : sent
+  const last = sent > now + pause ? now - pause : sent
   const told = await toldSoFar(context, { last, now }, server)
   if (now - last < pause || isQuiet(notifications, timeZone, now)) return
   const seen = await readValue<number>(db, userId, 'device:news-seen')

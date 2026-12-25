@@ -306,18 +306,27 @@ export function patchArticles(ids: string[], patch: Partial<ArticleRow>): void {
   change<Output<'articles.get'>>(['articles.get'], apply)
 }
 
-/** An article that some list or page has loaded already. */
-export const knownArticle = (id: string): ArticleRow | undefined =>
-  queries.getQueryData<ArticleRow>(['articles.get', { id }]) ??
-  queries.getQueryData<ArticleRow[]>(['articles.top', {}])?.find((row) => row.id === id) ??
-  queries
-    .getQueriesData<Output<'articles.sections'>>({ queryKey: ['articles.sections'] })
-    .flatMap(([, sections]) => sections?.flatMap(({ articles }) => articles) ?? [])
-    .find((row) => row.id === id) ??
-  queries
-    .getQueriesData<InfiniteData<ListPage>>({ queryKey: ['articles.list'] })
-    .flatMap(([, data]) => data?.pages.flatMap(({ articles }) => articles) ?? [])
-    .find((row) => row.id === id)
+/** An article that some list or page has loaded already, as whoever asked last got it. The others may be older. */
+export function knownArticle(id: string): ArticleRow | undefined {
+  const copies = <Data>(queryKey: QueryKey, rowsOf: (data: Data) => ArticleRow[]) =>
+    queries
+      .getQueryCache()
+      .findAll({ queryKey })
+      .flatMap(({ state: { data, dataUpdatedAt: at } }) => {
+        const row = (data ? rowsOf(data as Data) : []).find((row) => row.id === id)
+        return row ? [{ row, at }] : []
+      })
+  return [
+    ...copies<ArticleRow>(['articles.get', { id }], (article) => [article]),
+    ...copies<ArticleRow[]>(['articles.top'], (top) => top),
+    ...copies<Output<'articles.sections'>>(['articles.sections'], (sections) =>
+      sections.flatMap(({ articles }) => articles),
+    ),
+    ...copies<InfiniteData<ListPage>>(['articles.list'], ({ pages }) =>
+      pages.flatMap(({ articles }) => articles),
+    ),
+  ].sort((a, b) => b.at - a.at)[0]?.row
+}
 
 /** Marks on their way to the engine. What it says about their articles may be older than the screen. */
 const marking = new Set<Input<'articles.mark'>>()
@@ -341,14 +350,14 @@ export function useMarks() {
     const answer = await run('articles.mark', input)
     marking.delete(input)
     if (answer !== false) marked = [...marked.slice(-9), { input, at: Date.now() }]
-    return answer !== false
+    return answer
   }
   const read = async (ids: string[], read = true) => {
     patchArticles(ids, { read })
     // One request takes 500 articles. A whole month of news can be more.
     for (let at = 0; at < ids.length; at += 500) {
       const part = ids.slice(at, at + 500)
-      if (await save({ ids: part, read })) continue
+      if ((await save({ ids: part, read })) !== false) continue
       patchArticles(ids.slice(at), { read: !read })
       return
     }
@@ -367,11 +376,12 @@ export function useMarks() {
     async bookmark(id: string, bookmarked: boolean) {
       patchArticles([id], { bookmarked })
       play(bookmarked ? 'save' : 'done')
-      if (!(await save({ ids: [id], bookmarked })))
-        return patchArticles([id], { bookmarked: !bookmarked })
+      const done = await save({ ids: [id], bookmarked })
+      if (done === false) return patchArticles([id], { bookmarked: !bookmarked })
       const undo = () => {
         patchArticles([id], { bookmarked: !bookmarked })
-        void save({ ids: [id], bookmarked: !bookmarked })
+        // The bookmarks stand in the order in which they were saved, and this one goes back to where it was.
+        void save({ ids: [id], bookmarked: !bookmarked, bookmarkedAt: done?.bookmarkedAt })
       }
       if (bookmarked) rememberUndo(undo)
       else toast(t('Bookmark removed'), { undo })

@@ -161,7 +161,7 @@ export const useOpmlFiles = () =>
 let lastFilter = ''
 
 function YourFeeds({ isNew }: { isNew: boolean }) {
-  const { data, error } = useData('feeds.list')
+  const { data, error, refetch } = useData('feeds.list')
   const opml = useOpmlFiles()
   const packages = usePackageFile()
   const [filter, setFilter] = useState(() => (cameBack() ? lastFilter : ''))
@@ -171,7 +171,7 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
   const bringBack = useBringBack()
   // Emails have no address that could be a new one.
   const look = (feed: Feed) => (feed.mail ? void bringBack(feed) : setLooking(feed))
-  if (error) return <Problem error={error} />
+  if (error) return <Problem error={error} retry={() => void refetch()} />
   if (!data) return <Loading />
 
   const words = filter.trim().toLowerCase()

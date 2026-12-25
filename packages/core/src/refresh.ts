@@ -78,12 +78,12 @@ interface Desk {
 const desks = new WeakMap<Db, Desk>()
 
 async function atDesk<T>(system: System, work: (desk: Desk) => Promise<T>): Promise<T> {
-  const { db, host } = system
+  const { db, host, now } = system
   const desk = desks.get(db) ?? {
     visits: new Map(),
     turns: { read: Promise.resolve(), store: Promise.resolve() },
     round: {},
-    post: openPost(host),
+    post: openPost(host, now),
     later: [],
     asked: 0,
     resting: new Map(),
@@ -265,23 +265,24 @@ function inTurn<T>({ turns }: Desk, part: keyof Desk['turns'], work: () => Promi
 /** Visits a feed and stores what is new. Never throws: a failure is saved with the feed and shown to the reader. */
 async function visitNow(system: System, desk: Desk, feed: FeedRow): Promise<number> {
   const website = originOf(feed)
-  // An iPhone may stand still for hours in the middle of a round, and by then the rest is over.
-  const restOf = () => {
-    const until = desk.resting.get(website) ?? 0
-    return until > system.now() ? until : 0
-  }
-  if (restOf()) return 0
+  if (restOf(system, desk, website)) return 0
   const added = await visitWebsite(system, desk, feed, website)
   // The website may have asked for a rest while this visit was on its way.
-  const until = restOf()
+  const until = restOf(system, desk, website)
   if (until) await letRest(system.db, desk, website, until)
   return added
 }
 
+/** Until when a website has to be left alone. That may be long over when an iPhone stood still in the middle of a round. */
+function restOf({ now }: System, { resting }: Desk, website: string): number {
+  const until = resting.get(website) ?? 0
+  return until > now() ? until : 0
+}
+
 interface Attempt {
+  /** When it was asked the last time. */
+  begin: number
   isThere: boolean
-  /** Whether it was asked once more. */
-  isSecond: boolean
   /** How long the website wants to be left alone. */
   rest: number
 }
@@ -293,12 +294,11 @@ async function visitWebsite(
   website: string,
 ): Promise<number> {
   const { host, now } = system
-  const begin = now()
-  const answer: Attempt = { isThere: false, isSecond: false, rest: 0 }
+  const answer: Attempt = { begin: now(), isThere: false, rest: 0 }
   try {
     if (isMail(feed.id)) return await takeMail(system, desk, feed.id)
     return await askWebsite(system, desk, feed, website, answer).catch((error) => {
-      if (feed.fetch_url === feed.url || desk.resting.has(website)) throw error
+      if (feed.fetch_url === feed.url || restOf(system, desk, website)) throw error
       // The address it moved to may be gone, while its own works again.
       const own = { ...feed, fetch_url: feed.url, etag: null, last_modified: null, print: null }
       return askWebsite(system, desk, own, originOf(own), answer).catch(() => {
@@ -308,7 +308,7 @@ async function visitWebsite(
   } catch (error) {
     const isSilent = feed.mail ? error instanceof NoServer : !answer.isThere && !isAtHome(feed.url)
     // Nothing is noted, so the feed is still due, and the next round asks again.
-    if (isSilent && !answer.isSecond && (await host.wasAway?.(begin))) return 0
+    if (isSilent && (await host.wasAway?.(answer.begin))) return 0
     await noteFailure(system, desk, feed, error, isSilent ? undefined : answer.rest)
     return 0
   }
@@ -332,7 +332,7 @@ async function askWebsite(
   const askAgain = (error: unknown) => {
     // No website gets this long to answer. The iPhone stood still in between.
     if (now() - begin < 5 * minute) throw error
-    answer.isSecond = true
+    answer.begin = now()
     return ask()
   }
   const response = found ?? (await ask().catch(askAgain))
@@ -403,7 +403,8 @@ async function noteFailure(
 
 /**
  * `rest` is how long the website wants to be left alone. The visit does not count, so that the next one is still the
- * first where none worked yet. When a hub told something in the meantime, the website is probably back.
+ * first where none worked yet. When a hub told something in the meantime, the website is probably back. After a good
+ * visit since then, the failure is no longer worth anything.
  */
 function failureStatement(feed: FeedRow, time: number, rest: number, longest = day): Statement {
   const failures = feed.failures + 1
@@ -411,8 +412,8 @@ function failureStatement(feed: FeedRow, time: number, rest: number, longest = d
   const until = time + Math.max(rest, 15 * minute)
   return {
     sql: `UPDATE feeds SET failures = ?, next_fetch_at = iif(told_at IS NOT ?, ?, ?), rest_until = ?
-      WHERE id = ?`,
-    params: [failures, feed.told_at, until, time + wait, until, feed.id],
+      WHERE id = ? AND fetched_at IS ?`,
+    params: [failures, feed.told_at, until, time + wait, until, feed.id, feed.fetched_at],
   }
 }
 
@@ -565,11 +566,12 @@ function visitStatement(
   })
   return {
     // What the hub tells during the visit may be too new for it.
-    sql: `UPDATE feeds SET failures = 0, error = NULL, rest_until = NULL, fetched_at = ?, next_fetch_at = iif(told_at IS NOT ?, ?, ?),
+    sql: `UPDATE feeds SET failures = 0, error = NULL, rest_until = NULL, first_at = iif(fetched_at IS NULL, ?, first_at), fetched_at = ?, next_fetch_at = iif(told_at IS NOT ?, ?, ?),
       found_at = ?, etag = ?, last_modified = ?, print = ?, listed = ?, ttl = ?,
       last_article_at = ?, fetch_url = ?, title = ?, site_url = ?, description = coalesce(?, description),
       icon_url = coalesce(icon_url, ?), lang = coalesce(?, lang) WHERE id = ?`,
     params: [
+      time,
       time,
       feed.told_at,
       time + minute,

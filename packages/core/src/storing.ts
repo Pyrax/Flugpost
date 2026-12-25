@@ -113,15 +113,22 @@ export async function storeArticles(
   const compared = host.visitsAtOnce ? 1000 : 2000
   const items = await toItems(db, feed, fresh, now, round, compared)
   const news = fresh.map((article, index) => ({ ...article, ...(items[index] as StoryItem) }))
+  const past = await pastOf(db, feed, fresh, now)
   const statements = [
     ...news.flatMap((article) => insertion(article, lang, now)),
+    // Nobody read them, so this mark has no time, as the ones of a first visit.
+    ...[...past].map(([userId, ids]) => ({
+      sql: `INSERT INTO marks (user_id, article_id, read, updated_at) SELECT ?, value, 1, 0 FROM json_each(?) WHERE true
+        ON CONFLICT DO NOTHING`,
+      params: [userId, JSON.stringify([...ids])],
+    })),
     ...versions,
     ...changed.flatMap((change) => correction(change, feed.id, now)),
     ...redated.map((id) => ({
       sql: 'UPDATE articles SET full_outdated = 2 WHERE id = ? AND full_outdated = 0',
       params: [id],
     })),
-    ...(await ruleStatements(db, feed, rules, news, now)),
+    ...(await ruleStatements(db, feed, rules, news, now, past)),
     ...rest,
   ]
   const store = async () => {
@@ -140,6 +147,29 @@ export async function storeArticles(
   // Alerts are counted in the database. The stories are in the round already, and writing takes a phone long.
   if (rules.some(({ kind }) => kind === 'alert')) await stored
   return { stored }
+}
+
+/**
+ * What came before the last visit and is older than someone keeps articles is no news for them. It was removed here, and
+ * comes back because they keep articles for longer from now on, or because the website gave it another id.
+ */
+async function pastOf(db: Db, feed: Target, fresh: Incoming[], now: number) {
+  const last = isMail(feed.id) ? 0 : (feed.fetched_at ?? 0)
+  const old = fresh.filter(({ publishedAt }) => publishedAt < Math.min(last, now - 7 * day))
+  const readers = old.length
+    ? await db.all<{ userId: string; days: number }>(
+        `SELECT s.user_id AS userId, ifnull(x.value, 90) + 0 AS days FROM subscriptions s
+          LEFT JOIN settings x ON x.user_id = s.user_id AND x.key = 'keepDays' WHERE s.feed_id = ? AND s.deleted = 0`,
+        [feed.id],
+      )
+    : []
+  return new Map(
+    readers.map(({ userId, days }) => {
+      const since = now - Math.min(90, days || 90) * day
+      const ids = old.filter(({ publishedAt }) => publishedAt < since).map(({ id }) => id)
+      return [userId, new Set(ids)] as const
+    }),
+  )
 }
 
 /** Papers that arXiv had revised before they first came here were once stored under the number of that revision. */
@@ -496,7 +526,7 @@ async function adoptCopies(db: Db, feed: Target): Promise<string[]> {
       {
         sql: `UPDATE marks SET bookmarked_at = coalesce(marks.bookmarked_at, c.bookmarked_at), note = coalesce(marks.note, c.note),
           saved_at = coalesce(marks.saved_at, c.saved_at), opened_at = coalesce(marks.opened_at, c.opened_at),
-          read = max(marks.read, c.read), seconds = max(marks.seconds, c.seconds), updated_at = max(marks.updated_at, c.updated_at),
+          read = iif(c.updated_at > marks.updated_at, c.read, marks.read), seconds = max(marks.seconds, c.seconds), updated_at = max(marks.updated_at, c.updated_at),
           bookmark_changed_at = max(marks.bookmark_changed_at, c.bookmark_changed_at),
           note_changed_at = max(marks.note_changed_at, c.note_changed_at), muted = 0
           FROM marks c WHERE c.user_id = marks.user_id AND c.article_id = ? AND marks.article_id = ?`,

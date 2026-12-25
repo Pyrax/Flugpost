@@ -138,7 +138,11 @@ test('shows a text whole when it cannot be taken apart, and keeps the numbers of
 3. Wait five minutes`
   const items = compareTexts(fromMarkdown(list), fromMarkdown(list.replace('five', 'six')))
   expect(items.map(({ differs }) => differs)).toEqual(['not', 'not', 'words'])
-  expect(items.map(({ after }) => (after[0] as { start?: number }).start)).toEqual([1, 2, 3])
+  const starts = (parts: typeof items) =>
+    parts.map(({ after }) => (after[0] as { start?: number }).start)
+  expect(starts(items)).toEqual([1, 2, 3])
+  const down = parseContent('<ol reversed><li>Kyoto</li><li>Nara</li><li>Osaka</li></ol>')
+  expect(starts(compareTexts(down, down))).toEqual([3, 2, 1])
 })
 
 test('marks whole words in items that stand together, and leaves code as it is', () => {

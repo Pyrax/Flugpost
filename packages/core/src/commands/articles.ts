@@ -446,31 +446,38 @@ async function changeOf(
 const isReachable = `(EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = ? AND s.feed_id = a.feed_id)
   OR EXISTS (SELECT 1 FROM marks k WHERE k.user_id = ? AND k.article_id = a.id))`
 
+/** Returns since when it is a bookmark. */
 export async function assertKnown({ db, userId }: Pick<Context, 'db' | 'userId'>, id = '') {
-  if (
-    !(await first(db, `SELECT 1 FROM articles a WHERE a.id = ? AND ${isReachable}`, [
-      id,
-      userId,
-      userId,
-    ]))
+  const known = await first<{ bookmarkedAt: number | null }>(
+    db,
+    `SELECT (SELECT bookmarked_at FROM marks WHERE user_id = ? AND article_id = a.id) AS bookmarkedAt
+      FROM articles a WHERE a.id = ? AND ${isReachable}`,
+    [userId, id, userId, userId],
   )
-    throw new UserError('This article is no longer available.', 404)
+  if (!known) throw new UserError('This article is no longer available.', 404)
+  return known
 }
 
 const mark = command({
-  summary: 'Mark articles as read or unread, or add and remove bookmarks',
+  summary:
+    'Mark articles as read or unread, or add and remove bookmarks. Removing a single one returns since when it was there, so that it can be undone.',
   effect: 'write',
   input: z
     .object({
       ids: z.array(z.string()).min(1).max(500),
       read: z.boolean().optional(),
       bookmarked: z.boolean().optional(),
+      bookmarkedAt: z
+        .number()
+        .int()
+        .optional()
+        .describe('Since when, in milliseconds, for a bookmark that comes back to its old place'),
     })
     .refine(
       ({ read, bookmarked }) => read !== undefined || bookmarked !== undefined,
       'Set read or bookmarked.',
     ),
-  async run({ db, userId, now, emit }, { ids, read, bookmarked }) {
+  async run({ db, userId, now, emit }, { ids, read, bookmarked, bookmarkedAt }) {
     const time = now()
     const isRead = read !== undefined
     const isKept = bookmarked !== undefined
@@ -491,7 +498,7 @@ const mark = command({
           : ['saved_at = CASE WHEN note IS NULL THEN NULL ELSE saved_at END']),
       )
     const saved = bookmarked ? time : null
-    if (ids.length === 1) await assertKnown({ db, userId }, ids[0])
+    const before = ids.length === 1 ? await assertKnown({ db, userId }, ids[0]) : undefined
     await db.batch(
       ids.map((id) => ({
         sql: `INSERT INTO marks (user_id, article_id, read, bookmarked_at, saved_at, updated_at, bookmark_changed_at)
@@ -500,7 +507,7 @@ const mark = command({
         params: [
           userId,
           Number(read ?? false),
-          saved,
+          saved && Math.min(bookmarkedAt ?? time, time),
           saved,
           isRead ? time : 0,
           isKept ? time : 0,
@@ -512,6 +519,7 @@ const mark = command({
     )
     const marks = { ids, ...(isRead && { read }), ...(isKept && { bookmarked }) }
     emit({ type: 'changed', topics: ['articles'], userId, marks })
+    if (bookmarked === false && before) return { bookmarkedAt: before.bookmarkedAt ?? undefined }
   },
 })
 

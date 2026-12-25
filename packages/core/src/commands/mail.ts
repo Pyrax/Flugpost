@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { pasted } from '../address.ts'
 import { asideChanges } from '../aside.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { chunk, type Db, runAll } from '../db.ts'
@@ -55,7 +56,7 @@ const connect = command({
       .trim()
       .max(200)
       .regex(/^[^@\s]+@[^@\s]+$/, wholeAddress),
-    password: z.string().min(1, 'Enter the password.').max(500),
+    password: z.string().max(500).transform(pasted).pipe(z.string().min(1, 'Enter the password.')),
     server: z
       .string()
       .trim()

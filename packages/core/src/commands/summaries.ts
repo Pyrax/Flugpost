@@ -4,7 +4,14 @@ import { hasBudget } from '../ai/usage.ts'
 import { command, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { newId } from '../id.ts'
-import { readSettings, readValue } from '../settings.ts'
+import {
+  readSettings,
+  readTrouble,
+  readValue,
+  saveValue,
+  troubleKey,
+  troubleOf,
+} from '../settings.ts'
 import {
   getSummary,
   listSummaries,
@@ -120,9 +127,15 @@ const visit = command({
     // Two open windows ask at the same time. They share one answer.
     const work =
       running.get(key) ??
-      makeSummary(context, { kind: 'visit', from: since, to: now() }, id).finally(() =>
-        running.delete(key),
-      )
+      makeSummary(context, { kind: 'visit', from: since, to: now() }, id)
+        .catch(async (error) => {
+          // Home goes without one then, so the settings say why. The other summaries rest no longer and no shorter.
+          const trouble = await readTrouble(db, userId, 'summaries')
+          const next = troubleOf(error, trouble?.until ?? now())
+          await saveValue(context, troubleKey('summaries'), next)
+          throw error
+        })
+        .finally(() => running.delete(key))
     running.set(key, work)
     return (await work) ?? null
   },

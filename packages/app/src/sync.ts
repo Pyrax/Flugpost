@@ -179,10 +179,10 @@ export function useCloud(kind: CloudKind, onDone: () => void) {
   const [busy, setBusy] = useState(false)
   const sync = async () => {
     setBusy(true)
-    await run('sync.now', {})
+    const isSynced = await run('sync.now', {})
     setBusy(false)
     // The feeds are here now, but not yet their articles.
-    void visit()
+    if (isSynced) void visit()
     onDone()
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: one sign-in for each time this opens

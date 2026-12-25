@@ -10,6 +10,7 @@ import {
   toText,
   withLinks,
 } from '../content/text.ts'
+import { playersOnlyIn } from '../content/whole.ts'
 import { hashId } from '../id.ts'
 import type { HubLinks } from './hub.ts'
 
@@ -238,6 +239,8 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
   const title = titleToLine(item.title ?? '') || excerpt(text, 90) || (url ? hostOf(url) : guid)
   const width = Number(item.image?.width)
   const photo = isIcon(item.image?.url, width) ? undefined : safeUrl(item.image?.url, base)
+  // The text of many podcasts has the player already.
+  const hasPlayer = playersOnlyIn(parseContent(item.player ?? '', url ?? base), nodes).length === 0
   return {
     guid,
     url,
@@ -245,7 +248,7 @@ export function normalize(item: RawItem, base: string, now: number): ParsedArtic
     title: title.toWellFormed(),
     // Some feeds send only a link that says "Comments".
     excerpt: isOnlyLink(nodes) ? '' : excerpt(teaser).toWellFormed(),
-    content: `${item.player ?? ''}${body}`.toWellFormed(),
+    content: (hasPlayer ? body : `${item.player}${body}`).toWellFormed(),
     text: text.toWellFormed(),
     author: toLine(item.author ?? '') || undefined,
     imageUrl: photo ?? firstImage(nodes),
@@ -312,20 +315,49 @@ const unwrapped = (url?: string) =>
     ? new URL(url).searchParams.get('url') || url
     : url
 
+/**
+ * A post on Mastodon has no title, and names its pictures, videos and sounds only beside the text. In other feeds, the
+ * same place has one picture in several sizes.
+ */
+function filesOfPost(item: Loose) {
+  const files: Loose[] = item.title
+    ? []
+    : (item.media?.contents ?? []).filter(({ url }: Loose) => url)
+  const pictures = files.filter(
+    ({ medium, type }) => medium === 'image' || /^image/.test(type ?? ''),
+  )
+  const tags = pictures.map(
+    ({ url, description }) =>
+      `<p><img src="${escapeHtml(url)}" alt="${escapeHtml(description?.value ?? '')}"></p>`,
+  )
+  return {
+    player: player(files),
+    first: pictures[0],
+    // A single one stands above the text anyway.
+    pictures: tags.length > 1 && !/<img/i.test(item.description ?? '') ? tags.join('') : '',
+    about: files.find(({ description }) => description?.value)?.description.value,
+  }
+}
+
 /** Some episodes of a podcast describe themselves only for iTunes. `cover` is that of the whole podcast. */
 function fromRss(item: Loose, cover?: string): RawItem {
   const { itunes } = item
+  const post = filesOfPost(item)
+  const summary = item.description ?? itunes?.summary
   // Few feeds say that their ids are no addresses.
   const isAddress = item.guid?.isPermaLink !== false && /^(https?:\/)?\//i.test(item.guid?.value)
   return {
     guid: item.guid?.value ?? item.rdf?.about,
     url: unwrapped(item.link) ?? (isAddress ? item.guid.value : undefined),
-    title: item.title ?? item.dc?.titles?.[0],
-    summary: item.description ?? itunes?.summary,
-    content: item.content?.encoded,
-    player: player(item.enclosures),
+    title: item.title ?? item.dc?.titles?.[0] ?? (summary ? undefined : post.about),
+    summary,
+    content: post.pictures
+      ? `${item.content?.encoded ?? summary ?? ''}${post.pictures}`
+      : item.content?.encoded,
+    player: player(item.enclosures) || post.player,
     author: item.authors?.[0]?.name ?? item.dc?.creators?.[0] ?? itunes?.author,
     image:
+      post.first ??
       pictureOf(item.media, item.enclosures) ??
       (itunes?.image === cover ? undefined : { url: itunes?.image }),
     tags: item.categories?.map((category: Loose) => category.name),

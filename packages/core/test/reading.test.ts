@@ -412,6 +412,38 @@ test('reads a file that did not change only when something else did', async () =
   expect(all).not.toContain('Spoiled')
 })
 
+test('old articles that come back are neither unread nor news', async () => {
+  const file = (mark: string) =>
+    rss(
+      'Alpha',
+      Array.from({ length: 200 }, (_, index) => ({
+        title: `Story ${index}`,
+        age: index * 24 + 1,
+      })),
+    ).replaceAll('</guid>', `${mark}</guid>`)
+  const { client, engine, pass, pages } = await setup({ [alpha]: file('') })
+  await client.call('feeds.add', { url: alpha })
+  await client.call('rules.save', { kind: 'alert', name: 'All', spec: { terms: ['Story'] } })
+  await client.call('articles.markAllRead', {})
+  const unread = async () => (await client.call('feeds.list', {})).unread
+  await engine.prune()
+  pass(24 * 60)
+
+  await client.call('settings.update', { keepDays: 0 })
+  await engine.tick()
+  expect((await client.call('articles.list', { limit: 200 })).articles).toHaveLength(200)
+  expect(await unread()).toBe(0)
+  expect(await client.call('notices.list', {})).toEqual([])
+
+  // Other ids for everything, and a stay of two weeks. Then only what is still kept can be told apart from news.
+  await client.call('settings.update', { keepDays: 14 })
+  await engine.prune()
+  pages[alpha] = file('#2').replaceAll('site.example/', 'site.example/new/')
+  pass(24 * 60)
+  await engine.tick()
+  expect(await unread()).toBeLessThan(16)
+})
+
 test('knows an article again when its website gives it a new id', async () => {
   const file = (host: string, mark: string) =>
     rss('Alpha', [{ title: 'One' }, { title: 'Two', age: 2 }])
@@ -615,6 +647,40 @@ test('does not tell afterwards what came while notifications were off', async ()
   expect(news.map(({ title }) => title)).toEqual(['2 new articles', '1 new article'])
 })
 
+test('tells neither what was there before notifications were on nor what a feed had at the first visit', async () => {
+  let isAway = true
+  const web = {
+    [alpha]: rss('Alpha', [{ title: 'One' }]),
+    [beta]: rss('Beta', [{ title: 'Past' }]),
+  }
+  const { client, engine, pass } = await setup(web, {}, (url) =>
+    isAway && url === beta ? Promise.reject(new TypeError('fetch failed')) : undefined,
+  )
+  await client.call('feeds.add', { url: alpha })
+  await client.call('feeds.import', {
+    opml: `<opml><body><outline xmlUrl="${beta}"/></body></opml>`,
+  })
+  const publish = async (items: string[]) => {
+    web[alpha] = rss(
+      'Alpha',
+      items.map((title) => ({ title })),
+    )
+    pass(60)
+    await engine.tick()
+  }
+  await publish(['One', 'Two'])
+  await client.call('settings.update', { notifications: { enabled: true, everyMinutes: 60 } })
+  isAway = false
+  await publish(['One', 'Two'])
+  await publish(['One', 'Two'])
+  expect(await client.call('notices.list', {})).toEqual([])
+  web[beta] = rss('Beta', [{ title: 'Past' }, { title: 'News' }])
+  pass(24 * 60)
+  await engine.tick()
+  const [notice, ...others] = await client.call('notices.list', {})
+  expect([notice?.body, others]).toEqual(['News (Beta)', []])
+})
+
 test('tells what is new on Home without going through all articles', async () => {
   const db = openNodeDb(':memory:')
   const { client } = await setup({}, {}, undefined, db)
@@ -731,6 +797,9 @@ test('a mute rule finds each way to write its words in articles that are already
     'Climate Change report',
     'The climate will change',
     'Notes _of_ a 100% day',
+    'IES Madrid abre',
+    '最新iPhoneを発表',
+    'アップルのAI戦略',
   ]
   const { client } = await setup({
     [alpha]: rss(
@@ -752,6 +821,9 @@ test('a mute rule finds each way to write its words in articles that are already
   expect(await find('c++')).toEqual(['Learn C++ now'])
   expect(await find('climate change')).toEqual(['Climate Change report'])
   expect(await find('"quoted"', '100% day')).toEqual(['Notes _of_ a 100% day'])
+  expect(await find('IES')).toEqual(['IES Madrid abre'])
+  expect(await find('iPhone', 'AI')).toEqual(['最新iPhoneを発表', 'アップルのAI戦略'])
+  expect(await find('戦略')).toEqual(['アップルのAI戦略'])
 })
 
 test('never hides or removes what someone keeps, and keeps unread articles for a year', async () => {
@@ -887,6 +959,12 @@ test('shows what was bookmarked last at the top, on every page of the list', asy
   const first = await list()
   expect(first.articles.map(({ title }) => title)).toEqual(['Oldest', 'New'])
   expect((await list(first.cursor)).articles.map(({ title }) => title)).toEqual(['Older'])
+
+  // Undoing puts a bookmark back where it was.
+  const id = first.articles[1]?.id ?? ''
+  const removed = await client.call('articles.mark', { ids: [id], bookmarked: false })
+  await client.call('articles.mark', { ids: [id], bookmarked: true, ...removed })
+  expect(await list()).toEqual(first)
 })
 
 test('no two folders have the same name, also after an import', async () => {
@@ -1100,7 +1178,7 @@ test('Home has the newest summary, and knows whether it was read', async () => {
         '**Trains** led the day. [1][2]\n\n## Travel\n- More [3]',
         model,
         start,
-        start,
+        start + hours * hour,
         start + hours * hour,
       ],
     )

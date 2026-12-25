@@ -4,7 +4,10 @@ import { followChanges } from '../src/pace.ts'
 
 beforeEach(() => {
   vi.useFakeTimers()
-  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }))
+  vi.stubGlobal(
+    'document',
+    Object.assign(new EventTarget(), { hidden: false, documentElement: { dataset: {} } }),
+  )
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -82,4 +85,17 @@ test('a hidden window follows every ten minutes, and at once when someone comes 
   expect(reloads.length).toBe(before + 1)
   await wait(1)
   expect(reloads.length).toBe(before + 2)
+})
+
+test('a hidden app on a phone waits until someone comes back', async () => {
+  const { reloads, tell } = setUp()
+  tell({ type: 'changed', topics: ['articles'] })
+  Object.assign(document, { hidden: true, documentElement: { dataset: { shell: 'iphone' } } })
+  await vi.advanceTimersByTimeAsync(20 * 60_000)
+  tell({ type: 'changed', topics: ['settings'], userId: 'local' })
+  await vi.advanceTimersByTimeAsync(20 * 60_000)
+  expect(reloads).toEqual([])
+  Object.assign(document, { hidden: false })
+  document.dispatchEvent(new Event('visibilitychange'))
+  expect(reloads).toEqual([['articles', 'settings']])
 })
