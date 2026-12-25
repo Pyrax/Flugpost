@@ -2,7 +2,7 @@
   "flugpost": 1,
   "id": "trends",
   "name": "Trends",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A page with the words that fill the headlines of your feeds.",
   "author": "Flugpost",
   "commands": ["articles.list", "feeds.list"],

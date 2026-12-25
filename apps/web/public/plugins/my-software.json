@@ -2,7 +2,7 @@
   "flugpost": 1,
   "id": "my-software",
   "name": "My software",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Shows which news are about software you use. Takes a list, an SBOM file, or everything from Dependency-Track.",
   "author": "Flugpost",
   "commands": ["articles.list", "articles.get"],
