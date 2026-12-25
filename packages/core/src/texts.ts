@@ -43,7 +43,7 @@ const readTexts = ({ db, userId }: Context, ids: string[]) =>
   readBookmarks(db, userId, { only: ids.flatMap((id) => [id, copyId(id, userId)]) })
 
 /** In characters. All texts of a person can be more than an app takes at once. */
-const answerSize = 5_000_000
+const answerSize = 2_000_000
 
 /** As many of them as one answer holds, and which are left. What came stays, also when the next answer gets lost. */
 export async function firstTexts(context: Context, ids: string[]) {

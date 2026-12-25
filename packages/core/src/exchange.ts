@@ -113,6 +113,8 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
       isReached = true
       // An older server always answers with everything.
       for (const name of answer.isPart ? namesOf(answer) : known) names.add(name)
+      // Both have all of these by now, also when the next answer gets lost.
+      if (told) told.names = [...names]
       const isLess = more.length < (input.texts?.length ?? Number.POSITIVE_INFINITY)
       if (more.length > 0 && isLess && (await isWanted()))
         await send({ data: about([], answer), texts: more })

@@ -640,41 +640,57 @@ test('a whole text takes the place of a teaser on the server, but not where othe
   expect(await sent()).toEqual([])
 })
 
-test('a new device gets more texts than one answer holds, and none of them twice', async () => {
-  const { server, pass, requests, service } = await withServer()
+test('devices get more texts than one answer holds, and none of them twice', async () => {
+  const { server, laptop, pass, requests, service, meanwhile } = await withServer()
   const { db } = server.engine.system
+  const count = async ({ client }: Device) =>
+    (await client.call('data.export', {})).bookmarks.length
+  /** The bookmarks that went in either direction since the last time. */
+  const texts = () =>
+    requests.splice(0).flatMap(({ data, answer }) => [...data.bookmarks, ...answer.bookmarks])
   const { feeds } = await server.client.call('feeds.list', {})
-  const saved = Array.from({ length: 120 }, (_, index) => `saved-${index}`)
+  const saved = Array.from({ length: 60 }, (_, index) => `saved-${index}`)
   await db.run(
     `INSERT INTO articles (id, feed_id, guid, title, excerpt, content, words, published_at, fetched_at, story_id)
       SELECT value, ?, value, value, '', ?, 9000, ?, ?, value FROM json_each(?)`,
-    [feeds[0]?.id as string, 'harbour '.repeat(12_500), start, start, JSON.stringify(saved)],
+    [feeds[0]?.id as string, 'harbour '.repeat(5000), start, start, JSON.stringify(saved)],
   )
   await db.run(
     "INSERT INTO articles_fts (rowid, title, excerpt, content) SELECT n, title, '', '' FROM articles WHERE id LIKE 'saved-%'",
   )
   await server.client.call('articles.mark', { ids: saved, bookmarked: true })
+  // For a device that was there before, it is news.
+  pass(5)
+  const isLost = () => Promise.reject(new TypeError('fetch failed'))
+  texts()
+  meanwhile.push(isLost, async () => {})
+  expect((await laptop.client.call('sync.now', {})).error).toContain('could not be reached')
+  expect(texts()).toHaveLength(60)
+  // The second answer got lost, and only that one is needed again.
+  await sync(laptop)
+  expect(texts()).toHaveLength(10)
+  expect(await count(laptop)).toBe(60)
+
   let left = 1
   const phone = await setup({ ...pages }, { kind: 'phone' }, (url, options) => {
     if (!url.startsWith('https://news.example/')) return undefined
     return left-- > 0 ? service(url, options) : Promise.reject(new TypeError('fetch failed'))
   })
-  const count = async () => (await phone.client.call('data.export', {})).bookmarks.length
   const token = 'the key of this device'
   const place = { kind: 'server', url: 'https://news.example', token } as const
   // The connection breaks after the first answer. What was in it stays, and so does the place.
   expect((await phone.client.call('sync.connect', place)).error).toContain('could not be reached')
-  expect(await count()).toBe(50)
+  expect(await count(phone)).toBe(50)
   left = Number.POSITIVE_INFINITY
   phone.pass(20)
-  const before = requests.length
+  texts()
   for (let round = 0; round < 3; round++) {
     await sync(phone)
     pass(day)
     phone.pass(day)
   }
-  expect(await count()).toBe(120)
-  expect(requests.slice(before).flatMap(({ answer }) => answer.bookmarks)).toHaveLength(70)
+  expect(await count(phone)).toBe(60)
+  expect(texts()).toHaveLength(10)
 })
 
 test('a server that lost something gets it back within a day', async () => {
