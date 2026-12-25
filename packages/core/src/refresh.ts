@@ -351,8 +351,11 @@ async function askWebsite(
   const { db, http, now } = system
   const begin = now()
   const headers = wantsFeed(feed.fetch_url)
-  if (feed.etag) headers['If-None-Match'] = feed.etag
-  if (feed.last_modified) headers['If-Modified-Since'] = feed.last_modified
+  // An update may read the same file in another way. That is found out now, and not with the next change of the website,
+  // which would then go unnoticed.
+  const isParserNew = !feed.print?.startsWith(readWith)
+  if (feed.etag && !isParserNew) headers['If-None-Match'] = feed.etag
+  if (feed.last_modified && !isParserNew) headers['If-Modified-Since'] = feed.last_modified
   const found = feed.fetched_at ? undefined : takePage(http, feed.fetch_url)
   const ask = () => http(feed.fetch_url, { headers })
   const askAgain = (error: unknown) => {
@@ -387,7 +390,6 @@ async function askWebsite(
   // Links are relative to where the file really is. The mark of a page does not survive a redirect.
   const address = isPage(feed.url) ? response.url.replace(/#.*/, '') + pageMark : response.url
   const parsed = await oneByOne(system, 'read', () => readCalmly(response.text, address, now()))
-  const isParserNew = !feed.print?.startsWith(readWith)
   return take(system, desk, { ...feed, print, isParserNew }, response, parsed)
 }
 
