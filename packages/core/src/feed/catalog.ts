@@ -212,7 +212,7 @@ export const catalog: CatalogFeed[] = [
     ['Smashing Magazine', 'https://www.smashingmagazine.com/feed/', 'Design for the web'],
   ]),
   ...list('Development', 'en', [
-    ['Lobsters', 'https://lobste.rs/rss', 'Links about computing'],
+    ['Lobsters', 'https://lobste.rs/rss', 'Links about computing', 20],
     ['GitHub Blog', 'https://blog.github.com/feed/', 'Product and engineering'],
     ['Cloudflare Blog', 'https://blog.cloudflare.com/rss/', 'Networks and performance'],
     ['CSS-Tricks', 'https://css-tricks.com/feed/', 'Front-end techniques'],
@@ -254,7 +254,7 @@ export const catalog: CatalogFeed[] = [
     ],
   ]),
   ...list('Sport', 'de', [
-    ['kicker', 'https://newsfeed.kicker.de/news/aktuell', 'Fußball und mehr'],
+    ['kicker', 'https://newsfeed.kicker.de/news/aktuell', 'Fußball und mehr', 20],
     ['Sportschau', 'https://www.sportschau.de/index~rss2.xml', 'Sportnachrichten der ARD'],
   ]),
   ...list('Space', 'en', [
