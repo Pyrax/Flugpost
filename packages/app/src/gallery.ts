@@ -45,10 +45,19 @@ export const sizeOf = (photo: Element): Size => {
 const isLong = ([width, height]: Size) => width / height < 0.5
 const isFlat = ([width, height]: Size) => width / height > 2.4
 
-/** Whether two photos of the same height are both large enough beside each other. What nobody knows is no obstacle. */
-export function fit(one: Size, other: Size): boolean {
-  const by = one[0] / one[1] / (other[0] / other[1])
-  return ![one, other].some((size) => isLong(size) || isFlat(size)) && !(by > 3 || by < 1 / 3)
+/**
+ * Whether two photos of the same height are both large enough beside each other, also for the words below them. What
+ * nobody knows is no obstacle.
+ */
+export function fit(pair: Element[], sizes = pair.map(sizeOf)): boolean {
+  const all = sizes.reduce((sum, [width, height]) => sum + width / height, 0)
+  return pair.every((photo, at) => {
+    const size = sizes[at] ?? [0, 0]
+    const share = size[0] / size[1] / all
+    // On a phone, half of the width takes 120 letters in about six lines.
+    const isRoomy = captionIn(photo).length <= 240 * (share || 0.5)
+    return isRoomy && !isLong(size) && !isFlat(size) && !(share < 0.25)
+  })
 }
 
 /** The photos of a block that holds nothing else, or undefined. */
@@ -72,7 +81,6 @@ function photosIn(node: Node): Element[] | undefined {
 function mayBePair(photo: Element, isGallery: boolean): boolean {
   const [picture] = picturesIn([photo])
   const { src = '', alt = '', title = '' } = picture ?? {}
-  const caption = captionIn(photo)
   const [name = ''] =
     src
       .split(/[?#]/)[0]
@@ -84,10 +92,9 @@ function mayBePair(photo: Element, isGallery: boolean): boolean {
     isPhoto &&
     !isDrawing(src) &&
     !isLong(size) &&
-    !(size[0] < 200 && !isGallery) &&
-    // Below half a picture, a longer one would have hardly more than a word in each line.
-    caption.length <= 120 &&
-    !drawn.test([name.replace(/[-_\d]|%20/g, ' '), alt, title, caption].join(' '))
+    // WordPress sends the photos of a gallery as squares of 150. What is smaller is a sign or a button.
+    !(size[0] < 150 && !isGallery) &&
+    !drawn.test([name.replace(/[-_\d]|%20/g, ' '), alt, title, captionIn(photo)].join(' '))
   )
 }
 
@@ -95,7 +102,7 @@ function rowsOf(photos: Element[]): Rows {
   const rows: Rows = []
   let last: Element | undefined
   for (const photo of photos) {
-    if (last && fit(sizeOf(last), sizeOf(photo))) {
+    if (last && fit([last, photo])) {
       rows.at(-1)?.push(photo)
       last = undefined
     } else {

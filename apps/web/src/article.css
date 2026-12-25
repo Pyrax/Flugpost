@@ -200,6 +200,8 @@
   }
   .picture-button {
     flex-direction: column;
+    /* A small photo gets as wide as its half, so its button does, too. */
+    max-width: none !important;
     text-align: center;
   }
   figcaption {

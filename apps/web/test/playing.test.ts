@@ -165,4 +165,15 @@ test('the end of an episode moves with its speed and with a pause, and leaves wi
   sound.isConnected = false
   vi.advanceTimersByTime(1000)
   expect(timer.get()).toBeUndefined()
+
+  // Someone listens to a radio station instead, which has no end.
+  const [before, radio] = [open('another').sound, open('radio').sound]
+  void before.play()
+  napAfter(before as unknown as HTMLMediaElement, 'end')
+  before.pause()
+  void radio.play()
+  radio.duration = Number.POSITIVE_INFINITY
+  vi.advanceTimersByTime(1000)
+  expect(timer.get()).toBeUndefined()
+  radio.pause()
 })

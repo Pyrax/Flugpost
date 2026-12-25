@@ -1,8 +1,8 @@
-import { type Article, parseContent } from '@flugpost/core'
+import { type Article, type Element, parseContent } from '@flugpost/core'
 import { expect, test } from 'vitest'
 import { toHtml } from '../../core/src/content/html.ts'
 import { readParts } from '../src/article.ts'
-import { fit, inRows, type Pairs, pairsFor } from '../src/gallery.ts'
+import { fit, inRows, type Pairs, pairsFor, type Size } from '../src/gallery.ts'
 
 const photo = (name: string, size = '1200x800', more = '') => {
   const [width, height] = size.split('x')
@@ -22,6 +22,7 @@ function rowsIn(html: string, pairs: Pairs = 'all') {
     row.map((one) => toHtml([one]).match(/src="https:\/\/a\.example\/([^".]+)/)?.[1]).join(' '),
   )
 }
+const size = (width: number, height: number): Size => [width, height]
 const four = ['one', 'two', 'three', 'four']
 const inARow = (name: (at: string) => string) => four.map((at) => `<p>${name(at)}</p>`).join('\n')
 
@@ -45,6 +46,9 @@ test('four photos after each other are a gallery too, with nothing but captions 
   expect(rowsIn(`<p>Words.</p>${inARow(link)}<p>Words.</p>`)).toEqual(['one two', 'three four'])
   const captioned = four.map((at) => framed(photo(`${at}.jpg`), 'In the morning')).join('')
   expect(rowsIn(captioned)).toEqual(['one two', 'three four'])
+  // What a gallery of WordPress is in its feed.
+  const small = inARow((at) => photo(`${at}-150x150.jpg`, '150x150')).replace(/<\/?p>/g, '')
+  expect(rowsIn(small)).toEqual(['one-150x150 two-150x150', 'three-150x150 four-150x150'])
   // All of it stays, in its order.
   const nodes = parseContent(captioned)
   expect(inRows(nodes, 'all').flat(2)).toEqual(nodes)
@@ -85,8 +89,24 @@ test('a photo that would be a mere line beside another one gets a row of its own
   const shapes = ['1200x800', '3000x1000', '800x1200', '1200x800', '1200x800']
   const all = shapes.map((shape, at) => photo(`${'abcde'[at]}.jpg`, shape))
   expect(rowsIn(all.join(''))).toEqual(['a', 'b', 'c d', 'e'])
-  expect(fit([600, 1000], [1600, 700])).toBe(false)
-  expect(fit([Number.NaN, Number.NaN], [1200, 800])).toBe(true)
+  const [one, other] = parseContent(photo('a.jpg', '600x1000') + photo('b.jpg', '1600x700'))
+  const pair = [one, other] as Element[]
+  expect(fit(pair)).toBe(false)
+  // The files have the last word.
+  expect(fit(pair, [size(600, 1000), size(1600, 1000)])).toBe(true)
+  expect(fit(pair, [size(Number.NaN, Number.NaN), size(1200, 800)])).toBe(true)
+})
+
+test('a photo gets a row of its own when its caption would be a tower beside the other one', () => {
+  const words = 'The tram stop in front of the station, and behind it the ministry of traffic.'
+  const high = framed(photo('a.jpg', '800x1200'), words)
+  const wide = framed(photo('b.jpg', '1600x900'), words)
+  const all = [high, wide, framed(photo('c.jpg'), words), framed(photo('d.jpg'), words)]
+  expect(rowsIn(all.join(''))).toEqual(['a', 'b c', 'd'])
+  expect(rowsIn([framed(photo('a.jpg', '800x1200'), 'A tram'), ...all.slice(1)].join(''))).toEqual([
+    'a b',
+    'c d',
+  ])
 })
 
 test('comics and emails keep their pictures below each other', () => {

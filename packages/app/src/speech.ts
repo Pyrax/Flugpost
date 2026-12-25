@@ -3,7 +3,7 @@ import { guessLanguage, langOf } from './content.ts'
 import { t } from './language.ts'
 import { inVersion, readsOriginal } from './original.ts'
 import type { Route } from './route.ts'
-import { forgetOldTimer, isTimeOver, onNap, timer } from './sleep.ts'
+import { forgetOldTimer, isTimeOver, onNap, setNap, timer } from './sleep.ts'
 import { store } from './store.ts'
 import { toast } from './toast.ts'
 
@@ -70,6 +70,8 @@ function speak(): void {
   const mine = ++turn
   if (!now) return
   forgetOldTimer()
+  // A podcast that rests meanwhile never comes to its end.
+  if (timer.get()?.nap === 'end') setNap()
   voice?.read(now, speed.get(), (news) => {
     if (mine !== turn) return
     if (typeof news === 'object') {

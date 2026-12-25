@@ -82,8 +82,8 @@ onNap((left) => {
   const { player } = last
   const stopWaiting = waiting.get(player)
   const { nap, at = 0 } = timer.get() ?? {}
-  // Its article was closed.
-  if (nap === 'end' && !player.isConnected) setNap()
+  // Its article was closed, or now a radio station plays.
+  if (nap === 'end' && (!player.isConnected || player.duration === Infinity)) setNap()
   // It was paused or moved, or plays at another speed.
   else if (nap === 'end' && Math.abs(endOf(player) - at) > 2000) setNap(nap, endOf(player))
   if (player.paused && !stopWaiting) return false

@@ -27,7 +27,7 @@ export function PhotoRow({ photos, children }: { photos: Element[]; children: Re
     <div
       className="pair"
       style={{
-        gridTemplateColumns: fit(one, other) ? `${a}fr ${b}fr` : '100%',
+        gridTemplateColumns: fit(photos, sizes) ? `${a}fr ${b}fr` : '100%',
         maxWidth: widest ? `${widest}px` : undefined,
       }}
       onLoad={measure}

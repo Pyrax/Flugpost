@@ -182,7 +182,10 @@ test('The sleep timer lets a sentence end, keeps the place, and is over then', a
   }
   setVoice(sayInParts(say, () => {}))
   const text = Array.from({ length: 40 }, (_, at) => `Line ${at + 1}.`).join('\n')
+  // Before, someone wanted to hear an episode to its end.
+  setNap('end', Date.now() + 60 * 60_000)
   listen({ place: { article: 'a' }, title: 'Title', text })
+  expect(timer.get()).toBeUndefined()
   setNap(15)
   await vi.advanceTimersByTimeAsync(14.5 * 60_000)
   expect(speech.get()).toMatchObject({ at: 14, isPaused: false })
