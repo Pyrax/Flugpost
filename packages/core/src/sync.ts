@@ -90,7 +90,14 @@ const isNewer = (table: string, restores: boolean, time = 'updated_at') =>
  * of each other. `updated_at` is the time of `deleted`. Where two times are the same, all devices have to take the same
  * value.
  */
-function mergeParts(table: string, times: Record<string, string>, restores: boolean, stays = '0') {
+function mergeParts(
+  table: string,
+  times: Record<string, string>,
+  restores: boolean,
+  stays = '0',
+  /** Belongs to the entry as long as it is there, so it changes only when a deleted one comes back. */
+  born?: string,
+) {
   const isWanted = `(${isNewer(table, restores)}
     OR (excluded.updated_at = ${table}.updated_at AND excluded.deleted > ${table}.deleted))`
   const parts = Object.entries(times).map(([column, time]) => {
@@ -100,7 +107,10 @@ function mergeParts(table: string, times: Record<string, string>, restores: bool
       ${time} = max(excluded.${time}, ${table}.${time})`
     return { wins, set }
   })
-  return `DO UPDATE SET ${parts.map(({ set }) => set).join(', ')},
+  const reborn = born
+    ? `${born} = iif(${table}.deleted = 1 AND excluded.deleted = 0 AND ${isWanted}, excluded.${born}, ${table}.${born}),`
+    : ''
+  return `DO UPDATE SET ${parts.map(({ set }) => set).join(', ')}, ${reborn}
     -- Whoever removed what stays here only believes that from a later time than their own.
     updated_at = CASE WHEN ${isWanted} THEN max(${table}.updated_at + 1,
       excluded.updated_at + (excluded.deleted = 1 AND ${stays})) ELSE ${table}.updated_at END,
@@ -144,9 +154,11 @@ function feedStatements(userId: string, feeds: Snapshot['feeds'], restores: bool
   }
   // A feed that a group assigned stays.
   const stays = 'subscriptions.group_id IS NOT NULL'
+  // Which of its articles are too old to be unread depends on when it was followed, here as on the other device.
+  const merge = mergeParts('subscriptions', times, restores, stays, 'added_at')
   const sql = `INSERT INTO subscriptions (user_id, feed_id, folder_id, folder_changed_at, title, title_changed_at,
     options, options_changed_at, aside, aside_changed_at, added_at, updated_at, deleted)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) ${mergeParts('subscriptions', times, restores, stays)}`
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, feed_id) ${merge}`
   const taken = feeds
     .filter(({ url }) => !url.includes('#only-'))
     .flatMap((feed): Statement[] => {
