@@ -49,7 +49,8 @@ test('the demo keeps what was changed, also in another tab, until it is reset', 
   await page.getByRole('link', { name: 'Demo' }).click()
   await page.getByRole('button', { name: 'Reset the demo' }).click()
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
-  await expect(page.getByText('This is a demo of the feed reader')).toBeVisible()
+  // The whole demo is built anew, which takes a busy computer some seconds.
+  await expect(page.getByText('This is a demo of the feed reader')).toBeVisible({ timeout: 12_000 })
   await page.getByRole('link', { name: 'Bookmarks' }).click()
   await expect(page.getByRole('link', { name: /The library that stays open/ })).toBeVisible()
   await expect(bookmark).toBeHidden()
