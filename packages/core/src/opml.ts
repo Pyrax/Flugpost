@@ -1,5 +1,6 @@
 import { generateOpml, type Opml, parseOpml } from 'feedsmith'
 import { completeUrl } from './feed/discover.ts'
+import { openFeed } from './feed/parse.ts'
 
 export interface OpmlFeed {
   url: string
@@ -28,6 +29,13 @@ export function readOpml(source: string): OpmlFeed[] {
   }
   walk(parseOpml(source).body?.outlines ?? [], [])
   return [...feeds.values()]
+}
+
+/** The file of a feed itself, such as one that a browser has saved. Many name the address that they come from. */
+export function readOwnFeed(source: string): OpmlFeed[] {
+  const { title, siteUrl, links } = openFeed(source, 'https://file.invalid/')
+  const url = links?.self && completeUrl(links.self)
+  return url ? [{ url, title, siteUrl }] : []
 }
 
 export function writeOpml(feeds: OpmlFeed[], now: Date): string {

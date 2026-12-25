@@ -291,6 +291,32 @@ test('someone who has to sign in to the network first hears that, also when no w
   expect(await pull()).toBeUndefined()
 })
 
+test('tells what is in a file from another app, and follows nothing by that', async () => {
+  const { client } = await setup()
+  const opml = `<opml version="2.0"><body><outline text="News">
+    <outline text="A" xmlUrl="https://a.example/feed"/><outline text="B" xmlUrl="https://b.example/feed"/></outline>
+    <outline text="Empty"/><outline text="news"><outline text="C" xmlUrl="https://c.example/feed"/></outline>
+    <outline text="A" xmlUrl="https://a.example/feed"/></body></opml>`
+  expect(await client.call('feeds.count', { opml })).toEqual({ feeds: 3, folders: 1 })
+  expect((await client.call('feeds.list', {})).feeds).toEqual([])
+  expect(await client.call('feeds.import', { opml })).toEqual({ added: 3, skipped: 0 })
+  expect((await client.call('feeds.list', {})).folders).toHaveLength(1)
+
+  // The file of a feed, which knows where it comes from.
+  const own = '<atom:link rel="self" href="https://delta.example/feed"/>'
+  const feed = rss('Delta', [{ title: 'One' }], own)
+  expect(await client.call('feeds.count', { opml: feed })).toEqual({ feeds: 1, folders: 0 })
+  await client.call('feeds.import', { opml: feed })
+  const { feeds } = await client.call('feeds.list', {})
+  expect(feeds.find(({ title }) => title === 'Delta')?.url).toBe('https://delta.example/feed')
+
+  const wrong = ['', 'Dear Ada', '<html></html>', opml.slice(0, 150), rss('Delta', [])]
+  for (const text of wrong)
+    await expect(client.call('feeds.count', { opml: text })).rejects.toThrow('no list of feeds')
+  const large = client.call('feeds.count', { opml: ' '.repeat(5_000_001) })
+  await expect(large).rejects.toThrow('This file is too large for a list of feeds.')
+})
+
 test('the page of a hotel takes the place of no feed and no article', async () => {
   const links = (names: string[]) =>
     names.map((name, index) => `<h2><a href="/pages/${index}">${name}</a></h2>`).join('')

@@ -20,7 +20,7 @@ import { type Choice, readChoice } from '../mail/choice.ts'
 import { movingMarks, type Replacing, replacingKey } from '../moving.ts'
 import { applyMutes } from '../muting.ts'
 import { isHeldUp, signInFirst, troubleDuring } from '../online.ts'
-import { readOpml, writeOpml } from '../opml.ts'
+import { readOpml, readOwnFeed, writeOpml } from '../opml.ts'
 import { markOldRead } from '../readers.ts'
 import { type FeedRow, refreshDue, refreshFeed } from '../refresh.ts'
 import { readValue, writeValue } from '../settings.ts'
@@ -456,20 +456,40 @@ const refresh = command({
   },
 })
 
+const opmlFile = z.object({
+  opml: z.string().max(5_000_000, 'This file is too large for a list of feeds.'),
+})
+
+function feedsIn(opml: string): ReturnType<typeof readOpml> {
+  for (const read of [readOpml, readOwnFeed])
+    try {
+      const feeds = read(opml)
+      if (feeds.length > 0) return feeds
+    } catch {}
+  throw new UserError(
+    'This file has no list of feeds. Export your feeds in the other reader, and choose the file that ends in .opml or .xml.',
+  )
+}
+
+const countOpml = command({
+  summary: 'Count the feeds and folders in an OPML file, without adding any',
+  effect: 'read',
+  access: 'person',
+  input: opmlFile,
+  async run(_, { opml }) {
+    const feeds = feedsIn(opml)
+    const folders = new Set(feeds.flatMap(({ folder }) => folder?.toLowerCase() ?? []))
+    return { feeds: feeds.length, folders: folders.size }
+  },
+})
+
 const importOpml = command({
   summary: 'Import feeds and folders from an OPML file, the format every feed reader can export',
   effect: 'write',
   opens: 'opml',
-  input: z.object({ opml: z.string().max(5_000_000) }),
+  input: opmlFile,
   async run(context, { opml }) {
-    let feeds: ReturnType<typeof readOpml> = []
-    try {
-      feeds = readOpml(opml)
-    } catch {}
-    if (feeds.length === 0)
-      throw new UserError(
-        'This file has no list of feeds. Export your feeds in the other reader, and choose the file that ends in .opml or .xml.',
-      )
+    const feeds = feedsIn(opml)
     const here = await list.run(context, {})
     const folders = new Map(here.folders.map((folder) => [folder.name.toLowerCase(), folder.id]))
     const moved = await movedFeeds(context)
@@ -540,6 +560,7 @@ export const feedCommands = {
   'feeds.trace': trace,
   'feeds.restore': restore,
   'feeds.refresh': refresh,
+  'feeds.count': countOpml,
   'feeds.import': importOpml,
   'feeds.export': exportOpml,
 }

@@ -13,6 +13,9 @@ let notices: NoticeState = 'ask'
 
 export const report = (error: unknown) => console.error('Flugpost:', error)
 
+/** Programs on Windows put an invisible sign at the start. A browser takes it away, and JSON does not allow it. */
+const sign = /^\ufeff/
+
 const phone: Platform = {
   kind: 'phone',
   async pickFolder() {
@@ -25,12 +28,12 @@ const phone: Platform = {
       .at(-1) || address,
   files: {
     save: (name, text) => ask('save_file', { name, text }),
-    // Programs on Windows put an invisible sign at the start. A browser takes it away, and JSON does not allow it.
     pick: async (several) =>
       (await ask<{ name: string; text: string }[]>('pick_files', { several })).map((file) => ({
         ...file,
-        text: file.text.replace(/^\ufeff/, ''),
+        text: file.text.replace(sign, ''),
       })),
+    take: async () => (await ask<string | null>('take_file'))?.replace(sign, ''),
   },
   openLink: (address) =>
     void ask<boolean>('open_link', { address }).then((isOpen) => {

@@ -57,6 +57,7 @@ import { Menu } from '../ui/menu.tsx'
 import { Discover } from './Discover.tsx'
 import { AiOptions, FolderMenu } from './Folder.tsx'
 import { AsideFeeds, BrokenFeeds, lastArticle, NewAddress } from './Leaving.tsx'
+import { OpenedFile } from './Opened.tsx'
 import { PackagesDialog, usePackageFile } from './Packages.tsx'
 import { Found, NewsAbout, openFeed, ServicesFor, Trouble } from './Sources.tsx'
 import { Statistics } from './Statistics.tsx'
@@ -143,6 +144,7 @@ export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
         </Button>
       </form>
       <Found finder={finder} />
+      <OpenedFile />
       {!finder.found && <ServicesFor text={text} open={stay ? undefined : openFeed} />}
       {(problem || finder.found?.[0]?.isAbout) && !isAddress(text) && !text.includes('@') && (
         <NewsAbout

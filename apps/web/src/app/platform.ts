@@ -12,6 +12,8 @@ export interface Platform {
   files?: {
     save(name: string, text: string): Promise<void>
     pick?(several: boolean): Promise<{ name: string; text: string }[]>
+    /** What another app has opened with this one. It is there only once. */
+    take?(): Promise<string | undefined>
   }
   /** Copies a text at any time. A page may only do that in the moment of a tap. */
   copy?(text: string): Promise<void>
