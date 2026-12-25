@@ -352,21 +352,39 @@ const replace = command({
   },
 })
 
-/** The same articles come with the new address again. What a person read, saved and wrote moves over to them. */
-async function movedMarks({ db, userId, now }: Context, from: string, to: string) {
-  type Known = { id: string; guid: string; url: string | null }
-  const [old, fresh] = await Promise.all([
-    db.all<Known>(
-      'SELECT a.id, a.guid, a.url FROM articles a JOIN marks m ON m.article_id = a.id AND m.user_id = ? WHERE a.feed_id = ?',
-      [userId, from],
+interface Known {
+  id: string
+  guid: string
+  url: string | null
+  isMarked: number
+}
+
+/** Articles by their links. In some feeds, many of them lead to the same page, and then a link says nothing. */
+const byLink = (articles: Known[]) =>
+  new Map(
+    [...Map.groupBy(articles, ({ url }) => url)].flatMap(([url, [one, other]]) =>
+      url && one && !other ? [[url, one]] : [],
     ),
-    db.all<Known>('SELECT id, guid, url FROM articles WHERE feed_id = ?', [to]),
-  ])
-  const byGuid = new Map(fresh.map((article) => [article.guid, article.id]))
-  const byUrl = new Map(fresh.map((article) => [article.url, article.id]))
-  const pairs = old.flatMap(({ id, guid, url }) => {
-    const next = byGuid.get(guid) ?? (url ? byUrl.get(url) : undefined)
-    return next ? [[id, next]] : []
+  )
+
+/**
+ * The same articles come with the new address again. What a person read, saved and wrote moves over to them. No two go
+ * to the same one, because then two bookmarks would become one.
+ */
+async function movedMarks({ db, userId, now }: Context, from: string, to: string) {
+  const articlesOf = (id: string) =>
+    db.all<Known>(
+      `SELECT a.id, a.guid, a.url, m.article_id IS NOT NULL AS isMarked FROM articles a
+        LEFT JOIN marks m ON m.article_id = a.id AND m.user_id = ? WHERE a.feed_id = ?`,
+      [userId, id],
+    )
+  const [old, fresh] = await Promise.all([articlesOf(from), articlesOf(to)])
+  const guids = new Set(old.map(({ guid }) => guid))
+  const byGuid = new Map(fresh.map((article) => [article.guid, article]))
+  const [links, newLinks] = [byLink(old), byLink(fresh.filter(({ guid }) => !guids.has(guid)))]
+  const pairs = old.flatMap(({ id, guid, url, isMarked }) => {
+    const next = byGuid.get(guid) ?? (url && links.has(url) ? newLinks.get(url) : undefined)
+    return isMarked && next ? [[id, next.id]] : []
   })
   return movingMarks(userId, pairs, now())
 }

@@ -389,3 +389,19 @@ test('moving a feed loses no bookmark and no note, also when it was interrupted 
   const { id: again } = await client.call('feeds.add', { url: alpha })
   await expect(client.call('feeds.replace', { id: again, url: moved })).rejects.toThrow('already')
 })
+
+test('articles that all lead to the same page keep a bookmark each when their feed moves', async () => {
+  const moved = 'https://alpha.example/blog/feed'
+  const page = (name: string) =>
+    rss('Alpha', [
+      { title: 'One', guid: `${name} 1` },
+      { title: 'Two', guid: `${name} 2` },
+    ]).replace(/<link>[^<]*/g, '<link>https://alpha.example/')
+  const { client } = await setup({ [alpha]: page('old'), [moved]: page('new') })
+  const { id } = await client.call('feeds.add', { url: alpha })
+  const { articles } = await client.call('articles.list', {})
+  await client.call('articles.mark', { ids: articles.map(({ id }) => id), bookmarked: true })
+  await client.call('feeds.replace', { id, url: moved })
+  const saved = await client.call('articles.list', { view: 'bookmarks' })
+  expect(saved.articles.map(({ title }) => title).sort()).toEqual(['One', 'Two'])
+})
