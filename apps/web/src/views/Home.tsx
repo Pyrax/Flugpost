@@ -1,6 +1,6 @@
-import { useClient, useData } from '@flugpost/app/data'
+import { keepStill, useClient, useData } from '@flugpost/app/data'
 import { wantedFolder } from '@flugpost/app/folders'
-import { keepStill, renewHome, useHome } from '@flugpost/app/home'
+import { renewHome, useHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { useEmptyReason } from '@flugpost/app/lists'
 import { shown } from '@flugpost/app/shown'

@@ -120,6 +120,8 @@ export type EngineEvent =
         note?: boolean
         noteText?: string
       }
+      /** What a filter hides since a moment ago. It leaves the open lists, and everything else in them stays. */
+      hidden?: string[]
     }
   /**
    * The next words of an answer. One without words says that the answer begins, and one without a message that the

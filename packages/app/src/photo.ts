@@ -4,8 +4,9 @@ import { showsMore } from '@flugpost/core/content/whole'
 /** What different sizes of one picture have in common: the file name without its size and ending. */
 const pictureName = (url: string) => {
   const path = url.split(/[?#]/)[0] ?? url
-  // Substack writes the address of a picture into another one.
+  // Substack writes the address of a picture into another one. A very long name would keep the last pattern busy.
   const name = (path.split(/\/|%2F/i).at(-1) ?? '')
+    .slice(-300)
     .replace(/\.\w{3,4}$/, '')
     .replace(/([-_@](\d{2,4}x\d{2,4}|\d{2,4}[wpx]?|\dx|scaled|large|medium|small|thumb))+$/i, '')
   return name.length > 5 ? name : path

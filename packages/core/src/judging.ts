@@ -36,13 +36,14 @@ export async function announceRulings(
 ) {
   if (articles.length === 0) return
   emit({ type: 'changed', topics: ['articles', 'notices'], userId: userId ?? undefined })
-  const readers = await db.all<{ userId: string }>(
-    `SELECT DISTINCT user_id AS userId FROM marks WHERE muted = 1 AND user_id = ifnull(?, user_id)
+  const hidden = await db.all<{ userId: string; id: string }>(
+    `SELECT user_id AS userId, article_id AS id FROM marks WHERE muted = 1 AND user_id = ifnull(?, user_id)
       AND article_id IN (SELECT value FROM json_each(?))`,
     [userId, JSON.stringify(articles)],
   )
   // On a server, the lists of everyone else stay as they are.
-  for (const { userId } of readers) emit({ type: 'changed', topics: ['lists'], userId })
+  for (const [userId, rows] of Map.groupBy(hidden, ({ userId }) => userId))
+    emit({ type: 'changed', topics: ['lists'], userId, hidden: rows.map(({ id }) => id) })
 }
 
 /**

@@ -52,7 +52,8 @@ export function followChanges(
   document.addEventListener('visibilitychange', onChange)
   const stop = client.subscribe((event) => {
     if (event.type === 'refresh' && event.done === event.total && !document.hidden) return flush()
-    if (event.type !== 'changed') return
+    // Loading a list again for one hidden article would bring the news under the eyes of the reader, see data.ts.
+    if (event.type !== 'changed' || event.hidden) return
     for (const topic of event.topics) topics.add(topic)
     const now = Date.now()
     if (document.hidden) {

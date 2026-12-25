@@ -3,6 +3,7 @@ import type { InfiniteData } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import {
   checkRows,
+  isGrowing,
   keepingMarks,
   prepareArticles,
   prepareData,
@@ -13,7 +14,6 @@ import {
   useData,
 } from './data.ts'
 import { useNewer } from './lists.ts'
-import { store } from './store.ts'
 
 export interface HomeModel {
   /** The end of the last visit. The first visit has none before it. */
@@ -305,13 +305,6 @@ export async function markSummary(client: Client, id: string): Promise<void> {
 
 /** A summary was deleted, and its teaser would lead nowhere. */
 export const dropTeaser = (id: string) => changeTeaser((old) => (old.id === id ? null : old))
-
-/**
- * On the first visit ever, the articles come in one feed after the other. The page takes them in until someone reads
- * further down. From then on it keeps still and offers them.
- */
-const isGrowing = store(true)
-export const keepStill = () => isGrowing.set(false)
 
 /** `isReturn` tells whether the person came back to Home, for example from an article. */
 export function useHome(
