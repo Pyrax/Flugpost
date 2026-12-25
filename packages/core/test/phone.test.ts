@@ -300,6 +300,29 @@ test('a clock that was ahead for a while stops no news and no alerts', async () 
   expect((await told('news')).length).toBeGreaterThan(before)
 })
 
+test('asks no website again and again while nothing can be stored', async () => {
+  const { client, engine, pass, requests } = await setup({
+    [site('alpha')]: rss('Alpha', [{ title: 'One' }]),
+  })
+  await client.call('feeds.add', { url: site('alpha') })
+  const room = (isThere: boolean) =>
+    engine.system.db.run(`PRAGMA query_only = ${isThere ? 'OFF' : 'ON'}`)
+  const visits = () => requests.filter(({ url }) => url === site('alpha')).length
+  pass(day)
+  await room(false)
+  const before = visits()
+  await expect(engine.tick()).rejects.toThrow()
+  for (let i = 0; i < 300; i++) {
+    pass(1)
+    await engine.tick().catch(() => {})
+  }
+  expect(visits()).toBe(before + 1)
+  await room(true)
+  pass(60)
+  await engine.tick()
+  expect(visits()).toBe(before + 2)
+})
+
 test('half an emoji never reaches the database', async () => {
   const half = '\ud83d'
   const url = site('alpha')

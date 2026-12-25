@@ -227,7 +227,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     system,
     call,
     /** Called on a timer by the host, about once a minute. Returns the number of new articles. */
-    tick: (isShort = false) => (isShort ? workShortly() : work()),
+    tick: withPauses(system, (isShort) => (isShort ? workShortly() : work())),
     prune: () => prune(system),
     subscribe,
     client: (userId = 'local', role: Role = 'owner'): Client => ({
@@ -260,7 +260,35 @@ async function thinkFor(context: Context): Promise<boolean> {
   return Boolean(asked || wrote)
 }
 
-const rest = 10 * 60_000
+const minute = 60_000
+
+/**
+ * What goes wrong in a round is noted, so the round itself only fails when nothing can be stored: on a full disk, or
+ * after the last row that Cloudflare writes on a day. Every minute it would then ask the same websites and send the same
+ * messages again, because nobody remembers that it did. So the next rounds come later and later, up to an hour, and
+ * first try to store something.
+ */
+function withPauses(system: System, round: (isShort: boolean) => Promise<number>) {
+  let failures = 0
+  let restsUntil = 0
+  return async (isShort = false): Promise<number> => {
+    const time = system.now()
+    // A later time is from a clock that was ahead for a while.
+    if (time < restsUntil && restsUntil <= time + 60 * minute) return 0
+    try {
+      if (failures > 0) await saveValue({ ...system, userId: 'server' }, troubleKey('round'), null)
+      const added = await round(isShort)
+      failures = 0
+      return added
+    } catch (error) {
+      failures++
+      restsUntil = system.now() + Math.min(60, 2 ** failures) * minute
+      throw error
+    }
+  }
+}
+
+const rest = 10 * minute
 
 /**
  * After a failure, a step rests for ten minutes instead of failing every minute. The steps do not depend on each other:
