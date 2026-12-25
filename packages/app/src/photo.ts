@@ -31,6 +31,12 @@ const isThumbnail = ({ width }: Element) => Number(width) >= 100 && Number(width
 
 const isBlank = (node: Node) => (typeof node === 'string' ? !node.trim() : node.tag === 'br')
 
+/** Photos side by side in a frame. With one caption for all of them, none is taken out. */
+const isGallery = ({ tag, children }: Element) => {
+  const parts = children.filter((child) => !isBlank(child))
+  return tag === 'figure' && parts.length > 1 && parts.every(showsMore)
+}
+
 /** Many articles start with the photo that is already shown above the title. The words beside it stay. */
 export function withoutImage(nodes: Node[], url: string): Node[] {
   const name = pictureName(url)
@@ -47,7 +53,7 @@ export function withoutImage(nodes: Node[], url: string): Node[] {
     return isSame(photo, isFramed) && !more && (!words || (isFramed && !showsMore(words)))
   }
   const photoIn = (node: Node) =>
-    typeof node === 'object' && node.tag === 'p'
+    typeof node === 'object' && (node.tag === 'p' || isGallery(node))
       ? node.children.find((child) => typeof child === 'object')
       : node
   let at = nodes.slice(0, 3).findIndex((node) => isSame(photoIn(node)))
@@ -58,7 +64,9 @@ export function withoutImage(nodes: Node[], url: string): Node[] {
   }
   const block = nodes[at]
   if (typeof block !== 'object') return nodes
-  const words = block.children.filter((child) => child !== photoIn(block))
-  const start = block.tag === 'p' ? words.findIndex((child) => !isBlank(child)) : -1
+  const photo = photoIn(block)
+  const words = photo === block ? [] : block.children.filter((child) => child !== photo)
+  // Another size of it, for other screens, may follow.
+  const start = words.findIndex((child) => !isBlank(child) && !isSame(child))
   return nodes.toSpliced(at, 1, ...(start < 0 ? [] : [{ ...block, children: words.slice(start) }]))
 }
