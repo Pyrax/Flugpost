@@ -163,6 +163,8 @@ async function readAll(mailbox: Mailbox, heads: Head[]): Promise<ParsedArticle[]
 }
 
 const locked = 'This email is encrypted. Only the mail program that has its key can show it.'
+const signed =
+  'This email is signed in a way that Flugpost cannot open. Your mail program may show it.'
 const inside = 'Only your mail program shows the pictures that came with this email.'
 const strange =
   'This email is built in a way that Flugpost cannot read. Your mail program may show it.'
@@ -174,7 +176,7 @@ interface Reading {
 
 /** Nothing when the email is broken. It must not keep the others away. */
 function read(
-  { texts, files, isLocked }: Contents,
+  { texts, files, isLocked, isSigned }: Contents,
   bytesAt: (path: string) => Uint8Array | undefined,
 ): Reading | undefined {
   try {
@@ -183,6 +185,7 @@ function read(
       content: [
         ...parts.map(({ html }) => html),
         isLocked && `<p>${locked}</p>`,
+        isSigned && `<p>${signed}</p>`,
         parts.some(({ hasPictures }) => hasPictures) && `<p>${inside}</p>`,
         files.length > 0 && `<p>📎 ${escapeHtml(files.join(', '))}</p>`,
       ]

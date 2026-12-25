@@ -71,6 +71,13 @@ describe('reading emails', () => {
     expect(files).toEqual(['bill.pdf'])
   })
 
+  test('tells signed emails from encrypted ones', () => {
+    const packed = (kind: string) =>
+      contentsOf(readStructure(['APPLICATION', 'PKCS7-MIME', ['SMIME-TYPE', kind], null, null]))
+    expect(packed('signed-data')).toMatchObject({ isLocked: false, isSigned: true })
+    expect(packed('enveloped-data')).toMatchObject({ isLocked: true, isSigned: false })
+  })
+
   test('puts the name of a file together from its parts', () => {
     const nameOf = (...facts: string[]) =>
       contentsOf(readStructure(['APPLICATION', 'PDF', facts, null, null, 'BASE64', '1'])).files[0]

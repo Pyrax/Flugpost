@@ -18,6 +18,8 @@ export interface Part {
   isFile: boolean
   /** A picture that a design can name, to show it at some place. */
   isNamed: boolean
+  /** The text and its signature are packed into each other, but nothing is secret. */
+  isSigned: boolean
   fileName: string
   /** For the first text of an email that is inside of another one. */
   subject?: string
@@ -60,6 +62,7 @@ export function readStructure(token: Token | undefined, path = ''): Part | undef
     size: Number(readHeader(size)) || 0,
     isFile: !isText || readHeader(way).toLowerCase() === 'attachment',
     isNamed: type.startsWith('image/') && id !== null,
+    isSigned: facts.get('smime-type')?.toLowerCase() === 'signed-data',
     fileName,
   }
 }
@@ -86,6 +89,7 @@ const nothing = {
   size: 0,
   isFile: false,
   isNamed: false,
+  isSigned: false,
   fileName: '',
 }
 
@@ -127,15 +131,17 @@ export interface Contents {
   files: string[]
   /** Only the program with the key of the person can open it. */
   isLocked: boolean
+  /** Flugpost cannot take the text out of its signature. */
+  isSigned: boolean
 }
 
 /** The parts to read: the version with a design where there is one, and otherwise the plain text. */
 export function contentsOf(part: Part | undefined): Contents {
-  const empty: Contents = { texts: [], files: [], isLocked: false }
+  const empty: Contents = { texts: [], files: [], isLocked: false, isSigned: false }
   if (!part) return empty
   const { type, children, isFile, fileName } = part
   if (type === 'multipart/encrypted' || /pkcs7-mime$/.test(type))
-    return { ...empty, isLocked: true }
+    return { ...empty, isLocked: !part.isSigned, isSigned: part.isSigned }
   if (type === 'message/rfc822') {
     const inner = contentsOf(children[0])
     const [first, ...others] = inner.texts
@@ -159,5 +165,6 @@ export function contentsOf(part: Part | undefined): Contents {
     texts: all.flatMap(({ texts }) => texts),
     files: all.flatMap(({ files }) => files),
     isLocked: all.some(({ isLocked }) => isLocked),
+    isSigned: all.some(({ isSigned }) => isSigned),
   }
 }
