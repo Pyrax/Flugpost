@@ -105,7 +105,7 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
   const tell = async (told?: Told): Promise<Told> => {
     const recent = await takeSnapshot(db, userId, now, newHere(context, told))
     const names = new Set([...(told?.names ?? []), ...namesOf(recent)])
-    const send = async (input: Sent): Promise<Answer> => {
+    const ask = async (input: Sent) => {
       const text = read(await askServer(context, place, input))
       const answer: Answer = check(text)
       const { wanted, more = [], names: known = [] } = text as Partial<Answer>
@@ -115,10 +115,18 @@ async function exchangeWithServer(round: Round<ServerPlace>): Promise<Result> {
       for (const name of answer.isPart ? namesOf(answer) : known) names.add(name)
       // Both have all of these by now, also when the next answer gets lost.
       if (told) told.names = [...names]
-      const isLess = more.length < (input.texts?.length ?? Number.POSITIVE_INFINITY)
-      if (more.length > 0 && isLess && (await isWanted()))
-        await send({ data: about([], answer), texts: more })
-      return { ...answer, wanted }
+      return { answer, wanted, more }
+    }
+    /** What an answer had no room for comes with the next ones, so that a phone never has all texts in memory. */
+    const send = async (input: Sent) => {
+      const { answer, wanted, more } = await ask(input)
+      const data = about([], answer)
+      let [texts, last] = [more, Number.POSITIVE_INFINITY]
+      while (texts.length > 0 && texts.length < last && (await isWanted())) {
+        last = texts.length
+        texts = (await ask({ data, texts })).more
+      }
+      return { bookmarks: answer.bookmarks, wanted }
     }
     const sendPart = (data: Snapshot) => {
       for (const name of namesOf(data)) names.add(name)
