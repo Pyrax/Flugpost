@@ -32,7 +32,7 @@ function ConnectPhone({ address }: { address: string }) {
     <Section
       title={t('Phone')}
       about={t(
-        'Scan a code with the camera of your phone, and both show the same. The app for Linux connects with the same code.',
+        'Scan a code with the camera of your phone, and both show the same. For the app for Linux, copy an address from the same window.',
       )}
     >
       <div className="grid justify-items-start gap-3 py-3">
@@ -76,14 +76,16 @@ function ConnectPhone({ address }: { address: string }) {
               <summary className="cursor-pointer text-muted">
                 {t('Without a camera, or on a computer')}
               </summary>
-              <p className="mt-2 leading-relaxed">
-                {t('In the app, open Settings, Sync, Flugpost server and enter:')}
-              </p>
-              <p className="mt-2 break-all font-mono text-sm">
-                {address}
-                <br />
-                {offer.code}
-              </p>
+              <div className="mt-2 grid gap-3">
+                <p className="leading-relaxed">
+                  {t('In the app, open Settings, Sync, Flugpost server and enter this address:')}
+                </p>
+                <ToCopy
+                  text={connectAddress(address, offer.code)}
+                  action={t('Copy the address')}
+                  done={t('Address copied')}
+                />
+              </div>
             </details>
           </>
         )}

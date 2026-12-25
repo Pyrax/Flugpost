@@ -10,6 +10,7 @@ import {
   placeNames,
   placeTitle,
   type Storage,
+  serverIn,
   storageAddress,
   storageOf,
   storages,
@@ -154,10 +155,11 @@ function ConnectPlace({
     required: true,
     onChange: (event: { target: { value: string } }) => change({ [name]: event.target.value }),
   })
+  const server = kind === 'server' ? serverIn(fields.url) : undefined
   const connect = () => {
     const { folder, url, user, password, token } = fields
     if (kind === 'folder') return run('sync.connect', { kind, folder })
-    if (kind === 'server') return run('sync.connect', { kind, url, token })
+    if (kind === 'server') return run('sync.connect', { kind, url, token, ...server })
     const address = storageAddress(storage, url, user)
     return run('sync.connect', { kind, url: address, user, password })
   }
@@ -216,11 +218,18 @@ function ConnectPlace({
               autoCapitalize="none"
               spellCheck={false}
               placeholder="https://"
+              hint={
+                kind === 'server' &&
+                !offer &&
+                t(
+                  'In the browser on your server, open Settings, Devices and account, Connect a phone, and copy the address there. It is all you need.',
+                )
+              }
               {...field('url')}
             />
           )
         )}
-        {kind === 'server' && (
+        {kind === 'server' && !server && (
           <Field
             label={t(offer ? 'Code' : 'Device key')}
             type="password"
@@ -228,7 +237,7 @@ function ConnectPlace({
             hint={t(
               offer
                 ? 'Is this your server? Your feeds, bookmarks and notes go there.'
-                : 'Create one in the browser on your server, under Settings, Devices and account.',
+                : 'Only for another address. You can create one on the same page.',
             )}
             data-first={isAgain}
             {...field('token')}

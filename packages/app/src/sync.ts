@@ -150,6 +150,12 @@ export function storageAddress(storage: Storage, typed: string, user: string): s
     : `${address.replace(/\/(index\.php|apps|login|settings|f|s)(\/.*)?$/, '')}/remote.php/webdav`
 }
 
+/** What an address holds that a Flugpost server shows for its apps, such as https://server/#/connect/CODE. */
+export function serverIn(typed: string): { url: string; token: string } | undefined {
+  const [, url, token] = /^(.+)#\/connect\/([\w-]{20,})$/.exec(typed.trim()) ?? []
+  return url && token ? { url, token } : undefined
+}
+
 /** The storage behind an address that was saved. */
 export const storageOf = (url: string): Storage =>
   storages.find(({ address }) => address && hostOf(address('')) === hostOf(url)) ??

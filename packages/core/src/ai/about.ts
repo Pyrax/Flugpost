@@ -113,7 +113,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
     : [
         'sync',
         'Sync',
-        `with Nextcloud or another storage with WebDAV, ${kind === 'desktop' ? 'a folder, ' : ''}a Flugpost server, or Google Drive, Dropbox and OneDrive if this build has them.`,
+        `with Nextcloud or another WebDAV storage, ${kind === 'desktop' ? 'a folder, ' : ''}Google Drive, Dropbox and OneDrive if this build has them, or a Flugpost server (**Connect a phone** there shows an address to paste).`,
       ],
   ...(kind === 'server' && role === 'owner'
     ? [
