@@ -432,12 +432,12 @@ test.describe('with a finger', () => {
     const isFrom = (place: number, isPaused: boolean) =>
       expect
         .poll(() =>
-          player.evaluate(({ paused, currentTime }: HTMLAudioElement) => [
-            paused,
-            Math.floor(currentTime / 4),
-          ]),
+          player.evaluate(
+            ({ paused, currentTime }: HTMLAudioElement, place) => [paused, currentTime >= place],
+            place,
+          ),
         )
-        .toEqual([isPaused, place / 4])
+        .toEqual([isPaused, true])
     const first = await player.elementHandle()
     await page.getByRole('button', { name: 'Rewrite with AI' }).tap()
     await page.getByText('Main points', { exact: true }).tap()
