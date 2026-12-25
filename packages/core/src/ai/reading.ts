@@ -72,7 +72,7 @@ const from = z
 const texts: Record<string, Partial<Pick<Command, 'summary' | 'run'>>> = {
   'articles.get': {
     summary:
-      'Read one article with its whole text, also when its feed sent only the beginning. A very long one comes in parts, and the end of each says how to go on.',
+      'Read one article with its whole text, also when its feed sent only the beginning. The end of a very long one says how to read on.',
     run: (context, input) => wholeArticle(context, (input as { id: string }).id),
   },
   'articles.versions': {},
