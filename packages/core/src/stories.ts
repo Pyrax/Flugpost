@@ -90,8 +90,8 @@ export interface StoryItem {
 
 const window = 60 * 3600_000
 /** A story is over after a while. Otherwise what comes every day, such as the weather, would be one story for ever. */
-const isGoingOn = ({ began }: StoryItem, { publishedAt }: StoryItem) =>
-  publishedAt - began <= window
+const isGoingOn = ({ began }: StoryItem, { publishedAt }: StoryItem, time = window) =>
+  publishedAt - began <= time
 /** Found by comparing headlines of twenty real outlets. Lower values join stories that only share a topic. */
 const threshold = 0.44
 
@@ -167,7 +167,9 @@ export class Stories {
 
   private sameArticle(item: StoryItem): StoryItem | undefined {
     const known = this.byArticle.get(articleOf(item) ?? '')
-    return known && known.feedId !== item.feedId && isGoingOn(known, item) ? known : undefined
+    if (!known || known.feedId === item.feedId) return undefined
+    // The other feed may bring it days later, when the story is over. It is still the same article.
+    return isGoingOn(known, item, 2 * window) ? known : undefined
   }
 
   private closest(item: StoryItem): StoryItem | undefined {

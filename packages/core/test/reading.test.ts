@@ -185,7 +185,9 @@ test('mutes, bookmarks and alerts, with a daily maximum', async () => {
 
 test('an article in two feeds of one outlet is shown once, however short its title is', async () => {
   const items = ['Endspiel!', '北京大学宣布新的研究计划'].map((title) => ({ title }))
-  const { client } = await setup({ [alpha]: rss('Top', items), [beta]: rss('Sports', items) })
+  // The second feed may bring it days later.
+  const early = items.map(({ title }) => ({ title, age: 64 }))
+  const { client } = await setup({ [alpha]: rss('Top', early), [beta]: rss('Sports', items) })
   for (const url of [alpha, beta]) await client.call('feeds.add', { url })
   const { articles } = await client.call('articles.list', {})
   expect(articles.map(({ others }) => others.length)).toEqual([1, 1])
