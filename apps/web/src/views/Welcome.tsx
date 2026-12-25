@@ -1,4 +1,10 @@
-import { type Language, languageFrom, languageNames, useFirstFeeds } from '@flugpost/app/feeds'
+import {
+  type FeedTopic,
+  type Language,
+  languageFrom,
+  languageNames,
+  useFirstFeeds,
+} from '@flugpost/app/feeds'
 import { plural, t } from '@flugpost/app/language'
 import { useVisit } from '@flugpost/app/lists'
 import { toasts } from '@flugpost/app/toast'
@@ -119,6 +125,9 @@ function Step({
   )
 }
 
+/** More than these are too many to read for someone who only wants to start. The others wait behind a button. */
+const manyTopics = 12
+
 function ChooseFeeds({
   feeds,
   onNext,
@@ -130,6 +139,9 @@ function ChooseFeeds({
 }) {
   const opml = useOpmlFiles()
   const { count, hasFeeds, others, chosen } = feeds
+  const [hasAll, setAll] = useState(false)
+  const isShown = (topic: FeedTopic, index: number) =>
+    hasAll || index < manyTopics || chosen.includes(topic)
   return (
     <Step
       title={t('What do you want to read?')}
@@ -159,7 +171,7 @@ function ChooseFeeds({
         className="segments-tabs justify-self-start max-[520px]:justify-self-stretch"
       />
       <div className="flex flex-wrap gap-2">
-        {feeds.topics.map((topic) => {
+        {feeds.topics.filter(isShown).map((topic) => {
           const on = chosen.includes(topic)
           return (
             <button
@@ -176,6 +188,16 @@ function ChooseFeeds({
             </button>
           )
         })}
+        {feeds.topics.length > manyTopics && (
+          <button
+            type="button"
+            aria-expanded={hasAll}
+            className="link min-h-[2.6rem] px-2"
+            onClick={() => setAll(!hasAll)}
+          >
+            {hasAll ? t('Fewer topics') : t('More topics')}
+          </button>
+        )}
       </div>
       {feeds.groups.map(({ topic, feeds: list }) => (
         <fieldset key={topic}>

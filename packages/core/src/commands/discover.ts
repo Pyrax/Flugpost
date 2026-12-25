@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import { command, UserError } from '../context.ts'
-import { catalog, languages, topics } from '../feed/catalog.ts'
+import { catalog } from '../feed/catalog.ts'
 import { completeUrl, discover, findAt } from '../feed/discover.ts'
 import type { FeedSource } from '../feed/sources/types.ts'
 import { sources } from '../feed/sources.ts'
+import { languages, topics } from '../feed/topics.ts'
 import { isHeldUp, signInFirst } from '../online.ts'
 
 const browse = command({

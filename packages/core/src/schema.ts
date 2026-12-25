@@ -269,6 +269,21 @@ export const migrations: string[][] = [
     `UPDATE settings SET value = json_remove(value, '$.told') WHERE key = 'device:sync'
       AND EXISTS (SELECT 1 FROM rules r WHERE r.user_id = settings.user_id AND r.spec LIKE '%"mail-%')`,
   ],
+  // Where people discuss an article, when that is another page. Here the texts from Hacker News and Lobsters know it.
+  [
+    'ALTER TABLE articles ADD COLUMN discussion TEXT',
+    // A text may also link to older discussions. The right address begins like the id of the article.
+    `UPDATE articles SET discussion = substr(content, instr(content, '"' || guid) + 1,
+        instr(substr(content, instr(content, '"' || guid) + 1), '"') - 1)
+      WHERE feed_id IN (SELECT id FROM feeds WHERE url LIKE '%//hnrss.org/%' OR url LIKE '%//lobste.rs/%')
+      AND (guid LIKE 'https://news.ycombinator.com/item?id=%' OR guid LIKE 'https://lobste.rs/s/%')
+      AND url NOT LIKE guid || '%' AND instr(content, '"' || guid) > 0`,
+    // The feed of Hacker News itself has no ids, and nothing but this link.
+    `UPDATE articles SET discussion = substr(content, 10, instr(content, '">') - 10)
+      WHERE feed_id IN (SELECT id FROM feeds WHERE url LIKE '%//news.ycombinator.com/%')
+      AND content LIKE '<a href="https://news.ycombinator.com/item?id=%">Comments</a>'
+      AND url NOT LIKE 'https://news.ycombinator.com/item?id=%'`,
+  ],
   // When a whole text of the article came here that other devices may not have, see `passOn` in versions.ts.
   [
     'ALTER TABLE marks ADD COLUMN whole_at INTEGER',

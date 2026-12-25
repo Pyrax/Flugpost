@@ -1,11 +1,13 @@
 import { isForgotten } from './ai/forgotten.ts'
 import { isTranslation } from './ai/rewrite.ts'
 import { breathe } from './breathe.ts'
-import { countWords, htmlToText } from './content/text.ts'
+import { parseContent } from './content/nodes.ts'
+import { countWords, toText } from './content/text.ts'
 import { teaserWords } from './content/whole.ts'
 import type { Context } from './context.ts'
 import { articlesOf, idsAtOnce, privateFeed, withCopies } from './copies.ts'
 import { chunk, type Db, runAll, type Statement } from './db.ts'
+import { waysOf } from './feed/discussion.ts'
 import { feedId } from './feed/parse.ts'
 import { mayOpen } from './http.ts'
 import { realId } from './id.ts'
@@ -360,10 +362,29 @@ const seenStatements = (userId: string, { marks: all }: Snapshot): Statement[] =
     params: [userId, JSON.stringify(ids), userId],
   }))
 
+type Saved = Snapshot['bookmarks'][number]
+
 /** Where another device knows of an edit, it has counted only the words of the teaser, but sends the whole text. */
-function textIn({ content, words }: Snapshot['bookmarks'][number]) {
-  const text = htmlToText(content)
-  return { text, words: Math.max(words, countWords(text)) }
+function textIn({ content, words }: Saved) {
+  const nodes = parseContent(content)
+  const text = toText(nodes)
+  return { nodes, text, words: Math.max(words, countWords(text)) }
+}
+
+/** Where there is only a teaser, the text that was saved is the better one. A server also tells its other devices. */
+function wholeStatements(saved: Saved, id: string, now: number, isShared: boolean): Statement[] {
+  const { text, words } = textIn(saved)
+  if (words < teaserWords) return []
+  return [
+    {
+      // It may be from before an edit that this device has noticed.
+      sql: `UPDATE articles SET full_content = ?, full_outdated = iif(edited_at IS NULL, 2, 1), words = iif(edited_at IS NULL, ?, words)
+        WHERE id = ? AND words < ${teaserWords} AND full_content IS NULL`,
+      params: [saved.content, words, id],
+    },
+    indexAgainStatement(id, text),
+    ...(isShared ? [passOn(id, now)] : []),
+  ]
 }
 
 async function bookmarkStatements(
@@ -381,20 +402,11 @@ async function bookmarkStatements(
   for (const saved of bookmarks) {
     const { id } = saved
     const original = realId(id)
-    // Where there is only a teaser, the text that was saved is the better one. A copy is not for others to read.
-    const own = new Set([...(id === original ? [] : [id]), ...(isOnly ? [original] : [])])
-    for (const short of own) {
+    // A copy is only for this person.
+    for (const short of new Set([...(id === original ? [] : [id]), ...(isOnly ? [original] : [])])) {
       if (here.get(short)?.isLong !== 0) continue
-      const { text, words } = textIn(saved)
-      if (words < teaserWords) continue
-      // It may be from before an edit that this device has noticed.
-      add(
-        `UPDATE articles SET full_content = ?, full_outdated = iif(edited_at IS NULL, 2, 1), words = iif(edited_at IS NULL, ?, words)
-          WHERE id = ? AND words < ${teaserWords} AND full_content IS NULL`,
-        [saved.content, words, short],
-      )
-      statements.push(indexAgainStatement(short, text))
-      if (isShared) statements.push(passOn(short, now()))
+      await breathe()
+      statements.push(...wholeStatements(saved, short, now(), isShared))
     }
     if (here.get(id)?.isFound) continue
     await breathe()
@@ -409,14 +421,17 @@ async function bookmarkStatements(
         [source, url, saved.feedUrl, feedId(saved.feedUrl)],
       )
     }
-    const { text, words } = textIn(saved)
+    const { nodes, text, words } = textIn(saved)
+    // Older versions leave out where people discuss it, but their texts still have the lines about that.
+    const { url, discussion } = waysOf(saved.url ?? undefined, saved.discussion, nodes)
     add(
-      `INSERT OR IGNORE INTO articles (id, feed_id, guid, url, title, excerpt, content, author, image_url, words, published_at,
-        fetched_at, story_id) SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM feeds WHERE id = ?`,
+      `INSERT OR IGNORE INTO articles (id, feed_id, guid, url, discussion, title, excerpt, content, author, image_url, words,
+        published_at, fetched_at, story_id) SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM feeds WHERE id = ?`,
       [
         id,
         saved.guid,
-        saved.url,
+        url ?? null,
+        discussion ?? null,
         saved.title,
         saved.excerpt,
         saved.content,

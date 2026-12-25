@@ -117,6 +117,8 @@ const snapshotSchema = z.object({
       feedUrl: z.string(),
       guid: z.string(),
       url: z.string().nullable(),
+      /** Where people discuss it. Older versions leave it out. */
+      discussion: z.string().optional(),
       title: z.string(),
       excerpt: z.string(),
       content: z.string(),
@@ -281,7 +283,7 @@ export async function readBookmarks(
   // The whole text may come long after the bookmark.
   const isWanted = since < 0 ? kept : `(${kept} OR m.whole_at > ?)`
   const rows = await db.all<Row>(
-    `SELECT a.id, f.url AS feed_url, a.guid, a.url, a.title, a.excerpt, a.author, a.image_url, a.words, a.published_at,
+    `SELECT a.id, f.url AS feed_url, a.guid, a.url, a.discussion, a.title, a.excerpt, a.author, a.image_url, a.words, a.published_at,
       ${content} AS content, ${ai} AS ai FROM marks m JOIN articles a ON a.id = m.article_id JOIN feeds f ON f.id = a.feed_id
       WHERE m.user_id = ? AND ${isNoMail('m.article_id')} AND ${isWanted}
       AND (m.bookmarked_at IS NOT NULL OR m.note IS NOT NULL) AND a.published_at BETWEEN ? AND ?
@@ -300,6 +302,7 @@ export async function readBookmarks(
     feedUrl: row.feed_url.replace(/#only-[^#]*$/, ''),
     guid: row.guid,
     url: row.url,
+    ...(row.discussion && { discussion: row.discussion }),
     title: row.title,
     excerpt: row.excerpt,
     content: row.content,
