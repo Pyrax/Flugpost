@@ -50,7 +50,7 @@ export const queries = new QueryClient({
 
 /** What a command reads. When one of these topics changes, its answer is loaded again. */
 const readsFrom: Partial<Record<CommandName | 'head', Topic[]>> = {
-  'articles.get': ['articles', 'settings'],
+  'articles.get': ['articles', 'texts', 'settings'],
   'articles.versions': ['articles'],
   // Lists and Home stay as they are while someone reads. What is new only announces itself.
   'articles.list': ['lists'],

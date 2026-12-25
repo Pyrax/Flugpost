@@ -1224,12 +1224,41 @@ test('keeps the whole text of an article when its feed changes and the website i
   const later = await client.call('articles.get', { id })
   expect(later).toMatchObject({ full: false, excerpt: 'It has been corrected.' })
   expect(later.content).toContain('First version')
+  // The correction also stands in what leaves the page, such as a file or a question to an AI.
+  const { content } = await client.call('markdown.get', { articleId: id })
+  expect(content).toMatch(/It has been corrected\.\n+---\n+The whole .* edit:\n+First version/)
   expect(await found('first version')).toHaveLength(1)
 
   // The website is asked again and wins as soon as it answers.
   pages[link] = whole('Second version')
   expect((await client.call('articles.loadFull', { id })).content).toContain('Second version')
   expect((await client.call('articles.get', { id })).full).toBe(true)
+})
+
+test('notices a teaser that was corrected at its end, although the whole article begins like it', async () => {
+  const link = 'https://site.example/One'
+  const wall = (end: string) => `The old wall fell into the harbour on Monday and killed ${end}.`
+  const more = `<p>${'It had been there for more than a hundred years. '.repeat(20)}</p>`
+  const { client, engine, pages, pass } = await setup({
+    [alpha]: rss('Alpha', [{ title: 'One', text: wall('12 people') }]),
+    [link]: `<html><body><article><p>${wall('12 people')}</p>${more}</article></body></html>`,
+  })
+  await client.call('feeds.add', { url: alpha })
+  const [{ id } = { id: '' }] = (await client.call('articles.list', {})).articles
+  await client.call('articles.loadFull', { id })
+  const visit = async (text: string) => {
+    pages[alpha] = rss('Alpha', [{ title: 'One', text }])
+    pass(24 * 60)
+    await engine.tick()
+    return client.call('articles.get', { id })
+  }
+  // The feed only sends more of what is here already.
+  const longer = `${wall('12 people')} It had been there for more than a hundred years.`
+  expect(await visit(longer)).toMatchObject({ full: true, editedAt: null })
+  delete pages[link]
+  expect(await visit(wall('nobody'))).toMatchObject({ full: false, editedAt: expect.any(Number) })
+  const { content } = await client.call('markdown.get', { articleId: id })
+  expect(content).toMatch(/killed nobody\.\n+---\n+.*edit:\n+The old wall .* 12 people\./)
 })
 
 test('learns which feeds send whole articles already', async () => {

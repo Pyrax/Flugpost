@@ -6,7 +6,7 @@ import {
   parseContent,
   toText,
 } from '@flugpost/core'
-import { continueTeaser, teaserWords } from '@flugpost/core/content/whole'
+import { partsOf, teaserWords } from '@flugpost/core/content/whole'
 import { useEffect, useMemo } from 'react'
 import { withoutImage } from './content.ts'
 import { messageOf, patchArticles, queries, queryOf, useClient, useData, useMarks } from './data.ts'
@@ -135,8 +135,16 @@ export function useParts(article: Article): { start: Node[]; rest: Node[]; goesO
     () =>
       article.teaser === undefined
         ? { start: teaserOf(article), rest: [], goesOn: true }
-        : continueTeaser(teaserOf(article), read(article.content, article)),
-    [article.id, article.content, article.teaser, article.excerpt, article.imageUrl],
+        : partsOf(article, teaserOf(article), read(article.content, article)),
+    [
+      article.id,
+      article.content,
+      article.teaser,
+      article.excerpt,
+      article.imageUrl,
+      article.full,
+      article.editedAt,
+    ],
   )
 }
 

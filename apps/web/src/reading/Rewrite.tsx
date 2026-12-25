@@ -12,8 +12,15 @@ import { Menu } from '../ui/menu.tsx'
 import { hideEdits } from './Change.tsx'
 import { isPrivate, useOpenUp } from './Email.tsx'
 
-/** The article whose rewrite is being written right now. */
-const rewriting = store<string | undefined>(undefined)
+/** The articles that AI is rewriting right now, each with what was asked for last. */
+const rewriting = store<ReadonlyMap<string, object>>(new Map())
+const remember = (id: string, wish?: object) =>
+  rewriting.set((now) => {
+    const all = new Map(now)
+    if (wish) all.set(id, wish)
+    else all.delete(id)
+    return all
+  })
 
 /** For whoever reads something else by now. */
 function tellAbout(article: Article): void {
@@ -22,22 +29,26 @@ function tellAbout(article: Article): void {
   toast(t('Rewritten by AI: {title}', { title }), { action: { label: t('Open'), run } })
 }
 
-export function Rewrite({ article }: { article: Article }) {
+/** Lets AI write a version of an article, and shows it. */
+export function useRewrite(article: Article) {
   const { id } = article
   const run = useRun()
-  const openUp = useOpenUp(article)
   const { data: settings } = useData('settings.get')
   const { data: ai } = useData('ai.state')
-  const busy = rewriting.use()
+  const isBusy = rewriting.use().has(id)
   const rewrite = async (style: Input<'articles.rewrite'>['style']) => {
     if (!ai?.ready.texts) return navigate({ view: 'settings', id: 'ai' })
-    rewriting.set(id)
+    const wish = {}
+    remember(id, wish)
     const language = style === 'translate' ? settings?.ai.language || 'English' : undefined
     const done = await run(
       'articles.rewrite',
       { id, style, language },
       t('The AI is writing its version'),
     )
+    // Something else was asked for in the meantime, or nothing any more.
+    if (rewriting.get().get(id) !== wish) return
+    remember(id)
     if (done) {
       queries.setQueryData(['articles.get', { id }], done)
       showVersion(done, false)
@@ -50,9 +61,20 @@ export function Rewrite({ article }: { article: Article }) {
           document.querySelector('.versions')?.scrollIntoView({ block: 'nearest' }),
         )
     }
-    rewriting.set((now) => (now === id ? undefined : now))
   }
-  const trigger = busy === id ? <Spinner /> : <WandSparkles className="size-[1.15rem]" />
+  const stop = () => {
+    remember(id)
+    void run('articles.stopRewrite', { id })
+  }
+  return { rewrite, stop, isBusy }
+}
+
+export function Rewrite({ article }: { article: Article }) {
+  const openUp = useOpenUp(article)
+  const { data: settings } = useData('settings.get')
+  const { data: ai } = useData('ai.state')
+  const { rewrite, stop, isBusy } = useRewrite(article)
+  const trigger = isBusy ? <Spinner /> : <WandSparkles className="size-[1.15rem]" />
   if (isPrivate(article))
     return (
       <Menu
@@ -73,10 +95,13 @@ export function Rewrite({ article }: { article: Article }) {
       trigger={trigger}
       items={[
         {
-          heading: ai?.ready.texts
-            ? t('Rewrite with AI. The original stays.')
-            : t('This needs an AI'),
+          heading: isBusy
+            ? t('The AI is writing its version')
+            : ai?.ready.texts
+              ? t('Rewrite with AI. The original stays.')
+              : t('This needs an AI'),
         },
+        isBusy && { label: t('Stop'), run: stop },
         { label: t('Main points'), run: () => void rewrite('points') },
         { label: t('Shorter'), run: () => void rewrite('shorten') },
         { label: t('Simpler words'), run: () => void rewrite('simplify') },

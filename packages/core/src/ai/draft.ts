@@ -1,3 +1,7 @@
+import type { Context } from '../context.ts'
+import type { Statement } from '../db.ts'
+import { hashId } from '../id.ts'
+import { readValue, saveValue } from '../settings.ts'
 import { parseJson } from './answer.ts'
 
 /** What is finished of a text. When its writer breaks off, the next try goes on from here. */
@@ -14,10 +18,29 @@ export interface Draft {
 const mostDrafts = 50
 const drafts = new Map<string, Draft>()
 
+/** Android may end the app in the middle of a long text. A new start still knows the parts of the last one. */
+const lastDraft = 'device:draft'
+
+/** Nobody comes back to a text after this time. */
+export const staleDrafts = (now: number): Statement => ({
+  sql: 'DELETE FROM settings WHERE key = ? AND updated_at < ?',
+  params: [lastDraft, now - 7 * 86_400_000],
+})
+
+/** It may be a part of a private email, which must not outlive the email. */
+export const forgetDraft = (userId: string): Statement => ({
+  sql: 'DELETE FROM settings WHERE user_id = ? AND key = ?',
+  params: [userId, lastDraft],
+})
+
 /** The draft of a text, which only `keep` changes for others. */
-export function draftFor(...about: string[]) {
-  const key = JSON.stringify(about)
-  const draft: Draft = structuredClone(drafts.get(key)) ?? { texts: [] }
+export async function draftFor(context: Context, ...about: string[]) {
+  const { db, userId } = context
+  const key = JSON.stringify([userId, ...about])
+  const name = hashId(key)
+  const last = await readValue<{ name: string; draft: Draft }>(db, userId, lastDraft)
+  const known = drafts.get(key) ?? (last?.name === name ? last.draft : undefined)
+  const draft: Draft = structuredClone(known) ?? { texts: [] }
   return {
     draft,
     keep() {
@@ -26,7 +49,17 @@ export function draftFor(...about: string[]) {
       const [oldest] = drafts.keys()
       if (drafts.size > mostDrafts && oldest) drafts.delete(oldest)
     },
-    drop: () => drafts.delete(key),
+    /** Each part is paid for, so it is worth more than the memory of the app. */
+    store: () =>
+      saveValue(context, lastDraft, { name, draft: { title: draft.title, texts: draft.texts } }),
+    async drop() {
+      drafts.delete(key)
+      await db.run("DELETE FROM settings WHERE user_id = ? AND key = ? AND value ->> 'name' = ?", [
+        userId,
+        lastDraft,
+        name,
+      ])
+    },
   }
 }
 
@@ -40,7 +73,11 @@ export function goOn(before: string, text: string): string {
   if (text.startsWith(before)) return text
   if (before.startsWith(text)) return before
   const [old, all] = [before.split('\n\n'), text.split('\n\n')]
-  const isAnew = isAlike(old[0] ?? '', all[0] ?? '')
+  const [first = '', ...others] = old
+  // In a forecast or a price list, all paragraphs are alike, so there it tells nothing.
+  const isAnew =
+    isAlike(first, all[0] ?? '') &&
+    ![...others, ...all.slice(1)].some((other) => isAlike(first, other))
   return paragraphs([before, isAnew ? all.slice(old.length).join('\n\n') : text])
 }
 

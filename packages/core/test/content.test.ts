@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { extractArticle } from '../src/content/extract.ts'
 import { toHtml } from '../src/content/html.ts'
 import { firstLine } from '../src/content/markdown.ts'
-import { continueTeaser } from '../src/content/whole.ts'
+import { continueTeaser, shownText } from '../src/content/whole.ts'
 import { pageMark, parsePage, readFeed } from '../src/feed/page.ts'
 import { parseFeed } from '../src/feed/parse.ts'
 import { diffWords, fromMarkdown, parseContent, toMarkdown, toText } from '../src/index.ts'
@@ -266,6 +266,19 @@ test('goes on where a teaser stopped, or keeps a summary above the article', () 
   )
   expect(continueTeaser(other, whole).goesOn).toBe(false)
   expect(continueTeaser([], whole)).toMatchObject({ start: [], rest: whole, goesOn: true })
+})
+
+test('shows a corrected teaser above the old text, also when both begin alike', () => {
+  const wall = (end: string) =>
+    `<p>The wall of the old harbour fell on Monday and killed ${end}.</p>`
+  const more = '<p>It was built in 1910.</p>'
+  const article = { content: wall('twelve people') + more, editedAt: 1, url: null }
+  const shown = (teaser: string, full = false) => shownText({ ...article, teaser, full })
+  const line = '<hr><p>The whole article, from before the edit:</p>'
+  expect(shown(wall('nobody'))).toBe(`${wall('nobody')}${line}${wall('twelve people')}${more}`)
+  // Only the title was corrected.
+  expect(shown(wall('twelve people'))).toBe(`${wall('twelve people')}${line}${more}`)
+  expect(shown(wall('nobody'), true)).toBe(article.content)
 })
 
 test('keeps the player of a feed, and shows its table once', () => {
