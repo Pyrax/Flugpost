@@ -202,8 +202,20 @@ test('keeps what the assistant leaves out when it changes a rule', async () => {
   ])
   await allow(next.chatId, [])
 
+  // Some models fill every field, so an empty id stands for something new.
+  const coffee = { id: '', kind: 'alert' as const, name: 'Coffee', spec: { terms: ['coffee'] } }
+  replies.push([
+    ['rules.save', coffee],
+    ['rules.save', { ...coffee, name: 'Tea', spec: { terms: ['tea'] } }],
+  ])
+  const two = await ask()
+  await allow(two.chatId, two.questions)
+  const names = (await client.call('rules.list', {})).map(({ name }) => name)
+  expect(names.sort()).toEqual(['Coffee', 'Flaws', 'Tea'])
+
   await client.call('rules.save', { id, spec: { question: '' } })
-  expect((await client.call('rules.list', {}))[0]?.spec.question).toBe('')
+  const rules = await client.call('rules.list', {})
+  expect(rules.find((one) => one.id === id)?.spec.question).toBe('')
   await expect(client.call('rules.save', { name: 'New' })).rejects.toThrow('needs a kind')
 })
 
