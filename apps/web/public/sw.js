@@ -22,8 +22,10 @@ async function fromNetwork(request) {
   const cache = await caches.open(cacheName)
   try {
     const response = await keep(cache, request)
-    // While the server starts again, whatever stands in front of it answers with a page of its own.
-    return (response.status >= 500 && (await cache.match(request))) || response
+    // While the server starts again, whatever stands in front of it answers with a page of its own. Cloudflare does so with
+    // 429 once the server has had all requests of a day.
+    const isOther = response.status >= 500 || response.status === 429
+    return (isOther && (await cache.match(request))) || response
   } catch (error) {
     const old = await cache.match(request)
     if (old) return old

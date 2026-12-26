@@ -203,7 +203,7 @@ Files and formats
 - Feeds can be RSS, Atom, RDF or JSON Feed. Of many websites without one, Flugpost reads the list of articles.
 - OPML holds feeds and folders, to move from or to another reader.${surroundings.host.kind === 'phone' && !isIphone(surroundings) ? ' Other apps can open such a file with Flugpost, which asks before it follows anything.' : ''}
 - **Export everything** writes one JSON file with feeds, folders, alerts, filters, settings, bookmarked articles, notes, summaries, what was read and the versions of edited articles that the person opened. Other articles, keys, connections and plugins are not in it. **Import** adds such a file to what is here and brings back what was removed since. The newer entry wins.
-- Markdown files are in the folders Articles and Summaries. Properties of articles: title, source, author, publisher, published, saved, tags. Of summaries: title, date, kind, topic, tags. Flugpost never touches a changed, moved or deleted file.${surroundings.host.kind === 'server' ? ' The network drive has Bookmarks, Feeds and Summaries by month. It is read-only, with emails only of feeds that allow it.' : ''}
+- Markdown files are in the folders Articles and Summaries. Properties of articles: title, source, discussion, author, publisher, published, saved, tags. Of summaries: title, date, kind, topic, tags. Flugpost never touches a changed, moved or deleted file.${surroundings.host.kind === 'server' ? ' The network drive has Bookmarks, Feeds and Summaries by month. It is read-only, with emails only of feeds that allow it.' : ''}
 - Only a Flugpost server has a network drive (WebDAV), an HTTP API and MCP for other programs.
 
 Where things are saved

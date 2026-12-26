@@ -175,7 +175,7 @@ it('answers what a program asks for, and says what it does not know', async () =
   // Every file of a folder repeats the question, so a small one could fill all the memory of the server.
   const question = (inside: string, space: string) =>
     `<propfind xmlns="DAV:" ${space}><prop>${inside}</prop></propfind>`
-  const long = question('<x:a/>'.repeat(900), `xmlns:x="${'n'.repeat(4000)}"`)
+  const long = question('<x:a/><x:b/>', `xmlns:x="${'n'.repeat(4000)}"`)
   const deep = question(
     '<a>'.repeat(1500),
     Array.from({ length: 300 }, (_, index) => `xmlns:n${index}="x"`).join(' '),
@@ -185,6 +185,8 @@ it('answers what a program asks for, and says what it does not know', async () =
     [deep, 207],
   ] as const)
     expect((await ask('PROPFIND', '/dav', { Depth: '0' }, body)).status).toBe(status)
+  const often = await list('/dav', question('<displayname/><x:a/>'.repeat(300), 'xmlns:x="x"'), '0')
+  expect(often.match(/<D:displayname>|<a /g)).toHaveLength(2)
   // Names that every object in JavaScript knows are no prefixes.
   const odd = await list('/dav', question('<constructor:a/><__proto__:b/>', ''), '0')
   expect(odd).toContain('<a xmlns=""/><b xmlns=""/>')

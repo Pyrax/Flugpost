@@ -25,7 +25,9 @@ export function readWish(xml: string): Wish | undefined {
   // Each tag knows the prefixes of those around it.
   const spaces: Record<string, string>[] = [Object.create(null)]
   const path: string[] = []
-  const wanted: Property[] = []
+  // Whoever asks for something twice gets it once.
+  const wanted = new Map<string, Property>()
+  let length = 0
   let kind: string | undefined
   const parser = new Parser(
     {
@@ -39,11 +41,11 @@ export function readWish(xml: string): Wish | undefined {
         const [name = '', prefix = ''] = tag.split(':').reverse()
         const space = known[prefix] ?? ''
         if (path.length === 1 && space === dav) kind ??= name
-        if (path.length === 2 && path[1] === 'prop' && isName.test(name))
-          wanted.push({
-            name: space === dav ? name : undefined,
-            missing: `<${name} xmlns="${asXml(space)}"/>`,
-          })
+        if (path.length === 2 && path[1] === 'prop' && isName.test(name) && length <= longest) {
+          const missing = `<${name} xmlns="${asXml(space)}"/>`
+          if (!wanted.has(missing)) length += missing.length
+          wanted.set(missing, { name: space === dav ? name : undefined, missing })
+        }
         path.push(name)
       },
       onclosetag() {
@@ -54,9 +56,8 @@ export function readWish(xml: string): Wish | undefined {
     { xmlMode: true },
   )
   parser.end(xml)
-  const length = wanted.reduce((sum, { missing }) => sum + missing.length, 0)
   if (length > longest) return undefined
-  if (kind === 'prop') return wanted
+  if (kind === 'prop') return [...wanted.values()]
   if (kind === 'propname') return 'names'
   return kind === 'allprop' ? 'all' : undefined
 }

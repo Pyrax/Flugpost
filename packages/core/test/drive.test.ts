@@ -85,6 +85,9 @@ test('finds a file by its path, whatever a system makes of the name', async () =
   const { engine } = await withFeed([
     { title: 'Café', text: long('Coffee') },
     { title: 'Tea', text: long('Tea') },
+    { title: 'Rain', age: 21 * 24 },
+    { title: 'Snow', age: 24 * 24 },
+    { title: 'Fog', age: 30 * 24 },
   ])
   const drive = await open(engine)
   const find = (path: string) => findIn(drive, path.split('/'))
@@ -107,10 +110,17 @@ test('finds a file by its path, whatever a system makes of the name', async () =
     expect(await find(path), path).toBeUndefined()
 
   // A folder is the same, whether someone comes to it by its name or finds it in the one above.
-  const month = (await find('Feeds/Alpha/2026-12')) as DriveFolder
-  const [listed] = await ((await find('Feeds/Alpha')) as DriveFolder).list()
-  expect(await month.changedAt()).toBe(start - 3_600_000)
-  expect(await (listed as DriveFolder).changedAt()).toBe(start - 3_600_000)
+  const listed = (await ((await find('Feeds/Alpha')) as DriveFolder).list()) as DriveFolder[]
+  for (const [name, age] of [
+    ['2026-12', 1],
+    ['2026-11', 24 * 24],
+  ] as const) {
+    const month = (await find(`Feeds/Alpha/${name}`)) as DriveFolder
+    const same = listed.find((one) => one.name === name)
+    expect([await month.changedAt(), await same?.changedAt()]).toEqual(
+      Array(2).fill(start - age * 3_600_000),
+    )
+  }
 })
 
 test('gives no two files or folders the same name, also where capitals do not count', async () => {
@@ -288,8 +298,16 @@ test('never tells the size of an older text', async () => {
   const before = await look()
   await client.call('articles.mark', { ids: [id], bookmarked: true })
   expect((await look()).length).toBe(before.length + '\nsaved: "2026-12-23"'.length)
+  // Programs take a file with an earlier date for an old one.
+  const changed = async () => {
+    const path = file.split('/')
+    return ((await findIn(await open(engine), path)) as DriveFile).changedAt
+  }
+  const kept = await changed()
+  pass(60)
   await client.call('articles.mark', { ids: [id], bookmarked: false })
   expect(await look()).toBe(before)
+  expect(await changed()).toBe(kept + 3_600_000)
 
   // Only what a person follows belongs to a story, not what others on the same server do.
   expect(before).not.toContain(talk)
@@ -307,7 +325,7 @@ test('never tells the size of an older text', async () => {
 
 test('remembers any files, and not the latest ones only', () => {
   const measures = measuresOf(openNodeDb(':memory:'))
-  const known = { print: '', measure: { size: 1, tag: '' } }
+  const known = { print: '', measure: { size: 1, tag: '' }, isPart: false }
   const names = Array.from({ length: 51_000 }, (_, index) => String(index))
   for (const name of names) remember(measures, name, known)
   expect(measures.known.size).toBe(50_000)
@@ -365,6 +383,24 @@ test('loads the rest of a teaser in peace, for the next time', async () => {
   const { sizes: whole } = await look()
   expect(whole.New).toBeGreaterThan(1000)
   expect(whole.Old).toBe(sizes.Old)
+
+  // A program may never open a file that stays the same, so each day a look into its folder is enough.
+  delete pages[site('New')]
+  await engine.system.db.run(
+    'UPDATE articles SET full_content = NULL, full_at = NULL, words = 2 WHERE title = ?',
+    ['New'],
+  )
+  const [once, again] = [loaded().length + 1, loaded().length + 2]
+  for (const [hours, count] of [
+    [24, once],
+    [1, once],
+    [24, again],
+  ] as const) {
+    vi.setSystemTime(Date.now() + hours * 3_600_000)
+    expect((await look()).sizes.New).toBeLessThan(teasers.New)
+    await vi.runAllTimersAsync()
+    expect(loaded()).toHaveLength(count)
+  }
 
   // An older one follows when someone opens it, also if the website was away before, but not each time at once.
   const openOld = async () => {

@@ -11,6 +11,8 @@ interface Known {
   /** Everything that the text of the file depended on. */
   print: string
   measure: Measure
+  /** Whether the website most likely has more of the article. */
+  isPart: boolean
 }
 
 /**

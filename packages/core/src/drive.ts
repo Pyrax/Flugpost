@@ -1,5 +1,5 @@
 import { collect } from './breathe.ts'
-import { type Article, articleCommands } from './commands/articles.ts'
+import { articleCommands } from './commands/articles.ts'
 import { isTeaser, loadWhole } from './commands/whole.ts'
 import { type Context, UserError } from './context.ts'
 import { first, type Put, parameters } from './db.ts'
@@ -46,8 +46,6 @@ interface Drive {
 
 const hour = 3_600_000
 const day = 24 * hour
-/** The shortest month is longer. So of all articles of such a span, the first and the last name every month. */
-const span = 27 * day
 /** Somewhere on earth, a day begins this much earlier than in London, or ends almost as much later. */
 const shift = 14 * hour
 /** No date can be later. */
@@ -98,7 +96,9 @@ export async function findIn(root: DriveFolder, path: string[]): Promise<DriveEn
   for (const [index, name] of path.entries()) {
     if (!isFolder(entry)) return undefined
     const inside: DriveEntry[] = await entry.list(name, index < path.length - 1)
-    const next = inside.find((one) => plain(one.name) === plain(name))
+    // Only once, because a long name can take a while.
+    const wanted = plain(name)
+    const next = inside.find((one) => plain(one.name) === wanted)
     if (!next) return undefined
     entry = next
   }
@@ -174,7 +174,7 @@ type Look = Parameters<DriveFolder['list']>
 async function months(
   { settings }: Drive,
   [name, isOnWay]: Look,
-  spansOf: (from: number, until: number) => Promise<{ first: number; last: number }[]>,
+  daysOf: (from: number, until: number) => Promise<{ first: number; last: number }[]>,
   list: (month: string, name?: string) => Promise<DriveFile[]>,
 ): Promise<DriveFolder[]> {
   const asFolder = (month: string, changedAt?: number): DriveFolder => ({
@@ -189,9 +189,10 @@ async function months(
   if (name !== undefined && isOnWay) return [asFolder(name)]
   const [from, until] = name === undefined ? [-latest, latest] : timesOf(name)
   const newest = new Map<string, number>()
-  for (const { first, last } of await spansOf(
-    Math.floor(from / span) * span,
-    Math.ceil(until / span) * span - 1,
+  // Whole days, so that a month is as old as in the list of all.
+  for (const { first, last } of await daysOf(
+    Math.floor(from / day) * day,
+    Math.ceil(until / day) * day - 1,
   ))
     for (const time of [first, last]) {
       const month = isoDay(time, settings.timeZone).slice(0, 7)
@@ -221,7 +222,7 @@ const articleMonths = (drive: Drive, scope: Scope, look: Look): Promise<DriveFol
         `SELECT min(a.published_at) AS first, max(a.published_at) AS last FROM articles a
           LEFT JOIN marks m INDEXED BY marks_state ON m.user_id = ${put(userId)} AND m.article_id = a.id
           WHERE ${scope(put)} AND a.published_at BETWEEN ${put(from)} AND ${put(until)} AND ifnull(m.muted, 0) = 0
-          GROUP BY a.published_at / ${span}`,
+          GROUP BY a.published_at / ${day}`,
         params,
       )
     },
@@ -251,8 +252,9 @@ async function articles(drive: Drive, scope: Scope, month: string, name?: string
   const rows = await db.all<ArticleRow>(
     `SELECT a.id, coalesce(t.title, a.title) AS title, a.published_at AS time, m.bookmarked_at AS savedAt,
       s.options ->> 'fullText' AS always,
-      max(a.fetched_at, ifnull(a.edited_at, 0), ifnull(a.full_at, 0), ifnull(m.saved_at, 0), ifnull(t.created_at, 0)) AS changedAt,
-      json_array(a.title, a.url, a.author, a.tags, a.discussion, a.words, a.edited_at, a.full_at, a.full_outdated,
+      max(a.fetched_at, ifnull(a.edited_at, 0), ifnull(a.full_at, 0), ifnull(m.saved_at, 0), ifnull(t.created_at, 0),
+        ifnull(m.bookmark_changed_at, 0), ifnull(m.note_changed_at, 0), ifnull(m.original_changed_at, 0)) AS changedAt,
+      json_array(s.options ->> 'fullText', a.fetched_at, a.title, a.url, a.author, a.tags, a.discussion, a.words, a.edited_at, a.full_at, a.full_outdated,
         octet_length(a.excerpt), octet_length(a.content), octet_length(a.full_content), coalesce(s.title, f.title),
         m.bookmarked_at, ifnull(m.note_changed_at, 0), octet_length(m.note),
         t.created_at, t.title, octet_length(t.excerpt), t.model,
@@ -268,12 +270,22 @@ async function articles(drive: Drive, scope: Scope, month: string, name?: string
         AND ifnull(m.muted, 0) = 0 ORDER BY a.n`,
     params,
   )
-  return files(drive, month, rows, async (row, isOpened) => {
-    const { id, time, savedAt } = row
-    const article = await articleCommands['articles.get'].run(drive.context, { id })
-    if (isOpened || time > now() - fresh) askForRest(drive, row, article, isOpened)
-    return itemFrom(article, drive.settings, savedAt).file.content
-  })
+  return files(
+    drive,
+    month,
+    rows,
+    async ({ id, savedAt, always }) => {
+      const article = await articleCommands['articles.get'].run(drive.context, { id })
+      const { more, full } = article
+      return {
+        content: itemFrom(article, drive.settings, savedAt).file.content,
+        isPart: !full && more === 'likely' && (always === null ? isTeaser(article) : always === 1),
+      }
+    },
+    (row, isOpened) => {
+      if (isOpened || row.time > now() - fresh) askForRest(drive, row, isOpened)
+    },
+  )
 }
 
 /**
@@ -282,13 +294,10 @@ async function articles(drive: Drive, scope: Scope, month: string, name?: string
  */
 function askForRest(
   { context, settings }: Drive,
-  { always }: ArticleRow,
-  article: Article,
+  { id, always }: ArticleRow,
   isOpened: boolean,
 ): void {
-  const { id, more, full } = article
-  const isWanted = always === null ? settings.wholeArticles && isTeaser(article) : always
-  if (isWanted && !full && more === 'likely' && settings.markdown.fullText)
+  if (settings.markdown.fullText && (always === null ? settings.wholeArticles : always))
     // A website that could not show it may do so in a while, but not each time that a program looks into the folder.
     loadInLine(
       context.db,
@@ -309,7 +318,7 @@ const summaryMonths = (drive: Drive, look: Look): Promise<DriveFolder[]> => {
     (...times) =>
       db.all(
         `SELECT min(y.ends_at) AS first, max(y.ends_at) AS last FROM summaries y
-          WHERE ${isShown} AND y.ends_at BETWEEN ? AND ? GROUP BY y.ends_at / ${span}`,
+          WHERE ${isShown} AND y.ends_at BETWEEN ? AND ? GROUP BY y.ends_at / ${day}`,
         [userId, ...times],
       ),
     async (month, name) => {
@@ -321,7 +330,7 @@ const summaryMonths = (drive: Drive, look: Look): Promise<DriveFolder[]> => {
       )
       return files(drive, month, rows, async ({ id }) => {
         const { file } = await summaryItem(drive.context, id, drive.settings)
-        return file.content
+        return { content: file.content, isPart: false }
       })
     },
   )
@@ -331,7 +340,8 @@ async function files<Found extends Row>(
   { context, settings }: Drive,
   month: string,
   rows: Found[],
-  write: (row: Found, isOpened: boolean) => Promise<string>,
+  write: (row: Found) => Promise<{ content: string; isPart: boolean }>,
+  askForRest?: (row: Found, isOpened: boolean) => void,
 ): Promise<DriveFile[]> {
   const { db, userId } = context
   const { markdown, timeZone } = settings
@@ -348,14 +358,16 @@ async function files<Found extends Row>(
     const parts = [row.print, corrected.get(id), name, markdown, timeZone]
     const printOf = () => hashId(JSON.stringify(parts))
     const make = async (isOpened: boolean) => {
-      const text = await write(row, isOpened).catch((error) => {
+      const text = await write(row).catch((error) => {
         if (error instanceof UserError && error.status === 404) return undefined
         throw error
       })
-      if (text === undefined) return undefined
-      const content = encoder.encode(text)
-      const measure = { size: content.length, tag: hashId(text) }
-      remember(measures, key, { print: printOf(), measure })
+      if (!text) return undefined
+      const { isPart } = text
+      if (isPart) askForRest?.(row, isOpened)
+      const content = encoder.encode(text.content)
+      const measure = { size: content.length, tag: hashId(text.content) }
+      remember(measures, key, { print: printOf(), measure, isPart })
       return { measure, content }
     }
     return {
@@ -364,7 +376,9 @@ async function files<Found extends Row>(
       createdAt: time,
       async measure() {
         const last = known.get(key)
-        return last?.print === printOf() ? last.measure : (await make(false))?.measure
+        if (last?.print !== printOf()) return (await make(false))?.measure
+        if (last.isPart) askForRest?.(row, false)
+        return last.measure
       },
       async read() {
         const made = await make(true)
