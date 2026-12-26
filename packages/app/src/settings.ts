@@ -1,4 +1,5 @@
 import type { Input, Settings } from '@flugpost/core'
+import type { SoundName } from '@flugpost/themes'
 import { changeSettings, useData, useRun } from './data.ts'
 import { number, plural, t } from './language.ts'
 
@@ -47,6 +48,16 @@ export const choices = {
     ['medium', t('Medium')],
     ['large', t('Large')],
     ['huge', t('Very large')],
+  ],
+  /** To hear them. The two that arrive by themselves come first. */
+  sound: (): Choices<SoundName> => [
+    ['news', t('Notification')],
+    ['alert', t('Alert')],
+    ['error', t('Error')],
+    ['save', t('Saved')],
+    ['done', t('Done')],
+    ['open', t('Open article')],
+    ['move', t('Change page')],
   ],
   lines: (): Choices<number> =>
     [1, 2, 3, 4, 5, 6].map((n) => [n, n === 1 ? t('1 line') : t('{n} lines', { n })]),
