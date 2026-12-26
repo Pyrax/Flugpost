@@ -190,7 +190,12 @@
     aspect-ratio: 16 / 8;
   }
   /* In a wide window the photo fills the upper end of the panel, see reader-bar.css. So the corner of that one is cut. */
-  @media (min-width: 820.02px) and (min-height: 500.02px) {
+  @media screen and (min-width: 820.02px) and (min-height: 500.02px) {
+    /* An article without its list has the same room around it as every other page. */
+    .main > .article {
+      margin: 0 var(--gutter) var(--gutter);
+      height: calc(100% - var(--gutter));
+    }
     .hero-cut {
       --c: 0px;
       width: 100%;

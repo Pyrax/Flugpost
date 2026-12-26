@@ -24,8 +24,7 @@
   height: 100%;
   object-fit: cover;
 }
-::view-transition-old(photo):only-child,
-::view-transition-old(tools):only-child {
+::view-transition-old(photo):only-child {
   animation: 120ms linear reverse both appear;
 }
 /* The assistant comes from its side and leaves to it. */

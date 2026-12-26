@@ -5,15 +5,15 @@
  * other photo, and a text without one, begins below them.
  */
 @layer components {
-  @media (min-width: 820.02px) and (min-height: 500.02px) {
+  @media screen and (min-width: 820.02px) and (min-height: 500.02px) {
     .article:has(> .reader) {
       --tools: 3.5rem;
       /* The color of the page. */
       --ground: var(--panel);
       /*
-     * How thick the mist is at its upper edge and from there on. Dark letters can be read on a black photo with it, and
-     * light ones on a white one.
-     */
+       * How thick the mist is at its upper edge and from there on. Dark letters can be read on a black photo with it,
+       * and light ones on a white one.
+       */
       --mist-above: 76%;
       --mist-from: 2.4rem;
       --mist: 66%;
@@ -23,6 +23,8 @@
       position: absolute;
       z-index: 2;
       inset: 0 0 auto;
+      /* It is above a photo in flight as well, see moves.css, and leaves the front page at once. */
+      view-transition-name: tools;
       /* The photo behind it can be scrolled and opened there, too. */
       pointer-events: none;
       > * {
@@ -70,9 +72,9 @@
       container: reader / inline-size;
     }
     /*
-   * The page itself behind the buttons: above the text that goes away there, and below the photo. It also keeps the
-   * mouse from links that nobody sees anymore.
-   */
+     * The page itself behind the buttons: above the text that goes away there, and below the photo. It also keeps the
+     * mouse from links that nobody sees anymore.
+     */
     .reader-body::after {
       content: "";
       position: sticky;
@@ -97,7 +99,7 @@
     }
     .photo.hero-wide,
     .hero-wide > .photo {
-      /* In a very wide window, a photo as wide as that would be only a strip of itself. So it fades at its sides, too. */
+      /* In a very wide window, a photo as wide as that would be only a strip. So it fades at its sides, too. */
       --side: clamp(0px, (100cqw - 120rem) / 2, 10rem);
       display: block;
       width: 100%;
@@ -113,6 +115,15 @@
           transparent
         );
       mask-composite: intersect;
+    }
+  }
+  ::view-transition-old(tools):only-child {
+    animation: 120ms linear reverse both appear;
+  }
+  /* The mist is a picture, and there are none in the few colors that someone has chosen. */
+  @media (forced-colors: active) {
+    .article:has(> .reader) > .reader-tools {
+      background: Canvas;
     }
   }
 }

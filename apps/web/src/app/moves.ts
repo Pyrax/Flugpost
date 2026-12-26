@@ -4,7 +4,6 @@ import { floatOn, timeOf } from './flight.ts'
 import { glide, settle, veil } from './glide.ts'
 import { isNarrow, isSingle } from './platform.ts'
 import { cameBack, isHome, pathOf, type Route, setMover } from './router.ts'
-import { coveredIn } from './scroll.ts'
 import { drawn, wait } from './wait.ts'
 
 /** Its WebView needs movements of its own, see glide.ts. */
@@ -53,15 +52,6 @@ function find(route: Route, isNear: boolean): { name: string; element: HTMLEleme
     if (element) return { name, element }
   }
   return undefined
-}
-
-/** Buttons that lie on the photo of an article, see reader-bar.css, are also above one that is in flight. */
-function raiseTools(isRaised: boolean): void {
-  const reader = document.querySelector('.article > .reader')
-  const isAbove = isRaised && reader && coveredIn(reader) > 0
-  document
-    .querySelector<HTMLElement>('.article > .reader-tools')
-    ?.style.setProperty('view-transition-name', isAbove ? 'tools' : '')
 }
 
 /** What the page hides of it at the top and at the bottom. In flight, this comes out and goes away little by little. */
@@ -143,14 +133,12 @@ async function move(
   const root = document.documentElement
   root.toggleAttribute('data-returns', !isOpening)
   root.style.setProperty('--cut-from', cutOf(from?.element))
-  raiseTools(true)
   const transition = document.startViewTransition(() => {
     from?.element.style.removeProperty('view-transition-name')
     flushSync(show)
     to = from && find(story, isOpening)
     to?.element.style.setProperty('view-transition-name', to.name)
     if (to?.name === 'ship') floatOn(time, to.element)
-    raiseTools(true)
     // The photo flies to where it stays, so its story must not grow at the same time.
     finishMoves(to?.element.closest('.story'))
   })
@@ -163,7 +151,6 @@ async function move(
   transition.ready.then(measureTwice, () => {})
   await transition.finished.catch(() => {})
   to?.element.style.removeProperty('view-transition-name')
-  raiseTools(false)
 }
 
 /** The way from a story into its article and back is one movement. `prepare` loads what the next page begins with. */

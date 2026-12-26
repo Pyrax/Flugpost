@@ -262,7 +262,7 @@
     box-shadow: 0 0 0 1px var(--line);
   }
   /* An article has the ground of the window, so it goes away below the names of the pages without an edge. */
-  @media (min-width: 820.02px) and (min-height: 500.02px) {
+  @media screen and (min-width: 820.02px) and (min-height: 500.02px) {
     .article:has(> .reader) {
       --ground: var(--bg);
     }

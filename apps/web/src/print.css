@@ -30,7 +30,6 @@
     transition: none !important;
     box-shadow: none !important;
     clip-path: none !important;
-    mask: none !important;
     /* The first story of Night Market has one below the mouse, and WebKitGTK prints it as a black box. */
     filter: none !important;
     outline: none !important;
@@ -93,7 +92,6 @@
   :is(.reading, .split):has(.reader-text, .settings-body) > .list,
   .pane::before,
   .pane::after,
-  .reader-body::after,
   .exhibit-floor,
   .lines,
   .airship-hero :is(.scene, .ship > img, .ship-glow, .ship-name),
