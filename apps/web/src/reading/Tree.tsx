@@ -1,75 +1,36 @@
 import { useData } from '@flugpost/app/data'
-import { closedFolders, editedFolder, foldOrOpen } from '@flugpost/app/folders'
+import { lastArticle, sortByFolder } from '@flugpost/app/feeds'
+import { closedFolders, foldOrOpen } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
-import { store } from '@flugpost/app/store'
-import type { Feed, Output } from '@flugpost/core'
-import { ChevronRight, CircleAlert } from 'lucide-react'
+import type { Feed, Folder } from '@flugpost/core'
+import { Archive, CircleAlert, Eye } from 'lucide-react'
+import { type ReactNode, Suspense, useState } from 'react'
 import { useAlertCount } from '../app/alerts.ts'
-import { find, lose, useLost } from '../app/lost.ts'
+import { feedWindow, hidesRead } from '../app/beside.ts'
+import { FeedsTools } from '../app/parts.tsx'
 import { pathOf, type Route } from '../app/router.ts'
-import { Count, cx } from '../ui/index.tsx'
+import { Count, cx, SearchField } from '../ui/index.tsx'
+import { FeedIcon, FoldArrow } from './FeedIcon.tsx'
 
-/** Whether the feeds show beside a list. */
-export const treeOpen = store(true, 'tree')
-const hidesRead = store(false, 'hides-read-feeds')
-
-/** The icon of a website, or its first letter. */
-export function FeedIcon({
-  feed,
-  className,
-}: {
-  feed: Pick<Feed, 'title' | 'iconUrl'>
-  className?: string
-}) {
-  const { iconUrl } = feed
-  const isLost = useLost(iconUrl)
-  return iconUrl && !isLost ? (
-    <img
-      src={iconUrl}
-      alt=""
-      loading="lazy"
-      referrerPolicy="no-referrer"
-      onLoad={() => find(iconUrl)}
-      onError={() => lose(iconUrl)}
-      className={cx('size-4 flex-none rounded-[3px] object-contain', className)}
-    />
-  ) : (
-    <span
-      aria-hidden
-      className={cx(
-        'grid size-4 flex-none place-items-center rounded-[3px] bg-current/10 font-semibold text-[0.6rem]',
-        className,
-      )}
-    >
-      <span className="text-current">{[...feed.title.trim()][0]?.toUpperCase()}</span>
-    </span>
-  )
-}
-
-/** The arrow in front of a folder. It points down when the feeds of the folder show below. */
-export const FoldArrow = ({ isOpen, className }: { isOpen: boolean; className?: string }) => (
-  <ChevronRight
-    aria-hidden
-    className={cx('flex-none opacity-70 md:transition-transform', isOpen && 'rotate-90', className)}
-  />
-)
-
-/** Every feed in the order of the list below: folder by folder, then the ones without. */
-export const feedsInOrder = ({ folders, feeds }: Output<'feeds.list'>): Feed[] => [
-  ...folders.flatMap(({ id }) => feeds.filter(({ folderId }) => folderId === id)),
-  ...feeds.filter(({ folderId }) => !folderId),
-]
+/** With fewer feeds than this, all of them are in sight, and nobody has to look for one. */
+const many = 12
 
 export function Tree({ route }: { route: Route }) {
   const { data } = useData('feeds.list')
   const alerts = useAlertCount()
   const closed = closedFolders.use()
   const isShort = hidesRead.use()
+  const [filter, setFilter] = useState('')
   if (!data) return null
   const current = (view: Route['view'], id?: string) =>
     route.view === view && route.id === id ? 'page' : undefined
+  const hasFilter = data.feeds.length > many
+  const words = hasFilter ? filter.trim().toLowerCase() : ''
+  const { matching, folders, rest } = sortByFolder(data, words)
+  const aside = matching(data.aside)
   const shown = (feeds: Feed[]) =>
-    isShort ? feeds.filter(({ id, unread }) => unread > 0 || current('feed', id)) : feeds
+    isShort && !words ? feeds.filter(({ id, unread }) => unread > 0 || current('feed', id)) : feeds
+  const broken = data.feeds.filter(({ error }) => error).length
 
   const link = (feed: Feed, inside = false) => (
     <a
@@ -77,7 +38,7 @@ export function Tree({ route }: { route: Route }) {
       href={pathOf({ view: 'feed', id: feed.id })}
       aria-current={current('feed', feed.id)}
       className={cx('tree-row', inside && 'ps-8')}
-      title={feed.error ?? undefined}
+      title={feed.error ?? lastArticle(feed)}
     >
       <FeedIcon feed={feed} />
       <span className="min-w-0 truncate">{feed.title}</span>
@@ -101,61 +62,114 @@ export function Tree({ route }: { route: Route }) {
         {t('Alerts')}
         <Count value={alerts} />
       </a>
-      {data.feeds.length > 0 && (
-        <button
-          type="button"
-          className="tree-row mt-3 !text-sm"
-          onClick={() => hidesRead.set(!isShort)}
-        >
-          {t(isShort ? 'Show all feeds' : 'Hide feeds without news')}
+      <div className="tree-head">
+        <h2>{t('Your feeds')}</h2>
+        <Suspense>
+          <FeedsTools folders={data.folders} />
+        </Suspense>
+      </div>
+      {hasFilter && (
+        <SearchField
+          className="mb-1 flex-none"
+          label={t('Filter your feeds')}
+          placeholder={t('Filter')}
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+        />
+      )}
+      {broken > 0 && !words && (
+        <button type="button" className="tree-row" onClick={() => feedWindow.set('broken')}>
+          <CircleAlert aria-hidden className="size-4 flex-none text-alert" />
+          {t('{n} with a problem', { n: broken })}
         </button>
       )}
-      {data.feeds.length > 0 && (
-        <button type="button" className="tree-row !text-sm" onClick={() => editedFolder.set({})}>
-          {t('New folder')}
-        </button>
-      )}
-      {data.folders.map((folder) => {
-        const feeds = data.feeds.filter(({ folderId }) => folderId === folder.id)
-        const isOpen = !closed.includes(folder.id)
-        const broken = feeds.filter(({ error }) => error).length
-        if (isShort && shown(feeds).length === 0 && !current('folder', folder.id)) return null
+      {folders.map(({ folder, inside, feeds }) => {
+        const isOpen = Boolean(words) || !closed.includes(folder.id)
+        if (isShort && !words && shown(inside).length === 0 && !current('folder', folder.id))
+          return null
         return (
-          <div key={folder.id} data-folder={folder.id}>
-            <div className="relative">
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                aria-label={t(isOpen ? 'Close {name}' : 'Open {name}', { name: folder.name })}
-                className="absolute inset-y-0 start-0 z-1 grid w-8 place-items-center"
-                onClick={() => foldOrOpen(folder.id)}
-              >
-                <FoldArrow isOpen={isOpen} className="size-3.5" />
-              </button>
-              <a
-                href={pathOf({ view: 'folder', id: folder.id })}
-                aria-current={current('folder', folder.id)}
-                className="tree-row ps-8 font-semibold"
-              >
-                <span className="min-w-0 truncate">{folder.name}</span>
-                {!isOpen && broken > 0 && (
-                  <CircleAlert
-                    role="img"
-                    aria-label={t('{n} with a problem', { n: broken })}
-                    className="size-3.5 flex-none text-alert"
-                  />
-                )}
-                <Count value={folder.unread} />
-              </a>
-            </div>
+          <FolderRow
+            key={folder.id}
+            folder={folder}
+            isOpen={isOpen}
+            isFixed={Boolean(words)}
+            isCurrent={Boolean(current('folder', folder.id))}
+            broken={inside.filter(({ error }) => error).length}
+          >
             {isOpen && shown(feeds).map((feed) => link(feed, true))}
-          </div>
+          </FolderRow>
         )
       })}
-      {data.folders.length > 0 && <div className="h-2" />}
-      <div data-folder="">
-        {shown(data.feeds.filter(({ folderId }) => !folderId)).map((feed) => link(feed))}
-      </div>
+      {folders.length > 0 && rest.length > 0 && <div className="h-2" />}
+      <div data-folder="">{shown(rest).map((feed) => link(feed))}</div>
+      {words && folders.length + rest.length + aside.length === 0 && (
+        <p className="px-2.5 text-sm">{t('No feed of this name.')}</p>
+      )}
+      {isShort && !words && (
+        <button type="button" className="tree-row" onClick={() => hidesRead.set(false)}>
+          <Eye aria-hidden className="size-4 flex-none" />
+          {t('Show all feeds')}
+        </button>
+      )}
+      {aside.length > 0 && (
+        <button type="button" className="tree-row" onClick={() => feedWindow.set('aside')}>
+          <Archive aria-hidden className="size-4 flex-none" />
+          {t('Set aside')}
+          <Count value={aside.length} />
+        </button>
+      )}
     </nav>
+  )
+}
+
+/** A folder with its feeds below. Its arrow shows and hides them, and its name leads to the articles. */
+function FolderRow({
+  folder: { id, name, unread },
+  isOpen,
+  isFixed,
+  isCurrent,
+  broken,
+  children,
+}: {
+  folder: Folder
+  isOpen: boolean
+  /** While a search decides what shows. */
+  isFixed: boolean
+  isCurrent: boolean
+  /** How many of its feeds do not work. */
+  broken: number
+  children: ReactNode
+}) {
+  return (
+    <div data-folder={id}>
+      <div className="relative">
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-label={t(isOpen ? 'Close {name}' : 'Open {name}', { name })}
+          disabled={isFixed}
+          className="absolute inset-y-0 start-0 z-1 grid w-8 place-items-center"
+          onClick={() => foldOrOpen(id)}
+        >
+          <FoldArrow isOpen={isOpen} className="size-3.5" />
+        </button>
+        <a
+          href={pathOf({ view: 'folder', id })}
+          aria-current={isCurrent ? 'page' : undefined}
+          className="tree-row ps-8 font-semibold"
+        >
+          <span className="min-w-0 truncate">{name}</span>
+          {!isOpen && broken > 0 && (
+            <CircleAlert
+              role="img"
+              aria-label={t('{n} with a problem', { n: broken })}
+              className="size-3.5 flex-none text-alert"
+            />
+          )}
+          <Count value={unread} />
+        </a>
+      </div>
+      {children}
+    </div>
   )
 }

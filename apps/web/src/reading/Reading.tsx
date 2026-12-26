@@ -2,25 +2,27 @@ import { useData } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { shown } from '@flugpost/app/shown'
 import { toast } from '@flugpost/app/toast'
-import { Suspense, useLayoutEffect, useRef } from 'react'
-import { isAsking } from '../app/asking.ts'
-import { Reader } from '../app/late.tsx'
+import { Suspense, useEffect, useLayoutEffect, useRef } from 'react'
+import { treeOver } from '../app/beside.ts'
+import { Reader, TreePane } from '../app/late.tsx'
+import { FeedsPage } from '../app/parts.tsx'
 import { isTouch } from '../app/platform.ts'
-import { cameBack, leavePage, type Route, readRoute } from '../app/router.ts'
+import { cameBack, forgetPage, leavePage, type Route, readRoute } from '../app/router.ts'
 import { usePageTitle } from '../app/title.ts'
-import { PointedFeed } from '../mouse/late.tsx'
 import { Loading } from '../ui/index.tsx'
 import { ArticleList } from './List.tsx'
 import { ListEdge } from './ListEdge.tsx'
 import type { Hero } from './open.tsx'
-import { Tree, treeOpen } from './Tree.tsx'
+import { TreeToggle, useTree } from './TreeToggle.tsx'
 
-/** The feeds, a list and the open article, side by side where there is room for them. */
+/**
+ * The feeds, a list and the open article, side by side where there is room for them. Discover and the statistics take the
+ * place of the last two.
+ */
 export function Reading({ route, hero }: { route: Route; hero: Hero }) {
   const { data, isStale } = useData('feeds.list')
-  // The assistant needs the room of the feeds.
-  const isAsked = isAsking.use()
-  const tree = treeOpen.use() && !isAsked
+  const tree = useTree()
+  const isPage = route.view === 'feeds'
   const feed = data?.feeds.find(({ id }) => id === route.id)
   const folder = data?.folders.find(({ id }) => id === route.id)
   const titles: Partial<Record<Route['view'], string>> = {
@@ -33,15 +35,23 @@ export function Reading({ route, hero }: { route: Route; hero: Hero }) {
     folder: folder?.name ?? t('Folder'),
   }
   usePageTitle(route.article ? undefined : titles[route.view])
+  useEffect(() => {
+    // Once they had a place of their own, they do not come back above the list by themselves.
+    if (tree.hasRoom || tree.isSingle) treeOver.set(false)
+  }, [tree.hasRoom, tree.isSingle])
   // The back button can lead to a feed or folder that was removed in the meantime. Another device can also remove the
   // folder that is open here, whose list would stay without a tab.
   const isUnknown = (route.view === 'feed' && !feed) || (route.view === 'folder' && !folder)
   const isOver = cameBack() || (route.view === 'folder' && !isStale)
   const isGone = data !== undefined && isUnknown && !route.article && isOver
+  useEffect(() => {
+    // The name at the top would lead back here again and again.
+    if (data && !isStale && isUnknown && route.id) forgetPage(route.id)
+  }, [data, isStale, isUnknown, route.id])
   const last = useRef(folder)
   if (folder) last.current = folder
   useLayoutEffect(() => {
-    // Whoever has just deleted it here is on the way to Home already.
+    // Whoever has just deleted it here is on the way to the lists already.
     if (!isGone || !route.id || readRoute().id !== route.id) return
     const before = last.current?.id === route.id ? last.current?.name : undefined
     // Behind an old address, the page says that it is gone.
@@ -52,22 +62,47 @@ export function Reading({ route, hero }: { route: Route; hero: Hero }) {
     leavePage(route.id, twin && { view: 'folder', id: twin.id })
   }, [isGone, route.id, data])
   return (
-    <div className="reading" data-tree={tree} data-open={Boolean(route.article)}>
-      {tree && (
-        <aside className="pane tree">
-          <div className="pane-scroll relative px-3 pb-6">
-            <PointedFeed />
-            <Tree route={route} />
-          </div>
-        </aside>
+    <div
+      className="reading"
+      data-tree={tree.isOpen && tree.hasRoom}
+      data-page={isPage}
+      data-open={isPage || Boolean(route.article)}
+    >
+      {tree.isOpen && (
+        <Suspense fallback={tree.hasRoom && <aside className="pane tree" />}>
+          <TreePane route={route} isOver={!tree.hasRoom} />
+        </Suspense>
       )}
+      {route.view === 'feeds' ? (
+        <section className="pane article">
+          <header className="pane-head">
+            <TreeToggle />
+            <h1 className="head min-w-0 flex-1 truncate text-lg">
+              {t(route.id === 'statistics' ? 'Statistics' : 'Discover')}
+            </h1>
+          </header>
+          <Suspense fallback={<Loading />}>
+            <FeedsPage id={route.id} />
+          </Suspense>
+        </section>
+      ) : (
+        <ListAndArticle route={route} title={titles[route.view] ?? ''} hero={hero} />
+      )}
+    </div>
+  )
+}
+
+function ListAndArticle({ route, title, hero }: { route: Route; title: string; hero: Hero }) {
+  const { view, id, article } = route
+  return (
+    <>
       <ArticleList
-        key={route.view === 'search' ? 'search' : `${route.view} ${route.id}`}
+        key={view === 'search' ? 'search' : `${view} ${id}`}
         route={route}
-        title={titles[route.view] ?? ''}
+        title={title}
       />
       <ListEdge />
-      {route.article ? (
+      {article ? (
         // On a slow connection, its code may come later than the first tap. The list stays there meanwhile.
         <Suspense
           fallback={
@@ -76,14 +111,14 @@ export function Reading({ route, hero }: { route: Route; hero: Hero }) {
             </div>
           }
         >
-          <Reader id={route.article} list={{ view: route.view, id: route.id }} hero={hero} />
+          <Reader id={article} list={{ view, id }} hero={hero} />
         </Suspense>
       ) : (
         <div className="pane article reader-blank">
           <Hint route={route} />
         </div>
       )}
-    </div>
+    </>
   )
 }
 

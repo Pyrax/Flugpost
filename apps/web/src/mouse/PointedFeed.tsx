@@ -56,7 +56,11 @@ export function PointedFeed() {
     <div ref={tools} className="pointed-feed" style={{ top }}>
       {id && (
         <Suspense>
-          {view === 'feed' ? <FeedTools key={id} id={id} /> : <FolderTools key={id} id={id} />}
+          {view === 'feed' ? (
+            <FeedTools key={id} id={id} />
+          ) : (
+            <FolderTools key={id} id={id} canMove />
+          )}
         </Suspense>
       )}
     </div>
