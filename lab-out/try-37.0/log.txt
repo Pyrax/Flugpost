@@ -1,0 +1,112 @@
+   9.1 Android 17 x86_64,arm64-v8a
+   9.1 WebView Current WebView package (name, version): (com.google.android.webview, 145.0.7632.218)
+  21.9 install Performing Streamed Install
+Success
+  24.5 navigation threebutton 63
+  26.9 navigation threebutton 126
+  37.2 started TotalTime: 3575
+  54.4 bar 48 room above it 12
+  59.2 ok   the first screen ends above the bar: threebutton
+  61.4 navigation gestural 126
+  63.7 navigation gestural 126
+  65.9 navigation gestural 126
+  68.4 navigation gestural 63
+  79.1 started TotalTime: 4371
+  86.0 bar 24 room above it 12
+  90.1 ok   the first screen ends above the bar: gestural
+  92.6 navigation threebutton 63
+  94.9 navigation threebutton 126
+  98.6 started TotalTime: 3100
+ 102.7 {"agent":"Chrome/145.0.7632.218","size":[411,914,2.625],"shell":"android","insets":["51.809525px","0.0px","48.0px","0.0px"],"secure":true,"moves":true,"still":false}
+ 105.6 ok   first start
+ 110.2 before typing {"height":578,"bottom":465.7857360839844,"seen":true}
+ 117.2 with the keyboard {"height":578,"field":465.7857360839844}
+ 137.3 ok   add a website over the network, with the keyboard
+ 153.5 ok   the whole article comes from its website
+ 158.2 started TotalTime: 2808
+ 164.5 ok   opens with news
+ 166.3 note 
+ 188.2 Home at 221 578 0
+ 219.8 Airship Light transitions 4 of 4
+ 219.9 too much to draw 1
+ 219.9 ok   Airship, Light: into an article and back
+ 221.1 note 
+ 242.6 Airship Dark transitions 2 of 2
+ 243.1 too much to draw 2
+ 243.3 ok   Airship, Dark: into an article and back
+ 244.8 note 
+ 259.5 Home at 215 6560 346
+ 271.1 Altitude Light transitions 2 of 2
+ 271.2 too much to draw 3
+ 271.2 ok   Altitude, Light: into an article and back
+ 272.5 note 
+ 288.7 Night market Dark transitions 2 of 2
+ 288.9 too much to draw 4
+ 288.9 ok   Night market, Dark: into an article and back
+ 290.1 note 
+ 303.8 Home at 220 582 0
+ 316.7 Station Light transitions 2 of 2
+ 316.9 too much to draw 5
+ 316.9 ok   Station, Light: into an article and back
+ 318.1 note 
+ 334.1 Home at 218 7528 7312
+ 345.8 Archive Light transitions 2 of 2
+ 346.0 too much to draw 6
+ 346.0 ok   Archive, Light: into an article and back
+ 347.2 note Its pictures are downloaded when you choose it.
+ 367.3 Home at 221 578 0
+ 380.0 Globe Light transitions 2 of 2
+ 380.4 too much to draw 7
+ 380.7 ok   Globe, Light: into an article and back
+ 382.3 note Its pictures are downloaded when you choose it.
+ 405.8 Circuit Dark transitions 2 of 2
+ 406.2 too much to draw 8
+ 406.4 ok   Circuit, Dark: into an article and back
+ 407.9 note Its pictures are downloaded when you choose it.
+ 430.9 LOST ["story-excerpt",0] ["touchstart story-excerpt","touchmove story-excerpt","touchmove story-excerpt","touchend story-excerpt"]
+ 467.3 Home at 0 0 0
+ 469.4 FAIL Data center, Light: into an article and back Home did not scroll
+ 473.0 started TotalTime: 2341
+ 478.2 note 
+ 495.7 Data center Dark transitions 2 of 2
+ 496.3 too much to draw 9
+ 496.5 ok   Data center, Dark: into an article and back
+ 498.2 lines without and with dividing [["de",1,3],["en",1,2]]
+ 498.2 ok   divides words by itself, which justified titles need
+ 507.3 list at 1072 frames 199
+ 511.1 article at 40
+ 514.1 list again at 1072
+ 514.1 ok   a list scrolls, and keeps its place
+ 516.8 before [["row","NewLinux update costs laptops eight perc"],["row","NewCoffee prices reach a 40-year highTwo"],["row","NewWhat we learned from moving 400 servi"]]
+ 519.4 after a swipe [["row","Linux update costs laptops eight percent"],["row","NewCoffee prices reach a 40-year highTwo"],["row","NewWhat we learned from moving 400 servi"]]
+ 524.8 menu ["Linux update costs laptops eight percent battery lifeMark as unreadBookmarkAsk the assistantSend toShareOpen the websiteKernel Weekly","","#/unread"]
+ 533.0 ok   swipes an article and holds it for its menu
+ 541.4 {"height":578,"field":565.90478515625}
+ 544.4 ok   the back button closes what is on top first
+ 556.6 mode ["light","dark","light","dark"]
+ 562.2 ok   follows the system into the night
+ 563.5 Google News opened a window as high as 293.4047546386719
+ 566.0 YouTube opened a window as high as 313.702392578125
+ 568.6 ok   opens the window of a service, and the back button closes it
+ 575.1 Night market before Front page
+ 578.0 Night market Front page {"text":"11 marked as readUndo","room":12}
+ 580.5 after going back Front page
+ 587.0 Archive before Front page
+ 589.6 Archive Front page {"text":"11 marked as readUndo","room":12.000007629394531}
+ 591.8 after going back Front page
+ 598.3 Altitude before Front page
+ 600.5 Altitude Front page {"text":"11 marked as readUndo","room":12.000007629394531}
+ 602.5 after going back Front page
+ 602.5 ok   shows a short message above the tabs, and takes the change back
+ 606.8 chose Station marked ["Station A roun"]
+ 610.4 chose Night market marked ["Night market N"]
+ 613.9 chose Archive marked ["Archive An end"]
+ 617.6 chose Airship marked ["Airship A slow"]
+ 621.3 chose Altitude marked ["Altitude The v"]
+ 625.3 chose Globe marked ["Globe The eart"]
+ 625.9 ok   marks the theme that was chosen
+ 638.0 ok   starts with the news
+ 640.3 started TotalTime: 1971
+ 650.1 away topResumedActivity=ActivityRecord{252169631 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t3} here topResumedActivity=ActivityRecord{75897105 u0 io.github.pyrax.flugpost/.MainActivity t15}
+ 651.1 ok   leaves with the back button and comes back
+ 651.1 PROBLEMS: Data center, Light: into an article and back

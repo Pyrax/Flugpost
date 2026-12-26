@@ -1,0 +1,164 @@
+   8.6 Android 16 x86_64,arm64-v8a
+   9.0 WebView Current WebView package (name, version): (com.google.android.webview, 133.0.6943.137)
+  24.0 install Performing Streamed Install
+Success
+  33.1 started TotalTime: 5782
+  39.0 versionCode=1000 minSdk=26 targetSdk=36 versionName=0.1.0
+  39.0 ok   opens with news
+  64.1 after going back #/feeds/add
+  64.1 ok   a website shared by another app is added
+  76.6 ["#/feeds/add","feed:http://10.0.2.2:8081/feed.xml",null]
+  76.6 ok   a shared website also starts the app
+  79.1 ["https://news.example.org","one two"]
+  81.9 ok   the code of a server opens its dialog
+  94.6 press Allow||com.android.permissioncontroller:id/permission_allow_button
+  97.9 NotificationRecord(0x03cf1731: pkg=io.github.pyrax.flugpost user=UserHandle{0} id=0 tag=news importance=3 key=0|io.github.pyrax.flugpost|0|news|10216: Notification(channel=news shortcut=null contentView=null vibrate=null sound=null defaults=0 flags=AUTO_CANCEL|GROUP_SUMMARY color=0xff0b3e70 groupKey=news vis=PRIVATE))
+      icon=Icon(typ=RESOURCE pkg=io.github.pyrax.flugpost id=0x7f0700ab)
+                android.title=null
+    NotificationRecord(0x00648984: pkg=io.github.pyrax.flugpost user=UserHandle{0} id=1 tag=test importance=3 key=0|io.github.pyrax.flugpost|1|test|10216: Notification(chan
+ 101.6 adb shell dumpsys notification | grep -A3 "NotificationChannel{" | grep -A1 flugpost failed: Command failed: adb shell dumpsys notification | grep -A3 "NotificationChannel{" | grep -A1 flugpost
+ 101.6 
+ 101.6 ok   asks before it notifies
+ 111.6 ok   a notification leads to its place
+ 111.7 shortLabel=Add a feed
+shortLabel=Add contact
+shortLabel=Battery
+shortLabel=Bookmarks
+shortLabel=Images
+shortLabel=New contact
+shortLabel=New event
+shortLabel=Scan
+shortLabel=Search
+shortLabel=Upload
+shortLabel=Wi‑Fi
+ 127.4 press Bookmarks|Bookmarks|com.google.android.apps.nexuslauncher:id/bubble_text
+ 131.7 ok   a long press on the icon offers places
+ 135.9 voices  package:com.google.android.tts
+ 144.4 bar Night Radio: the harbour sleeps1× message none PLAYING
+ 144.4 ok   reads aloud
+ 159.4 before {"at":0,"button":"Pause"} out of sight PLAYING
+ 162.4 
+ 171.7 paused {"at":10,"button":"Continue"} after {"at":15,"button":"Pause"}
+ 174.7 the button for the next track {"at":20,"button":"Pause"} PLAYING
+ 177.3 two presses {"at":25,"button":"Pause"} PLAYING
+ 189.5 the timer ended it after 12 PAUSED {"at":30,"button":"Continue"}
+ 191.6 ok   goes on reading out of sight, with buttons in the notification
+ 201.2 before {"at":2.90912,"isPaused":false,"page":"visible"} PLAYING
+ 229.8 out of sight {"at":31.328952,"isPaused":false,"page":"hidden"} PLAYING
+ 229.8 
+ 239.7 30 seconds on {"at":67.768718,"isPaused":false,"page":"hidden"}
+ 248.9 ok   a podcast goes on while the screen is off
+ 256.9 left #/unread/read/0q9x37gxnn406u6bu1nu1q list 500 article 77
+ 266.0 adb shell pidof io.github.pyrax.flugpost failed: Command failed: adb shell pidof io.github.pyrax.flugpost
+ 272.4 again ["#/unread/read/0q9x37gxnn406u6bu1nu1q",0,77]
+ 274.4 its list ["#/unread",500,-1]
+ 278.7 adb shell pidof io.github.pyrax.flugpost failed: Command failed: adb shell pidof io.github.pyrax.flugpost
+ 284.9 ended after two seconds on Bookmarks ["#/bookmarks",0,-1]
+ 286.7 ok   comes back to the article after Android ended the app
+ 295.7 press SAVE||android:id/button1
+ 299.4 saved /sdcard/Download/flugpost-feeds.opml
+ 306.0 press flugpost-feeds.opml||android:id/title
+ 312.6 ok   saves the feeds as a file and reads it back
+ 319.9 press Download||android:id/title
+ 324.8 press my.feeds.opml||android:id/title
+ 325.8 PAGE LOG Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:8082/favicon.ico
+ 326.1 PAGE LOG Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:8081/favicon.ico
+ 329.0 in front topResumedActivity=ActivityRecord{134713313 u0 io.github.pyrax.flugpost/.MainActivity t10}
+ 329.3 ["#/feeds","Import feedsThis file has 12 feeds in 5 folders.CancelFollow 12 feeds"]
+ 330.8 PAGE LOG Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:8081/favicon.ico
+ 330.8 PAGE LOG Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:8082/favicon.ico
+ 330.8 ok   another app opens a list of feeds with this one
+ 336.0 PAGE LOG Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:8081/favicon.ico
+ 336.0 PAGE LOG Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:8082/favicon.ico
+ 342.5 PAGE LOG Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:8081/favicon.ico
+ 342.5 PAGE LOG Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:8082/favicon.ico
+ 345.2 press Add an SBOM file||
+ 349.7 topResumedActivity=ActivityRecord{176851876 u0 com.google.android.documentsui/com.android.documentsui.picker.PickActivity t10}
+ 353.9 press package.json||android:id/title
+ 355.6 PAGE LOG Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:8082/favicon.ico
+ 355.6 PAGE LOG Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:8081/favicon.ico
+ 360.4 ok   a plugin asks for a file
+ 369.8 press Documents||android:id/title
+ 375.1 press Vault||android:id/title
+ 378.4 press USE THIS FOLDER||android:id/button1
+ 382.5 press ALLOW||android:id/button1
+ 384.0 PAGE LOG Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:8081/favicon.ico
+ 384.6 PAGE LOG Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:8082/favicon.ico
+ 390.9 files /sdcard/Documents/Vault/articles/2026-12-26 The library that stays open until midnight.md
+/sdcard/Documents/Vault/articles/2026-12-26 What we learned from moving 400 services to one cluster.md
+/sdcard/Documents/Vault/Summaries/2026-12-26 Saturday 26 December.md
+ 390.9 ok   writes Markdown into a folder
+ 396.3 topResumedActivity=ActivityRecord{265665258 u0 com.android.intentresolver/.ChooserActivityLauncher t10}
+ 397.2 ok   an article goes to other apps
+ 404.2 ok   fills the whole screen, and the back button ends that
+ 429.2 Running job [FORCED]
+ 443.5 the work took 14.346 waiting
+ 443.5 notifications ["CVE-2026-7777 stops the cranes",null,"Libraries close their old catalogue after CVE-2026-8888",null,null]
+ 443.5 ok   looks for news while Android keeps the app
+ 454.1 press CVE-2026-7777 stops the cranes||com.android.systemui:id/notification_title
+ 462.7 left []
+ 462.7 ok   a tap on several alerts opens all of them
+ 472.2 fewer 1
+ 472.2 adb shell pidof io.github.pyrax.flugpost failed: Command failed: adb shell pidof io.github.pyrax.flugpost
+ 472.2 closed yes []
+ 472.3 Running job [FORCED]
+ 489.3 the work took 16.977 waiting
+ 489.3 []
+ 489.3 notifications [null,"CVE-2026-7777 stops the cranes"]
+ 491.9 ok   looks for news while the app is closed
+ 497.9 press CVE-2026-7777 stops the cranes||android:id/title
+ 503.8 #/alerts/read/0br5on3otgi19qv9wnptxh
+ 508.1 after going back 
+ 513.5 notifications [] after opening the app []
+ 513.5 ok   that notification opens its article
+ 516.3 started TotalTime: 2215
+ 522.0 On this phoneThis phone has no AI of its own. Some others do, such as Pixel 9 and Galaxy S25. / On this phoneThis phone has no AI of its own. Some others do, such as Pixel 9 and Galaxy S25.
+ 522.3 ok   says whether the phone has an AI
+ 526.6 letters 16 20.8
+ 528.8 started TotalTime: 1490
+ 531.3 ok   larger text of Android
+ 548.0 process 10610 10610
+ 548.5 PAGE ERROR TypeError: Cannot read properties of undefined (reading 'invoke')
+    at <anonymous>:1:28
+ 548.5 ["#/bookmarks","51.809525px"]
+ 558.4 ok   Android makes the window anew
+ 561.3 started TotalTime: 1441
+ 571.2 notifications []
+ 571.2 ok   what the person sees is not told as well
+ 580.0 free before 4867532
+ 580.1 adb shell fallocate -l 4983304192 /data/full failed: fallocate: fallocate: No space left on device
+ 580.1 free now 16384
+ 583.3 on a full disk Your data is damagedThis device is full. Free some space and try again. Saving your data takes about 2 MB. Nothing is lost, and you can go on from here.Go onNot now
+ 583.3 total 688
+drwxrwxrwx 2 u0_a216 u0_a216   4096 2026-12-26 18:06 .
+drwx------ 9 u0_a216 u0_a216   4096 2026-12-26 17:56 ..
+-rw-r--r-- 1 u0_a216 u0_a216 684032 2026-12-26 18:05 flugpost.db
+ 583.3 free after 4867532
+ 585.1 total 696
+drwxrwxrwx 2 u0_a216 u0_a216   4096 2026-12-26 18:06 .
+drwx------ 9 u0_a216 u0_a216   4096 2026-12-26 17:56 ..
+-rw-r--r-- 1 u0_a216 u0_a216 684032 2026-12-26 18:05 flugpost-rescue.db
+-rw------- 1 u0_a216 u0_a216   4096 2026-12-26 18:06 flugpost.db
+ 590.4 after the end Your data is damaged
+
+A part of the file with your feeds and articles cannot be read any more. Flugpost can save the rest in a new file. The damaged one stays on this phone for a month.
+
+Save what can be read
+Try again
+ 651.5 Flugpost works againSaved: 10 feeds, 234 articles and 2 bookmarks. What is missing comes back with a backup or another device that syncs.Open FlugpostSet up syncingImport a backup
+ 651.5 total 1352
+drwxrwxrwx 2 u0_a216 u0_a216   4096 2026-12-26 18:07 .
+drwx------ 9 u0_a216 u0_a216   4096 2026-12-26 17:56 ..
+-rw-r--r-- 1 u0_a216 u0_a216 684032 2026-12-26 18:07 flugpost-damaged-1.db
+-rw------- 1 u0_a216 u0_a216 675840 2026-12-26 18:07 flugpost.db
+ 661.4 bookmarks 2
+ 668.1 started TotalTime: 1554
+ 669.2 ok   saves what can be read of a damaged database
+ 687.3 ok   says when the database is gone
+ 687.7 beside Performing Streamed Install
+Success
+ 689.5 started TotalTime: 1697
+ 697.7 package:io.github.pyrax.flugpost.tauri
+package:io.github.pyrax.flugpost
+ 697.7 ok   lives beside another app that has its name
+ 697.7 Everything worked.

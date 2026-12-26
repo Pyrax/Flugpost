@@ -1,0 +1,182 @@
+   5.9 Android 15 x86_64,arm64-v8a
+   5.9 WebView Current WebView package (name, version): (com.google.android.webview, 124.0.6367.219)
+  13.2 install Performing Streamed Install
+Success
+  23.9 started TotalTime: 8454
+  81.3 {"state":"PLAYING","position":0} {"at":9.928043,"isPaused":false,"page":"hidden","gap":1006,"shown":1}
+  81.3 ok   plays with the screen off
+  81.4 PAGE LOG Failed to load resource: net::ERR_CONTENT_LENGTH_MISMATCH http://10.0.2.2:8081/radio.wav
+  81.8 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  82.2 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  82.7 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  83.2 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  83.7 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  84.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  85.0 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  85.7 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  86.4 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  87.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  88.1 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  89.1 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  90.1 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  91.1 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  91.4 in the tunnel {"state":"PLAYING","position":0} {"at":18.618517,"isPaused":false,"page":"hidden","gap":1006,"shown":1}
+  92.1 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  93.2 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  94.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  95.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  96.8 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  98.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+  99.7 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 101.4 in the tunnel {"state":"PLAYING","position":0} {"at":18.618517,"isPaused":false,"page":"hidden","gap":1006,"shown":1}
+ 101.6 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 103.0 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 104.8 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 106.8 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 108.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 111.0 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 111.5 in the tunnel {"state":"PLAYING","position":0} {"at":18.618517,"isPaused":false,"page":"hidden","gap":1006,"shown":1}
+ 113.0 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 115.1 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 117.1 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 121.5 in the tunnel {"state":"PLAYING","position":18924} {"at":18.924263,"isPaused":true,"error":2,"page":"hidden","gap":1006,"shown":1}
+ 131.5 in the tunnel {"state":"PLAYING","position":18924} {"at":18.924263,"isPaused":true,"error":2,"page":"hidden","gap":1757,"shown":1}
+ 132.7 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 141.5 in the tunnel {"state":"PLAYING","position":18924} {"at":18.924263,"isPaused":true,"page":"hidden","gap":1757,"shown":1}
+ 171.5 before {"at":10.024135,"isPaused":false,"page":"hidden","gap":1006,"shown":1} inside {"at":18.924263,"isPaused":true,"page":"hidden","gap":1757,"shown":1} after {"at":40.400453,"isPaused":false,"page":"hidden","gap":10000,"shown":1} {"state":"PLAYING","position":18924}
+ 171.6 ok   goes on after a tunnel
+ 175.6 {"at":40.435183,"isPaused":false,"page":"hidden","gap":10000,"shown":1} {"at":73.65014,"isPaused":false,"page":"hidden","gap":10000,"shown":1} {"state":"PLAYING","position":70457}
+ 179.6 {"at":61.763843,"isPaused":false,"page":"hidden","gap":10000,"shown":1}
+ 179.6 ok   "Next" of headphones goes on by half a minute
+ 188.6 {"at":61.766003,"isPaused":false,"page":"hidden","gap":10000,"shown":1} {"at":69.601704,"isPaused":false,"page":"hidden","gap":10000,"shown":1} {"state":"PLAYING","position":61768}
+ 188.6 ok   goes on in another version of the text while the screen is off
+ 188.6 OK
+
+ 194.8 it rings {"state":"PAUSED","position":70142} {"at":70.142421,"isPaused":true,"page":"hidden","gap":10000,"shown":2}
+ 201.6 in the call {"state":"PAUSED","position":70142} {"at":70.142421,"isPaused":true,"page":"hidden","gap":10000,"shown":2}
+ 301.7 {"state":"PAUSED","position":70142}
+ 312.3 PAGE LOG Failed to load resource: net::ERR_CONTENT_LENGTH_MISMATCH http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 312.3 before {"at":69.637091,"isPaused":false,"page":"hidden","gap":10000,"shown":1} after {"at":77.871787,"isPaused":false,"page":"visible","gap":10000,"shown":3} {"state":"PLAYING","position":70306}
+ 312.3 ok   goes on after a call
+ 317.4 {"state":"PAUSED","position":80190} {"at":80.189636,"isPaused":true,"page":"hidden","gap":10000,"shown":4}
+ 377.5 {"state":"PAUSED","position":80190}
+ 437.5 {"state":"PAUSED","position":80190}
+ 497.6 {"state":"PAUSED","position":80190}
+ 557.7 {"state":"PAUSED","position":80190}
+ 617.7 {"state":"PAUSED","position":80190}
+ 677.8 {"state":"PAUSED","position":80190}
+ 737.9 {"state":"PAUSED","position":80190}
+ 742.9 after "play" {"state":"PLAYING","position":80191}
+ 743.5 PAGE LOG Failed to load resource: net::ERR_CONTENT_LENGTH_MISMATCH http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 743.5 {"at":80.189636,"isPaused":true,"page":"hidden","gap":10000,"shown":4} {"at":84.902633,"isPaused":false,"page":"hidden","gap":1757,"shown":0}
+ 743.5 ok   goes on after a pause of seven minutes
+ 746.9 PAGE LOG Failed to load resource: net::ERR_CONTENT_LENGTH_MISMATCH http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 746.9 PAGE LOG Failed to load resource: net::ERR_EMPTY_RESPONSE http://10.0.2.2:8081/radio.wav
+ 754.8 while it reads {"at":90.517823,"isPaused":true,"page":"visible","gap":1757,"shown":2} {"state":"ERROR","position":0}
+ 760.0 after it {"at":90.517823,"isPaused":true,"page":"visible","gap":1757,"shown":2} {"state":"nothing","position":0}
+ 760.5 ok   stays silent after a text was read beside it
+ 771.9 the film {"at":3.043221,"isPaused":false,"width":320} ["gain: GAIN"]
+ 780.5 while it reads {"at":6.772066,"isPaused":true,"width":320} ["gain: GAIN"]
+ 784.6 the voice pauses {"at":6.772066,"isPaused":true,"width":320} []
+ 787.7 ok   a film stays silent too, also when the voice only pauses
+ 789.7 nothing plays []
+ 799.4 while it reads ["gain: GAIN_TRANSIENT"] paused []
+ 799.4 ok   gives the sound back to other apps when the voice pauses
+ 805.5 is online false
+ 805.5 PAGE LOG Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://10.0.2.2:8081/radio.wav?later
+ 809.1 true {"at":0,"isPaused":true,"page":"visible","gap":1757,"shown":2} {"state":"PLAYING","position":0}
+ 815.4 with a connection {"at":2.869544,"isPaused":false,"page":"visible","gap":1757,"shown":2} {"state":"PLAYING","position":0}
+ 815.4 ok   waits for a connection, and says so
+ 815.4 Everything worked.

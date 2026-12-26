@@ -1,0 +1,2 @@
+package:io.github.pyrax.flugpost.tauri
+package:io.github.pyrax.flugpost

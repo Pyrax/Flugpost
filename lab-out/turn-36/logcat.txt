@@ -1,0 +1,896 @@
+12-26 17:56:15.147   623  1690 I ActivityManager: Force stopping io.github.pyrax.flugpost appid=10216 user=0: from pid 2514
+12-26 17:56:15.161   623  1690 I AppsFilter: interaction: PackageSetting{312715 com.android.microdroid.empty_payload/10202} -> PackageSetting{6d854cf io.github.pyrax.flugpost/10216} BLOCKED
+12-26 17:56:15.217   623   685 D LauncherAppsService: onPackageAdded: triggering onPackageAdded for user=UserHandle{0}, packageName=io.github.pyrax.flugpost
+12-26 17:56:15.267   623   685 D LauncherAppsService: onPackageAdded: triggering onPackageAdded for user=UserHandle{0}, packageName=io.github.pyrax.flugpost
+12-26 17:56:15.275  1714  1714 I AiAiEcho: AppFetcherImplV2 updateApps package:[io.github.pyrax.flugpost], userId:[0], reason:[package is added.].
+12-26 17:56:15.278   623   685 D LauncherAppsService: onPackageAdded: triggering onPackageAdded for user=UserHandle{0}, packageName=io.github.pyrax.flugpost
+12-26 17:56:15.534   623   985 I SdkSandboxManager: No SDKs used. Skipping SDK data reconcilation for CallingInfo{mUid=10216, mPackageName='io.github.pyrax.flugpost, mAppProcessToken='null'}
+12-26 17:56:15.559   623   960 I AppWidgetServiceImpl: Updating package stopped masked state for uid 10216 package io.github.pyrax.flugpost isStopped true
+12-26 17:56:15.713   517   550 D NativePermissionController: updatePackagesForUid, UidPackageState{uid: 10216, packageNames: [io.github.pyrax.flugpost]}
+12-26 17:56:15.968   623  2532 D ActivityManager: created ANR temporary file:/data/anr/temp_anr_1821042843407121753.txt
+12-26 17:56:16.235   623   623 I AppsFilter: interaction: PackageSetting{1e24240 com.android.microdroid.empty_payload/10202} -> PackageSetting{b05e579 io.github.pyrax.flugpost/10216} BLOCKED
+12-26 17:56:17.988   623   734 I ActivityManager: Force stopping io.github.pyrax.flugpost appid=10216 user=0: from pid 2599
+12-26 17:56:17.994   623   734 I AppsFilter: interaction: PackageSetting{1e24240 com.android.microdroid.empty_payload/10202} -> PackageSetting{b05e579 io.github.pyrax.flugpost/10216} BLOCKED
+12-26 17:56:18.450  1015  1094 V WindowManagerShell: Transition requested (#6): android.os.BinderProxy@fc332e8 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=7 effectiveUid=10216 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 cmp=io.github.pyrax.flugpost/.MainActivity } baseActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} topActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} origActivity=null realActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} numActivities=1 lastActiveTime=59986 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@70f8d01} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 136 - 0, 0) topActivityInfo=ActivityInfo{e5b87a6 io.github.pyrax.flugpost.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=Rect(284, 660 - 796, 1740) capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=-9 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false eligibleForLetterboxEducation= false isLetterboxEducationEnabled= true isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 1080, 2400) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { freeformCameraCompatMode=inactive}} topActivityMainWindowFrame=null}, pipChange = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 6 }
+12-26 17:56:18.460   623   994 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 xflg=0x4 cmp=io.github.pyrax.flugpost/.MainActivity} with LAUNCH_SINGLE_TASK from uid 0 (BAL_ALLOW_ALLOWLISTED_UID) result code=0
+12-26 17:56:18.503   623   687 I ActivityManager: Start proc 2615:io.github.pyrax.flugpost/u0a216 for next-top-activity {io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}
+12-26 17:56:18.565  2615  2615 I .pyrax.flugpost: Using CollectorTypeCMC GC.
+12-26 17:56:18.570  2615  2615 W .pyrax.flugpost: Unexpected CPU variant for x86: x86_64.
+12-26 17:56:18.570  2615  2615 W .pyrax.flugpost: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, default
+12-26 17:56:18.571  2615  2615 E .pyrax.flugpost: Not starting debugger since process cannot load the jdwp agent.
+12-26 17:56:18.582  1176  1176 D CarrierSvcBindHelper: onPackageAdded: io.github.pyrax.flugpost
+12-26 17:56:18.615  1176  1429 I SatelliteAppTracker: onPackageAdded : io.github.pyrax.flugpost
+12-26 17:56:18.615  1176  1429 I SatelliteAppTracker: onPackageModified : io.github.pyrax.flugpost
+12-26 17:56:18.950   623   680 I AppsFilter: interaction: PackageSetting{1e24240 com.android.microdroid.empty_payload/10202} -> PackageSetting{5e04497 io.github.pyrax.flugpost/10216} BLOCKED
+12-26 17:56:18.976  2615  2615 D nativeloader: Configuring clns-9 for other apk /data/app/~~jjD8-rFFbbrNRIDzr6Pm2Q==/io.github.pyrax.flugpost-lBf-xqcRbSwEz8LsO1k8ZA==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~jjD8-rFFbbrNRIDzr6Pm2Q==/io.github.pyrax.flugpost-lBf-xqcRbSwEz8LsO1k8ZA==/lib/x86_64:/data/app/~~jjD8-rFFbbrNRIDzr6Pm2Q==/io.github.pyrax.flugpost-lBf-xqcRbSwEz8LsO1k8ZA==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/io.github.pyrax.flugpost
+12-26 17:56:18.977  2615  2615 I .pyrax.flugpost: AssetManager2(0x7e516931f4b8) locale list changing from [] to [en-US]
+12-26 17:56:18.981  2615  2615 V GraphicsEnvironment: io.github.pyrax.flugpost is not listed in per-application setting
+12-26 17:56:18.981  2615  2615 V GraphicsEnvironment: io.github.pyrax.flugpost is not listed in ANGLE allowlist or settings, returning default
+12-26 17:56:19.010  2615  2615 I .pyrax.flugpost: AssetManager2(0x7e5169313618) locale list changing from [] to [en-US]
+12-26 17:56:19.023  2615  2615 I .pyrax.flugpost: AssetManager2(0x7e516931c2b8) locale list changing from [] to [en-US]
+12-26 17:56:19.080  1714  2386 I AiAiEcho: AppIndexer Package:[io.github.pyrax.flugpost] UserProfile:[0] Enabled:[true].
+12-26 17:56:19.082  1714  2386 I AiAiEcho: AppFetcherImplV2 updateApps package:[io.github.pyrax.flugpost], userId:[0], reason:[package is updated.].
+12-26 17:56:19.097  2615  2638 I .pyrax.flugpost: AssetManager2(0x7e5169318758) locale list changing from [] to [en-US]
+12-26 17:56:19.097  2615  2638 I .pyrax.flugpost: AssetManager2(0x7e516931ded8) locale list changing from [] to [en-US]
+12-26 17:56:19.097  2615  2638 I .pyrax.flugpost: AssetManager2(0x7e516931ee78) locale list changing from [] to [en-US]
+12-26 17:56:19.098  2615  2638 I .pyrax.flugpost: AssetManager2(0x7e5169320a98) locale list changing from [] to [en-US]
+12-26 17:56:19.098  2615  2638 I .pyrax.flugpost: AssetManager2(0x7e5169320458) locale list changing from [] to [en-US]
+12-26 17:56:19.372  2615  2638 W .pyrax.flugpost: Failed to find entry 'classes.dex': Entry not found
+12-26 17:56:19.460  2615  2615 D nativeloader: Load /data/app/~~jjD8-rFFbbrNRIDzr6Pm2Q==/io.github.pyrax.flugpost-lBf-xqcRbSwEz8LsO1k8ZA==/lib/x86_64/libflugpost_lib.so using class loader ns clns-9 (caller=/data/app/~~jjD8-rFFbbrNRIDzr6Pm2Q==/io.github.pyrax.flugpost-lBf-xqcRbSwEz8LsO1k8ZA==/base.apk): ok
+12-26 17:56:19.899  1022  1022 I SafetyLabelChangedBroadcastReceiver: received broadcast packageName: io.github.pyrax.flugpost, current user: UserHandle{0}, packageChangeEvent: NEW_INSTALL, intent user: UserHandle{0}
+12-26 17:56:19.968  1299  1329 D LauncherAppsCallbackImpl: onPackageAdded triggered for packageName=io.github.pyrax.flugpost, user=UserHandle{0}
+12-26 17:56:20.124   623  2533 E ActivityManager: ANR in com.google.android.gms.persistent
+12-26 17:56:20.398  1015  1581 E SurfaceSyncGroup: Failed to receive transaction ready in 1000ms. Marking SurfaceSyncGroup(wmsSync-VRI[flugpost]#4) as ready
+12-26 17:56:20.398  1015  1581 E SurfaceSyncGroup: Failed to receive transaction ready in 1000ms. Marking SurfaceSyncGroup(VRI[flugpost]#5) as ready
+12-26 17:56:20.610   623  2533 D ActivityManager: Completed ANR of com.google.android.gms.persistent in 4722ms, latency 10ms (expired, only dump ANR app)
+12-26 17:56:20.754  1176  1426 D ImsResolver: maybeAddedImsService, packageName: io.github.pyrax.flugpost
+12-26 17:56:20.754  1176  1426 V ImsResolver: searchForImsServices: package=io.github.pyrax.flugpost, users=[UserHandle{0}]
+12-26 17:56:20.754  1176  1426 V ImsResolver: searchForImsServices: package=io.github.pyrax.flugpost, users=[UserHandle{0}]
+12-26 17:56:20.791  1176  1176 W VvmPkgInstalledRcvr: carrierVvmPkgAdded: carrier vvm packages doesn't contain io.github.pyrax.flugpost
+12-26 17:56:20.951  1176  1176 D CarrierSvcBindHelper: onHandleForceStop: [io.github.pyrax.flugpost]
+12-26 17:56:20.952  1176  1176 D CarrierSvcBindHelper: onPackageModified: io.github.pyrax.flugpost
+12-26 17:56:20.978   623   677 V WindowManager: Sent Transition (#6) createdAt=12-26 17:56:18.392 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=7 effectiveUid=10216 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 cmp=io.github.pyrax.flugpost/.MainActivity } baseActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} topActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} origActivity=null realActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} numActivities=1 lastActiveTime=59986 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{c3f3437 Task{81c995c #7 type=standard A=10216:io.github.pyrax.flugpost}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 136 - 0, 0) topActivityInfo=ActivityInfo{25c2da4 io.github.pyrax.flugpost.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=Rect(284, 660 - 796, 1740) capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=-9 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false eligibleForLetterboxEducation= false isLetterboxEducationEnabled= true isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 1080, 2400) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { freeformCameraCompatMode=inactive}} topActivityMainWindowFrame=null}, pipChange = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 6 }
+12-26 17:56:20.978   623   677 V WindowManager:         {WCT{RemoteToken{c3f3437 Task{81c995c #7 type=standard A=10216:io.github.pyrax.flugpost}}} m=OPEN f=NONE leash=Surface(name=Task=7)/@0x5bf9e5b sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1},
+12-26 17:56:21.037  1176  1426 D ImsResolver: maybeAddedImsService, packageName: io.github.pyrax.flugpost
+12-26 17:56:21.037  1176  1426 V ImsResolver: searchForImsServices: package=io.github.pyrax.flugpost, users=[UserHandle{0}]
+12-26 17:56:21.037  1176  1426 V ImsResolver: searchForImsServices: package=io.github.pyrax.flugpost, users=[UserHandle{0}]
+12-26 17:56:21.039  1176  1176 D SatelliteController: packageStateChanged: package:io.github.pyrax.flugpost DefaultSmsPackageName:null
+12-26 17:56:21.041  2615  2638 D nativeloader: Load /system/lib64/libwebviewchromium_plat_support.so using class loader ns clns-11 (caller=/data/app/~~Hm7wON_nOhEAt6cC6kanpQ==/com.google.android.webview-VTyh3Td4a9hypLOe1zcH7g==/WebViewGoogle.apk): ok
+12-26 17:56:21.041  1176  1176 D CarrierSvcBindHelper: onHandleForceStop: [io.github.pyrax.flugpost]
+12-26 17:56:21.081  2615  2703 I chromium: [1226/175621.075275:INFO:variations_seed_loader.cc(67)] Failed to open file for reading.: No such file or directory (2)
+12-26 17:56:21.082  2615  2641 I RustStdoutStderr: [1226/175621.075275:INFO:variations_seed_loader.cc(67)] Failed to open file for reading.: No such file or directory (2)
+12-26 17:56:21.084  2615  2703 I cr_VariationsUtils: Failed reading seed file "/data/user/0/io.github.pyrax.flugpost/app_webview/variations_seed_new"
+12-26 17:56:21.084  2615  2703 I chromium: [1226/175621.084966:INFO:variations_seed_loader.cc(67)] Failed to open file for reading.: No such file or directory (2)
+12-26 17:56:21.085  2615  2641 I RustStdoutStderr: [1226/175621.084966:INFO:variations_seed_loader.cc(67)] Failed to open file for reading.: No such file or directory (2)
+12-26 17:56:21.085  2615  2703 I cr_VariationsUtils: Failed reading seed file "/data/user/0/io.github.pyrax.flugpost/app_webview/variations_seed"
+12-26 17:56:21.141   623  1971 D CoreBackPreview: Window{80a08cf u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@f99b2cb, mPriority=-1, mIsAnimationCallback=false, mOverrideBehavior=0}
+12-26 17:56:21.396   623   960 I AppWidgetServiceImpl: Updating package stopped masked state for uid 10216 package io.github.pyrax.flugpost isStopped false
+12-26 17:56:21.396   623   960 I AppWidgetServiceImpl: Updating package stopped masked state for uid 10216 package io.github.pyrax.flugpost isStopped false
+12-26 17:56:21.760   623   687 I ActivityManager: Start proc 2806:com.google.android.webview:webview_service/u0a165 for service {com.google.android.webview/org.chromium.android_webview.services.VariationsSeedServer}
+12-26 17:56:21.993   623  1966 I ActivityManager: Start proc 2809:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {io.github.pyrax.flugpost/org.chromium.content.app.SandboxedProcessService0:0}
+12-26 17:56:22.103  2809  2809 I cr_WebViewApkApp: version=133.0.6943.137 (694313738) minSdkVersion=29 isBundle=false processName=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+12-26 17:56:22.295  2615  2615 I .pyrax.flugpost: AssetManager2(0x7e516931acd8) locale list changing from [] to [en-US]
+12-26 17:56:22.298  2615  2615 I .pyrax.flugpost: AssetManager2(0x7e516931d578) locale list changing from [] to [en-US]
+12-26 17:56:22.330   623   974 D ShortcutService: adding package: io.github.pyrax.flugpost userId=0
+12-26 17:56:22.331   623   974 D ShortcutService: changing package: io.github.pyrax.flugpost userId=0
+12-26 17:56:22.644   623  1180 D ConnectivityService: requestNetwork for uid/pid:10216/2615 activeRequest: null callbackRequest: 75 [NetworkRequest [ REQUEST id=76, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false declaredMethods: AVAIL|LOST|NC|LP
+12-26 17:56:22.690   623  1128 D CoreBackPreview: Window{80a08cf u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@9d8bbf6, mPriority=0, mIsAnimationCallback=true, mOverrideBehavior=0}
+12-26 17:56:22.893   623   926 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=76, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ]
+12-26 17:56:23.087  2615  2899 D vulkan  : searching for layers in '/data/app/~~jjD8-rFFbbrNRIDzr6Pm2Q==/io.github.pyrax.flugpost-lBf-xqcRbSwEz8LsO1k8ZA==/lib/x86_64'
+12-26 17:56:23.087  2615  2899 D vulkan  : searching for layers in '/data/app/~~jjD8-rFFbbrNRIDzr6Pm2Q==/io.github.pyrax.flugpost-lBf-xqcRbSwEz8LsO1k8ZA==/base.apk!/lib/x86_64'
+12-26 17:56:23.149  2615  2899 W chromium: [WARNING:viz_main_impl.cc(85)] VizNullHypothesis is disabled (not a warning)
+12-26 17:56:23.150  2615  2641 I RustStdoutStderr: [WARNING:viz_main_impl.cc(85)] VizNullHypothesis is disabled (not a warning)
+12-26 17:56:23.226  1299  1329 I Launcher.IconCache: Database bulk icon loading failed, using fallback bulk icon loading for: ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}
+12-26 17:56:23.228   623   926 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=76, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ]
+12-26 17:56:23.229   623   926 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=76, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ]
+12-26 17:56:23.229   623   926 V WifiNetworkFactory: Accepted network request NetworkRequest [ REQUEST id=76, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ]
+12-26 17:56:23.229   623   926 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=76, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ]
+12-26 17:56:23.330  2809  2826 W chromium: [WARNING:runtime_features.cc(560)] Fenced frames cannot be enabled in this configuration. Use --enable-features=FencedFrames instead.
+12-26 17:56:23.333  2809  2826 W chromium: [WARNING:runtime_features.cc(585)] Topics cannot be enabled in this configuration. Use --enable-features=BrowsingTopics in addition.
+12-26 17:56:23.335  2809  2826 W chromium: [WARNING:runtime_features.cc(606)] SharedStorage cannot be enabled in this configuration. Use --enable-features=SharedStorageAPI in addition.
+12-26 17:56:23.656   623   687 I ActivityManager: Start proc 2956:com.google.android.webview:webview_apk/u0a165 for service {com.google.android.webview/org.chromium.android_webview.nonembedded.AwComponentUpdateService}
+12-26 17:56:24.459  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:24.459  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:24.519   623   677 I ActivityTaskManager: Displayed io.github.pyrax.flugpost/.MainActivity for user 0: +6s120ms
+12-26 17:56:25.038   623   773 I ImeTracker: io.github.pyrax.flugpost:76bf78ef: onRequestHide at ORIGIN_SERVER reason HIDE_UNSPECIFIED_WINDOW fromUser false
+12-26 17:56:25.089  1299  1329 D AlphabeticIndexCompat: computeSectionName: cs: Flugpost sectionName: F
+12-26 17:56:25.169  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:56:25.190   623  1128 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:56:25.426  2615  2615 I ImeTracker: io.github.pyrax.flugpost:76bf78ef: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:56:25.676  2956  3048 W cr_AWNetworkFetcherTask: 	at org.chromium.android_webview.nonembedded.NetworkFetcherTask.download(chromium-TrichromeWebViewGoogle6432.aab-stable-694313738:58)
+12-26 17:56:25.930  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name resolveLevel_and_idx
+12-26 17:56:25.935  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name p01
+12-26 17:56:25.935  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name p23
+12-26 17:56:25.935  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name fanPointAttrib
+12-26 17:56:25.957  2956  2956 E chromium: [1226/175625.957479:ERROR:aw_component_update_service.cc(285)] No directory found for component llkgjffcdpffmhiakmfcdcblohccpfmo
+12-26 17:56:26.002  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:26.002  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:26.074  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name fillBounds
+12-26 17:56:26.074  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:26.074  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name locations
+12-26 17:56:26.325  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:26.325  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:26.325  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inTextureCoords
+12-26 17:56:26.438  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:26.438  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:26.455  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:26.455  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:26.455  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:26.686  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:26.692  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:26.692  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name texSubset
+12-26 17:56:27.066  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:27.073  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:27.221  2615  3132 D ProfileInstaller: Installing profile for io.github.pyrax.flugpost
+12-26 17:56:29.364  2615  2621 I .pyrax.flugpost: Background concurrent mark compact GC freed 3649KB AllocSpace bytes, 22(2576KB) LOS objects, 49% free, 2967KB/5935KB, paused 114us,1.076ms total 122.396ms
+12-26 17:56:29.612  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:29.612  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:29.613  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:31.965  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:31.975  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:31.975  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:56:32.067  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:32.068  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name coverage
+12-26 17:56:32.068  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name color
+12-26 17:56:32.068  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name geomSubset
+12-26 17:56:32.116  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:32.116  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:32.116  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:32.263  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:32.270  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:32.270  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:56:32.510  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:32.510  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:32.510  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:56:32.538  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:32.538  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:32.538  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:32.632  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name a_vertex
+12-26 17:56:32.668  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:32.669  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:32.669  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:32.669  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:32.669  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:32.669  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:32.669  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:32.669  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:56:32.669  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:56:32.695  1299  1329 D PackageUpdatedTask: Package updated: mOp=UPDATE packages=[io.github.pyrax.flugpost], user=UserHandle{0}
+12-26 17:56:32.709  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:32.709  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:32.710  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:32.710  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:32.710  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:32.711  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:32.711  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:32.711  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:56:32.711  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:56:32.843  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name pts01Attr
+12-26 17:56:32.843  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name pts23Attr
+12-26 17:56:32.843  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name argsAttr
+12-26 17:56:32.928  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:32.928  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:32.928  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:32.928  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:32.928  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:32.928  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:32.928  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:32.928  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name color
+12-26 17:56:32.940  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:32.941  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:32.941  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inEllipseOffset
+12-26 17:56:32.941  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name inEllipseRadii
+12-26 17:56:32.966  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:32.971  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:32.971  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:32.971  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:32.971  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:32.971  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:32.971  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:32.971  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:56:32.971  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:56:33.146  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:33.146  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:33.146  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:33.147  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:33.147  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:33.149  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:33.149  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:33.149  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:56:33.149  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:56:33.458  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:33.458  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:33.459  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:33.495  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:33.496  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:33.496  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:33.678  1299  1329 D AlphabeticIndexCompat: computeSectionName: cs: Flugpost sectionName: F
+12-26 17:56:33.963  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:33.963  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:34.619  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:34.619  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:34.619  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:34.882  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:34.882  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:34.882  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:34.914  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:34.914  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:34.914  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:34.914  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name texSubset
+12-26 17:56:35.137  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:35.137  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:35.138  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name texSubset
+12-26 17:56:35.463  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:35.463  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:35.463  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:35.487  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:35.487  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:35.487  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:35.760  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:35.760  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:35.760  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:35.760  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:35.760  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:35.760  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:35.760  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:35.760  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name color
+12-26 17:56:35.949  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:35.953  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:35.954  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inEllipseOffset
+12-26 17:56:35.954  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name inEllipseRadii
+12-26 17:56:36.022  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name matrix2d
+12-26 17:56:36.022  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name translate
+12-26 17:56:36.022  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name pathBounds
+12-26 17:56:36.032  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:36.032  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:36.032  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:36.033  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:36.033  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:36.033  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:36.033  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:36.033  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:56:36.033  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:56:36.067  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name fillBounds
+12-26 17:56:36.071  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:36.071  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name locations
+12-26 17:56:36.071  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name sizeInAtlas
+12-26 17:56:36.088  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:36.088  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:36.088  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:36.088  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:36.088  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:36.088  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:36.088  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:36.088  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:56:36.088  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:56:36.318  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:36.318  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:36.586  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:36.586  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name coverage
+12-26 17:56:36.586  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name color
+12-26 17:56:36.586  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name localCoord
+12-26 17:56:36.895  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:36.895  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:36.895  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:36.895  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:36.895  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:36.895  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:36.895  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:36.896  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name color
+12-26 17:56:37.024  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:37.025  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:37.025  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:37.025  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:37.025  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:37.025  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:37.026  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:37.026  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:56:37.026  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:56:37.169  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:37.169  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:37.170  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:37.170  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:37.171  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:37.171  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:37.171  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:37.171  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:56:37.171  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:56:41.152  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:41.153  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inCoverage
+12-26 17:56:41.173  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:41.174  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:41.184  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:41.184  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:41.197  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:41.197  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:41.209  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:41.210  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:41.220  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:41.220  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:41.220  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:41.232  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:41.232  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name coverage
+12-26 17:56:41.232  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name color
+12-26 17:56:41.232  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name geomSubset
+12-26 17:56:41.243  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:41.244  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inCoverage
+12-26 17:56:41.259  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:41.259  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:41.259  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:56:41.280  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:41.281  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:41.281  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:56:41.302  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:41.302  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:41.302  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:56:41.322  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:41.322  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:41.322  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inQuadEdge
+12-26 17:56:41.428  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:41.428  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:41.428  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:41.478  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:41.478  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:41.491  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:41.491  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:41.491  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:41.547  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:41.547  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:41.547  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:41.600  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:41.600  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:42.139  1299  1329 D SessionCommitReceiver: Removing unneeded PromiseIcon for package: io.github.pyrax.flugpost, install reason: 0, alreadyAddedPromiseIcon: false
+12-26 17:56:46.124  2615  2615 I .pyrax.flugpost: AssetManager2(0x7e5169336258) locale list changing from [] to [en-US]
+12-26 17:56:46.126  2615  2615 I .pyrax.flugpost: AssetManager2(0x7e516931fe18) locale list changing from [] to [en-US]
+12-26 17:56:46.372   623  2032 I WindowManager: finishDrawing of orientation change: Window{80a08cf u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 251ms
+12-26 17:56:46.511   623   677 V WindowManager:         {WCT{RemoteToken{c3f3437 Task{81c995c #7 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=7)/@0x5bf9e5b sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->1:0 taskParent=-1},
+12-26 17:56:46.630  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, true)
+12-26 17:56:46.642   623  1970 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:56:47.031  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:47.037  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:47.037  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:47.078  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:47.080  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:47.080  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:56:47.144  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:47.144  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:47.144  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:56:47.281  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:47.283  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:47.480   623   773 I ImeTracker: io.github.pyrax.flugpost:70d9addf: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:56:47.491  2615  2615 I ImeTracker: io.github.pyrax.flugpost:70d9addf: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:56:47.579  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:56:47.658   623   669 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:56:51.276  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, true)
+12-26 17:56:51.282   623  2072 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:56:51.326   623  3679 I WindowManager: finishDrawing of orientation change: Window{80a08cf u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 285ms
+12-26 17:56:51.427   623   677 V WindowManager:         {WCT{RemoteToken{c3f3437 Task{81c995c #7 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=7)/@0x5bf9e5b sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=1->0:0 taskParent=-1},
+12-26 17:56:52.236  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:52.236  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:52.236  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:52.236  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:52.236  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:52.236  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:52.236  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:52.236  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name color
+12-26 17:56:52.346   623   773 I ImeTracker: io.github.pyrax.flugpost:e31c85e8: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:56:52.357  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:56:52.370   623  2684 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:56:52.863  2615  2615 I ImeTracker: io.github.pyrax.flugpost:e31c85e8: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:56:55.927  2615  2615 I .pyrax.flugpost: AssetManager2(0x7e5169331d98) locale list changing from [] to [en-US]
+12-26 17:56:55.928  2615  2615 I .pyrax.flugpost: AssetManager2(0x7e5169334318) locale list changing from [] to [en-US]
+12-26 17:56:56.084  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, true)
+12-26 17:56:56.094   623  1754 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:56:56.145   623  1754 I WindowManager: finishDrawing of orientation change: Window{80a08cf u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 229ms
+12-26 17:56:56.158   623   677 V WindowManager:         {WCT{RemoteToken{c3f3437 Task{81c995c #7 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=7)/@0x5bf9e5b sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->3:0 taskParent=-1},
+12-26 17:56:56.542   623   773 I ImeTracker: io.github.pyrax.flugpost:c8f2981: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:56:56.550  2615  2615 I ImeTracker: io.github.pyrax.flugpost:c8f2981: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:56:56.599  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:56:56.646   623  1970 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:57:00.755  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, true)
+12-26 17:57:00.763   623   732 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:57:00.789   623  1979 I WindowManager: finishDrawing of orientation change: Window{80a08cf u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 235ms
+12-26 17:57:00.825   623   677 V WindowManager:         {WCT{RemoteToken{c3f3437 Task{81c995c #7 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=7)/@0x5bf9e5b sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=3->0:0 taskParent=-1},
+12-26 17:57:01.173  1507  4031 W gle.android.gms: Verification of org.chromium.net.ExperimentalCronetEngine org.chromium.net.impl.NativeCronetEngineBuilderImpl.build() took 131.214ms (190.53 bytecodes/s) (0B arena alloc)
+12-26 17:57:01.783   623   773 I ImeTracker: io.github.pyrax.flugpost:5399d274: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:57:01.952  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:57:01.955   623  1984 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:57:03.040  2615  2615 I ImeTracker: io.github.pyrax.flugpost:5399d274: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:57:04.870  3346  4219 I ConfigUpdater: Update started, contentUri.path=/android/config_update/08202014-pins.txt, metadataUri=https://www.gstatic.com/android/config_update/08202014-metadata.txt
+12-26 17:57:04.980  3346  4219 I ConfigUpdater: Update started, contentUri.path=/android/config_update/11042026-sms-denylist.txt, metadataUri=https://www.gstatic.com/android/config_update/11042026-sms-denylist-metadata.txt
+12-26 17:57:06.404  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:57:06.404  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:57:06.405  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:57:06.405  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:57:06.405  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:57:06.405  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:57:06.405  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:57:06.405  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name color
+12-26 17:57:07.107  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:57:07.108  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:57:07.108  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:57:07.108  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:57:07.108  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:57:07.109  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:57:07.109  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:57:07.109  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:57:07.116  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:57:07.698  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:57:07.699  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:57:07.700  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:57:07.700  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:57:07.701  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:57:07.701  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:57:07.701  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:57:07.701  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:57:07.701  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:57:11.503  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:57:11.526  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:57:12.084  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:57:12.084  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name coverage
+12-26 17:57:12.084  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:57:12.084  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name geomSubset
+12-26 17:57:12.182  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:57:12.182  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:57:12.182  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:57:19.846  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, true)
+12-26 17:57:19.860   623  1975 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:57:20.059  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:57:20.060  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:57:20.061  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:57:20.230   623  1690 I WindowManager: finishDrawing of orientation change: Window{80a08cf u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 991ms
+12-26 17:57:20.247   623   677 V WindowManager:         {WCT{RemoteToken{c3f3437 Task{81c995c #7 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=7)/@0x5bf9e5b sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->1:0 taskParent=-1},
+12-26 17:57:20.812   623   773 I ImeTracker: io.github.pyrax.flugpost:19d765f8: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:57:20.876  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:57:20.895   623  1227 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:57:21.135  2615  2615 I ImeTracker: io.github.pyrax.flugpost:19d765f8: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:57:21.362  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:57:21.363  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name coverage
+12-26 17:57:21.363  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:57:21.540  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:57:21.541  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:57:21.541  2615  2641 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:57:29.926  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, true)
+12-26 17:57:29.940   623  1227 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:57:30.924   623  1690 I WindowManager: finishDrawing of orientation change: Window{80a08cf u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 1210ms
+12-26 17:57:30.941   623   677 V WindowManager:         {WCT{RemoteToken{c3f3437 Task{81c995c #7 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=7)/@0x5bf9e5b sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=1->0:0 taskParent=-1},
+12-26 17:57:32.007   623   773 I ImeTracker: io.github.pyrax.flugpost:a71975f6: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:57:32.018  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:57:32.030   623  1690 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:57:32.190  2615  2615 I ImeTracker: io.github.pyrax.flugpost:a71975f6: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:57:34.330  3346  4219 I ConfigUpdater: Update started, contentUri.path=/android/text_classifier/langid/q/v1/model.smfb, metadataUri=https://www.gstatic.com/android/text_classifier/langid/q/v1/model.smfb.metadata
+12-26 17:57:34.515  3346  4219 I ConfigUpdater: Update started, contentUri.path=/android/text_classifier/s/v902/en.fb, metadataUri=https://www.gstatic.com/android/text_classifier/s/v902/en.fb.metadata
+12-26 17:57:34.719  3346  4219 I ConfigUpdater: Update started, contentUri.path=/android/text_classifier/actions/q/v104/en.model, metadataUri=https://www.gstatic.com/android/text_classifier/actions/q/v104/en.model.metadata
+12-26 17:57:40.283  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, true)
+12-26 17:57:40.285   623  1690 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:57:41.180   623  1756 I WindowManager: finishDrawing of orientation change: Window{80a08cf u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 1209ms
+12-26 17:57:41.219   623   677 V WindowManager:         {WCT{RemoteToken{c3f3437 Task{81c995c #7 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=7)/@0x5bf9e5b sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->3:0 taskParent=-1},
+12-26 17:57:42.031   623   773 I ImeTracker: io.github.pyrax.flugpost:30a45229: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:57:42.235  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:57:42.240   623  1754 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:57:42.903  2615  2615 I ImeTracker: io.github.pyrax.flugpost:30a45229: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:57:43.813   208   208 I lowmemorykiller: lmkd data connection established
+12-26 17:57:43.838   208   208 I lowmemorykiller: Wakeup counter is reset from 165 to 0
+12-26 17:57:43.838   208   208 I lowmemorykiller: Using psi monitors for memory pressure detection
+12-26 17:57:43.838   208   208 I lowmemorykiller: Properties reinitilized
+12-26 17:57:43.838  4635  4635 I lowmemorykiller: lmkd updated properties successfully
+12-26 17:57:43.838   208   208 I lowmemorykiller: lmkd data connection dropped
+12-26 17:57:43.838   208   208 I lowmemorykiller: closing lmkd data connection
+12-26 17:57:50.893  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, true)
+12-26 17:57:50.895  2615  2615 I .pyrax.flugpost: AssetManager2(0x7e5169338198) locale list changing from [] to [en-US]
+12-26 17:57:50.906   623   994 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:57:51.722   623  1978 I WindowManager: finishDrawing of orientation change: Window{80a08cf u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 1295ms
+12-26 17:57:51.803   623   677 V WindowManager:         {WCT{RemoteToken{c3f3437 Task{81c995c #7 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=7)/@0x5bf9e5b sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=3->0:0 taskParent=-1},
+12-26 17:57:53.065   623   773 I ImeTracker: io.github.pyrax.flugpost:69dfaee6: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:57:53.074  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:57:53.130   623  1290 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:57:53.296  1507  4169 I cn_CronetUrlRequestContext: destroyNativeStreamLocked org.chromium.net.impl.CronetBidirectionalStream@e8f455
+12-26 17:57:53.940  2615  2615 I ImeTracker: io.github.pyrax.flugpost:69dfaee6: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:57:54.790   208   208 I lowmemorykiller: lmkd data connection established
+12-26 17:57:54.870   208   208 I lowmemorykiller: Wakeup counter is reset from 30 to 0
+12-26 17:57:54.870   208   208 I lowmemorykiller: Using psi monitors for memory pressure detection
+12-26 17:57:54.870   208   208 I lowmemorykiller: Properties reinitilized
+12-26 17:57:54.871  4764  4764 I lowmemorykiller: lmkd updated properties successfully
+12-26 17:57:54.871   208   208 I lowmemorykiller: lmkd data connection dropped
+12-26 17:57:54.871   208   208 I lowmemorykiller: closing lmkd data connection
+12-26 17:58:01.666   623  1690 I ActivityManager: Force stopping io.github.pyrax.flugpost appid=10216 user=0: from pid 4808
+12-26 17:58:01.667   623  1690 I ActivityManager: Killing 2615:io.github.pyrax.flugpost/u0a216 (adj 0): stop io.github.pyrax.flugpost due to from pid 4808
+12-26 17:58:01.680   623  1690 W ActivityTaskManager: Force removing ActivityRecord{264420211 u0 io.github.pyrax.flugpost/.MainActivity t7 f}}: app died, no saved state
+12-26 17:58:01.681  1015  1094 V WindowManagerShell: Transition requested (#15): android.os.BinderProxy@aeded49 TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=7 effectiveUid=10216 displayId=0 isRunning=false baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 cmp=io.github.pyrax.flugpost/.MainActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} numActivities=0 lastActiveTime=60492 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@510764e} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=true lastNonFullscreenBounds=Rect(284, 660 - 796, 1740) capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=-9 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 0, 0) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { freeformCameraCompatMode=undefined}} topActivityMainWindowFrame=null}, pipChange = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 15 }
+12-26 17:58:01.682  2809  2809 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-26 17:58:01.724   623  1690 I ActivityManager: Killing 2809:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0a216i0 (adj 0): isolated not needed
+12-26 17:58:01.769   623  1690 I AppsFilter: interaction: PackageSetting{1e24240 com.android.microdroid.empty_payload/10202} -> PackageSetting{961cc2c io.github.pyrax.flugpost/10216} BLOCKED
+12-26 17:58:01.889   623   681 W ActivityTaskManager: Unable to send transaction to client proc io.github.pyrax.flugpost: no app thread
+12-26 17:58:01.916   623   960 I AppWidgetServiceImpl: Updating package stopped masked state for uid 10216 package io.github.pyrax.flugpost isStopped true
+12-26 17:58:01.917   623  2072 I WindowManager: WIN DEATH: Window{80a08cf u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}
+12-26 17:58:01.918   623  1128 I ImeTracker: io.github.pyrax.flugpost:e2c98bcc: onRequestHide at ORIGIN_SERVER reason HIDE_REMOVE_CLIENT fromUser false
+12-26 17:58:01.919   623  1128 I ImeTracker: io.github.pyrax.flugpost:e2c98bcc: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 17:58:01.920   623  2023 V ActivityManager: Got obituary of 2615:io.github.pyrax.flugpost
+12-26 17:58:01.921   623   932 D ConnectivityService: releasing NetworkRequest [ REQUEST id=76, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ] (release request)
+12-26 17:58:01.922  1176  1176 D CarrierSvcBindHelper: onHandleForceStop: [io.github.pyrax.flugpost]
+12-26 17:58:02.418   623   677 V WindowManager: Sent Transition (#15) createdAt=12-26 17:58:01.680 via request=TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=7 effectiveUid=10216 displayId=0 isRunning=false baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 cmp=io.github.pyrax.flugpost/.MainActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} numActivities=0 lastActiveTime=60492 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{c3f3437 Task{81c995c #7 type=standard A=10216:io.github.pyrax.flugpost}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 0 - 0, 0) topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=true lastNonFullscreenBounds=Rect(284, 660 - 796, 1740) capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=-9 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 0, 0) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { freeformCameraCompatMode=undefined}} topActivityMainWindowFrame=null}, pipChange = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 15 }
+12-26 17:58:02.418   623   677 V WindowManager:         {WCT{RemoteToken{c3f3437 Task{81c995c #7 type=standard A=10216:io.github.pyrax.flugpost}}} m=CLOSE f=NONE leash=Surface(name=Task=7)/@0x5bf9e5b sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1},
+12-26 17:58:02.580   623   681 W ActivityTaskManager: Unable to send transaction to client proc io.github.pyrax.flugpost: no app thread
+12-26 17:58:03.174   623  1690 W WindowManager: Exception thrown during dispatchAppVisibility Window{80a08cf u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity EXITING}
+12-26 17:58:05.022   623   669 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 xflg=0x4 cmp=io.github.pyrax.flugpost/.MainActivity} with LAUNCH_SINGLE_TASK from uid 0 (BAL_ALLOW_ALLOWLISTED_UID) result code=0
+12-26 17:58:05.052   623  1690 I AppsFilter: interaction: PackageSetting{1e24240 com.android.microdroid.empty_payload/10202} -> PackageSetting{79fe65 io.github.pyrax.flugpost/10216} BLOCKED
+12-26 17:58:05.110   623   687 I ActivityManager: Start proc 4845:io.github.pyrax.flugpost/u0a216 for next-top-activity {io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}
+12-26 17:58:05.134   623   960 I AppWidgetServiceImpl: Updating package stopped masked state for uid 10216 package io.github.pyrax.flugpost isStopped false
+12-26 17:58:05.141  1015  1094 V WindowManagerShell: Transition requested (#16): android.os.BinderProxy@71d52d1 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 effectiveUid=10216 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 cmp=io.github.pyrax.flugpost/.MainActivity } baseActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} topActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} origActivity=null realActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} numActivities=1 lastActiveTime=166553 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@55e2136} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 136 - 0, 0) topActivityInfo=ActivityInfo{cf6c837 io.github.pyrax.flugpost.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=Rect(276, 696 - 805, 1776) capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=-9 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false eligibleForLetterboxEducation= false isLetterboxEducationEnabled= true isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 1080, 2400) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { freeformCameraCompatMode=inactive}} topActivityMainWindowFrame=null}, pipChange = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 16 }
+12-26 17:58:05.183  4845  4845 I .pyrax.flugpost: Using CollectorTypeCMC GC.
+12-26 17:58:05.185  4845  4845 W .pyrax.flugpost: Unexpected CPU variant for x86: x86_64.
+12-26 17:58:05.185  4845  4845 W .pyrax.flugpost: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, default
+12-26 17:58:05.187  4845  4845 E .pyrax.flugpost: Not starting debugger since process cannot load the jdwp agent.
+12-26 17:58:05.561  4845  4845 D nativeloader: Configuring clns-9 for other apk /data/app/~~jjD8-rFFbbrNRIDzr6Pm2Q==/io.github.pyrax.flugpost-lBf-xqcRbSwEz8LsO1k8ZA==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~jjD8-rFFbbrNRIDzr6Pm2Q==/io.github.pyrax.flugpost-lBf-xqcRbSwEz8LsO1k8ZA==/lib/x86_64:/data/app/~~jjD8-rFFbbrNRIDzr6Pm2Q==/io.github.pyrax.flugpost-lBf-xqcRbSwEz8LsO1k8ZA==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/io.github.pyrax.flugpost
+12-26 17:58:05.578  4845  4845 I .pyrax.flugpost: AssetManager2(0x7e51693132f8) locale list changing from [] to [en-US]
+12-26 17:58:05.712  4845  4845 V GraphicsEnvironment: io.github.pyrax.flugpost is not listed in per-application setting
+12-26 17:58:05.712  4845  4845 V GraphicsEnvironment: io.github.pyrax.flugpost is not listed in ANGLE allowlist or settings, returning default
+12-26 17:58:05.913  4845  4845 I .pyrax.flugpost: AssetManager2(0x7e5169314298) locale list changing from [] to [en-US]
+12-26 17:58:05.925  4845  4845 I .pyrax.flugpost: AssetManager2(0x7e5169321718) locale list changing from [] to [en-US]
+12-26 17:58:06.019   623   677 V WindowManager: Sent Transition (#16) createdAt=12-26 17:58:04.969 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 effectiveUid=10216 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 cmp=io.github.pyrax.flugpost/.MainActivity } baseActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} topActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} origActivity=null realActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} numActivities=1 lastActiveTime=166553 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{d206290 Task{11b00a9 #8 type=standard A=10216:io.github.pyrax.flugpost}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 136 - 0, 0) topActivityInfo=ActivityInfo{320789 io.github.pyrax.flugpost.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=Rect(276, 696 - 805, 1776) capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=-9 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false eligibleForLetterboxEducation= false isLetterboxEducationEnabled= true isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 1080, 2400) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { freeformCameraCompatMode=inactive}} topActivityMainWindowFrame=null}, pipChange = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 16 }
+12-26 17:58:06.021  4845  4864 I .pyrax.flugpost: AssetManager2(0x7e516931ded8) locale list changing from [] to [en-US]
+12-26 17:58:06.027   623   677 V WindowManager:         {WCT{RemoteToken{d206290 Task{11b00a9 #8 type=standard A=10216:io.github.pyrax.flugpost}}} m=OPEN f=NONE leash=Surface(name=Task=8)/@0x1e248b7 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1},
+12-26 17:58:06.116  4845  4864 I .pyrax.flugpost: AssetManager2(0x7e5169313618) locale list changing from [] to [en-US]
+12-26 17:58:06.116  4845  4864 I .pyrax.flugpost: AssetManager2(0x7e51693210d8) locale list changing from [] to [en-US]
+12-26 17:58:06.116  4845  4864 I .pyrax.flugpost: AssetManager2(0x7e516931c2b8) locale list changing from [] to [en-US]
+12-26 17:58:06.117  4845  4864 I .pyrax.flugpost: AssetManager2(0x7e5169320778) locale list changing from [] to [en-US]
+12-26 17:58:06.145  4845  4845 D nativeloader: Load /data/app/~~jjD8-rFFbbrNRIDzr6Pm2Q==/io.github.pyrax.flugpost-lBf-xqcRbSwEz8LsO1k8ZA==/lib/x86_64/libflugpost_lib.so using class loader ns clns-9 (caller=/data/app/~~jjD8-rFFbbrNRIDzr6Pm2Q==/io.github.pyrax.flugpost-lBf-xqcRbSwEz8LsO1k8ZA==/base.apk): ok
+12-26 17:58:06.172  4845  4864 W .pyrax.flugpost: Failed to find entry 'classes.dex': Entry not found
+12-26 17:58:06.865  4845  4864 D nativeloader: Load /system/lib64/libwebviewchromium_plat_support.so using class loader ns clns-11 (caller=/data/app/~~Hm7wON_nOhEAt6cC6kanpQ==/com.google.android.webview-VTyh3Td4a9hypLOe1zcH7g==/WebViewGoogle.apk): ok
+12-26 17:58:06.903  4845  4880 E chromium: [1226/175806.903499:ERROR:variations_seed_loader.cc(39)] Seed missing signature.
+12-26 17:58:06.904  4845  4880 I cr_VariationsUtils: Failed reading seed file "/data/user/0/io.github.pyrax.flugpost/app_webview/variations_seed_new"
+12-26 17:58:06.904  4845  4880 I chromium: [1226/175806.904369:INFO:variations_seed_loader.cc(67)] Failed to open file for reading.: No such file or directory (2)
+12-26 17:58:06.904  4845  4880 I cr_VariationsUtils: Failed reading seed file "/data/user/0/io.github.pyrax.flugpost/app_webview/variations_seed"
+12-26 17:58:06.907  4845  4866 I RustStdoutStderr: [1226/175806.903499:ERROR:variations_seed_loader.cc(39)] Seed missing signature.
+12-26 17:58:06.907  4845  4866 I RustStdoutStderr: [1226/175806.904369:INFO:variations_seed_loader.cc(67)] Failed to open file for reading.: No such file or directory (2)
+12-26 17:58:07.093  4845  4845 I .pyrax.flugpost: AssetManager2(0x7e516931f198) locale list changing from [] to [en-US]
+12-26 17:58:07.100  4845  4845 I .pyrax.flugpost: AssetManager2(0x7e5169320db8) locale list changing from [] to [en-US]
+12-26 17:58:07.137  4845  4887 E chromium: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/0ce18b3938afd4eb_0
+12-26 17:58:07.137  4845  4887 E chromium: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/e88c90091e5f36c0_0
+12-26 17:58:07.137  4845  4887 E chromium: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/d1f29138cb40236f_0
+12-26 17:58:07.137  4845  4887 E chromium: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/44c83b15aff7ad12_0
+12-26 17:58:07.137  4845  4887 E chromium: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/9d4950124b0b8900_0
+12-26 17:58:07.137  4845  4887 E chromium: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/52754df1a3a64b4b_0
+12-26 17:58:07.137  4845  4887 E chromium: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/b464acff80566237_0
+12-26 17:58:07.137  4845  4887 E chromium: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/f51eec286405b1b3_0
+12-26 17:58:07.137  4845  4887 E chromium: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/6a817ff74800c535_0
+12-26 17:58:07.137  4845  4887 E chromium: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/78679b3b0e3beb3f_0
+12-26 17:58:07.137  4845  4887 E chromium: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/35be8188fbe361cf_0
+12-26 17:58:07.137  4845  4887 E chromium: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/b5ea7996ce1484e2_0
+12-26 17:58:07.140  4845  4866 I RustStdoutStderr: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/0ce18b3938afd4eb_0
+12-26 17:58:07.140  4845  4866 I RustStdoutStderr: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/e88c90091e5f36c0_0
+12-26 17:58:07.140  4845  4866 I RustStdoutStderr: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/d1f29138cb40236f_0
+12-26 17:58:07.140  4845  4866 I RustStdoutStderr: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/44c83b15aff7ad12_0
+12-26 17:58:07.140  4845  4866 I RustStdoutStderr: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/9d4950124b0b8900_0
+12-26 17:58:07.140  4845  4866 I RustStdoutStderr: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/52754df1a3a64b4b_0
+12-26 17:58:07.140  4845  4866 I RustStdoutStderr: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/b464acff80566237_0
+12-26 17:58:07.140  4845  4866 I RustStdoutStderr: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/f51eec286405b1b3_0
+12-26 17:58:07.140  4845  4866 I RustStdoutStderr: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/6a817ff74800c535_0
+12-26 17:58:07.140  4845  4866 I RustStdoutStderr: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/78679b3b0e3beb3f_0
+12-26 17:58:07.140  4845  4866 I RustStdoutStderr: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/35be8188fbe361cf_0
+12-26 17:58:07.140  4845  4866 I RustStdoutStderr: [ERROR:simple_file_enumerator.cc(58)] Could not get file info for /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js/b5ea7996ce1484e2_0
+12-26 17:58:07.179   623  1755 I ActivityManager: Start proc 4897:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0i1 for  {io.github.pyrax.flugpost/org.chromium.content.app.SandboxedProcessService0:0}
+12-26 17:58:07.192  4897  4897 I cr_WebViewApkApp: version=133.0.6943.137 (694313738) minSdkVersion=29 isBundle=false processName=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+12-26 17:58:07.201   623  1755 W ProcessStats: Tracking association SourceState{26c761 io.github.pyrax.flugpost/10216 BTop #5056} whose proc state 2 is better than process ProcessState{77d298 com.google.android.webview:webview_service/10165 pkg=com.google.android.webview} proc state 15 (1 skipped)
+12-26 17:58:07.238   623   994 D ConnectivityService: requestNetwork for uid/pid:10216/4845 activeRequest: null callbackRequest: 152 [NetworkRequest [ REQUEST id=153, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false declaredMethods: AVAIL|LOST|NC|LP
+12-26 17:58:07.262   623   926 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=153, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ]
+12-26 17:58:07.263   623   926 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=153, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ]
+12-26 17:58:07.264   623   926 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=153, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ]
+12-26 17:58:07.264   623   926 V WifiNetworkFactory: Accepted network request NetworkRequest [ REQUEST id=153, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ]
+12-26 17:58:07.264   623   926 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=153, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10216 RequestorUid: 10216 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ]
+12-26 17:58:07.300   623  1755 D CoreBackPreview: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@45446c5, mPriority=-1, mIsAnimationCallback=false, mOverrideBehavior=0}
+12-26 17:58:07.313   623  1755 D CoreBackPreview: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@6d0581a, mPriority=0, mIsAnimationCallback=true, mOverrideBehavior=0}
+12-26 17:58:07.565  4845  4926 D vulkan  : searching for layers in '/data/app/~~jjD8-rFFbbrNRIDzr6Pm2Q==/io.github.pyrax.flugpost-lBf-xqcRbSwEz8LsO1k8ZA==/lib/x86_64'
+12-26 17:58:07.565  4845  4926 D vulkan  : searching for layers in '/data/app/~~jjD8-rFFbbrNRIDzr6Pm2Q==/io.github.pyrax.flugpost-lBf-xqcRbSwEz8LsO1k8ZA==/base.apk!/lib/x86_64'
+12-26 17:58:07.672  4897  4920 W chromium: [WARNING:runtime_features.cc(560)] Fenced frames cannot be enabled in this configuration. Use --enable-features=FencedFrames instead.
+12-26 17:58:07.672  4897  4920 W chromium: [WARNING:runtime_features.cc(585)] Topics cannot be enabled in this configuration. Use --enable-features=BrowsingTopics in addition.
+12-26 17:58:07.672  4897  4920 W chromium: [WARNING:runtime_features.cc(606)] SharedStorage cannot be enabled in this configuration. Use --enable-features=SharedStorageAPI in addition.
+12-26 17:58:07.759  4845  4926 W chromium: [WARNING:viz_main_impl.cc(85)] VizNullHypothesis is disabled (not a warning)
+12-26 17:58:07.759  4845  4866 I RustStdoutStderr: [WARNING:viz_main_impl.cc(85)] VizNullHypothesis is disabled (not a warning)
+12-26 17:58:08.056  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:08.057  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:58:08.109   623   677 I ActivityTaskManager: Displayed io.github.pyrax.flugpost/.MainActivity for user 0: +3s139ms
+12-26 17:58:08.499   623   773 I ImeTracker: io.github.pyrax.flugpost:2fc1341e: onRequestHide at ORIGIN_SERVER reason HIDE_UNSPECIFIED_WINDOW fromUser false
+12-26 17:58:08.530  4845  4845 I ImeTracker: io.github.pyrax.flugpost:2fc1341e: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:58:08.555  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:58:08.599   623  1755 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:58:08.938  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name resolveLevel_and_idx
+12-26 17:58:08.938  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name p01
+12-26 17:58:08.938  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name p23
+12-26 17:58:08.938  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name fanPointAttrib
+12-26 17:58:08.942  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:08.943  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:08.953  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name fillBounds
+12-26 17:58:08.955  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:08.955  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name locations
+12-26 17:58:08.980  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:58:08.990  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:58:08.990  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inTextureCoords
+12-26 17:58:09.034  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:09.034  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:58:09.034  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name texSubset
+12-26 17:58:09.057  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:09.057  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:09.057  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:58:09.620  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:58:09.620  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inCoverage
+12-26 17:58:09.630  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name a_vertex
+12-26 17:58:09.632  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:09.632  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:58:09.714  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:09.714  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:58:09.791  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:09.792  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:58:09.950  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:09.951  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:58:09.964  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:09.964  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:09.964  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:58:09.975  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:58:09.975  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:58:09.975  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:58:09.981  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:09.982  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name coverage
+12-26 17:58:09.982  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name color
+12-26 17:58:09.982  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name geomSubset
+12-26 17:58:09.995  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:58:09.995  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inCoverage
+12-26 17:58:10.024  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:58:10.024  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:58:10.024  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:58:10.040  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:58:10.040  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:58:10.040  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:58:10.061  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:10.061  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:10.069  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:10.069  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:10.069  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:58:10.102  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:58:10.102  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:58:10.102  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:58:10.117  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:58:10.117  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:58:10.117  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:58:10.152  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:58:10.158  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:58:10.158  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inQuadEdge
+12-26 17:58:10.162  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:58:10.163  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:58:10.163  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:58:10.171  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:10.171  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:10.229  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:10.229  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:58:10.241  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:10.243  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:58:10.590  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:10.590  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:10.590  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:58:10.705  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:10.705  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:10.705  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:58:11.220  4845  4993 D ProfileInstaller: Skipping profile installation for io.github.pyrax.flugpost
+12-26 17:58:17.987  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:58:17.987  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:58:17.987  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:58:17.988  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:58:17.988  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:58:17.988  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:58:17.988  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:58:17.988  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name color
+12-26 17:58:18.006  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:18.006  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name coverage
+12-26 17:58:18.006  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name color
+12-26 17:58:18.006  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name localCoord
+12-26 17:58:18.070  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:18.074  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:18.074  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:58:18.080  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:18.080  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:18.080  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:58:18.082  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:18.082  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:18.100  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:58:18.100  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:58:18.100  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:58:18.108  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:18.108  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:18.108  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:58:18.703  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:18.703  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:18.703  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:58:18.715  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:18.715  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:18.715  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:58:19.992  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:19.992  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:58:20.000  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:20.001  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:58:20.010  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:20.010  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:58:24.957  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:24.957  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:24.957  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:58:24.968  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:58:24.968  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:58:24.968  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:58:24.974  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:24.974  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:24.974  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:58:25.038  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:25.039  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:25.039  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:58:25.042  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:25.042  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:25.067  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:25.067  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:58:26.642   623  2023 D CoreBackPreview: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@2bb5420, mPriority=0, mIsAnimationCallback=false, mOverrideBehavior=0}
+12-26 17:58:27.098  4845  5163 W InteractionJankMonitor: Initializing without READ_DEVICE_CONFIG permission. enabled=true, interval=1, missedFrameThreshold=3, frameTimeThreshold=64, package=io.github.pyrax.flugpost
+12-26 17:58:27.217  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:27.218  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:27.221  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:27.222  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:27.222  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:58:27.525  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:27.534  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:58:40.572   623   669 D CoreBackPreview: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@74f253d, mPriority=0, mIsAnimationCallback=true, mOverrideBehavior=0}
+12-26 17:58:40.573  4897  4944 E chromium: [ERROR:tile_manager.cc(937)] WARNING: tile memory limits exceeded, some content may not draw
+12-26 17:58:40.573  4897  4944 E chromium: [ERROR:tile_manager.cc(937)] WARNING: tile memory limits exceeded, some content may not draw
+12-26 17:58:41.092  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:41.092  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:41.092  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:58:41.473  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:41.473  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:58:47.020   623  2072 D CoreBackPreview: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@2c9a092, mPriority=0, mIsAnimationCallback=false, mOverrideBehavior=0}
+12-26 17:58:47.510  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:47.510  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:58:47.516  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:47.516  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:47.516  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:58:50.488   623   677 V WindowManager:         {WCT{RemoteToken{d206290 Task{11b00a9 #8 type=standard A=10216:io.github.pyrax.flugpost}}} m=TO_BACK f=NONE leash=Surface(name=Task=8)/@0x1e248b7 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1},
+12-26 17:58:52.661  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:58:52.661  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:58:52.661  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:58:52.661  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:58:52.661  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:58:52.661  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:58:52.661  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:58:52.661  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:58:52.661  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:58:53.101   623  2072 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 xflg=0x4 cmp=io.github.pyrax.flugpost/.MainActivity} with LAUNCH_SINGLE_TASK from uid 0 (BAL_ALLOW_ALLOWLISTED_UID) result code=2
+12-26 17:58:53.102  1015  1094 V WindowManagerShell: Transition requested (#18): android.os.BinderProxy@12892d9 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 effectiveUid=10216 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 cmp=io.github.pyrax.flugpost/.MainActivity } baseActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} topActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} origActivity=null realActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} numActivities=1 lastActiveTime=211618 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@7dad49e} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 136 - 0, 0) topActivityInfo=ActivityInfo{528db7f io.github.pyrax.flugpost.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=Rect(276, 696 - 805, 1776) capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=-528 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false eligibleForLetterboxEducation= false isLetterboxEducationEnabled= true isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 1080, 2400) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { freeformCameraCompatMode=inactive}} topActivityMainWindowFrame=null}, pipChange = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 18 }
+12-26 17:58:53.103  1015  1094 D WindowManagerShell: onActivityRestartAttempt: topActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}, wasVisible=false
+12-26 17:58:53.108   623  2072 D CoreBackPreview: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@3046abb, mPriority=0, mIsAnimationCallback=true, mOverrideBehavior=0}
+12-26 17:58:53.115   623   677 V WindowManager: Sent Transition (#18) createdAt=12-26 17:58:53.098 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 effectiveUid=10216 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 cmp=io.github.pyrax.flugpost/.MainActivity } baseActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} topActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} origActivity=null realActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} numActivities=1 lastActiveTime=211618 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{d206290 Task{11b00a9 #8 type=standard A=10216:io.github.pyrax.flugpost}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 136 - 0, 0) topActivityInfo=ActivityInfo{320789 io.github.pyrax.flugpost.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=Rect(276, 696 - 805, 1776) capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=-528 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false eligibleForLetterboxEducation= false isLetterboxEducationEnabled= true isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 1080, 2400) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { freeformCameraCompatMode=inactive}} topActivityMainWindowFrame=null}, pipChange = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 18 }
+12-26 17:58:53.116   623   677 V WindowManager:         {WCT{RemoteToken{d206290 Task{11b00a9 #8 type=standard A=10216:io.github.pyrax.flugpost}}} m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=8)/@0x1e248b7 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 taskParent=-1},
+12-26 17:58:53.839   623   773 I ImeTracker: io.github.pyrax.flugpost:570bbda1: onRequestHide at ORIGIN_SERVER reason HIDE_UNSPECIFIED_WINDOW fromUser false
+12-26 17:58:53.839  4845  4845 I ImeTracker: io.github.pyrax.flugpost:570bbda1: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:58:53.856  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:58:53.867   623  1003 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:58:58.263  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:58.263  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:58:58.266  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:58:58.266  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:58:58.266  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:59:03.695  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:59:03.696  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:59:03.696  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:59:03.917  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:59:03.917  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:59:04.056  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:59:04.056  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:59:04.056  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:59:04.288  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, true)
+12-26 17:59:04.291   623   919 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:04.396  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:59:04.398  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:59:04.398  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:59:04.543  4845  4845 I .pyrax.flugpost: AssetManager2(0x7e51693869d8) locale list changing from [] to [en-US]
+12-26 17:59:04.561  4845  4845 I .pyrax.flugpost: AssetManager2(0x7e51693433b8) locale list changing from [] to [en-US]
+12-26 17:59:05.123   623  1690 I WindowManager: finishDrawing of orientation change: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 1064ms
+12-26 17:59:05.128   623   677 V WindowManager:         {WCT{RemoteToken{d206290 Task{11b00a9 #8 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=8)/@0x1e248b7 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->1:0 taskParent=-1},
+12-26 17:59:05.778   623   773 I ImeTracker: io.github.pyrax.flugpost:d7781b5b: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:59:05.782  4845  4845 I .pyrax.flugpost: AssetManager2(0x7e5169377938) locale list changing from [] to [en-US]
+12-26 17:59:05.792  4845  4845 I .pyrax.flugpost: AssetManager2(0x7e516937e9b8) locale list changing from [] to [en-US]
+12-26 17:59:05.856  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:59:05.888   623  1690 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:06.069  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:59:06.069  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:59:06.069  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:59:06.169  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:59:06.169  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:59:06.169  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:59:06.294  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:59:06.294  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:59:06.297  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:59:06.297  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:59:06.406   623  1129 I WindowManager: finishDrawing of orientation change: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 649ms
+12-26 17:59:06.412   623   677 V WindowManager:         {WCT{RemoteToken{d206290 Task{11b00a9 #8 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=8)/@0x1e248b7 sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=1->3:0 taskParent=-1},
+12-26 17:59:06.412  4845  4845 I ImeTracker: io.github.pyrax.flugpost:d7781b5b: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:59:06.614   623   773 I ImeTracker: io.github.pyrax.flugpost:48797932: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:59:06.615  4845  4845 I ImeTracker: io.github.pyrax.flugpost:48797932: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:59:06.618  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:59:06.621   623  1129 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:07.141   623   919 I WindowManager: finishDrawing of orientation change: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 166ms
+12-26 17:59:07.171   623   677 V WindowManager:         {WCT{RemoteToken{d206290 Task{11b00a9 #8 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=8)/@0x1e248b7 sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=3->1:0 taskParent=-1},
+12-26 17:59:07.616   623   773 I ImeTracker: io.github.pyrax.flugpost:c471b936: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:59:07.617  4845  4845 I ImeTracker: io.github.pyrax.flugpost:c471b936: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:59:07.628  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:59:07.638   623  1129 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:07.905  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, true)
+12-26 17:59:07.906   623  1129 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:08.107   623  1966 I WindowManager: finishDrawing of orientation change: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 255ms
+12-26 17:59:08.114   623   677 V WindowManager:         {WCT{RemoteToken{d206290 Task{11b00a9 #8 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=8)/@0x1e248b7 sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=1->0:0 taskParent=-1},
+12-26 17:59:08.592   623   773 I ImeTracker: io.github.pyrax.flugpost:ed9ed3b4: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:59:08.707  4845  4845 I ImeTracker: io.github.pyrax.flugpost:ed9ed3b4: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:59:08.707  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:59:08.709   623   667 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:09.093  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:59:09.094  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:59:09.094  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:59:09.094  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:59:09.094  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:59:09.094  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:59:09.094  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:59:09.094  4845  4866 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name color
+12-26 17:59:09.124  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, true)
+12-26 17:59:09.127   623   919 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:10.145   623   919 I WindowManager: finishDrawing of orientation change: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 1269ms
+12-26 17:59:10.166   623   677 V WindowManager:         {WCT{RemoteToken{d206290 Task{11b00a9 #8 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=8)/@0x1e248b7 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->3:0 taskParent=-1},
+12-26 17:59:10.504   623   773 I ImeTracker: io.github.pyrax.flugpost:133fdb81: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:59:10.516  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:59:10.518  4845  4845 I ImeTracker: io.github.pyrax.flugpost:133fdb81: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:59:10.535   623  1690 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:10.883  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, true)
+12-26 17:59:10.895   623  1129 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:11.699   623   667 I WindowManager: finishDrawing of orientation change: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 951ms
+12-26 17:59:11.703   623   677 V WindowManager:         {WCT{RemoteToken{d206290 Task{11b00a9 #8 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=8)/@0x1e248b7 sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=3->0:0 taskParent=-1},
+12-26 17:59:12.506   623   773 I ImeTracker: io.github.pyrax.flugpost:b126034: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:59:12.531  4845  4845 I ImeTracker: io.github.pyrax.flugpost:b126034: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:59:12.551  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, true)
+12-26 17:59:12.553   623   667 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:12.554  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:59:12.557   623   667 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:13.579   623  1966 I WindowManager: finishDrawing of orientation change: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 1167ms
+12-26 17:59:13.583   623   677 V WindowManager:         {WCT{RemoteToken{d206290 Task{11b00a9 #8 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=8)/@0x1e248b7 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->3:0 taskParent=-1},
+12-26 17:59:13.956   623   773 I ImeTracker: io.github.pyrax.flugpost:5423412a: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:59:14.030  4845  4845 I ImeTracker: io.github.pyrax.flugpost:5423412a: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:59:14.498  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, true)
+12-26 17:59:14.503   623  1966 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:14.506  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:59:14.526   623  1690 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:15.073   623  1966 I WindowManager: finishDrawing of orientation change: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 708ms
+12-26 17:59:15.094   623   677 V WindowManager:         {WCT{RemoteToken{d206290 Task{11b00a9 #8 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=8)/@0x1e248b7 sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=3->0:0 taskParent=-1},
+12-26 17:59:16.153  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, true)
+12-26 17:59:16.159   623   667 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:16.483   623   773 I ImeTracker: io.github.pyrax.flugpost:2d2950e1: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:59:16.776  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:59:16.779   623   667 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:17.262   623   667 I WindowManager: finishDrawing of orientation change: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 1314ms
+12-26 17:59:17.264  4845  4845 I ImeTracker: io.github.pyrax.flugpost:2d2950e1: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:59:17.267   623   677 V WindowManager:         {WCT{RemoteToken{d206290 Task{11b00a9 #8 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=8)/@0x1e248b7 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->1:0 taskParent=-1},
+12-26 17:59:17.683   623   773 I ImeTracker: io.github.pyrax.flugpost:a8dc8abe: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:59:17.694  4845  4845 I ImeTracker: io.github.pyrax.flugpost:a8dc8abe: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:59:17.703  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:59:17.720   623  1112 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:18.840   623  1290 I WindowManager: finishDrawing of orientation change: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 648ms
+12-26 17:59:18.846   623   677 V WindowManager:         {WCT{RemoteToken{d206290 Task{11b00a9 #8 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=8)/@0x1e248b7 sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=1->3:0 taskParent=-1},
+12-26 17:59:19.031   623   773 I ImeTracker: io.github.pyrax.flugpost:ce713bba: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:59:19.034  4845  4845 I ImeTracker: io.github.pyrax.flugpost:ce713bba: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:59:19.035  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:59:19.035   623  1290 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:19.647   623  1290 I WindowManager: finishDrawing of orientation change: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 193ms
+12-26 17:59:19.704   623   677 V WindowManager:         {WCT{RemoteToken{d206290 Task{11b00a9 #8 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=8)/@0x1e248b7 sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=3->1:0 taskParent=-1},
+12-26 17:59:20.018   623   773 I ImeTracker: io.github.pyrax.flugpost:9143e54b: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:59:20.068  4845  4845 I ImeTracker: io.github.pyrax.flugpost:9143e54b: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-26 17:59:20.128  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:59:20.150   623  1979 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:20.680  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, true)
+12-26 17:59:20.685   623   919 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:21.291   623  1290 I WindowManager: finishDrawing of orientation change: Window{c080b6f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} 843ms
+12-26 17:59:21.296   623   677 V WindowManager:         {WCT{RemoteToken{d206290 Task{11b00a9 #8 type=standard A=10216:io.github.pyrax.flugpost}}} m=CHANGE f=NONE p=WCT{RemoteToken{9b1479f DefaultTaskDisplayArea@86422319}} leash=Surface(name=Task=8)/@0x1e248b7 sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=1->0:0 taskParent=-1},
+12-26 17:59:21.719   623   773 I ImeTracker: io.github.pyrax.flugpost:422f897e: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 17:59:21.953  1513  1513 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1293 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:59:21.957   623  1290 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:59:22.136  4845  4845 I ImeTracker: io.github.pyrax.flugpost:422f897e: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN

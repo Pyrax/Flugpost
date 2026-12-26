@@ -1,0 +1,771 @@
+12-26 17:55:52.429   557   886 I SdkSandboxManager: No SDKs used. Skipping SDK data reconcilation for CallingInfo{mUid=10209, mPackageName='io.github.pyrax.flugpost, mAppProcessToken='null'}
+12-26 17:55:52.499   916   916 I SafetyLabelChangedBroadcastReceiver: received broadcast packageName: io.github.pyrax.flugpost, current user: UserHandle{0}, packageChangeEvent: NEW_INSTALL, intent user: UserHandle{0}
+12-26 17:55:52.650   557   557 I AppsFilter: interaction: PackageSetting{9d324cd com.android.microdroid.empty_payload/10197} -> PackageSetting{7ab5182 io.github.pyrax.flugpost/10209} BLOCKED
+12-26 17:55:52.650   557  1659 I ActivityManager: Force stopping io.github.pyrax.flugpost appid=10209 user=0: from pid 2625
+12-26 17:55:52.652   557  1659 I AppsFilter: interaction: PackageSetting{9d324cd com.android.microdroid.empty_payload/10197} -> PackageSetting{7ab5182 io.github.pyrax.flugpost/10209} BLOCKED
+12-26 17:55:52.666   557   860 I AppWidgetServiceImpl: Updating package stopped masked state for uid 10209 package io.github.pyrax.flugpost isStopped true
+12-26 17:55:53.412   557   875 D ShortcutService: adding package: io.github.pyrax.flugpost userId0
+12-26 17:55:53.412   557   875 D ShortcutService: handlePackageAdded: io.github.pyrax.flugpost user=0
+12-26 17:55:53.412   557   875 D ShortcutService: rescanPackageIfNeeded 0@io.github.pyrax.flugpost, forceRescan=true , isNewApp=true
+12-26 17:55:53.412   557   875 D ShortcutService: Package io.github.pyrax.flugpost has 0 manifest shortcut(s), and 0 share target(s)
+12-26 17:55:53.412   557   875 D ShortcutService: changing package: io.github.pyrax.flugpost userId0
+12-26 17:55:53.412   557   875 D ShortcutService: handlePackageChanged: io.github.pyrax.flugpost user=0
+12-26 17:55:53.412   557   875 D ShortcutService: rescanPackageIfNeeded 0@io.github.pyrax.flugpost, forceRescan=true , isNewApp=true
+12-26 17:55:53.412   557   875 D ShortcutService: Package io.github.pyrax.flugpost has 0 manifest shortcut(s), and 0 share target(s)
+12-26 17:55:53.990  1092  1092 D CarrierSvcBindHelper: onPackageAdded: io.github.pyrax.flugpost
+12-26 17:55:54.033  1092  1335 D ImsResolver: maybeAddedImsService, packageName: io.github.pyrax.flugpost
+12-26 17:55:54.335  1092  1092 D CarrierSvcBindHelper: onHandleForceStop: [io.github.pyrax.flugpost]
+12-26 17:55:54.363  1092  1092 D CarrierSvcBindHelper: onPackageModified: io.github.pyrax.flugpost
+12-26 17:55:54.435   557  1878 I ActivityManager: Force stopping io.github.pyrax.flugpost appid=10209 user=0: from pid 2738
+12-26 17:55:54.438   557  1878 I AppsFilter: interaction: PackageSetting{9d324cd com.android.microdroid.empty_payload/10197} -> PackageSetting{7ab5182 io.github.pyrax.flugpost/10209} BLOCKED
+12-26 17:55:54.499  1092  1335 D ImsResolver: maybeAddedImsService, packageName: io.github.pyrax.flugpost
+12-26 17:55:54.895   557  1859 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 cmp=io.github.pyrax.flugpost/.MainActivity} with LAUNCH_SINGLE_TASK from uid 0 (BAL_ALLOW_ALLOWLISTED_UID) result code=0
+12-26 17:55:54.905   912   995 V WindowManagerShell: Transition requested (#9): android.os.BinderProxy@23daa22 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 cmp=io.github.pyrax.flugpost/.MainActivity } baseActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} topActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} origActivity=null realActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} numActivities=1 lastActiveTime=48536 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@663fcb3} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 136 - 0, 0) topActivityInfo=ActivityInfo{5035270 io.github.pyrax.flugpost.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= falseisLetterboxEducationEnabled= true isLetterboxDoubleTapEnabled= false topActivityEligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=1080 topActivityLetterboxHeight=2400 isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false cameraCompatTaskInfo=CameraCompatTaskInfo { cameraCompatControlState=hidden freeformCameraCompatMode=inactive}}}, pipTask = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 9 }
+12-26 17:55:54.969   557  1852 I AppsFilter: interaction: PackageSetting{9d324cd com.android.microdroid.empty_payload/10197} -> PackageSetting{d7f24a1 io.github.pyrax.flugpost/10209} BLOCKED
+12-26 17:55:54.973  1159  1159 I TopTaskTracker: onTaskMovedToFront: (moved taskInfo to front) taskId=8, baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 cmp=io.github.pyrax.flugpost/.MainActivity }
+12-26 17:55:54.977   557   860 I AppWidgetServiceImpl: Updating package stopped masked state for uid 10209 package io.github.pyrax.flugpost isStopped false
+12-26 17:55:54.983   557   860 I AppWidgetServiceImpl: Updating package stopped masked state for uid 10209 package io.github.pyrax.flugpost isStopped false
+12-26 17:55:55.000   557   591 I ActivityManager: Start proc 2749:io.github.pyrax.flugpost/u0a209 for next-top-activity {io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}
+12-26 17:55:55.141   557  1858 D CoreBackPreview: Window{67ca5b9 u0 Splash Screen io.github.pyrax.flugpost}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@3aa2c7b, mPriority=0, mIsAnimationCallback=false}
+12-26 17:55:55.502  2749  2749 I .pyrax.flugpost: Using CollectorTypeCMC GC.
+12-26 17:55:55.502  2749  2749 W .pyrax.flugpost: Unexpected CPU variant for x86: x86_64.
+12-26 17:55:55.502  2749  2749 W .pyrax.flugpost: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, default
+12-26 17:55:55.508  2749  2749 E .pyrax.flugpost: Not starting debugger since process cannot load the jdwp agent.
+12-26 17:55:55.889  2749  2749 D nativeloader: Configuring clns-7 for other apk /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/lib/x86_64:/data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/io.github.pyrax.flugpost
+12-26 17:55:56.000  1092  1092 D CarrierSvcBindHelper: onHandleForceStop: [io.github.pyrax.flugpost]
+12-26 17:55:56.401   557   578 V WindowManager: Sent Transition (#9) createdAt=12-26 17:55:54.688 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 cmp=io.github.pyrax.flugpost/.MainActivity } baseActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} topActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} origActivity=null realActivity=ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity} numActivities=1 lastActiveTime=48536 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{f26dace Task{e12119a #8 type=standard A=10209:io.github.pyrax.flugpost}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 136 - 0, 0) topActivityInfo=ActivityInfo{38a1def io.github.pyrax.flugpost.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= falseisLetterboxEducationEnabled= true isLetterboxDoubleTapEnabled= false topActivityEligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=1080 topActivityLetterboxHeight=2400 isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false cameraCompatTaskInfo=CameraCompatTaskInfo { cameraCompatControlState=hidden freeformCameraCompatMode=inactive}}}, pipTask = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 9 }
+12-26 17:55:56.401   557   578 V WindowManager:         {WCT{RemoteToken{f26dace Task{e12119a #8 type=standard A=10209:io.github.pyrax.flugpost}}} m=OPEN f=NONE leash=Surface(name=Task=8)/@0x76c5c46 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0 taskParent=-1},
+12-26 17:55:56.726  2749  2749 D nativeloader: Load /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/lib/x86_64/libflugpost_lib.so using ns clns-7 from class loader (caller=/data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk): ok
+12-26 17:55:57.027  2749  2789 W .pyrax.flugpost: Entry not found
+12-26 17:55:57.194   557  1968 D ShortcutService: rescanPackageIfNeeded 0@io.github.pyrax.flugpost, forceRescan=false , isNewApp=false
+12-26 17:55:57.223   557  1968 D ShortcutService: Package io.github.pyrax.flugpost has 0 manifest shortcut(s), and 0 share target(s)
+12-26 17:55:57.223   557  1968 D ShortcutService: Package io.github.pyrax.flugpost updated, version -1 -> 1000
+12-26 17:55:57.223   557  1968 D ShortcutService: Package io.github.pyrax.flugpost: publishing manifest shortcuts
+12-26 17:55:57.284   557  1968 D ShortcutService: io.github.pyrax.flugpost: last reset=0, now=1798307757284, last=1798307733309: resetting
+12-26 17:55:57.997  1507  1513 W ogle.android.as: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:55:58.026  2749  2789 D nativeloader: Load /system/lib64/libwebviewchromium_plat_support.so using ns clns-9 from class loader (caller=/data/app/~~eCZeM9YuRScYr0z-Vi6khQ==/com.google.android.webview-NVkA415DqhiRDtNzXSkX7Q==/WebViewGoogle.apk): ok
+12-26 17:55:58.097  1159  1166 W s.nexuslauncher: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:55:58.145  2749  2835 I chromium: [1226/175558.141857:INFO:variations_seed_loader.cc(66)] Failed to open file for reading.: No such file or directory (2)
+12-26 17:55:58.146  2749  2793 I RustStdoutStderr: [1226/175558.141857:INFO:variations_seed_loader.cc(66)] Failed to open file for reading.: No such file or directory (2)
+12-26 17:55:58.147  2749  2835 I cr_VariationsUtils: Failed reading seed file "/data/user/0/io.github.pyrax.flugpost/app_webview/variations_seed_new"
+12-26 17:55:58.148  2749  2835 I chromium: [1226/175558.148020:INFO:variations_seed_loader.cc(66)] Failed to open file for reading.: No such file or directory (2)
+12-26 17:55:58.148  2749  2793 I RustStdoutStderr: [1226/175558.148020:INFO:variations_seed_loader.cc(66)] Failed to open file for reading.: No such file or directory (2)
+12-26 17:55:58.148  2749  2835 I cr_VariationsUtils: Failed reading seed file "/data/user/0/io.github.pyrax.flugpost/app_webview/variations_seed"
+12-26 17:55:58.545   557  1852 I ActivityManager: Start proc 2838:com.google.android.webview:webview_service/u0a151 for service {com.google.android.webview/org.chromium.android_webview.services.VariationsSeedServer}
+12-26 17:55:58.804  1507  1507 I AiAiEcho: AppFetcherImplV2 updateApps package:[io.github.pyrax.flugpost], userId:[0], reason:[package is added.].
+12-26 17:55:58.807  1507  1507 I AiAiEcho: AppFetcherImpl onPackageChanged io.github.pyrax.flugpost.
+12-26 17:55:58.809  1507  2233 I AiAiEcho: AppIndexer Package:[io.github.pyrax.flugpost] UserProfile:[0] Enabled:[true].
+12-26 17:55:58.809  1507  2233 I AiAiEcho: AppFetcherImplV2 updateApps package:[io.github.pyrax.flugpost], userId:[0], reason:[package is updated.].
+12-26 17:55:59.367   557   591 I ActivityManager: Start proc 2860:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {io.github.pyrax.flugpost/org.chromium.content.app.SandboxedProcessService0:0}
+12-26 17:55:59.710  2860  2860 I cr_WebViewApkApp: Launched version=124.0.6367.219 minSdkVersion=29 isBundle=false processName=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+12-26 17:55:59.762  2749  2866 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js: No such file or directory (2)
+12-26 17:55:59.762  2749  2866 E chromium: [ERROR:simple_index_file.cc(614)] Could not reconstruct index from disk
+12-26 17:55:59.762  2749  2866 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/wasm: No such file or directory (2)
+12-26 17:55:59.762  2749  2866 E chromium: [ERROR:simple_index_file.cc(614)] Could not reconstruct index from disk
+12-26 17:55:59.787  2749  2793 I RustStdoutStderr: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/js: No such file or directory (2)
+12-26 17:55:59.788  2749  2793 I RustStdoutStderr: [ERROR:simple_index_file.cc(614)] Could not reconstruct index from disk
+12-26 17:55:59.788  2749  2793 I RustStdoutStderr: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/io.github.pyrax.flugpost/cache/WebView/Default/HTTP Cache/Code Cache/wasm: No such file or directory (2)
+12-26 17:55:59.788  2749  2793 I RustStdoutStderr: [ERROR:simple_index_file.cc(614)] Could not reconstruct index from disk
+12-26 17:56:00.023   557  1568 D ConnectivityService: requestNetwork for uid/pid:10209/2749 activeRequest: null callbackRequest: 73 [NetworkRequest [ REQUEST id=74, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10209 RequestorUid: 10209 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false
+12-26 17:56:00.068   557   591 I ActivityManager: Start proc 2919:com.google.android.webview:webview_apk/u0a151 for service {com.google.android.webview/org.chromium.android_webview.nonembedded.AwComponentUpdateService}
+12-26 17:56:00.144   557   824 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=74, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10209 RequestorUid: 10209 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ]
+12-26 17:56:00.144   557   824 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=74, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10209 RequestorUid: 10209 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ]
+12-26 17:56:00.144   557   824 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=74, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10209 RequestorUid: 10209 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ]
+12-26 17:56:00.144   557   824 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=74, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10209 RequestorUid: 10209 RequestorPkg: io.github.pyrax.flugpost UnderlyingNetworks: Null] ]
+12-26 17:56:00.359   557   875 D ShortcutService: Saving package item io.github.pyrax.flugpost to /data/system_ce/0/shortcut_service/packages/io.github.pyrax.flugpost.xml
+12-26 17:56:00.716   557  2014 D CoreBackPreview: Window{47b939f u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@7436678, mPriority=0, mIsAnimationCallback=false}
+12-26 17:56:01.116  2860  2904 W chromium: [WARNING:runtime_features.cc(694)] SharedStorage for M118+ cannot be enabled in this configuration. Use --enable-features=SharedStorageAPI,SharedStorageAPIM118 in addition.
+12-26 17:56:01.116  2860  2904 W chromium: [WARNING:runtime_features.cc(730)] AttributionReportingCrossAppWeb cannot be enabled in this configuration. Use --enable-features=ConversionMeasurement,AttributionReportingCrossAppWeb in addition.
+12-26 17:56:01.328  2919  2998 W cr_AWNetworkFetcherTask: 	at org.chromium.android_webview.nonembedded.NetworkFetcherTask.download(chromium-TrichromeWebViewGoogle6432.apk-stable-636771938:56)
+12-26 17:56:01.594  2860  2904 I chromium: [INFO:viewport_data.cc(133)] E2E_Used ViewportFitCover
+12-26 17:56:01.695  2860  2904 I chromium: [INFO:document_style_environment_variables.cc(104)] E2E_Used SafeAreaInsetBottom
+12-26 17:56:01.884  2749  3046 D ProfileInstaller: Installing profile for io.github.pyrax.flugpost
+12-26 17:56:01.907   557   589 D ShortcutService: Getting shortcuts for launcher= com.google.android.asuser=0 pkg=io.github.pyrax.flugpost
+12-26 17:56:01.907   557   589 D ShortcutService: Getting shortcuts for launcher= com.google.android.apps.nexuslauncheruser=0 pkg=io.github.pyrax.flugpost
+12-26 17:56:01.907   557   589 D ShortcutService: Getting shortcuts for launcher= com.android.systemuiuser=0 pkg=io.github.pyrax.flugpost
+12-26 17:56:02.849  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:02.849  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:02.959   557   578 I ActivityTaskManager: Displayed io.github.pyrax.flugpost/.MainActivity for user 0: +8s454ms
+12-26 17:56:03.344  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name resolveLevel_and_idx
+12-26 17:56:03.344  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name p01
+12-26 17:56:03.344  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name p23
+12-26 17:56:03.344  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name fanPointAttrib
+12-26 17:56:03.374  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:03.374  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:03.392  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name fillBounds
+12-26 17:56:03.392  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:03.392  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name locations
+12-26 17:56:03.394  1159  1179 D SessionCommitReceiver: Removing PromiseIcon for package: io.github.pyrax.flugpost, install reason: 0, alreadyAddedPromiseIcon: false
+12-26 17:56:03.469  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:03.469  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:03.469  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inTextureCoords
+12-26 17:56:03.592   557   677 I ImeTracker: io.github.pyrax.flugpost:48fb0614: onRequestHide at ORIGIN_SERVER reason HIDE_UNSPECIFIED_WINDOW fromUser false
+12-26 17:56:03.592   557   677 I ImeTracker: io.github.pyrax.flugpost:48fb0614: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 17:56:03.694  1359  1359 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1986 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:56:03.712   557   573 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:56:03.796   557  1661 D CoreBackPreview: Window{67ca5b9 u0 Splash Screen io.github.pyrax.flugpost}: Setting back callback null
+12-26 17:56:03.796   557  1661 W InputManager-JNI: Input channel object '67ca5b9 Splash Screen io.github.pyrax.flugpost (client)' was disposed without first being removed with the input manager!
+12-26 17:56:04.031  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:04.043  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:04.051  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:04.051  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:04.051  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name texSubset
+12-26 17:56:04.501  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:04.501  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:04.563  1159  1179 D PackageUpdatedTask: Package updated: mOp=ADD packages=[io.github.pyrax.flugpost]
+12-26 17:56:04.989  1159  1179 D PackageUpdatedTask: Package updated: mOp=UPDATE packages=[io.github.pyrax.flugpost]
+12-26 17:56:06.582  1518  1524 W gle.android.gms: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:56:06.773  2749  2764 I .pyrax.flugpost: Background concurrent mark compact GC freed 3400KB AllocSpace bytes, 20(2476KB) LOS objects, 49% free, 3196KB/6393KB, paused 105us,559us total 376.868ms
+12-26 17:56:06.780  2749  2766 W .pyrax.flugpost: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~eCZeM9YuRScYr0z-Vi6khQ==/com.google.android.webview-NVkA415DqhiRDtNzXSkX7Q==/WebViewGoogle.apk' with 2 weak references
+12-26 17:56:07.984  1518  2057 I Blockstore: [DataStoreImpl] Clearing Blockstore Data for package io.github.pyrax.flugpost [CONTEXT service_id=258 ]
+12-26 17:56:09.774  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:09.774  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:09.774  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:09.990  1159  1166 W s.nexuslauncher: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:56:10.413  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:10.413  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:10.413  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:10.495  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:10.495  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:10.495  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:56:10.514  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:10.514  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name coverage
+12-26 17:56:10.514  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name color
+12-26 17:56:10.514  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name geomSubset
+12-26 17:56:10.533  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:10.533  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:10.533  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:56:10.639  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:10.644  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:10.644  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:56:10.657  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:10.657  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:10.657  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:10.734  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:10.734  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:10.734  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:10.879  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:10.879  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:10.879  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:11.067  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:11.067  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:11.067  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:11.067  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:11.067  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:11.067  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:11.067  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:11.067  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:56:11.067  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:56:11.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:11.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:11.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:11.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:11.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:11.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:11.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:11.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:56:11.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:56:11.152  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name pts01Attr
+12-26 17:56:11.152  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name pts23Attr
+12-26 17:56:11.152  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name argsAttr
+12-26 17:56:11.222  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:11.223  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:11.223  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:11.223  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:11.223  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:11.223  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:11.223  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:11.223  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name color
+12-26 17:56:11.252  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:11.252  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:11.252  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inEllipseOffset
+12-26 17:56:11.252  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name inEllipseRadii
+12-26 17:56:11.276  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:11.276  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:11.276  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:11.276  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:11.276  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:11.276  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:11.276  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:11.276  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:56:11.276  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:56:11.336  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:11.344  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:11.344  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:11.344  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:11.344  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:11.344  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:11.344  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:11.344  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:56:11.344  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:56:11.988   557  1660 I ActivityTaskManager: START u0 {act=android.intent.action.SEND typ=text/plain flg=0x10000000 cmp=io.github.pyrax.flugpost/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 0 (BAL_ALLOW_ALLOWLISTED_UID) result code=3
+12-26 17:56:11.988   912   995 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}
+12-26 17:56:12.224  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:12.225  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:12.824  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:12.824  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:12.824  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:13.075  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:13.083  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:13.084  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:13.084  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name texSubset
+12-26 17:56:13.418  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:13.418  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:13.418  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name texSubset
+12-26 17:56:13.450  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:13.452  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:13.452  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:13.452  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:13.452  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:13.452  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:13.452  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:13.452  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:56:13.452  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:56:13.802  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:13.802  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:13.802  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:13.802  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:13.802  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:13.802  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:13.802  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:13.803  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:56:13.803  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:56:14.176  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:14.176  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:14.220  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:14.224  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:14.224  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:14.276  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:14.276  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:14.276  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:17.560  2749  2749 I ImeTracker: io.github.pyrax.flugpost:aa922c19: onRequestShow at ORIGIN_CLIENT reason SHOW_SOFT_INPUT fromUser false
+12-26 17:56:17.567  2749  2749 I ImeTracker: io.github.pyrax.flugpost:aa922c19: onFailed at PHASE_CLIENT_VIEW_SERVED
+12-26 17:56:17.567  2749  2749 W InputMethodManager: Ignoring showSoftInput() as view=io.github.pyrax.flugpost.RustWebView{e08738c VFEDHVC.. ........ 0,0-1080,2400} is not served.
+12-26 17:56:17.726   557  1568 D ContentCapturePerUserService: Notified activity assist data for activity: Token{62a9acb ActivityRecord{2558190 u0 io.github.pyrax.flugpost/.MainActivity t8}} without a session Id
+12-26 17:56:18.218  1518  1524 W gle.android.gms: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:56:18.482  1102  1109 W ndroid.settings: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:56:19.357  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:19.357  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:19.357  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:19.383  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:19.383  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:19.383  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:19.396  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:19.396  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:19.410  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:19.410  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:19.410  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:56:19.435  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:19.435  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:19.436  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:19.475  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:19.475  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:19.476  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:19.485  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:19.485  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:19.485  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inQuadEdge
+12-26 17:56:19.583  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:19.583  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:20.708  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name fillBounds
+12-26 17:56:20.708  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:20.708  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name locations
+12-26 17:56:20.708  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name sizeInAtlas
+12-26 17:56:21.155  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:21.156  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:21.178  1393  1401 W .apps.wellbeing: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:56:24.886  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:24.886  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:24.925  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:24.925  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:24.959  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:24.959  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:26.411  1518  1524 W gle.android.gms: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:56:27.275  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:27.275  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:27.275  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:27.789  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:27.789  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name coverage
+12-26 17:56:27.789  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name color
+12-26 17:56:27.789  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name localCoord
+12-26 17:56:30.092  1393  1401 W .apps.wellbeing: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:56:30.917  1507  1513 W ogle.android.as: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:56:32.540  1518  1524 W gle.android.gms: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:56:35.082  2749  2764 I .pyrax.flugpost: Background concurrent mark compact GC freed 2406KB AllocSpace bytes, 27(700KB) LOS objects, 49% free, 3276KB/6553KB, paused 149us,619us total 334.425ms
+12-26 17:56:35.325   557   949 D ShortcutService: Getting shortcuts for launcher= com.google.android.asuser=0 pkg=io.github.pyrax.flugpost
+12-26 17:56:36.014  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:36.014  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:36.014  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-26 17:56:36.026  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name a_vertex
+12-26 17:56:36.037  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:36.037  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:36.046  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:36.046  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:36.061  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:36.061  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:36.080  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:36.080  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 17:56:36.092  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:36.092  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:36.092  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:36.113  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:36.114  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:36.114  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:36.355  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:36.355  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:37.361  2749  2749 I ImeTracker: io.github.pyrax.flugpost:51dda436: onRequestShow at ORIGIN_CLIENT reason SHOW_SOFT_INPUT fromUser false
+12-26 17:56:37.362  2749  2749 D InputMethodManager: showSoftInput() view=io.github.pyrax.flugpost.RustWebView{e08738c VFEDHVC.. .F...... 0,0-1080,2400 aid=1073741824} flags=0 reason=SHOW_SOFT_INPUT
+12-26 17:56:37.389  1359  1359 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1986 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=80a1, inputTypeString=WebEditText, enableLearning=true, autoCorrection=true, autoComplete=true, imeOptions=12000002, privateImeOptions=null, actionName=GO, actionLabel=null, initialSelStart=0, initialSelEnd=0, initialCapsMode=0, label=null, fieldId=-1, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:56:37.391   557   573 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:56:37.406  1359  1359 I GoogleInputMethodService: GoogleInputMethodService.onStartInputView():2098 onStartInputView(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=80a1, inputTypeString=WebEditText, enableLearning=true, autoCorrection=true, autoComplete=true, imeOptions=12000002, privateImeOptions=null, actionName=GO, actionLabel=null, initialSelStart=0, initialSelEnd=0, initialCapsMode=0, label=null, fieldId=-1, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 17:56:37.446  1359  1359 I AndroidIME: AbstractIme.onActivate():89 LatinIme.onActivate() : EditorInfo = EditorInfo{packageName=io.github.pyrax.flugpost, inputType=80a1, inputTypeString=WebEditText, enableLearning=true, autoCorrection=true, autoComplete=true, imeOptions=12000002, privateImeOptions=null, actionName=GO, actionLabel=null, initialSelStart=0, initialSelEnd=0, initialCapsMode=0, label=null, fieldId=-1, fieldName=null, extras=null, hintText=null, hintLocales=[]}, IncognitoMode = false, DeviceLocked = false
+12-26 17:56:37.629  1393  1401 W .apps.wellbeing: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:56:38.670  2749  2749 I ImeTracker: io.github.pyrax.flugpost:7f124dd8: onRequestHide at ORIGIN_CLIENT reason HIDE_SOFT_INPUT fromUser false
+12-26 17:56:39.012  1359  1779 I SuperDelight: SuperDelightManager.getDelightMetadataUriAndVersion():1009 getDelightMetadataUriAndVersion(): Phenotype : 2024043000 : https://www.gstatic.com/android/keyboard/dictionarypack/GalileoGalilei-normal/metadata.json
+12-26 17:56:39.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:39.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:39.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:39.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:39.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:39.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:39.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:39.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:56:39.121  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:56:39.496  1359  1359 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1986 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=12000000, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, true)
+12-26 17:56:39.497   557  2018 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 17:56:40.240  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:40.241  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inColor
+12-26 17:56:40.241  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name inEllipseOffset
+12-26 17:56:40.241  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name inEllipseRadii
+12-26 17:56:40.400  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:40.400  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:40.400  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:40.400  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:40.400  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:40.400  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:40.400  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:40.400  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name localrect
+12-26 17:56:40.401  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 8 name color
+12-26 17:56:40.428  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:40.429  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name coverage
+12-26 17:56:40.429  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name color
+12-26 17:56:40.430  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name localCoord
+12-26 17:56:40.590  2749  2749 I ImeTracker: io.github.pyrax.flugpost:51dda436: onCancelled at PHASE_CLIENT_ANIMATION_CANCEL
+12-26 17:56:40.642  2749  3951 W InteractionJankMonitor: Initializing without READ_DEVICE_CONFIG permission. enabled=true, interval=1, missedFrameThreshold=3, frameTimeThreshold=64, package=io.github.pyrax.flugpost
+12-26 17:56:40.868  2749  2749 I ImeTracker: io.github.pyrax.flugpost:28b790ad: onRequestHide at ORIGIN_CLIENT reason HIDE_SOFT_INPUT_ON_ANIMATION_STATE_CHANGED fromUser false
+12-26 17:56:40.869   557   677 I ImeTracker: io.github.pyrax.flugpost:28b790ad: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 17:56:40.870  2749  2749 I ImeTracker: io.github.pyrax.flugpost:7f124dd8: onHidden
+12-26 17:56:40.943  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:40.946  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:41.175  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:41.176  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inTextureCoords
+12-26 17:56:42.365  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:42.373  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:42.373  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:42.459  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:42.459  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:42.459  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 17:56:43.175  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-26 17:56:43.176  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name inCoverage
+12-26 17:56:44.056  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:44.056  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name coverage
+12-26 17:56:44.056  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name color
+12-26 17:56:44.056  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name localCoord
+12-26 17:56:44.506  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 17:56:44.506  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 17:56:44.921  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 17:56:44.921  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 17:56:44.921  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 17:56:44.921  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 17:56:44.921  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 17:56:44.921  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 17:56:44.921  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 17:56:44.921  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name color
+12-26 17:56:48.805   557  2014 I ActivityManager: Background started FGS: Allowed [callingPackage: io.github.pyrax.flugpost; callingUid: 10209; uidState: TOP ; uidBFSL: [BFSL]; intent: Intent { cmp=io.github.pyrax.flugpost/.ReadingService }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:36; callerTargetSdkVersion:36; startForegroundCount:0; bindFromPackage:null: isBindService:false]
+12-26 17:56:48.818   557  2014 I MediaSessionStack: addSession to bottom of stack | record: io.github.pyrax.flugpost/Flugpost/7 (userId=0)
+12-26 17:56:48.830   557  1160 D MediaSessionService: onSessionActiveStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=null
+12-26 17:56:48.852  1070  1070 I MediaPlayerList: Adding wrapped media player: io.github.pyrax.flugpost at key: 2
+12-26 17:56:48.873  1070  1070 I MediaPlayerList: Adding wrapped media player: io.github.pyrax.flugpost at key: 1
+12-26 17:56:48.886   557  2018 I MediaSessionStack: onPlaybackStateChanged - Pushing session to top | record: io.github.pyrax.flugpost/Flugpost/7 (userId=0)
+12-26 17:56:48.886   557  2018 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=0, buffered position=0, speed=1.0, updated=102510, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:56:49.224   557  1858 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=0, buffered position=0, speed=1.0, updated=102510, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:56:50.047   912   912 D MediaResumeListener: Checking for service component for io.github.pyrax.flugpost
+12-26 17:56:50.078  2749  2881 D .pyrax.flugpost: PlayerBase::PlayerBase()
+12-26 17:56:50.194   557   557 D MediaSessionService: Media button session is changed to io.github.pyrax.flugpost/Flugpost/7 (userId=0)
+12-26 17:56:50.204   557  1661 I MediaFocusControl: requestAudioFocus() from uid/pid 10209/2749 AA=USAGE_MEDIA/CONTENT_TYPE_UNKNOWN clientId=android.media.AudioManager@5a256d8org.chromium.content.browser.AudioFocusDelegate@fa4fa31 callingPack=io.github.pyrax.flugpost req=1 flags=0x0 sdk=36
+12-26 17:56:50.206  1070  1070 I MediaPlayerList: onMediaKeyEventSessionChanged: token=io.github.pyrax.flugpost
+12-26 17:56:50.272   557  1661 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=0, buffered position=0, speed=1.0, updated=103987, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:56:50.282  1070  1070 I MediaPlayerList: onMediaKeyEventSessionChanged: token=io.github.pyrax.flugpost
+12-26 17:56:50.283   557  2018 I MediaSessionService: tempAllowlistTargetPkgIfPossible callingPackage:com.google.android.bluetooth targetPackage:io.github.pyrax.flugpost reason:MediaSessionRecord:android.support.v4.media.session.command.GET_EXTRA_BINDER [WIU] [FGS]
+12-26 17:56:50.285   557  2018 I MR2ServiceImpl: registerManager | callerUid: 10180, callerPid: 912, callerPackage: com.android.systemui, targetPackageName: io.github.pyrax.flugpost, targetUserId: UserHandle{0}, hasMediaRoutingControl: false
+12-26 17:56:50.307   557   572 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=0, buffered position=0, speed=1.0, updated=104026, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:56:50.350  2749  2763 W .pyrax.flugpost: Missing inline cache for void o4.run()
+12-26 17:56:50.350  2749  2763 W .pyrax.flugpost: Missing inline cache for void o4.run()
+12-26 17:56:50.378  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:56:50.389  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:56:50.393  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:56:50.398  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:56:50.399  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:56:51.120  2749  2749 E FrameTracker: force finish cuj, time out: J<IME_INSETS_HIDE_ANIMATION::1@0@io.github.pyrax.flugpost>
+12-26 17:56:51.120  2749  2749 W FrameTracker: Missed SF frame:PREDICTION_ERROR, 16145, 0, CUJ=J<IME_INSETS_HIDE_ANIMATION::1@0@io.github.pyrax.flugpost>
+12-26 17:56:51.120  2749  2749 W FrameTracker: Missed SF frame:PREDICTION_ERROR, 16167, 0, CUJ=J<IME_INSETS_HIDE_ANIMATION::1@0@io.github.pyrax.flugpost>
+12-26 17:56:51.120  2749  2749 W FrameTracker: Missed SF frame:PREDICTION_ERROR, 16189, 0, CUJ=J<IME_INSETS_HIDE_ANIMATION::1@0@io.github.pyrax.flugpost>
+12-26 17:56:51.120  2749  2749 W FrameTracker: Missed SF frame:PREDICTION_ERROR, 16211, 0, CUJ=J<IME_INSETS_HIDE_ANIMATION::1@0@io.github.pyrax.flugpost>
+12-26 17:56:51.120  2749  2749 W FrameTracker: Missed SF frame:PREDICTION_ERROR, 16233, 0, CUJ=J<IME_INSETS_HIDE_ANIMATION::1@0@io.github.pyrax.flugpost>
+12-26 17:56:51.120  2749  2749 W FrameTracker: Missed SF frame:PREDICTION_ERROR, 16255, 0, CUJ=J<IME_INSETS_HIDE_ANIMATION::1@0@io.github.pyrax.flugpost>
+12-26 17:56:51.120  2749  2749 W FrameTracker: Missed SF frame:PREDICTION_ERROR, 16277, 0, CUJ=J<IME_INSETS_HIDE_ANIMATION::1@0@io.github.pyrax.flugpost>
+12-26 17:56:51.120  2749  2749 W FrameTracker: Missed SF frame:PREDICTION_ERROR, 16299, 0, CUJ=J<IME_INSETS_HIDE_ANIMATION::1@0@io.github.pyrax.flugpost>
+12-26 17:56:51.120  2749  2749 W FrameTracker: Missed SF frame:PREDICTION_ERROR, 16321, 0, CUJ=J<IME_INSETS_HIDE_ANIMATION::1@0@io.github.pyrax.flugpost>
+12-26 17:56:51.120  2749  2749 W FrameTracker: Missed SF frame:PREDICTION_ERROR, 16343, 0, CUJ=J<IME_INSETS_HIDE_ANIMATION::1@0@io.github.pyrax.flugpost>
+12-26 17:56:59.687   145   145 I lowmemorykiller: lmkd data connection established
+12-26 17:56:59.724   145   145 I lowmemorykiller: Using psi monitors for memory pressure detection
+12-26 17:56:59.724   145   145 I lowmemorykiller: Properties reinitilized
+12-26 17:56:59.724  4128  4128 I lowmemorykiller: lmkd updated properties successfully
+12-26 17:56:59.724   145   145 I lowmemorykiller: lmkd data connection dropped
+12-26 17:56:59.724   145   145 I lowmemorykiller: closing lmkd data connection
+12-26 17:57:07.590  1393  1401 W .apps.wellbeing: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:57:09.309  1518  1524 W gle.android.gms: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:57:09.525  1393  1401 W .apps.wellbeing: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:57:10.285   912   925 W ndroid.systemui: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 2 weak references
+12-26 17:57:10.981  1518  3960 I cr_CronetUrlRequestContext: destroyNativeStreamLocked org.chromium.net.impl.CronetBidirectionalStream@90ba8e0
+12-26 17:57:16.223   557   947 I MR2ServiceImpl: registerManager | callerUid: 1000, callerPid: 1102, callerPackage: com.android.settings, targetPackageName: io.github.pyrax.flugpost, targetUserId: UserHandle{0}, hasMediaRoutingControl: true
+12-26 17:57:16.229   557  1567 I MR2ServiceImpl: updateScanningState | manager: 5, ownerPackageName: com.android.settings, targetPackageName: io.github.pyrax.flugpost, scanningState: SCREEN_ON_ONLY
+12-26 17:57:16.262   557   947 I MR2ServiceImpl: updateScanningState | manager: 5, ownerPackageName: com.android.settings, targetPackageName: io.github.pyrax.flugpost, scanningState: NOT_SCANNING
+12-26 17:57:36.162  2749  2881 D .pyrax.flugpost: PlayerBase::PlayerBase()
+12-26 17:57:36.164   557   946 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=18924, buffered position=0, speed=1.0, updated=149883, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:57:36.166  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:57:36.167  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:57:36.172  2749  4344 W chromium: [WARNING:sync_reader.cc(175)] ASR: No room in socket buffer.: Broken pipe (32)
+12-26 17:57:36.172  2749  2793 I RustStdoutStderr: [WARNING:sync_reader.cc(175)] ASR: No room in socket buffer.: Broken pipe (32)
+12-26 17:57:36.190  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:57:36.190   557   946 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=18924, buffered position=0, speed=1.0, updated=149909, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:57:36.190  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:57:36.192  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:57:36.192  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:57:51.281   557   946 I MediaFocusControl: abandonAudioFocus() from uid/pid 10209/2749 clientId=android.media.AudioManager@5a256d8org.chromium.content.browser.AudioFocusDelegate@fa4fa31
+12-26 17:57:51.284   557   946 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=18924, buffered position=0, speed=1.0, updated=165003, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:57:51.291  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:57:51.292  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:57:51.789   557  1566 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=18924, buffered position=0, speed=1.0, updated=165508, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:57:51.789  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:57:51.790  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:57:51.790  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:57:51.791  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:07.282   557   946 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=18924, buffered position=0, speed=1.0, updated=181002, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:58:07.283  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:07.285  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:07.286  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:07.286  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:08.199   557  1566 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=18924, buffered position=0, speed=1.0, updated=181918, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:58:08.205  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:08.211  2749  2881 D .pyrax.flugpost: PlayerBase::PlayerBase()
+12-26 17:58:08.211  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:08.506   912   925 W ndroid.systemui: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:58:08.823   557   946 I MediaFocusControl: requestAudioFocus() from uid/pid 10209/2749 AA=USAGE_MEDIA/CONTENT_TYPE_UNKNOWN clientId=android.media.AudioManager@5a256d8org.chromium.content.browser.AudioFocusDelegate@fa4fa31 callingPack=io.github.pyrax.flugpost req=1 flags=0x0 sdk=36
+12-26 17:58:08.829   557   946 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=18924, buffered position=0, speed=1.0, updated=182549, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:58:08.832  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:08.834  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:08.836  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:08.838   557   946 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=18924, buffered position=0, speed=1.0, updated=182557, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:58:08.838  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:08.839  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:08.841  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:08.842  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:08.843  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:30.638   557   950 D MediaSessionService: Sending KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_MEDIA_NEXT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=204358000000, downTime=204358000000, deviceId=-1, source=0x101, displayId=-1 } to io.github.pyrax.flugpost/Flugpost/7 (userId=0)
+12-26 17:58:30.638   557   950 I MediaSessionService: tempAllowlistTargetPkgIfPossible callingPackage:com.android.shell targetPackage:io.github.pyrax.flugpost reason:action=ACTION_DOWN;code=KEYCODE_MEDIA_NEXT [WIU] [FGS]
+12-26 17:58:30.639   557   950 D MediaSessionService: Sending KeyEvent { action=ACTION_UP, keyCode=KEYCODE_MEDIA_NEXT, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=204358000000, downTime=204358000000, deviceId=-1, source=0x101, displayId=-1 } to io.github.pyrax.flugpost/Flugpost/7 (userId=0)
+12-26 17:58:30.640   557   950 I MediaSessionService: tempAllowlistTargetPkgIfPossible callingPackage:com.android.shell targetPackage:io.github.pyrax.flugpost reason:action=ACTION_UP;code=KEYCODE_MEDIA_NEXT [WIU] [FGS]
+12-26 17:58:30.666  2860  3036 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw
+12-26 17:58:30.667  2860  3036 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw
+12-26 17:58:31.176  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:31.177   557  2008 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=70457, buffered position=0, speed=1.0, updated=204895, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:58:31.177  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:31.179   557  1567 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=70457, buffered position=0, speed=1.0, updated=204899, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:58:31.186  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:31.187  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:31.187  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:31.187  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:34.680   557  2008 D MediaSessionService: Sending KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_MEDIA_PREVIOUS, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=208400000000, downTime=208400000000, deviceId=-1, source=0x101, displayId=-1 } to io.github.pyrax.flugpost/Flugpost/7 (userId=0)
+12-26 17:58:34.680   557  2008 I MediaSessionService: tempAllowlistTargetPkgIfPossible callingPackage:com.android.shell targetPackage:io.github.pyrax.flugpost reason:action=ACTION_DOWN;code=KEYCODE_MEDIA_PREVIOUS [WIU] [FGS]
+12-26 17:58:34.681   557  2008 D MediaSessionService: Sending KeyEvent { action=ACTION_UP, keyCode=KEYCODE_MEDIA_PREVIOUS, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=208400000000, downTime=208400000000, deviceId=-1, source=0x101, displayId=-1 } to io.github.pyrax.flugpost/Flugpost/7 (userId=0)
+12-26 17:58:34.681   557  2008 I MediaSessionService: tempAllowlistTargetPkgIfPossible callingPackage:com.android.shell targetPackage:io.github.pyrax.flugpost reason:action=ACTION_UP;code=KEYCODE_MEDIA_PREVIOUS [WIU] [FGS]
+12-26 17:58:34.691  2860  3036 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw
+12-26 17:58:34.691  2860  3036 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw
+12-26 17:58:35.048  2860  3036 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw
+12-26 17:58:35.048  2860  3036 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw
+12-26 17:58:35.308   557  2008 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=58685, buffered position=0, speed=1.0, updated=209028, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:58:35.313  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:35.316  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:35.318   557   950 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=58685, buffered position=0, speed=1.0, updated=209038, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:58:35.323  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:35.324  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:35.324  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:35.325  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:38.696   557   950 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=61768, buffered position=0, speed=1.0, updated=212415, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:58:38.703  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:38.705  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:39.618   557   946 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=61768, buffered position=0, speed=1.0, updated=213335, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:58:39.627  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:39.627  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:39.630   557   950 I MediaFocusControl: requestAudioFocus() from uid/pid 10209/2749 AA=USAGE_MEDIA/CONTENT_TYPE_UNKNOWN clientId=android.media.AudioManager@5a256d8org.chromium.content.browser.AudioFocusDelegate@fa4fa31 callingPack=io.github.pyrax.flugpost req=1 flags=0x0 sdk=36
+12-26 17:58:39.633   557   950 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=61768, buffered position=0, speed=1.0, updated=213353, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:58:39.634  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:39.636   557   946 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=61768, buffered position=0, speed=1.0, updated=213355, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:58:39.636  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:39.638  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:39.640  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:39.641  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:39.642  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:39.642  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:39.643  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:39.972   912   925 W ndroid.systemui: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:58:48.177  2749  2749 D AudioManager: dispatching onAudioFocusChange(-2) to android.media.AudioManager@5a256d8org.chromium.content.browser.AudioFocusDelegate@fa4fa31
+12-26 17:58:48.183  2749  4377 W chromium: [WARNING:sync_reader.cc(175)] ASR: No room in socket buffer.: Broken pipe (32)
+12-26 17:58:48.183  2749  2793 I RustStdoutStderr: [WARNING:sync_reader.cc(175)] ASR: No room in socket buffer.: Broken pipe (32)
+12-26 17:58:48.224   557  1566 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PAUSED(2), position=70142, buffered position=0, speed=0.0, updated=221935, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 17:58:48.226  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:48.226  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 17:58:48.289  2749  3169 D .pyrax.flugpost: PlayerBase::setVolume() from IPlayer
+12-26 17:58:49.079  1102  1109 W ndroid.settings: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 17:59:28.252  2860  3036 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw
+12-26 17:59:28.259  2860  3036 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw
+12-26 18:00:08.233  2860  3036 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw
+12-26 18:00:08.236  2860  3036 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw
+12-26 18:00:19.065   145   145 I lowmemorykiller: lmkd data connection established
+12-26 18:00:19.096   145   145 I lowmemorykiller: Using psi monitors for memory pressure detection
+12-26 18:00:19.096   145   145 I lowmemorykiller: Properties reinitilized
+12-26 18:00:19.096  4671  4671 I lowmemorykiller: lmkd updated properties successfully
+12-26 18:00:19.096   145   145 I lowmemorykiller: lmkd data connection dropped
+12-26 18:00:19.096   145   145 I lowmemorykiller: closing lmkd data connection
+12-26 18:00:20.233  1393  1401 W .apps.wellbeing: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 18:00:40.764  1070  1070 I MediaPlayerList: onMediaKeyEventSessionChanged: token=io.github.pyrax.flugpost
+12-26 18:00:40.764  1070  1070 W MediaPlayerList: io.github.pyrax.flugpost is already the active player
+12-26 18:00:40.765  1070  1070 I MediaPlayerList: onMediaKeyEventSessionChanged: token=io.github.pyrax.flugpost
+12-26 18:00:40.767  1070  1070 W MediaPlayerList: io.github.pyrax.flugpost is already the active player
+12-26 18:00:42.298  2749  2749 D AudioManager: dispatching onAudioFocusChange(1) to android.media.AudioManager@5a256d8org.chromium.content.browser.AudioFocusDelegate@fa4fa31
+12-26 18:00:42.303  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:00:42.303  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:00:42.304   557  1980 I MediaSessionStack: onPlaybackStateChanged - Pushing session to top | record: io.github.pyrax.flugpost/Flugpost/7 (userId=0)
+12-26 18:00:42.304   557  1980 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=70142, buffered position=0, speed=1.0, updated=336022, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 18:00:42.307   557   946 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=70142, buffered position=0, speed=1.0, updated=336027, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 18:00:42.319  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:00:42.320  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:00:42.321  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:00:42.321  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:00:42.520  2749  2881 D .pyrax.flugpost: PlayerBase::PlayerBase()
+12-26 18:00:42.754  1159  1159 I TopTaskTracker: onTaskMovedToFront: (moved taskInfo to front) taskId=8, baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 cmp=io.github.pyrax.flugpost/.MainActivity }
+12-26 18:00:43.248   557   578 V WindowManager:         {WCT{RemoteToken{f26dace Task{e12119a #8 type=standard A=10209:io.github.pyrax.flugpost}}} m=TO_FRONT f=NONE leash=Surface(name=Task=8)/@0x76c5c46 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0 taskParent=-1},
+12-26 18:00:43.432   557   677 I ImeTracker: io.github.pyrax.flugpost:de3e2ff3: onRequestHide at ORIGIN_SERVER reason HIDE_UNSPECIFIED_WINDOW fromUser false
+12-26 18:00:43.436   557   677 I ImeTracker: io.github.pyrax.flugpost:de3e2ff3: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 18:00:43.521  1359  1359 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1986 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=12000000, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 18:00:43.521   557  1219 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 18:00:43.615   557  2008 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=70306, buffered position=0, speed=1.0, updated=337335, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 18:00:43.624  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:00:43.660  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:00:43.662  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:00:43.663  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:00:44.373   912   925 W ndroid.systemui: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 18:00:44.552  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 18:00:44.552  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 18:00:44.556  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 18:00:44.556  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 18:00:53.470   557  1980 D MediaSessionService: Sending KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_MEDIA_PAUSE, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=347190000000, downTime=347190000000, deviceId=-1, source=0x101, displayId=-1 } to io.github.pyrax.flugpost/Flugpost/7 (userId=0)
+12-26 18:00:53.470   557  1980 I MediaSessionService: tempAllowlistTargetPkgIfPossible callingPackage:com.android.shell targetPackage:io.github.pyrax.flugpost reason:action=ACTION_DOWN;code=KEYCODE_MEDIA_PAUSE [WIU] [FGS]
+12-26 18:00:53.471   557  1980 D MediaSessionService: Sending KeyEvent { action=ACTION_UP, keyCode=KEYCODE_MEDIA_PAUSE, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=347190000000, downTime=347190000000, deviceId=-1, source=0x101, displayId=-1 } to io.github.pyrax.flugpost/Flugpost/7 (userId=0)
+12-26 18:00:53.474   557  1980 I MediaSessionService: tempAllowlistTargetPkgIfPossible callingPackage:com.android.shell targetPackage:io.github.pyrax.flugpost reason:action=ACTION_UP;code=KEYCODE_MEDIA_PAUSE [WIU] [FGS]
+12-26 18:00:53.852   557  1980 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PAUSED(2), position=80190, buffered position=0, speed=0.0, updated=347571, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 18:00:53.855  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:00:53.856   557   946 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PAUSED(2), position=80190, buffered position=0, speed=0.0, updated=347575, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 18:00:53.869  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:00:53.940  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:00:53.941  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:00:53.952  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:00:53.955  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:07:36.536   557  1980 W ActivityManager: Scheduling restart of crashed service com.google.android.webview/org.chromium.android_webview.services.MetricsBridgeService in 1000ms for connection
+12-26 18:07:56.954   557   949 D MediaSessionService: Sending KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_MEDIA_PLAY, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=770674000000, downTime=770674000000, deviceId=-1, source=0x101, displayId=-1 } to io.github.pyrax.flugpost/Flugpost/7 (userId=0)
+12-26 18:07:56.954   557   949 I MediaSessionService: tempAllowlistTargetPkgIfPossible callingPackage:com.android.shell targetPackage:io.github.pyrax.flugpost reason:action=ACTION_DOWN;code=KEYCODE_MEDIA_PLAY [WIU] [FGS]
+12-26 18:07:56.955   557   949 D MediaSessionService: Sending KeyEvent { action=ACTION_UP, keyCode=KEYCODE_MEDIA_PLAY, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=770674000000, downTime=770674000000, deviceId=-1, source=0x101, displayId=-1 } to io.github.pyrax.flugpost/Flugpost/7 (userId=0)
+12-26 18:07:56.956   557   949 I MediaSessionService: tempAllowlistTargetPkgIfPossible callingPackage:com.android.shell targetPackage:io.github.pyrax.flugpost reason:action=ACTION_UP;code=KEYCODE_MEDIA_PLAY [WIU] [FGS]
+12-26 18:07:56.964  2749  2881 D .pyrax.flugpost: PlayerBase::PlayerBase()
+12-26 18:07:56.969   557   949 I MediaSessionStack: onPlaybackStateChanged - Pushing session to top | record: io.github.pyrax.flugpost/Flugpost/7 (userId=0)
+12-26 18:07:56.969   557   949 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=80191, buffered position=0, speed=1.0, updated=770687, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 18:07:56.970  2860  3036 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw
+12-26 18:07:56.971  2860  3036 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw
+12-26 18:07:56.973  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:07:56.973  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:07:56.989   557  1878 I MediaFocusControl: requestAudioFocus() from uid/pid 10209/2749 AA=USAGE_MEDIA/CONTENT_TYPE_UNKNOWN clientId=android.media.AudioManager@5a256d8org.chromium.content.browser.AudioFocusDelegate@fa4fa31 callingPack=io.github.pyrax.flugpost req=1 flags=0x0 sdk=36
+12-26 18:07:56.995  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:07:56.996   557  2016 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=80191, buffered position=0, speed=1.0, updated=770714, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 18:07:56.996  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:07:56.997  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:07:56.998  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:07:57.222  2860  3036 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw
+12-26 18:07:57.222  2860  3036 E chromium: [ERROR:tile_manager.cc(982)] WARNING: tile memory limits exceeded, some content may not draw
+12-26 18:08:02.735   557   578 V WindowManager:         {WCT{RemoteToken{f26dace Task{e12119a #8 type=standard A=10209:io.github.pyrax.flugpost}}} m=TO_FRONT f=NONE p=WCT{RemoteToken{f21a247 DefaultTaskDisplayArea@149346219}} leash=Surface(name=Task=8)/@0x76c5c46 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0 taskParent=-1},
+12-26 18:08:02.796   557   677 I ImeTracker: io.github.pyrax.flugpost:4a499d1a: onRequestHide at ORIGIN_SERVER reason HIDE_SAME_WINDOW_FOCUSED_WITHOUT_EDITOR fromUser false
+12-26 18:08:02.796   557   677 I ImeTracker: io.github.pyrax.flugpost:4a499d1a: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 18:08:02.814  1359  1359 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1986 onStartInput(EditorInfo{EditorInfo{packageName=io.github.pyrax.flugpost, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=12000000, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[]}}, false)
+12-26 18:08:02.820   557  1878 W PackageConfigPersister: App-specific configuration not found for packageName: io.github.pyrax.flugpost and userId: 0
+12-26 18:08:03.366   557  2016 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=io.github.pyrax.flugpost/.MainActivity} with LAUNCH_SINGLE_TASK from uid 0 (BAL_ALLOW_ALLOWLISTED_UID) result code=3
+12-26 18:08:03.374   912   995 D WindowManagerShell: onActivityRestartAttempt: ComponentInfo{io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}
+12-26 18:08:03.792  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 18:08:03.793  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 18:08:03.796  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 18:08:03.796  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 18:08:06.228  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name radii_selector
+12-26 18:08:06.229  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name corner_and_radius_outsets
+12-26 18:08:06.229  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name aa_bloat_and_coverage
+12-26 18:08:06.229  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name radii_x
+12-26 18:08:06.229  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 4 name radii_y
+12-26 18:08:06.229  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 5 name skew
+12-26 18:08:06.229  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 6 name translate_and_localrotate
+12-26 18:08:06.229  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 7 name color
+12-26 18:08:06.258  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 18:08:06.258  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 18:08:06.258  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 18:08:06.276  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name pts01Attr
+12-26 18:08:06.276  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name pts23Attr
+12-26 18:08:06.276  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name argsAttr
+12-26 18:08:08.162   557   949 I MediaFocusControl: requestAudioFocus() from uid/pid 10209/2749 AA=USAGE_MEDIA/CONTENT_TYPE_SPEECH clientId=android.media.AudioManager@5a256d8or0@ef917b callingPack=io.github.pyrax.flugpost req=1 flags=0x2 sdk=36
+12-26 18:08:08.206   557   949 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=-1, buffered position=0, speed=1.0, updated=781926, actions=519, custom actions=[Action:mName='Back a few sentences, mIcon=17301541, mExtras=null, Action:mName='Forward a few sentences, mIcon=17301538, mExtras=null], active item id=-1, error=null}
+12-26 18:08:08.229  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:08:08.229  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:08:08.235  2749  2749 D AudioManager: dispatching onAudioFocusChange(-1) to android.media.AudioManager@5a256d8org.chromium.content.browser.AudioFocusDelegate@fa4fa31
+12-26 18:08:08.236   557  2018 I MediaFocusControl: abandonAudioFocus() from uid/pid 10209/2749 clientId=android.media.AudioManager@5a256d8org.chromium.content.browser.AudioFocusDelegate@fa4fa31
+12-26 18:08:08.635  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 18:08:08.644  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 18:08:08.644  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name texSubset
+12-26 18:08:08.644  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 18:08:08.644  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 18:08:08.644  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 18:08:08.666   912   925 W ndroid.systemui: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 18:08:08.889  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 18:08:08.889  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 18:08:08.889  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 18:08:09.509  2749  2766 W .pyrax.flugpost: ApkAssets: Deleting an ApkAssets object '<empty> and /product/app/GoogleTTS/GoogleTTS.apk' with 1 weak references
+12-26 18:08:14.044   912   912 D NotificationMediaManager: Not dismissing 0|io.github.pyrax.flugpost|2|null|10209 because it was removed by the system
+12-26 18:08:14.053   557   949 I MediaSessionStack: removeSession | record: io.github.pyrax.flugpost/Flugpost/7 (userId=0)
+12-26 18:08:14.057   557   949 D MediaSessionService: destroySessionLocked: record=io.github.pyrax.flugpost/Flugpost/7 (userId=0)
+12-26 18:08:14.057  1070  1070 W AudioMediaPlayerWrapper: The session was destroyed io.github.pyrax.flugpost
+12-26 18:08:14.074  1070  1070 W AudioMediaPlayerWrapper: The session was destroyed io.github.pyrax.flugpost
+12-26 18:08:14.141  1070  1078 W droid.bluetooth: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 18:08:14.143  2749  3169 D .pyrax.flugpost: PlayerBase::~PlayerBase()
+12-26 18:08:14.144  2749  3169 D .pyrax.flugpost: PlayerBase::~PlayerBase()
+12-26 18:08:14.144  2749  3169 D .pyrax.flugpost: PlayerBase::~PlayerBase()
+12-26 18:08:19.591  2860  2904 I chromium: [INFO:audio_latency.cc(179)] audioHardwareBufferSize = 4360
+12-26 18:08:19.594  2749  2881 D .pyrax.flugpost: PlayerBase::PlayerBase()
+12-26 18:08:27.615  2749  2881 D .pyrax.flugpost: PlayerBase::PlayerBase()
+12-26 18:08:27.643   557   949 I MediaFocusControl: requestAudioFocus() from uid/pid 10209/2749 AA=USAGE_MEDIA/CONTENT_TYPE_UNKNOWN clientId=android.media.AudioManager@5a256d8org.chromium.content.browser.AudioFocusDelegate@fa4fa31 callingPack=io.github.pyrax.flugpost req=1 flags=0x0 sdk=36
+12-26 18:08:27.689  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 18:08:27.689  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 18:08:27.689  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 18:08:27.711  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 18:08:27.711  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 18:08:27.926  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 18:08:27.926  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 18:08:27.944  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 18:08:27.944  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name localCoord
+12-26 18:08:28.043  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 18:08:28.044  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 18:08:28.044  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 18:08:33.011  2749  2768 D .pyrax.flugpost: PlayerBase::~PlayerBase()
+12-26 18:08:34.570   557  1858 I MediaFocusControl: requestAudioFocus() from uid/pid 10209/2749 AA=USAGE_MEDIA/CONTENT_TYPE_SPEECH clientId=android.media.AudioManager@5a256d8or0@64fad4f callingPack=io.github.pyrax.flugpost req=1 flags=0x2 sdk=36
+12-26 18:08:34.656   557   949 I ActivityManager: Background started FGS: Allowed [callingPackage: io.github.pyrax.flugpost; callingUid: 10209; uidState: TOP ; uidBFSL: [BFSL]; intent: Intent { cmp=io.github.pyrax.flugpost/.ReadingService }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:36; callerTargetSdkVersion:36; startForegroundCount:0; bindFromPackage:null: isBindService:false]
+12-26 18:08:34.814  2749  2749 D AudioManager: dispatching onAudioFocusChange(-1) to android.media.AudioManager@5a256d8org.chromium.content.browser.AudioFocusDelegate@fa4fa31
+12-26 18:08:34.815   557  1858 I MediaFocusControl: abandonAudioFocus() from uid/pid 10209/2749 clientId=android.media.AudioManager@5a256d8org.chromium.content.browser.AudioFocusDelegate@fa4fa31
+12-26 18:08:34.821   557  1858 I MediaSessionStack: addSession to bottom of stack | record: io.github.pyrax.flugpost/Flugpost/8 (userId=0)
+12-26 18:08:34.821   557  1858 D MediaSessionService: Media button session is changed to io.github.pyrax.flugpost/Flugpost/8 (userId=0)
+12-26 18:08:34.824  1070  1070 I MediaPlayerList: Adding wrapped media player: io.github.pyrax.flugpost at key: 2
+12-26 18:08:34.824  1070  1070 I MediaPlayerList: onMediaKeyEventSessionChanged: token=io.github.pyrax.flugpost
+12-26 18:08:34.827   557   949 D MediaSessionService: onSessionActiveStateChanged: record=io.github.pyrax.flugpost/Flugpost/8 (userId=0) playbackState=null
+12-26 18:08:34.831   557  1858 I MediaSessionStack: onPlaybackStateChanged - Pushing session to top | record: io.github.pyrax.flugpost/Flugpost/8 (userId=0)
+12-26 18:08:34.831   557  1858 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/8 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=-1, buffered position=0, speed=1.0, updated=808551, actions=519, custom actions=[Action:mName='Back a few sentences, mIcon=17301541, mExtras=null, Action:mName='Forward a few sentences, mIcon=17301538, mExtras=null], active item id=-1, error=null}
+12-26 18:08:34.856  1070  1070 I MediaPlayerList: Adding wrapped media player: io.github.pyrax.flugpost at key: 1
+12-26 18:08:34.856  1070  1070 I MediaPlayerList: onMediaKeyEventSessionChanged: token=io.github.pyrax.flugpost
+12-26 18:08:34.856   557  2014 I MediaSessionService: tempAllowlistTargetPkgIfPossible callingPackage:com.google.android.bluetooth targetPackage:io.github.pyrax.flugpost reason:MediaSessionRecord:android.support.v4.media.session.command.GET_EXTRA_BINDER [WIU] [FGS]
+12-26 18:08:34.912   557  1858 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/8 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=-1, buffered position=0, speed=1.0, updated=808629, actions=519, custom actions=[Action:mName='Back a few sentences, mIcon=17301541, mExtras=null, Action:mName='Forward a few sentences, mIcon=17301538, mExtras=null], active item id=-1, error=null}
+12-26 18:08:35.141   912   912 D MediaResumeListener: Checking for service component for io.github.pyrax.flugpost
+12-26 18:08:39.642   557   949 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/8 (userId=0) playbackState=PlaybackState {state=PAUSED(2), position=-1, buffered position=0, speed=0.0, updated=813362, actions=519, custom actions=[Action:mName='Back a few sentences, mIcon=17301541, mExtras=null, Action:mName='Forward a few sentences, mIcon=17301538, mExtras=null], active item id=-1, error=null}
+12-26 18:08:39.643  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:08:39.644  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:08:43.720   557   572 I MediaSessionStack: removeSession | record: io.github.pyrax.flugpost/Flugpost/8 (userId=0)
+12-26 18:08:43.721   557   572 D MediaSessionService: destroySessionLocked: record=io.github.pyrax.flugpost/Flugpost/8 (userId=0)
+12-26 18:08:43.722   912   912 D MediaDataManager: session destroyed for 0|io.github.pyrax.flugpost|2|null|10209
+12-26 18:08:43.722   912   912 D MediaDataManager: Removing still-active player 0|io.github.pyrax.flugpost|2|null|10209
+12-26 18:08:43.724  1070  1070 W AudioMediaPlayerWrapper: The session was destroyed io.github.pyrax.flugpost
+12-26 18:08:43.726   912   912 D NotificationMediaManager: Not dismissing 0|io.github.pyrax.flugpost|2|null|10209 because it was removed by the system
+12-26 18:08:43.729  1070  1070 W AudioMediaPlayerWrapper: The session was destroyed io.github.pyrax.flugpost
+12-26 18:08:49.895   557  1858 I MediaFocusControl: requestAudioFocus() from uid/pid 10209/2749 AA=USAGE_MEDIA/CONTENT_TYPE_SPEECH clientId=android.media.AudioManager@5a256d8or0@c41c199 callingPack=io.github.pyrax.flugpost req=2 flags=0x2 sdk=36
+12-26 18:08:50.025   557  1858 I ActivityManager: Background started FGS: Allowed [callingPackage: io.github.pyrax.flugpost; callingUid: 10209; uidState: TOP ; uidBFSL: [BFSL]; intent: Intent { cmp=io.github.pyrax.flugpost/.ReadingService }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:36; callerTargetSdkVersion:36; startForegroundCount:0; bindFromPackage:null: isBindService:false]
+12-26 18:08:50.070  2749  2776 I .pyrax.flugpost: Waiting for a blocking GC ProfileSaver
+12-26 18:08:50.094  2749  2764 I .pyrax.flugpost: Background concurrent mark compact GC freed 5476KB AllocSpace bytes, 0(0B) LOS objects, 49% free, 3281KB/6563KB, paused 154us,683us total 106.254ms
+12-26 18:08:50.094  2749  2776 I .pyrax.flugpost: WaitForGcToComplete blocked ProfileSaver on Background for 24.414ms
+12-26 18:08:50.286   557   949 I MediaSessionStack: addSession to bottom of stack | record: io.github.pyrax.flugpost/Flugpost/9 (userId=0)
+12-26 18:08:50.286   557   949 D MediaSessionService: Media button session is changed to io.github.pyrax.flugpost/Flugpost/9 (userId=0)
+12-26 18:08:50.287  1070  1070 I MediaPlayerList: Adding wrapped media player: io.github.pyrax.flugpost at key: 2
+12-26 18:08:50.287  1070  1070 I MediaPlayerList: onMediaKeyEventSessionChanged: token=io.github.pyrax.flugpost
+12-26 18:08:50.296  1070  1070 I MediaPlayerList: Adding wrapped media player: io.github.pyrax.flugpost at key: 1
+12-26 18:08:50.301  1070  1070 I MediaPlayerList: onMediaKeyEventSessionChanged: token=io.github.pyrax.flugpost
+12-26 18:08:50.303   557   572 I MediaSessionService: tempAllowlistTargetPkgIfPossible callingPackage:com.google.android.bluetooth targetPackage:io.github.pyrax.flugpost reason:MediaSessionRecord:android.support.v4.media.session.command.GET_EXTRA_BINDER [WIU] [FGS]
+12-26 18:08:50.304   557  2014 D MediaSessionService: onSessionActiveStateChanged: record=io.github.pyrax.flugpost/Flugpost/9 (userId=0) playbackState=null
+12-26 18:08:50.309   557   572 I MediaSessionStack: onPlaybackStateChanged - Pushing session to top | record: io.github.pyrax.flugpost/Flugpost/9 (userId=0)
+12-26 18:08:50.309   557   572 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/9 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=-1, buffered position=0, speed=1.0, updated=824028, actions=519, custom actions=[Action:mName='Back a few sentences, mIcon=17301541, mExtras=null, Action:mName='Forward a few sentences, mIcon=17301538, mExtras=null], active item id=-1, error=null}
+12-26 18:08:50.320  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:08:50.327   557   572 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/9 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=-1, buffered position=0, speed=1.0, updated=824046, actions=519, custom actions=[Action:mName='Back a few sentences, mIcon=17301541, mExtras=null, Action:mName='Forward a few sentences, mIcon=17301538, mExtras=null], active item id=-1, error=null}
+12-26 18:08:50.356  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:08:50.359  1070  1070 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:08:50.578   912   912 D MediaResumeListener: Checking for service component for io.github.pyrax.flugpost
+12-26 18:08:55.339   557  1566 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/9 (userId=0) playbackState=PlaybackState {state=PAUSED(2), position=-1, buffered position=0, speed=0.0, updated=829059, actions=519, custom actions=[Action:mName='Back a few sentences, mIcon=17301541, mExtras=null, Action:mName='Forward a few sentences, mIcon=17301538, mExtras=null], active item id=-1, error=null}
+12-26 18:08:55.340  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:08:55.341  1070  1070 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:08:58.405   557  1858 I MediaSessionStack: removeSession | record: io.github.pyrax.flugpost/Flugpost/9 (userId=0)
+12-26 18:08:58.406   557  1858 D MediaSessionService: destroySessionLocked: record=io.github.pyrax.flugpost/Flugpost/9 (userId=0)
+12-26 18:08:58.406  1070  1070 W AudioMediaPlayerWrapper: The session was destroyed io.github.pyrax.flugpost
+12-26 18:08:58.407  1070  1070 W AudioMediaPlayerWrapper: The session was destroyed io.github.pyrax.flugpost
+12-26 18:08:58.412   912   912 D MediaDataManager: session destroyed for 0|io.github.pyrax.flugpost|2|null|10209
+12-26 18:08:58.412   912   912 D MediaDataManager: Removing still-active player 0|io.github.pyrax.flugpost|2|null|10209
+12-26 18:08:58.415   912   912 D NotificationMediaManager: Not dismissing 0|io.github.pyrax.flugpost|2|null|10209 because it was removed by the system
+12-26 18:08:59.333   912   925 W ndroid.systemui: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~z1tqI1hb2IMCOBZ5SicWMQ==/io.github.pyrax.flugpost-DkD-kgBz4QZ7DcgXxPs8UQ==/base.apk' with 1 weak references
+12-26 18:08:59.758  1070  1070 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-26 18:08:59.763  2749  2768 D .pyrax.flugpost: PlayerBase::~PlayerBase()
+12-26 18:08:59.764  2749  2768 D .pyrax.flugpost: PlayerBase::~PlayerBase()
+12-26 18:09:04.549   557  1219 I ActivityManager: Background started FGS: Allowed [callingPackage: io.github.pyrax.flugpost; callingUid: 10209; uidState: TOP ; uidBFSL: [BFSL]; intent: Intent { cmp=io.github.pyrax.flugpost/.ReadingService }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:36; callerTargetSdkVersion:36; startForegroundCount:0; bindFromPackage:null: isBindService:false]
+12-26 18:09:04.553   557  1219 I MediaSessionStack: addSession to bottom of stack | record: io.github.pyrax.flugpost/Flugpost/10 (userId=0)
+12-26 18:09:04.553   557  1219 D MediaSessionService: Media button session is changed to io.github.pyrax.flugpost/Flugpost/10 (userId=0)
+12-26 18:09:04.554   557   573 D MediaSessionService: onSessionActiveStateChanged: record=io.github.pyrax.flugpost/Flugpost/10 (userId=0) playbackState=null
+12-26 18:09:04.554   557  1980 I MediaSessionStack: onPlaybackStateChanged - Pushing session to top | record: io.github.pyrax.flugpost/Flugpost/10 (userId=0)
+12-26 18:09:04.554   557  1980 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/10 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=0, buffered position=0, speed=1.0, updated=838268, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 18:09:04.559   557  1219 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/10 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=0, buffered position=0, speed=1.0, updated=838268, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 18:09:04.563   557   573 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/10 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=0, buffered position=0, speed=1.0, updated=838282, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 18:09:04.710  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 18:09:04.711  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name coverage
+12-26 18:09:04.711  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name color
+12-26 18:09:04.711  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name localCoord
+12-26 18:09:04.739  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 18:09:04.740  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name coverage
+12-26 18:09:04.740  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name color
+12-26 18:09:04.740  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name localCoord
+12-26 18:09:04.796   912   912 D MediaResumeListener: Checking for service component for io.github.pyrax.flugpost
+12-26 18:09:04.992  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 0 name position
+12-26 18:09:04.993  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 1 name color
+12-26 18:09:04.993  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 2 name localCoord
+12-26 18:09:04.993  2749  2793 I RustStdoutStderr: s_glBindAttribLocation: bind attrib 3 name texSubset
+12-26 18:09:09.225  5459  5459 I MediaPlayerList: Adding wrapped media player: io.github.pyrax.flugpost at key: 1
+12-26 18:09:09.225  5459  5459 I MediaPlayerList: Adding wrapped media player: io.github.pyrax.flugpost at key: 1
+12-26 18:09:09.285  5459  5459 I MediaPlayerList: Set active player to MediaKeyEvent session = io.github.pyrax.flugpost
+12-26 18:09:09.339  5459  5459 I MediaPlayerList: Set active player to MediaKeyEvent session = io.github.pyrax.flugpost
+12-26 18:09:09.354   557   950 I MediaSessionService: tempAllowlistTargetPkgIfPossible callingPackage:com.google.android.bluetooth targetPackage:io.github.pyrax.flugpost reason:MediaSessionRecord:android.support.v4.media.session.command.GET_EXTRA_BINDER [WIU] [FGS]
+12-26 18:09:10.273  2749  5242 D .pyrax.flugpost: PlayerBase::~PlayerBase()
+12-26 18:09:10.493   557  1567 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/10 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=0, buffered position=0, speed=1.0, updated=844210, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 18:09:10.505  5459  5459 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:09:10.516  5459  5459 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:09:11.400  2749  2881 D .pyrax.flugpost: PlayerBase::PlayerBase()
+12-26 18:09:11.400   557  2020 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/10 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=0, buffered position=0, speed=1.0, updated=845119, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 18:09:11.417  5459  5459 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:09:11.418   557  1660 D MediaSessionService: onSessionPlaybackStateChanged: record=io.github.pyrax.flugpost/Flugpost/10 (userId=0) playbackState=PlaybackState {state=PLAYING(3), position=0, buffered position=0, speed=1.0, updated=845135, actions=847, custom actions=[Action:mName='15 seconds back, mIcon=17301542, mExtras=null, Action:mName='30 seconds on, mIcon=17301537, mExtras=null], active item id=-1, error=null}
+12-26 18:09:11.421   557  1660 I MediaFocusControl: requestAudioFocus() from uid/pid 10209/2749 AA=USAGE_MEDIA/CONTENT_TYPE_UNKNOWN clientId=android.media.AudioManager@5a256d8org.chromium.content.browser.AudioFocusDelegate@fa4fa31 callingPack=io.github.pyrax.flugpost req=1 flags=0x0 sdk=36
+12-26 18:09:11.425  5459  5459 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:09:11.426  5459  5459 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:09:11.427  5459  5459 W AudioMediaPlayerWrapper: onMetadataChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:09:11.428  5459  5459 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data
+12-26 18:09:11.429  5459  5459 W AudioMediaPlayerWrapper: onPlaybackStateChanged(): io.github.pyrax.flugpost tried to update with no new data

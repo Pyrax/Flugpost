@@ -1,0 +1,211 @@
+                           29.04 kB
+dist/assets/altitude-light-BqvPbg2M.webp                                    29.10 kB
+dist/assets/ibm-plex-sans-cyrillic-wght-normal-BAAhND-U.woff2               29.51 kB
+dist/assets/night-market-light-D0IRuA_s.webp                                29.90 kB
+dist/assets/airship-dark-yBSzwEkv.webp                                      30.84 kB
+dist/assets/ibm-plex-sans-latin-ext-wght-normal-CIII54If.woff2              30.96 kB
+dist/assets/night-near-narrow-Dty1Kh5A.avif                                 31.81 kB
+dist/assets/night-far-inRg2G9V.avif                                         32.26 kB
+dist/assets/night-market-dark-CBQk4UkW.webp                                 33.24 kB
+dist/assets/circuit-dark-BGtpJqQU.webp                                      34.15 kB
+dist/assets/ship-night-DlziZr08.avif                                        34.25 kB
+dist/assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2                 34.70 kB
+dist/assets/circuit-light-CCIVQl-Y.webp                                     35.46 kB
+dist/assets/newsreader-latin-ext-wght-normal-C-3rgBeH.woff2                 36.24 kB
+dist/assets/overpass-latin-wght-normal-qAR8M_co.woff2                       39.38 kB
+dist/assets/ibm-plex-sans-latin-wght-normal-IvpUvPa2.woff2                  45.71 kB
+dist/assets/overpass-latin-ext-wght-normal-DvafStyF.woff2                   46.08 kB
+dist/assets/night-middle-CjZfNPFZ.avif                                      53.92 kB
+dist/assets/newsreader-latin-wght-normal-CCVVNp6i.woff2                     58.08 kB
+dist/assets/night-near-Bslrx2q0.avif                                        61.75 kB
+dist/assets/street-BimVS8lg.avif                                           113.42 kB
+dist/assets/sdk-BCoEIDT_.js                                                485.79 kB
+dist/assets/desktop-engine-C_Irs2bv.js                                   1,316.34 kB
+dist/assets/mouse-C281FwC5.css                                               1.54 kB │ gzip:   0.66 kB
+dist/assets/Appearance-DCGbPkJ3.css                                          1.95 kB │ gzip:   0.73 kB
+dist/assets/Reader-N_K5JgMt.css                                              3.34 kB │ gzip:   1.21 kB
+dist/assets/hanken-grotesk-C79MQtKa.css                                      3.50 kB │ gzip:   2.22 kB
+dist/assets/altitude-DHIW2PN4.css                                            9.58 kB │ gzip:   2.34 kB
+dist/assets/globe-Cnqe0-7f.css                                              10.03 kB │ gzip:   2.93 kB
+dist/assets/station-D6VMGWl8.css                                            11.27 kB │ gzip:   3.12 kB
+dist/assets/circuit-xvjzUf1F.css                                            12.39 kB │ gzip:   3.34 kB
+dist/assets/data-center-DwbT_QuQ.css                                        12.54 kB │ gzip:   3.27 kB
+dist/assets/airship-BzEzzatP.css                                            12.99 kB │ gzip:   3.32 kB
+dist/assets/archive-F9A3PDMP.css                                            14.59 kB │ gzip:   3.67 kB
+dist/assets/night-market-C00u49RP.css                                       16.96 kB │ gzip:   5.15 kB
+dist/assets/index-BYRUTfWN.css                                              97.46 kB │ gzip:  21.67 kB
+dist/assets/chevron-right-CkapRFCc.js                                        0.16 kB │ gzip:   0.15 kB
+dist/assets/arrow-right-C1_5W-4f.js                                          0.19 kB │ gzip:   0.18 kB
+dist/assets/undo-2-BYYKNK3W.js                                               0.23 kB │ gzip:   0.19 kB
+dist/assets/compass-CngiHbFe.js                                              0.28 kB │ gzip:   0.23 kB
+dist/assets/archive-5qkd2zw4.js                                              0.28 kB │ gzip:   0.23 kB
+dist/assets/ellipsis-B9qUdfkv.js                                             0.28 kB │ gzip:   0.20 kB
+dist/assets/eye-DmlrL8DW.js                                                  0.28 kB │ gzip:   0.22 kB
+dist/assets/texts-DcHwRJs4.js                                                0.30 kB │ gzip:   0.21 kB
+dist/assets/circle-exclamation-point-DqWt75_p.js                             0.33 kB │ gzip:   0.23 kB
+dist/assets/trash-DIVmSk5Z.js                                                0.37 kB │ gzip:   0.24 kB
+dist/assets/volume-2-BYiDPWpL.js                                             0.42 kB │ gzip:   0.29 kB
+dist/assets/bell-ring-DoK_6AJe.js                                            0.42 kB │ gzip:   0.30 kB
+dist/assets/note-Bk7izGIn.js                                                 0.44 kB │ gzip:   0.33 kB
+dist/assets/eye-off-ai5IO-Tm.js                                              0.45 kB │ gzip:   0.29 kB
+dist/assets/Waiting-D5Dkv18p.js                                              0.49 kB │ gzip:   0.35 kB
+dist/assets/plugins-DhIADZeP.js                                              0.55 kB │ gzip:   0.38 kB
+dist/assets/ours-HL7kph_j.js                                                 0.74 kB │ gzip:   0.48 kB
+dist/assets/rolldown-runtime-BLXQ4ufn.js                                     0.77 kB │ gzip:   0.44 kB
+dist/assets/FeedIcon-5xDKP6uA.js                                             0.79 kB │ gzip:   0.49 kB
+dist/assets/once-CzKrXWzg.js                                                 0.80 kB │ gzip:   0.51 kB
+dist/assets/phone-native-BQ4QpCIL.js                                         0.89 kB │ gzip:   0.58 kB
+dist/assets/notify-VQNMgFgh.js                                               0.92 kB │ gzip:   0.51 kB
+dist/assets/sparkles-Fm33BueF.js                                             1.23 kB │ gzip:   0.50 kB
+dist/assets/altitude-BNix6yUc.js                                             1.28 kB │ gzip:   0.65 kB
+dist/assets/stopped-D0D8PM3J.js                                              1.32 kB │ gzip:   0.60 kB
+dist/assets/night-market-BXG9LzPp.js                                         1.44 kB │ gzip:   0.66 kB
+dist/assets/languages-C4c-1T7D.js                                            1.45 kB │ gzip:   0.92 kB
+dist/assets/background-D7fmDLZS.js                                           1.60 kB │ gzip:   0.96 kB
+dist/assets/Stopped-CichlHVa.js                                              1.63 kB │ gzip:   0.92 kB
+dist/assets/parts-CMtrw2Z-.js                                                1.78 kB │ gzip:   0.99 kB
+dist/assets/download-CAhLZOs8.js                                             1.87 kB │ gzip:   1.05 kB
+dist/assets/FeedsMenu-0BSmT9Fu.js                                            1.88 kB │ gzip:   0.93 kB
+dist/assets/Packages-Cl8NZAd5.js                                             1.98 kB │ gzip:   1.02 kB
+dist/assets/Opened-B3f0OzQv.js                                               1.98 kB │ gzip:   1.10 kB
+dist/assets/playing-BslpcLY9.js                                              2.06 kB │ gzip:   1.10 kB
+dist/assets/Remark-TVGyP_p0.js                                               2.43 kB │ gzip:   1.26 kB
+dist/assets/FeedsTools-BP3mCCX6.js                                           2.56 kB │ gzip:   1.22 kB
+dist/assets/summaries-BcmgQt6G.js                                            2.79 kB │ gzip:   1.44 kB
+dist/assets/proxy-CsU3GwmH.js                                                2.92 kB │ gzip:   1.35 kB
+dist/assets/connections-Ig8P1zOS.js                                          3.11 kB │ gzip:   1.50 kB
+dist/assets/chip-CJZBhJOU.js                                                 3.24 kB │ gzip:   1.74 kB
+dist/assets/gallery-BpbkOvPa.js                                              3.38 kB │ gzip:   1.73 kB
+dist/assets/SendTo-CSFmsh-l.js                                               3.43 kB │ gzip:   1.59 kB
+dist/assets/Rescue-ClKdlzew.js                                               4.05 kB │ gzip:   1.73 kB
+dist/assets/Rules-D_Dt-XPI.js                                                4.62 kB │ gzip:   2.14 kB
+dist/assets/tell-s9RV7YoF.js                                                 4.69 kB │ gzip:   2.22 kB
+dist/assets/Sources-Ct2XXAwr.js                                              4.91 kB │ gzip:   2.08 kB
+dist/assets/sounds-BSMmAxoo.js                                               4.98 kB │ gzip:   1.47 kB
+dist/assets/station-CZdRnGoY.js                                              4.99 kB │ gzip:   2.25 kB
+dist/assets/TreePane-D21L2IZF.js                                             5.44 kB │ gzip:   2.20 kB
+dist/assets/whole-BAm_LK3s.js                                                5.45 kB │ gzip:   2.66 kB
+dist/assets/Welcome-DI51ma_l.js                                              5.82 kB │ gzip:   2.44 kB
+dist/assets/airship-CtwoL53i.js                                              5.83 kB │ gzip:   2.64 kB
+dist/assets/parts-DqqavDfx.js                                                5.87 kB │ gzip:   2.47 kB
+dist/assets/Versions-DCA9jhbr.js                                             5.92 kB │ gzip:   2.68 kB
+dist/assets/archive-_0eb8YMD.js                                              6.12 kB │ gzip:   2.70 kB
+dist/assets/Folder-3-f9M4mJ.js                                               6.18 kB │ gzip:   2.58 kB
+dist/assets/article-BoaXV5ZO.js                                              6.46 kB │ gzip:   2.92 kB
+dist/assets/mouse-BvuFnCWJ.js                                                6.62 kB │ gzip:   2.78 kB
+dist/assets/Content-GPUpVQFB.js                                              7.29 kB │ gzip:   3.46 kB
+dist/assets/Leaving-BXBXeq-V.js                                              7.32 kB │ gzip:   2.75 kB
+dist/assets/ai-DpJT6opU.js                                                   7.47 kB │ gzip:   3.39 kB
+dist/assets/host-DTjGlzML.js                                                 7.99 kB │ gzip:   3.84 kB
+dist/assets/feeds-B0MyCPmK.js                                                8.58 kB │ gzip:   3.92 kB
+dist/assets/Summaries-CcQbxqlc.js                                            8.84 kB │ gzip:   3.41 kB
+dist/assets/Confirm-Dl1X8RNJ.js                                             10.76 kB │ gzip:   4.81 kB
+dist/assets/Appearance-BmfcO-0p.js                                          10.96 kB │ gzip:   4.11 kB
+dist/assets/circuit-BupvrehK.js                                             11.11 kB │ gzip:   4.76 kB
+dist/assets/Comparison-3e3KAGY_.js                                          11.39 kB │ gzip:   4.87 kB
+dist/assets/desktop-CB6-HmxF.js                                             11.40 kB │ gzip:   5.11 kB
+dist/assets/Chat-D8f40kls.js                                                11.46 kB │ gzip:   4.87 kB
+dist/assets/Mail-Dn458s2y.js                                                14.08 kB │ gzip:   5.59 kB
+dist/assets/Feeds-nUjBHRmm.js                                               18.94 kB │ gzip:   6.74 kB
+dist/assets/data-center-DsZHb3pd.js                                         25.92 kB │ gzip:  10.16 kB
+dist/assets/More-CQJCRuYh.js                                                30.04 kB │ gzip:  10.54 kB
+dist/assets/Reader-B0fr1LpY.js                                              34.33 kB │ gzip:  12.52 kB
+dist/assets/settings-3yx6bqCL.js                                            58.89 kB │ gzip:  20.58 kB
+dist/assets/nodes-D-DFUTGP.js                                               59.52 kB │ gzip:  25.32 kB
+dist/assets/globe-CU1rw3E7.js                                               65.59 kB │ gzip:  32.38 kB
+dist/assets/markdown-CE0kJi9A.js                                            70.53 kB │ gzip:  23.10 kB
+dist/assets/zone-CvWStRO1.js                                                72.44 kB │ gzip:  24.30 kB
+dist/assets/index-DjxAFQUy.js                                              405.61 kB │ gzip: 137.57 kB
+
+[32m✓ built in 1.09s[39m
+[1m[92m   Compiling[0m flugpost v0.1.0 (/home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 23.53s
+        Info symlinking lib "/home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/target/x86_64-linux-android/release/libflugpost_lib.so" in jniLibs dir "/home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/gen/android/app/src/main/jniLibs/x86_64"
+        Info "/home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/target/x86_64-linux-android/release/libflugpost_lib.so" requires shared lib "libandroid.so"
+        Info "/home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/target/x86_64-linux-android/release/libflugpost_lib.so" requires shared lib "libdl.so"
+        Info "/home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/target/x86_64-linux-android/release/libflugpost_lib.so" requires shared lib "liblog.so"
+        Info "/home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/target/x86_64-linux-android/release/libflugpost_lib.so" requires shared lib "libm.so"
+        Info "/home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/target/x86_64-linux-android/release/libflugpost_lib.so" requires shared lib "libc.so"
+        Info symlink at "/home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/gen/android/app/src/main/jniLibs/x86_64/libflugpost_lib.so" points to "/home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/target/x86_64-linux-android/release/libflugpost_lib.so"
+WARNING: The option setting 'android.proguard.failOnMissingFiles=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.builtInKotlin=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.newDsl=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: API 'applicationVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+    android.newDsl=false
+to this project's gradle.properties file.
+For more information, see http://developer.android.com/build/r/new-dsl.
+
+To determine what is calling applicationVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+Add android.sync.suppressAgpWarnings=DEPRECATED_DSL to the gradle.properties file to suppress this warning.
+WARNING: API 'testVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+    android.newDsl=false
+to this project's gradle.properties file.
+For more information, see http://developer.android.com/build/r/new-dsl.
+
+To determine what is calling testVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+Add android.sync.suppressAgpWarnings=DEPRECATED_DSL to the gradle.properties file to suppress this warning.
+WARNING: API 'unitTestVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+    android.newDsl=false
+to this project's gradle.properties file.
+For more information, see http://developer.android.com/build/r/new-dsl.
+
+To determine what is calling unitTestVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+Add android.sync.suppressAgpWarnings=DEPRECATED_DSL to the gradle.properties file to suppress this warning.
+WARNING: API 'libraryVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+    android.newDsl=false
+to this project's gradle.properties file.
+For more information, see http://developer.android.com/build/r/new-dsl.
+
+To determine what is calling libraryVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+Add android.sync.suppressAgpWarnings=DEPRECATED_DSL to the gradle.properties file to suppress this warning.
+$ tauri android android-studio-script --release --target x86_64
+        Info connection; remote_addr=127.0.0.1:36720 conn_id=0
+[1m[32m        Info[0m Using installed NDK: /usr/local/lib/android/sdk/ndk/30.0.16248370
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.54s
+[1m[32m        Info[0m symlinking lib "/home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/target/x86_64-linux-android/release/libflugpost_lib.so" in jniLibs dir "/home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/gen/android/app/src/main/jniLibs/x86_64"
+[1m[32m        Info[0m "/home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/target/x86_64-linux-android/release/libflugpost_lib.so" requires shared lib "libandroid.so"
+[1m[32m        Info[0m "/home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/target/x86_64-linux-android/release/libflugpost_lib.so" requires shared lib "libdl.so"
+[1m[32m        Info[0m "/home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/target/x86_64-linux-android/release/libflugpost_lib.so" requires shared lib "liblog.so"
+[1m[32m        Info[0m "/home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/target/x86_64-linux-android/release/libflugpost_lib.so" requires shared lib "libm.so"
+[1m[32m        Info[0m "/home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/target/x86_64-linux-android/release/libflugpost_lib.so" requires shared lib "libc.so"
+Java compiler version 21 has deprecated support for compiling with source/target version 8.
+Try one of the following options:
+    1. [Recommended] Use Java toolchain with a lower language version
+    2. Set a higher source/target version
+    3. Use a lower version of the JDK running the build (if you're not using Java toolchain)
+For more details on how to configure these settings, see https://developer.android.com/build/jdks.
+To suppress this warning, set android.javaCompile.suppressSourceTargetDeprecationWarning=true in gradle.properties.
+Add android.sync.suppressAgpWarnings=JAVA_COMPILE_DEPRECATED_SOURCE_TARGET to the gradle.properties file to suppress this warning.
+warning: [options] source value 8 is obsolete and will be removed in a future release
+warning: [options] target value 8 is obsolete and will be removed in a future release
+warning: [options] To suppress warnings about obsolete options, use -Xlint:-options.
+3 warnings
+
+[Incubating] Problems report is available at: file:///home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/gen/android/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+Configuration cache entry stored.
+    Finished 1 APK at:
+        /home/runner/work/Flugpost/Flugpost/apps/desktop/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+

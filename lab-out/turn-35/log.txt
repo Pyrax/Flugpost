@@ -1,0 +1,37 @@
+   6.1 Android 15 x86_64,arm64-v8a
+   6.1 WebView Current WebView package (name, version): (com.google.android.webview, 124.0.6367.219)
+  10.1 install Performing Streamed Install
+Success
+  17.5 started TotalTime: 4823
+  27.3 ok   opens with news
+  43.3 dark symbols [true,true] [412,915]
+  48.0 turned 1 [true,true] [915,412]
+  52.7 turned 0 [true,true] [412,915]
+  57.8 turned 3 [true,true] [915,412]
+  62.9 turned 0 [true,true] [412,915]
+  64.0 ok   Station, Light: the symbols keep their color when the phone turns
+  73.2 dark symbols [false,false] [412,915]
+  80.5 turned 1 [false,false] [915,412]
+  91.1 turned 0 [false,false] [412,915]
+  99.3 turned 3 [false,false] [915,412]
+ 107.8 turned 0 [false,false] [412,915]
+ 111.5 ok   Airship, Dark: the symbols keep their color when the phone turns
+ 130.9 dark symbols [true,true]
+ 131.3 ok   Light: from the start picture to the app
+ 145.8 large true [412,915] InsetsSource id=f20d0000 type=statusBars frame=[0,0][1080,136] visible=false flags= sideHint=TOP boundingRects=null
+        InsetsSourceControl: {f20d0000 mType=statusBars initiallyVisible mSurfacePosition=Point(0, 0) mInsetsHint=Insets{left=0, top=136, right=0, bottom=0}}
+        mSource=InsetsSource id=f20d0000 type=statusBars frame=[0,0][1080,136] visible=false flags= sideHint=TOP boundingRects=null
+        mControl=InsetsSourceControl mId=f20d0000 mType=statusBars mLeash=Surface(name=Surface(name=d5ef28a StatusBar)/@0xd089518 - animation-leash of insets_animation)/@0x63d3ca4 mInitiallyVisible=true mSurfacePosition=Point(0, 0) mInsetsHint=Insets{left=0, top=136, right=0, bottom=0} mSkipAnimationOnce=false
+ 150.8 turned true [412,915]
+ 159.9 small false [412,915] [true,true] InsetsSource id=f20d0000 type=statusBars frame=[0,0][1080,136] visible=true flags= sideHint=TOP boundingRects=null
+        InsetsSourceControl: {f20d0000 mType=statusBars initiallyVisible mSurfacePosition=Point(0, 0) mInsetsHint=Insets{left=0, top=136, right=0, bottom=0}}
+        mSource=InsetsSource id=f20d0000 type=statusBars frame=[0,0][1080,136] visible=true flags= sideHint=TOP boundingRects=null
+        mControl=InsetsSourceControl mId=f20d0000 mType=statusBars mLeash=Surface(name=Surface(name=d5ef28a StatusBar)/@0xd089518 - animation-leash of insets_animation)/@0x63d3ca4 mInitiallyVisible=true mSurfacePosition=Point(0, 0) mInsetsHint=Insets{left=0, top=136, right=0, bottom=0} mSkipAnimationOnce=false
+ 160.5 ok   a film on the whole screen, turned, and back
+ 171.8 again true [412,915]
+ 176.0 ok   a film on the whole screen, away and back
+ 200.7 process 4614 4614 
+ 200.7 not responding 
+ 201.2 dark symbols [true,true] [412,915]
+ 201.2 ok   many quick turns
+ 201.2 Everything worked.
