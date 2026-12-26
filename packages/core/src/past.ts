@@ -23,7 +23,7 @@ interface Past {
 
 export async function pastOf(
   db: Db,
-  feed: { id: string; fetched_at: number | null },
+  feed: { id: string; fetched_at: number | null; isStart?: boolean },
   fresh: Fresh[],
   now: number,
 ): Promise<Past> {
@@ -31,7 +31,7 @@ export async function pastOf(
   if (isMail(feed.id) || !last || fresh.length === 0)
     return { old: new Map(), silent: new Map(), returned: [] }
   const [old, between] = [
-    await oldFor(db, feed.id, fresh, last, now),
+    await oldFor(db, feed.id, fresh, last, now, feed.isStart ? 7 : 90),
     await gapFor(db, feed.id, fresh, last),
   ]
   const silent = new Map(old)
@@ -42,9 +42,17 @@ export async function pastOf(
 
 /**
  * What came before the last visit and is older than someone keeps articles was removed here. It comes back because they
- * keep articles for longer from now on, or because the website gave it another id.
+ * keep articles for longer from now on, or because the website gave it another id. `most` is after how many days nothing
+ * counts as new any more, also when they keep it for longer.
  */
-async function oldFor(db: Db, id: string, fresh: Fresh[], last: number, now: number): Promise<Ids> {
+async function oldFor(
+  db: Db,
+  id: string,
+  fresh: Fresh[],
+  last: number,
+  now: number,
+  most: number,
+): Promise<Ids> {
   const old = fresh.filter(({ publishedAt }) => publishedAt < Math.min(last, now - 7 * day))
   if (old.length === 0) return new Map()
   const readers = await db.all<{ userId: string; days: number }>(
@@ -54,7 +62,7 @@ async function oldFor(db: Db, id: string, fresh: Fresh[], last: number, now: num
   )
   return new Map(
     readers.map(({ userId, days }) => {
-      const since = now - Math.min(90, days || 90) * day
+      const since = now - Math.min(most, days || most) * day
       return [userId, idsOf(old.filter(({ publishedAt }) => publishedAt < since))]
     }),
   )

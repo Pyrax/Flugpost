@@ -10,12 +10,15 @@ import { inTurn } from '../turns.ts'
  *
  * - `flugpost-<device>-<time>.reader` says when a browser that wants news was open last.
  * - `flugpost-<device>-<from>-<to>.news` has the articles that came to a device between these two moments.
+ * - `flugpost-<device>-<time>-<part>-<parts>.start` has the newest articles of some feeds at that time, however old they
+ *   are. All parts together have every feed, so that a browser has something to begin with.
  *
  * The names say everything that the devices have to know of each other, so nobody has to load a file for that. What a
  * file holds never changes, because it would have another name then. Versions of Flugpost that do not know of them read
  * only .json files.
  */
-const pattern = /^flugpost-([a-z0-9]+)-(?:([a-z0-9]+)\.reader|([a-z0-9]+)-([a-z0-9]+)\.news)$/
+const pattern =
+  /^flugpost-([a-z0-9]+)-(?:([a-z0-9]+)\.reader|([a-z0-9]+)-([a-z0-9]+)\.news|([a-z0-9]+)-(\d+)-(\d+)\.start)$/
 
 const minute = 60_000
 export const hour = 60 * minute
@@ -40,22 +43,40 @@ export interface Piece {
   to: number
 }
 
+/** Both of its times are when it was made. */
+export interface Start extends Piece {
+  part: number
+  parts: number
+}
+
 export const flagName = (device: string, at: number) =>
   `flugpost-${device}-${at.toString(36)}.reader`
 export const pieceName = (device: string, from: number, to: number) =>
   `flugpost-${device}-${from.toString(36)}-${to.toString(36)}.news`
+export const startName = (device: string, at: number, part: number, parts: number) =>
+  `flugpost-${device}-${at.toString(36)}-${part}-${parts}.start`
 
-export function readNames(files: SharedFile[]): { flags: Flag[]; pieces: Piece[] } {
+export function readNames(files: SharedFile[]) {
   const flags: Flag[] = []
   const pieces: Piece[] = []
+  const starts: Start[] = []
   for (const file of files) {
-    const [, device = '', at, from = '', to = ''] = pattern.exec(file.name) ?? []
-    if (at) flags.push({ file, device, at: Number.parseInt(at, 36) })
+    const [, device = '', seenAt, from = '', to, madeAt, part, parts] =
+      pattern.exec(file.name) ?? []
+    const at = Number.parseInt(seenAt ?? madeAt ?? '', 36)
+    if (seenAt) flags.push({ file, device, at })
     else if (to)
       pieces.push({ file, device, from: Number.parseInt(from, 36), to: Number.parseInt(to, 36) })
+    else if (madeAt)
+      starts.push({ file, device, from: at, to: at, part: Number(part), parts: Number(parts) })
   }
-  return { flags, pieces }
+  return { flags, pieces, starts }
 }
+
+/** The app may have been closed before the last part. */
+export const isWhole = ({ device, to, parts }: Start, starts: Start[]): boolean =>
+  new Set(starts.filter((one) => one.device === device && one.to === to).map(({ part }) => part))
+    .size === parts
 
 /** Whether something was so short ago. A time that lies ahead by more than that is from a clock that is wrong. */
 export const isWithin = (now: number, at: number | undefined, span: number): boolean =>
@@ -82,8 +103,12 @@ interface State {
   covered?: number
   coveredIn?: string
   told?: string
+  /** When the last files with the newest articles of every feed were made. */
+  startAt?: number
   /** When there was no room in the storage. */
   fullAt?: number
+  /** Whether the last look into the storage found something. Then more may be on its way. */
+  isBusy?: boolean
   /** The files that are in this database already, each with the feeds that were unknown here. */
   seen?: Record<string, string[]>
   /** The feeds that another device reads for this one, and when it last said so. */

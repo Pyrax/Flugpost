@@ -501,6 +501,8 @@ async function take(
 export interface Elsewhere {
   parsed: ParsedFeed
   readAt: number
+  /** These are the newest articles of the feed, however old they are, and not what is new since the last time. */
+  isStart: boolean
 }
 
 /**
@@ -535,11 +537,12 @@ async function takeOver(
   system: System,
   desk: Desk,
   feed: FeedRow,
-  { parsed, readAt }: Elsewhere,
+  { parsed, readAt, isStart }: Elsewhere,
 ): Promise<number> {
   const { db } = system
+  const target = { ...feed, isStart }
   const [found, readers] = await Promise.all([
-    compareArticles(system, feed, parsed, desk.round),
+    compareArticles(system, target, parsed, desk.round),
     readersOf(db, feed.id),
   ])
   // This device may have read a newer text since. Then only what it does not have yet, or only as a bookmark, counts.
@@ -553,7 +556,7 @@ async function takeOver(
         versions: [],
       }
   const { stored } = await storeInTurn(db, () =>
-    storeArticles(system, feed, wanted, desk.round, [
+    storeArticles(system, target, wanted, desk.round, [
       ...firstStatements(system, feed, parsed, readers),
       takenStatement(system, feed, { parsed, readAt, isLater, hasNews: found.fresh.length > 0 }),
     ]),

@@ -2,6 +2,7 @@ import { FullError } from '../clouds/index.ts'
 import type { SharedFile } from '../clouds/types.ts'
 import { inFolder } from '../connecting.ts'
 import type { Context } from '../context.ts'
+import type { Value } from '../db.ts'
 import type { FilePlace } from '../exchange.ts'
 import { hashId } from '../id.ts'
 import { isNoMail } from '../mail/privacy.ts'
@@ -12,6 +13,7 @@ import {
   hour,
   isForgotten,
   isOld,
+  isWhole,
   isWithin,
   newsDays,
   noteNews,
@@ -19,13 +21,14 @@ import {
   pieceName,
   readNames,
   readNews,
+  type Start,
+  startName,
   wantsNews,
 } from './names.ts'
 import { type News, pack } from './pack.ts'
+import { divide, newestOf, pieceSize, sizeOf } from './start.ts'
 
 const minute = 60_000
-/** As many letters go into one file. Packed, that are about 150 kB. */
-const pieceSize = 500_000
 /** More than that is too much for a storage. The oldest go first. */
 const mostPieces = 60
 /** An article may get into the database a moment after its time. */
@@ -50,23 +53,27 @@ export async function leaveNews(context: Context, place: FilePlace): Promise<voi
   if (wantsNews(now, readerAt) && (await isQuiet(context, place, state, isWatched))) return
 
   await noteNews(context, { at: now })
-  const { flags, pieces } = readNames(
+  const { flags, pieces, starts } = readNames(
     (await inFolder(context, place, (folder) => folder.list())) ?? [],
   )
   const remove = (gone: { file: SharedFile }[]) => removeAll(context, place, gone)
   // The person may have used no browser for weeks. Then nothing has to stay there.
   if (!flags.some((flag) => wantsNews(now, flag.at)))
-    return remove([...pieces, ...flags.filter((flag) => isForgotten(now, flag.at))])
+    return remove([...pieces, ...starts, ...flags.filter((flag) => isForgotten(now, flag.at))])
   const next = await plan(context, now, pieces, isWatched)
   if (!next) return
   const { spans, replaced } = next
   const feeds = await readFeeds(context)
   // The new ones may need the room.
-  await remove(pieces.filter((piece) => isOld(piece, now)))
+  await remove([...pieces, ...starts].filter((piece) => isOld(piece, now)))
   for (const [name, [from, to]] of spans) {
     // It has the same in it.
     if (pieces.some(({ file }) => file.name === name)) continue
-    const text = await pack({ feeds, articles: await readArticles(context, from, to) })
+    const articles = await readArticles(context, `${recent} AND a.fetched_at <= ?`, [
+      ...since(context, from),
+      to,
+    ])
+    const text = await pack({ feeds, articles })
     // The person has chosen another storage.
     if (!(await write(context, place, name, text))) return
   }
@@ -80,16 +87,57 @@ export async function leaveNews(context: Context, place: FilePlace): Promise<voi
   const most = Math.max(0, rest.length + spans.size - mostPieces)
   const surplus = rest.toSorted((a, b) => a.to - b.to).slice(0, most)
   await remove(replaced && !spans.has(replaced.file.name) ? [replaced, ...surplus] : surplus)
+  await leaveStart(context, place, starts, feeds)
+}
+
+/**
+ * Once a week, the newest articles of every feed go there too. Else a browser would never see a feed that is quiet for
+ * longer, and have gaps after a while in which it was closed.
+ */
+async function leaveStart(
+  context: Context,
+  place: FilePlace,
+  starts: Start[],
+  feeds: News['feeds'],
+): Promise<void> {
+  const now = context.now()
+  const last = starts.find((one) => isWithin(now, one.to, newsDays * day) && isWhole(one, starts))
+  if (last) return noteNews(context, { startAt: last.to })
+  // A few parts are of no use, and may have filled the storage.
+  await removeAll(
+    context,
+    place,
+    starts.filter((one) => !isWhole(one, starts)),
+  )
+  const device = await deviceId(context)
+  const parts = await divide(context, feeds)
+  for (const [index, part] of parts.entries()) {
+    const articles = await readArticles(
+      context,
+      'FROM articles a WHERE a.n IN (SELECT value FROM json_each(?))',
+      [JSON.stringify(part.articles)],
+    )
+    const name = startName(device, now, index + 1, parts.length)
+    if (!(await write(context, place, name, await pack({ feeds: part.feeds, articles })))) return
+  }
+  await noteNews(context, { startAt: now })
+  await removeAll(
+    context,
+    place,
+    starts.filter((one) => isWhole(one, starts)),
+  )
 }
 
 /** Once in a day there is something also without news, so that the browser knows that this device is still there. */
 async function isQuiet(
   context: Context,
   { id }: FilePlace,
-  { hasPieces, covered = 0, coveredIn, told }: Awaited<ReturnType<typeof readNews>>,
+  { hasPieces, covered = 0, coveredIn, told, startAt }: Awaited<ReturnType<typeof readNews>>,
   isWatched: boolean,
 ): Promise<boolean> {
-  if (!hasPieces || coveredIn !== id || !isWithin(context.now(), covered, day)) return false
+  const now = context.now()
+  if (!hasPieces || coveredIn !== id || !isWithin(now, covered, day)) return false
+  if (!isWithin(now, startAt, newsDays * day)) return false
   if (await hasNewsSince(context, covered)) return false
   // Whether a feed is in order is no news, but whoever is in front of a browser sees it.
   return !isWatched || told === printOf(await readFeeds(context))
@@ -179,13 +227,14 @@ async function split(context: Context, from: number, to: number): Promise<Span[]
 
 /**
  * SQL for what came after a point in time, from the feeds that brought something since. It takes the person and that
- * point three times. A feed that is new here brings articles that are older than the others. It begins with what has
- * arrived, or a server on Cloudflare would read all articles of many weeks again and again, and use up its day.
+ * point three times. A feed that is new here brings articles that are older than the others, and only the newest of
+ * those count. It begins with what has arrived, or a server on Cloudflare would read all articles of many weeks again
+ * and again, and use up its day.
  */
 const recent = `FROM articles a INDEXED BY articles_by_arrival CROSS JOIN feeds f ON f.id = a.feed_id
     CROSS JOIN subscriptions s ON s.feed_id = f.id
   WHERE s.user_id = ? AND s.deleted = 0 AND ${isNoMail('f.id')} AND f.found_at > ?
-    AND a.published_at > ? - ${90 * day} AND a.fetched_at > ?`
+    AND (a.published_at > ? - ${90 * day} OR a.n IN (${newestOf('a.feed_id')})) AND a.fetched_at > ?`
 
 const since = ({ userId }: Context, from: number) => [userId, from, from, from]
 
@@ -195,17 +244,22 @@ const hasNewsSince = async (context: Context, from: number): Promise<boolean> =>
 /** How much came at each moment. */
 const sizesSince = (context: Context, from: number) =>
   context.db.all<{ at: number; size: number }>(
-    `SELECT a.fetched_at AS at, sum(400 + length(a.content) + ifnull(length(a.full_content), 0)) AS size
+    `SELECT a.fetched_at AS at, sum(${sizeOf('a')}) AS size
       ${recent} AND a.fetched_at <= ? GROUP BY at ORDER BY at`,
     [...since(context, from), context.now()],
   )
 
-async function readArticles(context: Context, from: number, to: number): Promise<News['articles']> {
-  const rows = await context.db.all<Omit<News['articles'][number], 'tags'> & { tags: string }>(
+/** `which` is SQL for the articles, and what else it needs. */
+async function readArticles(
+  { db }: Context,
+  which: string,
+  params: Value[],
+): Promise<News['articles']> {
+  const rows = await db.all<Omit<News['articles'][number], 'tags'> & { tags: string }>(
     `SELECT a.feed_id AS feed, a.guid, a.url, a.discussion, a.title, a.excerpt, a.content,
       CASE WHEN a.full_outdated = 0 THEN a.full_content END AS whole, a.author, a.image_url AS image,
-      a.image_small AS small, a.lang, a.tags, a.published_at AS at ${recent} AND a.fetched_at <= ? ORDER BY a.n`,
-    [...since(context, from), to],
+      a.image_small AS small, a.lang, a.tags, a.published_at AS at ${which} ORDER BY a.n`,
+    params,
   )
   return rows.map((row) => ({ ...row, tags: JSON.parse(row.tags) }))
 }
