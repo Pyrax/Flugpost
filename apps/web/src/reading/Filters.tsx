@@ -57,10 +57,10 @@ export function Filters({ route }: { route: Route }) {
   const choices: { to: Route; label: string; count?: number }[] = [
     { to: { view: 'home' }, label: t('Front page') },
     { to: { view: 'unread' }, label: t('Unread'), count: data?.unread },
+    { to: { view: 'alerts' }, label: t('Alerts'), count: alerts },
     ...(ofFeed && !feed.folderId ? [ofFeed] : []),
     ...folders,
     { to: { view: 'all' }, label: t('All articles') },
-    { to: { view: 'alerts' }, label: t('Alerts'), count: alerts },
   ]
   return (
     <nav

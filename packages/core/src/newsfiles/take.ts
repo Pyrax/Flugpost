@@ -4,15 +4,18 @@ import { countWords, htmlToText } from '../content/text.ts'
 import type { Context } from '../context.ts'
 import { runAll, type Statement } from '../db.ts'
 import type { FilePlace } from '../exchange.ts'
+import { notSent } from '../feed/health.ts'
 import { articleId, type ParsedFeed } from '../feed/parse.ts'
 import { deviceId } from '../places.ts'
 import { type Elsewhere, takeFeeds } from '../refresh.ts'
 import { indexAgainStatement } from '../search.ts'
 import {
+  day,
   flagName,
   hour,
   isOld,
   isWithin,
+  newsDays,
   noteNews,
   type Piece,
   readNames,
@@ -33,11 +36,14 @@ export async function takeNews(
   isAsked: boolean,
 ): Promise<number> {
   const now = context.now()
-  const { at, fedAt, seen = {} } = await readNews(context)
-  // Someone new may wait for the very first ones, while they open the app on their phone.
-  if (!isAsked && isWithin(now, at, fedAt ? 4 * minute : 50_000)) return 0
+  const { at, fedAt, isBusy, seen = {} } = await readNews(context)
+  // Someone new may wait for the very first ones, while they open the app on their phone. It also takes that a while to
+  // leave them all.
+  if (!isAsked && isWithin(now, at, fedAt && !isBusy ? 4 * minute : 50_000)) return 0
   await noteNews(context, { at: now })
-  const pieces = (await inFolder(context, place, (folder) => lookAround(context, folder))) ?? []
+  const [starts, pieces] = (await inFolder(context, place, (folder) =>
+    lookAround(context, folder),
+  )) ?? [[], []]
   const isDoubled = (one: Piece) =>
     pieces.some(
       (other) =>
@@ -46,33 +52,64 @@ export async function takeNews(
         other.from <= one.from &&
         other.to >= one.to,
     )
-  const there = new Set(pieces.map(({ file }) => file.name))
+  const inOrder = [pieces, starts].flatMap((list) => list.toSorted((a, b) => a.to - b.to))
+  const there = new Set(inOrder.map(({ file }) => file.name))
   const known = Object.fromEntries(Object.entries(seen).filter(([name]) => there.has(name)))
   // The feeds may come from the other device after their articles, because they are in other files.
   const came = await feedsAmong(context, Object.values(known).flat())
-  const fresh = pieces.filter(
+  const fresh = inOrder.filter(
     ({ file }) => known[file.name]?.some((feed) => came.has(feed)) ?? true,
   )
   let added = 0
-  for (const piece of fresh.toSorted((a, b) => a.to - b.to)) {
+  for (const piece of fresh) {
     let unknown: string[] = []
-    if (!isDoubled(piece)) {
+    const isStart = starts.includes(piece)
+    if (isStart || !isDoubled(piece)) {
       const text = await inFolder(context, place, (folder) => folder.read(piece.file))
       // The other device has just written it anew, under another name.
       if (text === undefined) continue
       const news = await unpack(text)
       if (news) {
-        const taken = await store(context, news)
+        // First of all, so that a visit that fails meanwhile does not call them broken again.
+        await noteFed(context, news, piece.to, isStart)
+        const taken = await store(context, news, isStart)
         added += taken.added
         unknown = taken.unknown
-        await noteNews(context, { fed: news.feeds.map(({ id }) => id), fedAt: piece.to })
       }
     }
     // Each one counts at once, because the page may be closed before the last.
     known[piece.file.name] = unknown
     await noteNews(context, { seen: known })
   }
+  await noteNews(context, { isBusy: fresh.length > 0 })
+  // Otherwise they may still be on their way.
+  if (fresh.length === 0 && pieces.length > 0 && starts.length === 0) await noteMissing(context)
   return added
+}
+
+/** The first version with these files leaves no start. Without a word about that, people would wait for ever. */
+async function noteMissing(context: Context): Promise<void> {
+  const { fed = [] } = await readNews(context)
+  const missing = await context.db.all(
+    `UPDATE feeds SET error = ? WHERE fetched_at IS NULL AND error IS NULL
+      AND id IN (SELECT value FROM json_each(?)) RETURNING id`,
+    [notSent, JSON.stringify(fed)],
+  )
+  if (missing.length > 0) context.changed('feeds')
+}
+
+/** Which feeds the other device reads. A part of a start only has some of them. */
+async function noteFed(
+  context: Context,
+  { feeds }: News,
+  time: number,
+  isPart: boolean,
+): Promise<void> {
+  const ids = feeds.map(({ id }) => id)
+  const { fed = [], fedAt } = await readNews(context)
+  if (isPart && isWithin(context.now(), fedAt, (newsDays + 1) * day))
+    return noteNews(context, { fed: [...new Set([...fed, ...ids])] })
+  return noteNews(context, { fed: ids, fedAt: time })
 }
 
 /** Which of these feeds are here. */
@@ -88,14 +125,14 @@ const feedsAmong = async ({ db }: Context, ids: string[]): Promise<Set<string>> 
 async function lookAround(
   context: Context,
   folder: Parameters<Parameters<typeof inFolder>[2]>[0],
-): Promise<Piece[]> {
+): Promise<[starts: Piece[], pieces: Piece[]]> {
   const now = context.now()
   const device = await deviceId(context)
-  const { flags, pieces } = readNames(await folder.list())
+  const { flags, pieces, starts } = readNames(await folder.list())
   const isGone = (piece: Piece) => isOld(piece, now)
   const others = flags.filter((flag) => flag.device !== device && !wantsNews(now, flag.at))
   // First, because they may take the room that the rest needs.
-  for (const { file } of [...others, ...pieces.filter(isGone)])
+  for (const { file } of [...others, ...[...pieces, ...starts].filter(isGone)])
     await folder.remove(file).catch(() => {})
   const mine = flags.filter((flag) => flag.device === device)
   if (!mine.some(({ at }) => isWithin(now, at, hour / 2)))
@@ -104,13 +141,15 @@ async function lookAround(
       () => Promise.all(mine.map(({ file }) => folder.remove(file).catch(() => {}))),
       () => {},
     )
-  return pieces.filter((piece) => !isGone(piece))
+  const isHere = (piece: Piece) => !isGone(piece)
+  return [starts.filter(isHere), pieces.filter(isHere)]
 }
 
 /** Returns how many articles are new, and which feeds with articles are unknown here. */
 async function store(
   context: Context,
   { feeds, articles }: News,
+  isStart: boolean,
 ): Promise<{ added: number; unknown: string[] }> {
   const { db, now, changed } = context
   const all = Map.groupBy(articles, ({ feed }) => feed)
@@ -119,7 +158,9 @@ async function store(
     if (list.length === 0) return []
     const feed = { title, siteUrl: safeUrl(site), iconUrl: safeUrl(icon) }
     const parsed = { ...feed, lang: list[0]?.lang ?? undefined, articles: list.map(toParsed) }
-    return [[id, { parsed, readAt }]]
+    const isTold = list.every(({ read }) => read !== undefined)
+    const old = new Set(list.flatMap(({ guid, read }) => (read ? [guid] : [])))
+    return [[id, { parsed, readAt, past: isTold ? { old, isStart } : undefined }]]
   })
   const { added, addresses } = await takeFeeds(context, new Map(read))
   const statements: Statement[] = articles.flatMap(({ feed, guid, whole }) => {
@@ -141,14 +182,14 @@ async function store(
           ]),
     ]
   })
-  // What went wrong there is worth more than that this page may not look.
-  for (const { id, icon, error, readAt } of feeds) {
+  // What went wrong there is worth more than that this page may not look, unless the page has read it since. A start may
+  // be older than the news. Nobody has to wait for the articles of a feed that has none.
+  for (const { id, icon, error, readAt, isEmpty } of feeds) {
     const time = Math.min(readAt, now())
     statements.push({
-      // Unless this page has read it since.
-      sql: `UPDATE feeds SET error = iif(ifnull(fetched_at, 0) <= ?, ?, error), icon_url = ifnull(icon_url, ?),
-        fetched_at = iif(fetched_at < ?, ?, fetched_at) WHERE id = ?`,
-      params: [time, error, safeUrl(icon) ?? null, time, time, id],
+      sql: `UPDATE feeds SET error = ${isStart ? 'nullif(error, ?)' : 'iif(ifnull(fetched_at, 0) <= ?, ?, error)'},
+        icon_url = ifnull(icon_url, ?), fetched_at = iif(${isEmpty ? 'ifnull(fetched_at, 0)' : 'fetched_at'} < ?, ?, fetched_at) WHERE id = ?`,
+      params: [...(isStart ? [notSent] : [time, error]), safeUrl(icon) ?? null, time, time, id],
     })
   }
   await runAll(db, statements)

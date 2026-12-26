@@ -1,0 +1,757 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://pyrax.github.io/Flugpost/schemas/plugin.schema.json",
+  "title": "Flugpost plugin or theme",
+  "description": "The manifest of a plugin or theme, see https://github.com/Pyrax/Flugpost/blob/main/docs/plugins.md",
+  "type": "object",
+  "properties": {
+    "flugpost": {
+      "type": "number",
+      "const": 1,
+      "description": "Version of the plugin format"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$",
+      "description": "Another version of the plugin has the same one"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60,
+      "pattern": "\\S"
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 20,
+      "description": "Such as 1.0.0"
+    },
+    "description": {
+      "default": "",
+      "description": "What it is good for, in plain words",
+      "type": "string",
+      "maxLength": 300
+    },
+    "author": {
+      "default": "",
+      "type": "string",
+      "maxLength": 80
+    },
+    "homepage": {
+      "type": "string",
+      "pattern": "^https://[^\\s/?#]+([/?#]|$)"
+    },
+    "commands": {
+      "description": "Commands the code may call",
+      "maxItems": 40,
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "articles.list",
+            "description": "List articles, newest first. Bookmarks begin with what was saved last. Returns titles and excerpts, not full texts."
+          },
+          {
+            "type": "string",
+            "const": "articles.top",
+            "description": "The stories of the last two days that matter most: new ones that many outlets report on come first"
+          },
+          {
+            "type": "string",
+            "const": "articles.get",
+            "description": "Read one article with its full text"
+          },
+          {
+            "type": "string",
+            "const": "articles.countUnread",
+            "description": "Count the unread articles of a list, and how many of them were published in the last days. It tells what would stay after marking older ones as read."
+          },
+          {
+            "type": "string",
+            "const": "articles.markAllRead",
+            "description": "Mark every article in a list as read, or only the older ones. Returns the time as at. To undo all of it, send only this time as undo."
+          },
+          {
+            "type": "string",
+            "const": "articles.mark",
+            "description": "Mark articles as read or unread, or add and remove bookmarks. Removing a single one returns since when it was there, so that it can be undone."
+          },
+          {
+            "type": "string",
+            "const": "articles.loadFull",
+            "description": "Load the full text of an article from its website, for feeds that only send a teaser. \"again\" also does that when it is here already, to see whether the website has edited it."
+          },
+          {
+            "type": "string",
+            "const": "articles.versions",
+            "description": "All versions of an article that its website has edited, the newest first, with the time each one was first seen. Only those that were fetched here or on a synced device. \"knownAt\" is the time of the one that the person had read last before the newest one."
+          },
+          {
+            "type": "string",
+            "const": "feeds.list",
+            "description": "List all feeds and folders with their unread counts, and how many alerts are new"
+          },
+          {
+            "type": "string",
+            "const": "feeds.find",
+            "description": "Find the feeds behind a web address, a short form such as @name@mastodon.social, or the name of a well-known outlet"
+          },
+          {
+            "type": "string",
+            "const": "feeds.add",
+            "description": "Subscribe to a feed. Accepts the address of a feed or of a website that has one."
+          },
+          {
+            "type": "string",
+            "const": "feeds.update",
+            "description": "Rename a feed, move it to a folder or change its options, such as the instructions for the AI"
+          },
+          {
+            "type": "string",
+            "const": "feeds.move",
+            "description": "Move any number of feeds to a folder by its name. A new name makes a new folder, an empty one takes the feeds out of theirs."
+          },
+          {
+            "type": "string",
+            "const": "feeds.setAside",
+            "description": "Set a feed aside that no longer works. It is not visited or listed until it is brought back with feeds.restore, and keeps its articles, folder and options."
+          },
+          {
+            "type": "string",
+            "const": "feeds.trace",
+            "description": "Look where a feed that no longer works is now: tries its address again, then looks at its website"
+          },
+          {
+            "type": "string",
+            "const": "feeds.restore",
+            "description": "Bring back a feed that was set aside, or undo unsubscribing from it"
+          },
+          {
+            "type": "string",
+            "const": "feeds.refresh",
+            "description": "Check feeds for new articles now"
+          },
+          {
+            "type": "string",
+            "const": "feeds.import",
+            "description": "Import feeds and folders from an OPML file, the format every feed reader can export"
+          },
+          {
+            "type": "string",
+            "const": "feeds.export",
+            "description": "Export all feeds and folders as OPML"
+          },
+          {
+            "type": "string",
+            "const": "folders.add",
+            "description": "Create an empty folder for feeds"
+          },
+          {
+            "type": "string",
+            "const": "folders.update",
+            "description": "Rename a folder or change its options, such as the instructions for the AI"
+          },
+          {
+            "type": "string",
+            "const": "folders.sort",
+            "description": "Change the order of the folders"
+          },
+          {
+            "type": "string",
+            "const": "folders.restore",
+            "description": "Bring back a folder that was deleted, with its options and these feeds"
+          },
+          {
+            "type": "string",
+            "const": "packages.find",
+            "description": "List the packages a program is made of, from an SBOM (CycloneDX or SPDX as JSON), package.json, composer.json, requirements.txt, pyproject.toml, Cargo.toml, go.mod, Gemfile or .csproj"
+          },
+          {
+            "type": "string",
+            "const": "packages.follow",
+            "description": "Subscribe to the new versions of packages, in a folder of their own"
+          },
+          {
+            "type": "string",
+            "const": "home.get",
+            "description": "Overview: unread count, and what is new since the last visit"
+          },
+          {
+            "type": "string",
+            "const": "home.visit",
+            "description": "Record that the app is being used. After a longer break, a new visit starts."
+          },
+          {
+            "type": "string",
+            "const": "articles.sections",
+            "description": "The first unread articles of each folder that has a section of its own on the front page"
+          },
+          {
+            "type": "string",
+            "const": "settings.get",
+            "description": "Read all settings"
+          },
+          {
+            "type": "string",
+            "const": "rules.list",
+            "description": "List the rules that mute, bookmark or alert"
+          },
+          {
+            "type": "string",
+            "const": "rules.save",
+            "description": "Create or change a rule for matching articles: mute hides them, save bookmarks them, alert notifies you about them. The spec holds words or phrases without quotation marks, such as {\"terms\": [\"solar power\"]}. For a change, send only what changes."
+          },
+          {
+            "type": "string",
+            "const": "rules.try",
+            "description": "Tell which articles of the last week a rule would have found, without saving it"
+          },
+          {
+            "type": "string",
+            "const": "notices.list",
+            "description": "List recent notifications and alerts, including alerts held back by their daily limit"
+          },
+          {
+            "type": "string",
+            "const": "notices.see",
+            "description": "Mark notifications as seen"
+          },
+          {
+            "type": "string",
+            "const": "stats.reading",
+            "description": "Your own reading statistics for each feed: how much arrived since you added it, how much of it you opened, feeds that fill your lists although you hardly open them (drop), and small ones you mostly open (favor)"
+          },
+          {
+            "type": "string",
+            "const": "articles.track",
+            "description": "Remember that an article was opened and how long it was read. Used only for your own statistics."
+          },
+          {
+            "type": "string",
+            "const": "articles.note",
+            "description": "Write a note on an article, as Markdown. Notes are saved with the article. An empty text removes the note. Returns the note as it is now."
+          },
+          {
+            "type": "string",
+            "const": "markdown.get",
+            "description": "Get an article or a summary as a Markdown file with title, source, author, date and tags at the top. When AI has rewritten the text of an article, \"version\" chooses between both, with the title that belongs to it."
+          },
+          {
+            "type": "string",
+            "const": "markdown.changes",
+            "description": "Get every bookmark, note and summary saved after a point in time as Markdown files, for a script or another app"
+          },
+          {
+            "type": "string",
+            "const": "markdown.state",
+            "description": "Tell whether saving to the folder works"
+          },
+          {
+            "type": "string",
+            "const": "connections.list",
+            "description": "List the connected services that receive articles, summaries and alerts"
+          },
+          {
+            "type": "string",
+            "const": "connections.catalog",
+            "description": "List the services that can be connected, with what each one needs"
+          },
+          {
+            "type": "string",
+            "const": "connections.send",
+            "description": "Send one article or summary to a connected service"
+          },
+          {
+            "type": "string",
+            "const": "summaries.list",
+            "description": "List the summaries written so far, newest first"
+          },
+          {
+            "type": "string",
+            "const": "summaries.get",
+            "description": "Read one summary"
+          },
+          {
+            "type": "string",
+            "const": "summaries.create",
+            "description": "Write a summary of the last day, week or month, or of a topic within the last day, week or month"
+          },
+          {
+            "type": "string",
+            "const": "summaries.mark",
+            "description": "Record that someone opened a summary"
+          },
+          {
+            "type": "string",
+            "const": "summaries.teaser",
+            "description": "The beginning of the newest summary by an AI, and whether it was read"
+          },
+          {
+            "type": "string",
+            "const": "summaries.visit",
+            "description": "The short briefing on what is new since the last visit. Needs an AI. Written once for each visit, by the first call after it, which uses tokens."
+          },
+          {
+            "type": "string",
+            "const": "discover.browse",
+            "description": "Browse well-known feeds by topic and language. A query searches every language, and the chosen one comes first."
+          },
+          {
+            "type": "string",
+            "const": "discover.sources",
+            "description": "List the services that can be followed by a name instead of an address, such as YouTube, Bluesky, GitHub, podcasts or a Google News search"
+          },
+          {
+            "type": "string",
+            "const": "discover.find",
+            "description": "Find feeds at one of the services, from a name, a link or search words. Subscribe to one with feeds.add."
+          },
+          {
+            "type": "string",
+            "const": "ai.state",
+            "description": "Which AI services are connected, which models are used for what, and how much was used this month"
+          },
+          {
+            "type": "string",
+            "const": "articles.rewrite",
+            "description": "Rewrite a whole article with AI: in another language, shorter, simpler or as main points. The original is kept."
+          },
+          {
+            "type": "string",
+            "const": "articles.showOriginal",
+            "description": "Show the original title and summary of an article instead of the AI version, or the other way round"
+          },
+          {
+            "type": "string",
+            "const": "extras.list",
+            "description": "List all themes and plugins: what each one is for, where it shows up, which are installed and which theme is on"
+          }
+        ]
+      }
+    },
+    "hosts": {
+      "default": [],
+      "description": "Hosts the code may contact, such as api.example.com or *.example.com",
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(\\*\\.)?[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$"
+      }
+    },
+    "hooks": {
+      "description": "Where the plugin appears, and when its code is called",
+      "default": {},
+      "type": "object",
+      "properties": {
+        "articleActions": {
+          "default": [],
+          "description": "Entries in the menu of an article. The code gets the article as Markdown.",
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "page": {
+          "description": "A page of its own",
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 30
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "additionalProperties": false
+        },
+        "articlePanel": {
+          "default": false,
+          "description": "A place of its own below the text of an article. It stays hidden while the code shows nothing.",
+          "type": "boolean"
+        },
+        "newArticles": {
+          "default": false,
+          "description": "Calls the code with articles that arrive while the app is open",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "settings": {
+      "default": [],
+      "description": "Fields for the person to fill in",
+      "maxItems": 12,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][\\w]{0,30}$",
+            "description": "The code finds the value under this name in flugpost.settings"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "What stands above the field"
+          },
+          "hint": {
+            "default": "",
+            "description": "What stands below the field",
+            "type": "string",
+            "maxLength": 200
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "text",
+              "lines",
+              "password",
+              "number",
+              "switch",
+              "choice",
+              "address"
+            ],
+            "description": "address is a service of the person's own: the code may contact it once the person has entered it. A default does not count, so name an example in hint."
+          },
+          "options": {
+            "default": [],
+            "description": "For a choice: pairs of a value and its name. Name one of the values as default, or the code gets an empty text until the person chooses.",
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              ],
+              "additionalItems": false,
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "default": {
+            "default": "",
+            "description": "The value until the person chooses another one",
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20000
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "theme": {
+      "description": "A theme needs no code: it changes the colors of a built-in theme",
+      "type": "object",
+      "properties": {
+        "base": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "altitude",
+              "description": "The view from a window seat: clouds by day, the Milky Way by night."
+            },
+            {
+              "type": "string",
+              "const": "night-market",
+              "description": "Neon signs over wet cobblestones. Pink is the city, cyan is the machine."
+            },
+            {
+              "type": "string",
+              "const": "airship",
+              "description": "A slow airship carries the top story over a giant city."
+            },
+            {
+              "type": "string",
+              "const": "station",
+              "description": "A round window and a ring that shows the last 24 hours."
+            },
+            {
+              "type": "string",
+              "const": "archive",
+              "description": "An endless hall of lit photos. The further back, the older the news."
+            },
+            {
+              "type": "string",
+              "const": "globe",
+              "description": "The earth as it is lit right now. It turns to where the news comes from."
+            },
+            {
+              "type": "string",
+              "const": "circuit",
+              "description": "A circuit board. Light runs from the chip with the top story to the others."
+            },
+            {
+              "type": "string",
+              "const": "data-center",
+              "description": "Alone between dark racks, at night. Routers blink, and one of the lights is failing."
+            }
+          ],
+          "description": "The built-in theme whose layout it takes"
+        },
+        "picture": {
+          "default": true,
+          "description": "False leaves the picture out",
+          "type": "boolean"
+        },
+        "light": {
+          "type": "object",
+          "properties": {
+            "bg": {
+              "description": "The page behind everything",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "panel": {
+              "description": "Lists, readers and cards",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "raised": {
+              "description": "Things on a panel: fields, menus, selected rows",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "ink": {
+              "description": "Text",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "muted": {
+              "description": "Text that matters less",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "line": {
+              "description": "Lines between things",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "accent": {
+              "description": "Links, buttons and what is chosen",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "onAccent": {
+              "description": "Text on the color accent",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "ai": {
+              "description": "Everything written or changed by AI",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "alert": {
+              "description": "Alerts and warnings",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "alertFill": {
+              "description": "Areas behind an alert",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "onAlertFill": {
+              "description": "Text on the color alertFill",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "onScene": {
+              "description": "Text that lies directly on the picture",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "onSceneMuted": {
+              "description": "Text on the picture that matters less",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "onSceneAccent": {
+              "description": "What is chosen or new, on the picture",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "scrim": {
+              "description": "Laid over the picture where text needs calm, and in its place without one. station, archive and night-market do not use it.",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            }
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+          },
+          "description": "Colors that differ from the built-in theme by day",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-zA-Z0-9-]{0,30}$"
+          }
+        },
+        "dark": {
+          "type": "object",
+          "properties": {
+            "bg": {
+              "description": "The page behind everything",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "panel": {
+              "description": "Lists, readers and cards",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "raised": {
+              "description": "Things on a panel: fields, menus, selected rows",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "ink": {
+              "description": "Text",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "muted": {
+              "description": "Text that matters less",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "line": {
+              "description": "Lines between things",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "accent": {
+              "description": "Links, buttons and what is chosen",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "onAccent": {
+              "description": "Text on the color accent",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "ai": {
+              "description": "Everything written or changed by AI",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "alert": {
+              "description": "Alerts and warnings",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "alertFill": {
+              "description": "Areas behind an alert",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "onAlertFill": {
+              "description": "Text on the color alertFill",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "onScene": {
+              "description": "Text that lies directly on the picture",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "onSceneMuted": {
+              "description": "Text on the picture that matters less",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "onSceneAccent": {
+              "description": "What is chosen or new, on the picture",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            },
+            "scrim": {
+              "description": "Laid over the picture where text needs calm, and in its place without one. station, archive and night-market do not use it.",
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+            }
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(#[0-9a-fA-F]{3,8}|([rR][gG][bB]|[hH][sS][lL]|[oO][kK][lL][cC][hH]|[oO][kK][lL][aA][bB]|[cC][oO][lL][oO][rR])\\([\\w\\s.,%/+-]+\\))$"
+          },
+          "description": "Colors that differ from the built-in theme by night",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-zA-Z0-9-]{0,30}$"
+          }
+        }
+      },
+      "required": [
+        "base"
+      ],
+      "additionalProperties": false
+    },
+    "code": {
+      "default": "",
+      "description": "The code itself, instead of main",
+      "type": "string",
+      "maxLength": 400000
+    },
+    "main": {
+      "description": "Address of the code, relative to the manifest, instead of code",
+      "type": "string",
+      "maxLength": 300
+    },
+    "$schema": {
+      "description": "Address of this schema, for editors",
+      "type": "string"
+    }
+  },
+  "required": [
+    "flugpost",
+    "id",
+    "name",
+    "version"
+  ],
+  "additionalProperties": false
+}

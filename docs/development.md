@@ -14,7 +14,7 @@ pnpm dev      # the web app with a real server
 | `pnpm check`         | Format, lint, complexity, unused and copied code, `pnpm fix` repairs the format |
 | `pnpm types`         | Types of all packages                                                           |
 | `pnpm test`          | Tests of the engine, the server and the themes, about three seconds             |
-| `pnpm e2e`           | A few flows in Chrome through the demo, about ten seconds                       |
+| `pnpm e2e`           | A few flows in Chrome through the demo, about two minutes                       |
 | `pnpm measure`       | Size of the web app, see [Size and complexity](quality.md)                      |
 | `pnpm check:catalog` | Visits the feeds under Discover                                                 |
 
@@ -38,6 +38,8 @@ apps/desktop      Tauri around the web app, for Linux, Android and iPhones
 **Another way to read a file is no edit.** Each visit compares the articles with those from before, and marks what a website has changed as edited. Whoever changes which title or text comes out of the same file raises `parserVersion` in [`parse.ts`](../packages/core/src/feed/parse.ts). Then the first visit after an update takes the difference quietly.
 
 **One list of commands.** Everything the app can do is a [command](../packages/core/src/commands) with a description, an input and an effect (`read`, `write` or `danger`). The screens, the HTTP API, MCP, plugins and the assistant all use the same list, so a new command works everywhere at once.
+
+**The schemas come from the code.** What [`schemas`](schemas.md) tells others about exports, plugins, webhooks and the HTTP API is made from what the engine itself checks, in [`schemas.ts`](../packages/core/scripts/schemas.ts). After a change, `pnpm test -u` writes the files again, and their diff shows what it means for the files and plugins that people have. The page brings them online, and others name their addresses, so the files keep their names.
 
 **The assistant knows the screens.** [`about.ts`](../packages/core/src/ai/about.ts) tells it where everything is. Whoever adds, moves or renames a page or button changes its line there too. A test fails when a name or page in it is no longer on the screen, or when a page of the settings is missing. [AGENTS.md](../AGENTS.md) says what belongs in there.
 
@@ -68,7 +70,7 @@ The [page](https://pyrax.github.io/Flugpost/) is the web app with the engine in 
 
 - **The database** lies in the private files of the browser ([`database.ts`](../apps/web/src/client/browser/database.ts)), and only one tab can have it open. That one answers for all others ([`tabs.ts`](../apps/web/src/client/browser/tabs.ts)). When it is closed, or nobody sees it any more on a phone, the next one in line takes over ([`line.ts`](../apps/web/src/client/browser/line.ts)). A tab that is asleep keeps the files, and no other one can take them away. Then the page asks for that tab.
 - **Websites** decide whether a page may read them ([`http.ts`](../apps/web/src/client/browser/http.ts)). A browser never says that this was the reason, so a second question that wants no answer finds out whether the website is there. The engine then knows a `ShutOutError`, and does not count it as a failure of the feed.
-- **News of closed websites** come from another device through the storage ([`newsfiles`](../packages/core/src/newsfiles)). All that the devices have to agree on is in the names of these files. Older versions stay in use for long, so change nothing about names and form, and only add.
+- **News of closed websites** come from another device through the storage ([`newsfiles`](../packages/core/src/newsfiles)). All that the devices have to agree on is in the names of these files. Older versions stay in use for long, so change nothing about names and form, and only add. The first of these versions know nothing of the `.start` files.
 - **Without a connection**, the [service worker](../apps/web/public/sw.js) brings the files. The build writes the list of them, `files.json`.
 
 ## Linux app

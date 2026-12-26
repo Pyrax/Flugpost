@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import tailwind from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -65,9 +66,12 @@ const pageTags = {
   'og:image': 'https://raw.githubusercontent.com/Pyrax/Flugpost/main/docs/pictures/themes.webp',
 }
 
+const schemas = fileURLToPath(new URL('../../schemas/', import.meta.url))
+
 /**
  * The page without a server as a website of its own. It says what it is, and names all files of the app, so that a
- * browser can keep them for opening it without a connection. Pictures come when someone looks at them.
+ * browser can keep them for opening it without a connection. Pictures come when someone looks at them. Beside it are
+ * the JSON Schemas, for editors and scripts.
  */
 const page = (): Plugin => ({
   name: 'page',
@@ -95,6 +99,12 @@ const page = (): Plugin => ({
       )
       const source = JSON.stringify(needed.map(({ fileName }) => `./${fileName}`))
       this.emitFile({ type: 'asset', fileName: 'files.json', source })
+      for (const name of readdirSync(schemas))
+        this.emitFile({
+          type: 'asset',
+          fileName: `schemas/${name}`,
+          source: readFileSync(schemas + name),
+        })
     },
   },
 })

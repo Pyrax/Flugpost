@@ -94,7 +94,7 @@ test('a plugin reaches only the hosts it named', async () => {
     id: 'asker',
     name: 'Asker',
     version: '1',
-    hosts: ['*.good.example'],
+    hosts: ['*.Good.example'],
   }
   await client.call('plugins.install', { source: JSON.stringify(source) })
   const ask = (url: string) => client.call('plugins.fetch', { id: 'asker', url })

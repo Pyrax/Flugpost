@@ -9,7 +9,9 @@ const noFeed = 'This feed no longer exists at its address.'
 export const noWebsite = 'The website could not be found.'
 export const noAnswer = 'The website could not be reached.'
 export const shutOut =
-  'This website lets no page in a browser read it. Its articles come from your phone or computer, once these sync with the same storage.'
+  'This website lets no page in a browser read it. Open Flugpost on your phone or computer, and its articles come from there within a few minutes. Both have to sync with the same storage.'
+export const notSent =
+  'This website lets no page in a browser read it, and Flugpost on your phone or computer has not sent its articles. Update Flugpost there, and open it again.'
 export const tooFast = 'The website asked us to slow down.'
 
 /** Why a feed did not load, from the status of the answer. */
