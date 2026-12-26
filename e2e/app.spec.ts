@@ -119,7 +119,7 @@ test('the assistant changes settings and folders only after a yes', async ({ pag
   await yes.click()
   await expect(page.locator('.talk').getByText('has the four feeds about software')).toBeVisible()
   await page.getByRole('link', { name: 'Feeds' }).first().click()
-  await expect(page.getByRole('heading', { name: 'Computers' })).toBeVisible()
+  await expect(page.locator('.tree').getByRole('link', { name: 'Computers' })).toBeVisible()
 })
 
 test('undoes a change of the assistant after a start, below a question that waits', async ({
@@ -277,7 +277,7 @@ test('works with a mouse: buttons at an article, a feed into another folder, a l
 test('closes a folder on the page of all feeds and in the list at the side, and still finds what is in it', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.setViewportSize({ width: 700, height: 1000 })
   await page.goto('/#/feeds')
   const world = page.getByRole('button', { name: /^World \d/ })
   const feed = page.locator('#main').getByRole('link', { name: 'Hafenpost' })
@@ -305,6 +305,7 @@ test('closes a folder on the page of all feeds and in the list at the side, and 
 
   await page.getByRole('link', { name: /unread in World$/ }).click()
   await expect(page).toHaveURL(/#\/folder\//)
+  await page.setViewportSize({ width: 1440, height: 1000 })
   const folder = page.locator('.tree [data-folder]').filter({ hasText: 'World' })
   await expect(folder.getByRole('button')).toHaveAttribute('aria-expanded', 'false')
   const other = page.locator('.tree').getByRole('link', { name: /Kernel Weekly/ })
@@ -344,10 +345,78 @@ test('leads to the list that a key or a name says, also after a folder is gone',
   await expect(page).toHaveURL(/#\/folder\//)
   await page.locator('#main').getByRole('button', { name: 'Options for World' }).first().click()
   await page.getByRole('menuitem', { name: 'Delete the folder' }).click()
-  await expect(page).toHaveURL(/#\/home$/)
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Unread' }).click()
+  await expect(page).toHaveURL(/#\/unread$/)
+  await go('h', 'home')
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Feeds' }).click()
   await expect(page).toHaveURL(/#\/unread$/)
   await expect(page.locator('.list .row').first()).toBeVisible()
+})
+
+test('has everything about the feeds beside the lists', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // Such a link may be in the bookmarks of the browser, from when there was a page for it.
+  await page.goto('/#/feeds')
+  await expect(page).toHaveURL(/#\/unread$/)
+  const names = page.getByRole('navigation', { name: 'Main' })
+  await expect(names.getByRole('link')).toHaveText([/^Home/, /^Feeds/, /^Bookmarks/, /^Summaries/])
+  await expect(names.getByRole('link', { name: 'Feeds' })).toHaveAttribute('aria-current', 'page')
+  const tree = page.locator('.tree')
+  await tree.getByRole('link', { name: 'All articles' }).click()
+  await expect(page).toHaveURL(/#\/all$/)
+
+  await tree.getByRole('button', { name: 'Add a feed' }).click()
+  const adding = page.getByRole('dialog', { name: 'Add a feed' })
+  await expect(adding.getByLabel('Website or feed')).toBeFocused()
+  await adding.getByRole('button', { name: 'Discover feeds' }).click()
+  await expect(adding).toBeHidden()
+  await expect(page.getByRole('heading', { level: 1, name: 'Discover' })).toBeVisible()
+  await expect(tree.getByRole('link', { name: 'Discover' })).toHaveAttribute('aria-current', 'page')
+  await tree.getByRole('link', { name: 'Statistics' }).click()
+  await expect(page.getByRole('heading', { name: 'What your feeds send' })).toBeVisible()
+  // From another page, its name leads to the list that was open there.
+  await names.getByRole('link', { name: 'Bookmarks' }).click()
+  await names.getByRole('link', { name: 'Feeds' }).click()
+  await expect(page).toHaveURL(/#\/all$/)
+
+  await tree.getByRole('button', { name: 'New folder' }).click()
+  await page.getByRole('dialog').getByRole('textbox').fill('Quiet')
+  await page.keyboard.press('Enter')
+  const folder = tree.getByRole('link', { name: 'Quiet' })
+  await expect(folder).toBeVisible()
+  await page.keyboard.press('Escape')
+  await tree.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Import feeds' }).waitFor()
+  await page.getByRole('menuitemcheckbox', { name: 'Hide feeds without news' }).click()
+  await expect(folder).toBeHidden()
+  await expect(tree.getByRole('link', { name: 'World' })).toBeVisible()
+})
+
+test('shows the feeds above the list where there is no room beside it', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await page.goto('/#/unread')
+  const tree = page.locator('.tree')
+  const show = page.getByRole('button', { name: 'Show feeds' })
+  await expect(tree).toBeHidden()
+  await show.click()
+  await expect(tree.getByRole('link', { name: 'Unread' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(tree).toBeHidden()
+  await expect(show).toBeFocused()
+  await show.click()
+  await expect(tree).toBeVisible()
+  await page.goBack()
+  await expect(tree).toBeHidden()
+  await expect(page).toHaveURL(/#\/unread$/)
+  await show.click()
+  await tree.getByRole('link', { name: 'Tagwerk' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Tagwerk' })).toBeVisible()
+  await expect(tree).toBeHidden()
+  // With enough room it stands beside the list, and with less again it does not cover the list by itself.
+  await page.setViewportSize({ width: 1400, height: 800 })
+  await expect(tree).toBeVisible()
+  await page.setViewportSize({ width: 700, height: 800 })
+  await expect(tree).toBeHidden()
+  await expect(show).toBeHidden()
 })
 
 test('stays in the settings when the AI goes away beside the assistant', async ({ page }) => {

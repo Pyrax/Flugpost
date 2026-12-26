@@ -1,7 +1,8 @@
 import { parseRoute, pathOf, type Route } from '@flugpost/app/route'
 import { visitGap } from '@flugpost/core'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import { smooth } from './platform.ts'
+import { feedWindow, showFeeds } from './beside.ts'
+import { isSingle, smooth } from './platform.ts'
 import { boxOf, bringBack, type FirstRow, type Part, partAt, rowOf, whereNow } from './scroll.ts'
 
 export { parseRoute, pathOf, type Route } from '@flugpost/app/route'
@@ -15,7 +16,7 @@ interface Entry {
   from?: string
 }
 
-/** Lists of what came in. On a phone they are a part of Home, see Filters.tsx. */
+/** Lists of what came in. On a phone they are a part of Home, see Filters.tsx. Elsewhere they are what Feeds shows. */
 const incoming = new Set<Route['view']>(['unread', 'all', 'feed', 'folder', 'alerts'])
 export const isIncoming = (view: Route['view']) => incoming.has(view)
 export const isHome = (view: Route['view']) => view === 'home' || isIncoming(view)
@@ -23,12 +24,18 @@ export const isHome = (view: Route['view']) => view === 'home' || isIncoming(vie
 export const isList = (view: Route['view']) =>
   isIncoming(view) || view === 'bookmarks' || view === 'search'
 
+/** Beside the lists, the feeds have no page of their own, except for these. */
+const besides = new Set(['discover', 'statistics'])
+export const isAllFeeds = ({ view, id = '' }: Route) => view === 'feeds' && !besides.has(id)
+
 const listeners = new Set<() => void>()
-let address = location.hash
-let current = parseRoute(address)
 /** Undefined for a page that is new, and not loaded again. */
 const oldEntry = readEntry()
 let entry: Entry = oldEntry ?? { step: 0 }
+history.replaceState(entry, '')
+let current: Route = { view: 'unread' }
+let address = ''
+current = readAddress()
 /** What lies on top of a page belongs to the place of that page. */
 const placeOf = ({ step, page = step }: Entry) => page
 /** What is on the screen. It follows as soon as the next page is ready. Nothing leads back to one that is gone. */
@@ -52,7 +59,26 @@ function readEntry(): Entry | undefined {
   const state = history.state as Partial<Entry> | null
   return typeof state?.step === 'number' ? (state as Entry) : undefined
 }
-history.replaceState(entry, '')
+
+/** What leads to the page of all feeds shows them beside a list instead, where there is room for both. */
+function placeFor(route: Route): Route {
+  if (!isAllFeeds(route) || isSingle()) return route
+  if (route.id !== 'add') {
+    showFeeds()
+    return { view: 'unread' }
+  }
+  // The window for a new feed lies on top of any page.
+  feedWindow.set('add')
+  return isAllFeeds(current) ? { view: 'unread' } : current
+}
+
+function readAddress(): Route {
+  const route = parseRoute(location.hash)
+  const place = placeFor(route)
+  if (place !== route) history.replaceState(history.state, '', pathOf(place))
+  address = location.hash
+  return place
+}
 
 const show = () => {
   seen = { route: current, place: placeOf(entry) }
@@ -70,9 +96,8 @@ const update = (hasMoved = false, goesOn?: GoesOn) => {
   if (address === location.hash) return
   keepRow()
   keepPage()
-  address = location.hash
   const before = current
-  current = parseRoute(address)
+  current = readAddress()
   const isNewVisit = isHomeOld && isFrontPage(current)
   if (isFrontPage(current)) isHomeOld = false
   if (isNewVisit) isReturn = false
@@ -161,8 +186,11 @@ export const useRoute = (): Route => useSyncExternalStore(subscribe, () => seen.
 export const readRoute = () => current
 export const cameBack = () => isReturn
 
+/** Where the lists are: on a phone in Home. */
+const listsHome = (): Route => ({ view: isSingle() ? 'home' : 'unread' })
+
 /** After a feed or folder is gone, its page is not the right place any more. A feed that moved is another one, `next`. */
-export const leavePage = (id: string, next: Route = { view: 'home' }) => {
+export const leavePage = (id: string, next = listsHome()) => {
   for (const [part, { route }] of lastIn) if (route.id === id) lastIn.delete(part)
   if (seen.route.id === id) seen = { ...seen, isGone: true }
   if (current.id === id) navigate(next, { replace: true })
@@ -173,7 +201,8 @@ interface Way {
   goesOn?: GoesOn
 }
 
-export function navigate(route: Route, { replace, goesOn }: Way = {}): void {
+export function navigate(to: Route, { replace, goesOn }: Way = {}): void {
+  const route = placeFor(to)
   const path = pathOf(route)
   // Home has two addresses: at the start of the app it has none.
   if (path === pathOf(current)) return
@@ -243,7 +272,7 @@ export function leadTo(route: Route, way?: Way): void {
 
 /**
  * For the names of the pages at the top and at the bottom: leads to what someone left there, which may be an article.
- * From inside of a page it leads out to its list. On a phone, Home stands for every list that was open there.
+ * From inside of a page it leads out to its list. Feeds, and Home on a phone, stand for every list that was open there.
  */
 export function switchTo(to: Route, isForAll = false): void {
   closeLayers(isInTheWay)
@@ -388,7 +417,8 @@ interface Left {
 const left = new Map<string, Left>()
 /** The last one of each area that the names at the top and at the bottom lead to. */
 const lastIn = new Map<Route['view'], Left>()
-const areaOf = ({ view }: Route) => (isIncoming(view) ? 'unread' : view)
+const areaOf = ({ view }: Route) =>
+  isIncoming(view) || (view === 'feeds' && !isSingle()) ? 'unread' : view
 /** After a while the news are others, and a page begins at its top again. */
 const recent = (page: Left | undefined) =>
   page && Date.now() - page.at < visitGap ? page : undefined
@@ -413,8 +443,9 @@ function keepPage(): void {
     row: rows.get(place),
   }
   left.set(pathOf(pageOf(route)), page)
-  // A feed is a page of Feeds that only looks like the lists of Home. Home leads back to one of its own.
-  if (route.view !== 'feed') lastIn.set(areaOf(route), page)
+  // On a phone, a feed is a page of Feeds that only looks like the lists of Home. Home leads back to one of its own.
+  // Elsewhere, Feeds leads back to a list, and not to Discover.
+  if (route.view !== (isSingle() ? 'feed' : 'feeds')) lastIn.set(areaOf(route), page)
 }
 
 function putBack(page: Left | undefined): void {

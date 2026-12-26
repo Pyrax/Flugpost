@@ -1,20 +1,21 @@
 import { useData, useRun } from '@flugpost/app/data'
-import { useBringBack, useNewAddress, useSetAside, useUnsubscribe } from '@flugpost/app/feeds'
-import { plural, shortTime, t } from '@flugpost/app/language'
+import {
+  lastArticle,
+  useBringBack,
+  useNewAddress,
+  useSetAside,
+  useUnsubscribe,
+} from '@flugpost/app/feeds'
+import { plural, t } from '@flugpost/app/language'
 import { offlineLine, useRefresh, useVisit } from '@flugpost/app/lists'
 import type { Feed } from '@flugpost/core'
 import { CircleAlert, Ellipsis, ExternalLink, Trash2, Undo2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { leavePage } from '../app/router.ts'
-import { FeedIcon } from '../reading/Tree.tsx'
+import { FeedIcon } from '../reading/FeedIcon.tsx'
 import { Button, Dialog, Empty, Field, Spinner } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { FoundFeeds, Trouble } from './Sources.tsx'
-
-export const lastArticle = ({ lastArticleAt }: Feed) =>
-  lastArticleAt
-    ? t('Last article {time}', { time: shortTime(lastArticleAt) })
-    : t('No articles yet')
 
 const Notice = ({ actions, children }: { actions: ReactNode; children: ReactNode }) => (
   <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-ui bg-alert-fill px-4 py-3 text-[0.9375rem] text-on-alert-fill">
@@ -116,7 +117,8 @@ export function LeftFeed({ id }: { id: string }) {
   )
 }
 
-function CleanUp({ feeds, onClose }: { feeds: Feed[]; onClose: () => void }) {
+/** The feeds that do not work, to choose what happens with them. */
+export function CleanUp({ feeds, onClose }: { feeds: Feed[]; onClose: () => void }) {
   const remove = useUnsubscribe()
   const setAside = useSetAside()
   const own = feeds.filter(({ groupId }) => !groupId)
@@ -208,15 +210,27 @@ function CleanUp({ feeds, onClose }: { feeds: Feed[]; onClose: () => void }) {
 
 /** The feeds that have a pause or wait for a new address. */
 export function AsideFeeds({ feeds, onLook }: { feeds: Feed[]; onLook: (feed: Feed) => void }) {
-  const remove = useUnsubscribe()
-  const bringBack = useBringBack()
   if (feeds.length === 0) return null
   return (
     <section>
       <div className="border-line border-b pb-2.5">
         <h2 className="head text-xl">{t('Set aside')}</h2>
-        <p className="hint">{t('These are not checked, and appear nowhere else.')}</p>
+        <AboutAside />
       </div>
+      <AsideRows feeds={feeds} onLook={onLook} />
+    </section>
+  )
+}
+
+export const AboutAside = () => (
+  <p className="hint">{t('These are not checked, and appear nowhere else.')}</p>
+)
+
+export function AsideRows({ feeds, onLook }: { feeds: Feed[]; onLook: (feed: Feed) => void }) {
+  const remove = useUnsubscribe()
+  const bringBack = useBringBack()
+  return (
+    <div>
       {feeds.map((feed) => (
         <div key={feed.id} className="feed-row">
           <FeedIcon feed={feed} className="!size-5" />
@@ -242,7 +256,7 @@ export function AsideFeeds({ feeds, onLook }: { feeds: Feed[]; onLook: (feed: Fe
           />
         </div>
       ))}
-    </section>
+    </div>
   )
 }
 

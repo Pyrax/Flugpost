@@ -1,12 +1,9 @@
-import { useRun } from '@flugpost/app/data'
 import { closedFolders, editedFolder, foldOrOpen } from '@flugpost/app/folders'
 import { plural, t } from '@flugpost/app/language'
-import { toast } from '@flugpost/app/toast'
 import type { Feed, Folder, Output } from '@flugpost/core'
-import { ArrowDown, ArrowUp, ArrowUpToLine } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { pathOf } from '../app/router.ts'
-import { FoldArrow } from '../reading/Tree.tsx'
+import { FoldArrow } from '../reading/FeedIcon.tsx'
 import { cx } from '../ui/index.tsx'
 import { FolderMenu } from './Folder.tsx'
 
@@ -28,8 +25,6 @@ export function FoldAll({ folders }: { folders: Folder[] }) {
 
 interface Props {
   folder: Folder
-  /** Its place among all folders. */
-  at: number
   /** All feeds in it, also those that a search hides. */
   inside: Feed[]
   all: Output<'feeds.list'>
@@ -64,24 +59,8 @@ export function FolderSection({ children, ...props }: Props & { children: ReactN
 }
 
 /** Its name shows and hides the feeds below, and a button of its own leads to the articles. */
-function FolderHead({
-  folder,
-  at,
-  inside,
-  all: { folders },
-  staysOpen,
-  isOpen,
-}: Props & { isOpen: boolean }) {
-  const run = useRun()
+function FolderHead({ folder, inside, staysOpen, isOpen }: Props & { isOpen: boolean }) {
   const { id, name, unread } = folder
-  const move = (to: number) => {
-    const others = folders.toSpliced(at, 1)
-    return run('folders.sort', { ids: others.toSpliced(to, 0, folder).map(({ id }) => id) })
-  }
-  const lift = async () => {
-    // It leaves the screen with that, so somebody should read where it is.
-    if ((await move(0)) !== false) toast(t('{name} is at the top now', { name }))
-  }
   const broken = inside.filter(({ error }) => error).length
   return (
     <div className="whole-line flex items-center gap-2 border-line border-b pb-1.5">
@@ -125,29 +104,7 @@ function FolderHead({
           </a>
         )}
       </div>
-      <FolderMenu
-        folder={folder}
-        more={[
-          // From the second place, moving up does the same.
-          at > 1 && {
-            label: t('Move to the top'),
-            icon: <ArrowUpToLine />,
-            run: () => void lift(),
-          },
-          {
-            label: t('Move up'),
-            icon: <ArrowUp />,
-            disabled: at === 0,
-            run: () => void move(at - 1),
-          },
-          {
-            label: t('Move down'),
-            icon: <ArrowDown />,
-            disabled: at === folders.length - 1,
-            run: () => void move(at + 1),
-          },
-        ]}
-      />
+      <FolderMenu folder={folder} canMove />
     </div>
   )
 }

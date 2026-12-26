@@ -191,6 +191,14 @@
     position: absolute;
     inset: min(0px, (100% - 44px) / 2) 0;
   }
+  /* On a tablet, these are the only list of all feeds. */
+  .tree-row {
+    min-height: 2.75rem;
+  }
+  .tree-head > .icon-button {
+    min-width: 2.5rem;
+    height: 2.5rem;
+  }
   /* In two rows, each option answers for all of itself before the room around its neighbour does. */
   .segments {
     isolation: isolate;

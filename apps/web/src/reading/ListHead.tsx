@@ -3,16 +3,16 @@ import { t } from '@flugpost/app/language'
 import { inputOf, onlyUnread, refreshing } from '@flugpost/app/lists'
 import { choices, rowParts } from '@flugpost/app/settings'
 import type { Input } from '@flugpost/core'
-import { PanelLeft, Search, SlidersHorizontal } from 'lucide-react'
+import { Search, SlidersHorizontal } from 'lucide-react'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { FeedTools, FolderTools } from '../app/parts.tsx'
-import { isNarrow } from '../app/platform.ts'
+import { isNarrow, isSingle } from '../app/platform.ts'
 import { isIncoming, navigate, type Route, readRoute } from '../app/router.ts'
-import { IconButton, Segments } from '../ui/index.tsx'
+import { Segments } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { Filters } from './Filters.tsx'
 import { MarkAll } from './MarkAll.tsx'
-import { treeOpen } from './Tree.tsx'
+import { TreeToggle } from './TreeToggle.tsx'
 import { CheckNow, useCheck } from './trouble.tsx'
 
 /** What stands above a list: what it shows, and what one can do with all of it. */
@@ -26,7 +26,6 @@ export function ListHead({
   isEmpty: boolean
 }) {
   const { view, id } = route
-  const tree = treeOpen.use()
   const busy = refreshing.use()
   const check = useCheck()
   const unread = onlyUnread.use()
@@ -34,13 +33,7 @@ export function ListHead({
   return (
     <>
       <header className="pane-head">
-        <IconButton
-          label={t(tree ? 'Hide feeds' : 'Show feeds')}
-          className="tree-toggle -ms-3"
-          onClick={() => treeOpen.set(!tree)}
-        >
-          <PanelLeft className="size-[1.15rem]" />
-        </IconButton>
+        <TreeToggle />
         <h1 className={view === 'search' ? 'sr-only' : 'head min-w-0 flex-1 truncate text-lg'}>
           {title}
         </h1>
@@ -56,7 +49,11 @@ export function ListHead({
         <LayoutMenu canFilter={view === 'feed' || view === 'folder'} onRefresh={check} />
         {id && (view === 'feed' || view === 'folder') && (
           <Suspense>
-            {view === 'feed' ? <FeedTools id={id} onCheck={check} /> : <FolderTools id={id} />}
+            {view === 'feed' ? (
+              <FeedTools id={id} onCheck={check} />
+            ) : (
+              <FolderTools id={id} canMove={!isSingle()} />
+            )}
           </Suspense>
         )}
       </header>

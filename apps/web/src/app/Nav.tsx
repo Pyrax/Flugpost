@@ -20,25 +20,31 @@ import { Count, cx, IconButton, IconLink } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
 import { useAlertCount } from './alerts.ts'
 import { askAssistant, isAsking } from './asking.ts'
-import { platform } from './platform.ts'
+import { platform, useSingle } from './platform.ts'
 import { isIncoming, navigate, pathOf, type Route, readRoute, switchTo, uncover } from './router.ts'
 
+/**
+ * The pages. A phone has the lists of what came in above Home, and a page for all feeds. In a wide window both are one:
+ * Feeds is what came in, with all feeds beside it.
+ */
 function useNav({ view }: Route) {
   const { data } = useData('home.get')
+  const isSingle = useSingle()
   const entry = (to: Route['view'], label: string, icon: typeof House, count?: number) => ({
     label: t(label),
     icon,
     to: { view: to } as Route,
-    on: view === to || (to === 'unread' && isIncoming(view)),
+    on: view === to || (to === 'unread' && (isIncoming(view) || (view === 'feeds' && !isSingle))),
     count,
   })
-  return [
-    entry('home', 'Home', House),
-    entry('unread', 'Unread', Inbox, data?.unread),
-    entry('bookmarks', 'Bookmarks', Bookmark),
-    entry('summaries', 'Summaries', ScrollText),
-    entry('feeds', 'Feeds', Rss),
-  ]
+  return {
+    home: entry('home', 'Home', House),
+    incoming: entry('unread', isSingle ? 'Unread' : 'Feeds', isSingle ? Inbox : Rss, data?.unread),
+    bookmarks: entry('bookmarks', 'Bookmarks', Bookmark),
+    summaries: entry('summaries', 'Summaries', ScrollText),
+    feeds: entry('feeds', 'Feeds', Rss),
+    isSingle,
+  }
 }
 
 /** With Ctrl it opens another tab of the browser, and the page that is open already goes to its top, see router.ts. */
@@ -55,6 +61,7 @@ export function Top({ route }: { route: Route }) {
   const { page: own } = platform()
   const names = useRef<HTMLElement>(null)
   const isAsked = isAsking.use()
+  const { home, incoming, bookmarks, summaries, feeds, isSingle } = useNav(route)
   // biome-ignore lint/correctness/useExhaustiveDependencies: another page, or less room beside the assistant
   useLayoutEffect(() => {
     names.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
@@ -77,19 +84,21 @@ export function Top({ route }: { route: Route }) {
           currentTarget.scrollLeft += deltaY
         }}
       >
-        {useNav(route).map(({ label, to, on, count }) => (
-          <a
-            key={pathOf(to)}
-            href={pathOf(to)}
-            aria-current={on ? 'page' : undefined}
-            onClick={(event) => switchOn(event, to)}
-          >
-            <span className="nav-name" data-name={label}>
-              {label}
-            </span>
-            <Count value={count} />
-          </a>
-        ))}
+        {[home, incoming, bookmarks, summaries, ...(isSingle ? [feeds] : [])].map(
+          ({ label, to, on, count }) => (
+            <a
+              key={pathOf(to)}
+              href={pathOf(to)}
+              aria-current={on ? 'page' : undefined}
+              onClick={(event) => switchOn(event, to, !isSingle)}
+            >
+              <span className="nav-name" data-name={label}>
+                {label}
+              </span>
+              <Count value={count} />
+            </a>
+          ),
+        )}
       </nav>
       <div className="tools">
         <IconLink
@@ -148,15 +157,14 @@ const lastHome = store<Route>({ view: 'home' })
 export function Tabs({ route }: { route: Route }) {
   const { view, id } = route
   const last = lastHome.use()
-  const [home, , ...others] = useNav(route)
+  const { home, bookmarks, summaries, feeds } = useNav(route)
   const isList = isIncoming(view)
   useEffect(() => {
     if (view === 'home') lastHome.set({ view })
     else if (isIncoming(view) && view !== 'feed') lastHome.set({ view: 'unread' })
   }, [view])
-  if (!home) return null
   const place = isList ? { view, id } : home.on ? home.to : last
-  const tabs = [{ ...home, on: home.on || isList, to: place }, ...others]
+  const tabs = [{ ...home, on: home.on || isList, to: place }, bookmarks, summaries, feeds]
   return (
     <nav className="tabs" aria-label={t('Main')}>
       {tabs.map(({ label, icon: Icon, to, on }) => (

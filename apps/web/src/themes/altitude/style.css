@@ -56,7 +56,7 @@
     bottom: auto;
     height: calc(var(--top) + var(--inset-top));
   }
-  .app:is([data-view="feeds"], [data-view="welcome"]) > .scene {
+  .app:is([data-view="feeds"][data-kind="page"], [data-view="welcome"]) > .scene {
     height: max(300px, 38vh);
   }
   .page-panel {
