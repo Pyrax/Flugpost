@@ -6,6 +6,7 @@ import { setPlatform, web } from '../../app/platform.ts'
 import { navigate } from '../../app/router.ts'
 import { shell } from '../../app/shell.ts'
 import { AboutBrowser, BrowserNote } from './About.tsx'
+import { asleep, isBlocked } from './choice.ts'
 import { keepFiles } from './files.ts'
 import { wipe } from './wipe.ts'
 import type { FromPage, ToPage } from './worker.ts'
@@ -62,7 +63,10 @@ export async function startBrowser(): Promise<Client> {
   let isStarted = false
   worker.addEventListener('message', ({ data }: MessageEvent<ToPage>) => {
     if ('renew' in data) renew()
-    else if (!('broken' in data)) engine.receive(data)
+    else if ('blocked' in data) {
+      if (isStarted) toast(t(asleep), { tone: 'error' })
+      else isBlocked.set(true)
+    } else if (!('broken' in data)) engine.receive(data)
     else if (isStarted) toast(data.broken, { tone: 'error' })
     else broken.reject(new Error(data.broken))
   })

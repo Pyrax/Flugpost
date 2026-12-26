@@ -1,13 +1,14 @@
 import { t } from '@flugpost/app/language'
 import { useEffect, useState } from 'react'
 import { pathOf } from '../../app/router.ts'
-import { Button, useConfirm, WebLink } from '../../ui/index.tsx'
+import { Button, WebLink } from '../../ui/index.tsx'
 import { Section } from '../../views/settings/parts.tsx'
+import { WipeButton } from './Wipe.tsx'
 
 const limits = [
   'News and alerts only come while this page is open.',
   'Most websites let no page in a browser read them. An app on your phone or computer can, and leaves the news of the last 7 days in your storage for this page.',
-  'Mailboxes, folders on this computer and AI programs are only for the apps.',
+  'Mailboxes and AI programs on this computer are only for the apps.',
 ]
 
 const help = 'https://github.com/Pyrax/Flugpost/blob/main/docs/browser.md'
@@ -23,7 +24,7 @@ export const BrowserNote = ({ page }: { page: string }) =>
   page === 'sync' && (
     <p className="my-2 max-w-[62ch] text-[0.9375rem] leading-relaxed">
       {t(
-        'Choose the storage that Flugpost on your phone or computer uses. Your feeds and bookmarks then come from there, and the news of the last 7 days once you have opened Flugpost there again.',
+        'Choose the storage that Flugpost on your phone or computer uses. Your feeds and bookmarks then come from there, and the news of the last 7 days once you have opened Flugpost there again. An app that you built yourself has to be registered with Dropbox like this page.',
       )}{' '}
       <WebLink href={help}>{t('How this works')}</WebLink>
     </p>
@@ -47,7 +48,6 @@ function useRoom() {
 export function AboutBrowser({ onWipe }: { onWipe: () => Promise<void> }) {
   const { room, look } = useRoom()
   const [isRefused, setRefused] = useState(false)
-  const [dialog, confirm] = useConfirm()
   return (
     <>
       <Section
@@ -119,22 +119,8 @@ export function AboutBrowser({ onWipe }: { onWipe: () => Promise<void> }) {
           'Deletes everything that Flugpost has in this browser. Your storage and your other devices keep what they have.',
         )}
       >
-        <Button
-          onClick={async () => {
-            const yes = await confirm({
-              title: t('Delete everything in this browser?'),
-              text: t(
-                'What you have not synced is lost, such as bookmarks and notes that no other device has.',
-              ),
-              action: t('Delete'),
-            })
-            if (yes) await onWipe()
-          }}
-        >
-          {t('Delete everything here')}
-        </Button>
+        <WipeButton onWipe={onWipe} />
       </Section>
-      {dialog}
     </>
   )
 }

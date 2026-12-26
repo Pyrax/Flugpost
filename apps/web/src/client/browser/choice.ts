@@ -15,6 +15,9 @@ function read(): Choice | undefined {
 
 export const choice = store(read())
 
+/** Also while they look at the demo. */
+export const hasOwn = () => localStorage.getItem(key) === 'own'
+
 export function choose(next: Choice | undefined): void {
   if (next) localStorage.setItem(key, next)
   else localStorage.removeItem(key)
@@ -22,3 +25,29 @@ export function choose(next: Choice | undefined): void {
   // The address may still name the demo.
   else location.replace(location.pathname)
 }
+
+const leavingKey = 'flugpost-leaving'
+
+/** Set until everything that someone wanted to delete is gone, also when the page is closed before that. */
+export const isLeaving = store(localStorage.getItem(leavingKey) !== null)
+
+function forgetKept(): void {
+  for (const kept of [localStorage, sessionStorage])
+    for (const name of Object.keys(kept)) if (name.startsWith('flugpost')) kept.removeItem(name)
+}
+
+export function leave(): void {
+  forgetKept()
+  localStorage.setItem(leavingKey, 'yes')
+}
+
+export function finishLeaving(): void {
+  // Each page keeps at its end how far it was scrolled.
+  forgetKept()
+  isLeaving.set(false)
+}
+
+/** Whether the page waits for another tab that has the files. */
+export const isBlocked = store(false)
+export const asleep =
+  'Flugpost is open in another tab that is asleep. Go to that tab once, or close it.'

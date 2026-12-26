@@ -2,9 +2,11 @@ import { httpOver, isAtHome, type Limits, ShutOutError } from '@flugpost/core'
 
 /**
  * The network as a page in a browser sees it. It may ask any website, but only reads the answer where the website says
- * that other pages may (CORS). For anything else than a plain question, the browser asks for that beforehand.
+ * that other pages may (CORS). For anything else than a plain question, the browser asks for that beforehand, and most
+ * websites do not know what to say then. So a feed is asked for without the marks of the last visit. The browser has its
+ * own, and asks with them.
  */
-const plain = new Set(['accept', 'accept-language', 'content-language'])
+const marks = ['if-none-match', 'if-modified-since']
 
 /** Of a page with https, a browser loads nothing without it. Most websites answer there too. */
 const secured = (address: string) =>
@@ -58,10 +60,9 @@ export const http = httpOver((address: string, init: RequestInit & Limits) => {
   const { method = 'GET', body, signal } = init
   const headers = new Headers(init.headers)
   // The browser says who it is, and some would have to ask first whether they may say anything else.
-  headers.delete('user-agent')
-  // A website never sees the marks of a file here. The browser itself has them, and asks with them.
-  if (method === 'GET' && !headers.has('authorization'))
-    for (const name of [...headers.keys()]) if (!plain.has(name)) headers.delete(name)
+  for (const name of ['user-agent', ...marks]) headers.delete(name)
+  // There is nothing in such a request. Whatever is left may be the key of a service.
+  if (method === 'GET') headers.delete('content-type')
   return load(address, { method, body, signal, headers, redirect: 'follow', cache: 'no-cache' })
 })
 

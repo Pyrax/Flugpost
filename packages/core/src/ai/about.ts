@@ -67,11 +67,17 @@ function inTrouble({ host: { kind }, role }: Surroundings): string {
     server: 'At the limit of Cloudflare, it says how long',
     // Nothing can be brought back there, but the storage has a copy.
     browser:
-      'Damaged data has to be deleted under Settings, This browser, and comes back with Sync',
+      'Damaged data has to be deleted under Settings, This browser. Sync then brings back feeds, bookmarks and notes, but no keys',
     desktop: 'Damaged data leads to **Save what can be read**',
     phone: 'Damaged data leads to **Save what can be read**',
   }[kind]
   return `\n- On a full disk, Home has **Delete old read articles**. ${other}.`
+}
+
+const aboutFolder: Partial<Record<Host['kind'], string>> = {
+  server:
+    ' It can be on this computer (only in Chrome or Edge with HTTPS, while Flugpost is open there; after a restart it needs **Allow** again) or on the server, if the administrator allows it.',
+  browser: ' Only in Chrome or Edge on a computer, and after a restart it needs **Allow** again.',
 }
 
 const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
@@ -113,7 +119,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'markdown',
     'Markdown and Obsidian',
-    `a folder, such as one in an Obsidian vault, in which bookmarks, notes and summaries become files.${kind === 'server' ? ' It can be on this computer (only in Chrome or Edge with HTTPS, while Flugpost is open there; after a restart it needs **Allow** again) or on the server, if the administrator allows it.' : ''} With **Name of your vault**, articles get **Open in Obsidian**.`,
+    `a folder, such as one in an Obsidian vault, in which bookmarks, notes and summaries become files.${aboutFolder[kind] ?? ''} With **Name of your vault**, articles get **Open in Obsidian**.`,
   ],
   kind === 'server'
     ? [
@@ -124,7 +130,9 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
     : [
         'sync',
         'Sync',
-        `with Nextcloud or another WebDAV storage, ${kind === 'desktop' ? 'a folder, ' : ''}Google Drive, Dropbox and OneDrive if this build has them, or a Flugpost server (**Connect a phone** there shows an address to paste).`,
+        kind === 'browser'
+          ? 'with Dropbox, or a WebDAV storage that lets pages of others in, which most do not. The apps can use more.'
+          : `with Nextcloud or another WebDAV storage, ${kind === 'desktop' ? 'a folder, ' : ''}Google Drive, Dropbox and OneDrive if this build has them, or a Flugpost server (**Connect a phone** there shows an address to paste).`,
       ],
   ...(kind === 'server' && role === 'owner'
     ? [
@@ -228,4 +236,4 @@ AI
 - You only know this chat, not earlier ones.
 
 What you cannot do: receive files, open the dialog that picks a folder, connect or disconnect an AI, a mailbox, a service, a storage or a device, choose emails or models, add plugins or people, switch a plugin on or off, see or change keys and passwords, or import and export everything. The person does that on the pages above.
-${surroundings.host.kind === 'phone' ? 'Flugpost prints only with a plugin. What it cannot do:' : 'Ctrl+P prints the open article, summary or list. What Flugpost cannot do:'} sign in to websites, so articles behind a paywall stay short.${sources.map(({ gone }) => (gone ? ` ${gone}` : '')).join('')} The apps are for Linux and Android${isIphone(surroundings) ? ', and this first one for iPhones. On' : '. On iPhone,'} Windows and macOS, Flugpost runs in the browser, with a Flugpost server that several people can share. The app is in English only.`
+${surroundings.host.kind === 'phone' ? 'Flugpost prints only with a plugin. What it cannot do:' : 'Ctrl+P prints the open article, summary or list. What Flugpost cannot do:'} sign in to websites, so articles behind a paywall stay short.${sources.map(({ gone }) => (gone ? ` ${gone}` : '')).join('')} The apps are for Linux and Android${isIphone(surroundings) ? ', and this first one for iPhones. On' : '. On iPhone,'} Windows and macOS, Flugpost runs in the browser, alone or with a server that several people can share. The app is in English only.`

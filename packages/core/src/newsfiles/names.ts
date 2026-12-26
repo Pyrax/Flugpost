@@ -64,6 +64,9 @@ export const isWithin = (now: number, at: number | undefined, span: number): boo
 export const wantsNews = (now: number, readerAt: number | undefined) =>
   isWithin(now, readerAt, patience)
 
+/** Someone has used a browser once, and not for a long time since. */
+export const isForgotten = (now: number, readerAt = 0) => readerAt > 0 && now - readerAt > patience
+
 export const isOld = ({ to }: Piece, now: number) => now - to > (newsDays + 1) * day
 
 const newsKey = 'device:news'
@@ -75,10 +78,14 @@ interface State {
   /** When a browser was open last, and whether there are news in the storage. */
   readerAt?: number
   hasPieces?: boolean
-  /** Until when all that came here is in the storage. */
+  /** Until when all that came here is in the storage, which storage that is, and what was in the last file, see leave.ts. */
   covered?: number
-  /** The names of the files that are in this database already. */
-  seen?: string[]
+  coveredIn?: string
+  told?: string
+  /** When there was no room in the storage. */
+  fullAt?: number
+  /** The files that are in this database already, each with the feeds that were unknown here. */
+  seen?: Record<string, string[]>
   /** The feeds that another device reads for this one, and when it last said so. */
   fed?: string[]
   fedAt?: number

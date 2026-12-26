@@ -25,6 +25,8 @@ const feed = z.object({
   icon: z.string().nullable(),
   /** Why the other device could not read it either. */
   error: z.string().nullable(),
+  /** When the other device read it last. */
+  readAt: time,
 })
 const news = z.object({
   /** All that the person follows, so that a feed without news is known to be in order. */

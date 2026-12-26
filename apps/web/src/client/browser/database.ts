@@ -6,7 +6,8 @@ import { directory } from './place.ts'
 export interface Drawer {
   /** Waits while the files are closed. */
   db: Db
-  open(): Promise<void>
+  /** Waits for the files as long as someone wants them, and tells with `block` that this takes too long. */
+  open(isWanted: () => boolean, block: () => void): Promise<boolean>
   /** Lets another tab have the files. */
   close(): void
 }
@@ -21,15 +22,23 @@ const file = '/flugpost.db'
 const isTaken = (error: unknown) =>
   error instanceof DOMException && /^(NoModificationAllowed|InvalidState)Error$/.test(error.name)
 
-/** After a tab was closed, its files stay locked for up to a second. */
-async function patiently<T>(work: () => Promise<T>): Promise<T> {
-  for (let tries = 0; ; tries++)
+/** After a tab was closed, its files stay locked for up to a second. One that is asleep keeps them until it wakes up. */
+async function patiently(
+  work: () => Promise<unknown>,
+  isWanted: () => boolean,
+  block: () => void,
+): Promise<boolean> {
+  for (let tries = 0; isWanted(); tries++) {
     try {
-      return await work()
+      await work()
+      return true
     } catch (error) {
-      if (!isTaken(error) || tries >= 20) throw error
-      await new Promise((done) => setTimeout(done, 200))
+      if (!isTaken(error)) throw error
     }
+    if (tries === 20) block()
+    await new Promise((done) => setTimeout(done, 200))
+  }
+  return false
 }
 
 const install = async (): Promise<Pool> => {
@@ -41,7 +50,7 @@ const install = async (): Promise<Pool> => {
     preserveOnInitFailure: true,
     forceReinitIfPreviouslyFailed: true,
   }
-  return patiently(() => installOpfsSAHPoolVfs(options))
+  return installOpfsSAHPoolVfs(options)
 }
 
 /** The words of SQLite alone, as the engine knows them. When the browser gives no more room, SQLite only sees an error. */
@@ -52,6 +61,21 @@ async function told(error: unknown): Promise<Error> {
     if (quota - usage < 10_000_000) return new Error('database or disk is full')
   }
   return new Error(text, { cause: error })
+}
+
+/** Damage at the beginning of the file already shows here. */
+async function openFile(pool: Pool) {
+  let base: InstanceType<Pool['OpfsSAHPoolDb']> | undefined
+  try {
+    base = new pool.OpfsSAHPoolDb(file)
+    return base.exec(
+      'PRAGMA foreign_keys = ON; PRAGMA journal_mode = TRUNCATE; PRAGMA synchronous = NORMAL',
+    )
+  } catch (error) {
+    base?.close()
+    pool.pauseVfs()
+    throw await told(error)
+  }
 }
 
 export function openDrawer(): Drawer {
@@ -87,16 +111,16 @@ export function openDrawer(): Drawer {
           }),
         ),
     },
-    async open() {
-      if (base) return
-      const files = pool ?? (await install())
-      pool = files
-      if (files.isPaused()) await patiently(() => files.unpauseVfs())
-      base = new files.OpfsSAHPoolDb(file)
-      base.exec(
-        'PRAGMA foreign_keys = ON; PRAGMA journal_mode = TRUNCATE; PRAGMA synchronous = NORMAL',
-      )
+    async open(isWanted, block) {
+      if (base) return true
+      const take = async () => {
+        if (!pool) pool = await install()
+        else if (pool.isPaused()) await pool.unpauseVfs()
+      }
+      if (!(await patiently(take, isWanted, block)) || !pool) return false
+      base = await openFile(pool)
       opened.resolve()
+      return true
     },
     close() {
       if (!base) return

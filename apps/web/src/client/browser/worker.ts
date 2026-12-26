@@ -7,7 +7,12 @@ import { fetchHere, http } from './http.ts'
 import { joinTabs } from './tabs.ts'
 
 /** The engine of a page that needs no server, in a worker, because only there a browser gives it a lasting database. */
-export type ToPage = Reply | { renew: true } | { broken: string }
+export type ToPage =
+  | Reply
+  | { renew: true }
+  /** Another tab that is asleep has the files. */
+  | { blocked: true }
+  | { broken: string }
 export type FromPage =
   | Question
   /** Whether someone sees this page. `isPhone` is for browsers that put a page to sleep when nobody does. */
@@ -64,8 +69,8 @@ async function start(): Promise<Engine> {
 let answer: ((question: Question) => Promise<void>) | undefined
 
 const tabs = joinTabs({
-  async lead() {
-    await open()
+  async lead(mayGoOn, block) {
+    if (!(await open(mayGoOn, block))) return undefined
     const isBack = Boolean(engine)
     engine ??= start()
     answer ??= answerFor(engine, tabs.reply)
@@ -78,6 +83,7 @@ const tabs = joinTabs({
   rest: close,
   tell: say,
   renew: () => say({ renew: true }),
+  block: () => say({ blocked: true }),
   fail: (error) => say({ broken: error instanceof Error ? error.message : String(error) }),
 })
 
@@ -106,6 +112,8 @@ async function handOver(): Promise<void> {
   await client.call('sync.now', { isAsked: false })
 }
 
+const wait = (time: number) => new Promise<void>((done) => setTimeout(done, time))
+
 let leftAt = Date.now()
 async function look({ isSeen, isPhone }: { isSeen: boolean; isPhone: boolean }): Promise<void> {
   if (isSeen) {
@@ -120,7 +128,9 @@ async function look({ isSeen, isPhone }: { isSeen: boolean; isPhone: boolean }):
   }
   const left = Date.now()
   leftAt = left
-  await Promise.race([handOver().catch(() => {}), new Promise((done) => setTimeout(done, 4000))])
+  // What the page saves at this moment, such as a note that is not finished, arrives right after this.
+  await wait(300)
+  await Promise.race([handOver().catch(() => {}), wait(4000)])
   if (isPhone && leftAt === left) tabs.go()
 }
 

@@ -13,7 +13,7 @@ export function stopText({ kind, until = 0 }: Stop, isServer: boolean, isBrowser
       isServer
         ? 'Some of the data on your server is damaged. The person who looks after it can bring back a backup.'
         : isBrowser
-          ? 'Some of your data in this browser is damaged. Delete it and begin anew. If you sync, it comes back from your storage.'
+          ? 'Some of your data in this browser is damaged. Delete it and begin anew. If you sync, your feeds, bookmarks and notes come back.'
           : 'Some of your data on this device is damaged. Flugpost can save the rest.',
     )
   return t(

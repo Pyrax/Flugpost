@@ -1,5 +1,8 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
+import { forUser } from '../src/context.ts'
 import { type Host, ShutOutError } from '../src/index.ts'
+import { shareNews } from '../src/newsfiles/index.ts'
+import { type Piece, readNames } from '../src/newsfiles/names.ts'
 import { pack, unpack } from '../src/newsfiles/pack.ts'
 import { createDropbox } from './services.ts'
 import { type Item, rss, setup } from './setup.ts'
@@ -22,7 +25,9 @@ async function connect({ client }: Device, dropbox: Dropbox) {
 /** A phone that reads every website, and a browser that only may read the open one. */
 async function pair(pages: Record<string, string>, host: Partial<Host> = {}) {
   const dropbox = createDropbox()
-  const phone = await setup(pages, { kind: 'phone', clouds, ...host }, dropbox.http)
+  const phone = await setup(pages, { kind: 'phone', clouds, ...host }, (url, options) =>
+    dropbox.http(url, options),
+  )
   const browser = await setup(
     pages,
     { kind: 'browser', clouds },
@@ -89,6 +94,16 @@ test('a browser gets the news of the last days from a phone', async () => {
   // The small file was written anew under another name.
   expect(news()).toHaveLength(1)
 })
+
+/** What a device does for the news alone, without the sync that comes before it. */
+const share = ({ engine }: Device) => shareNews(forUser(engine.system, 'local'))
+const piecesIn = ({ files }: Dropbox): Piece[] =>
+  readNames([...files.keys()].map((name) => ({ id: name, name }))).pieces.toSorted(
+    (a, b) => a.to - b.to,
+  )
+/** Random letters, because others would take next to no room. */
+const long = (words: number) =>
+  Array.from({ length: words }, () => Math.random().toString(36).slice(2, 9)).join(' ')
 
 /** A phone with a feed and a browser that has its news. */
 async function pairWithNews(host: Partial<Host> = {}) {
@@ -168,11 +183,8 @@ test('a second device only takes over when the first one is gone', async () => {
 
 test('large amounts are spread over several files, and old ones go', async () => {
   const { dropbox, phone, browser, live, news, publish } = await pairWithNews()
-  // Random letters, because others would take next to no room.
-  const long = (title: string) =>
-    `${title}</p><p>${Array.from({ length: 40_000 }, () => Math.random().toString(36).slice(2, 9)).join(' ')}`
   for (const title of ['Two', 'Three', 'Four']) {
-    await publish(long(title))
+    await publish(`${title}</p><p>${long(40_000)}`)
     await live(6, phone, browser)
   }
   expect(news()).toHaveLength(3)
@@ -221,7 +233,7 @@ test('brings the whole text of a teaser, and leaves out what the person does not
 
 test('news survive packing, and nothing else is taken for them', async () => {
   const news = {
-    feeds: [{ id: 'a', title: 'Ä', site: null, icon: null, error: null }],
+    feeds: [{ id: 'a', title: 'Ä', site: null, icon: null, error: null, readAt: 1 }],
     articles: [],
   }
   expect(await unpack(await pack(news))).toEqual(news)
@@ -229,4 +241,199 @@ test('news survive packing, and nothing else is taken for them', async () => {
     expect(await unpack(text)).toBeUndefined()
   const broken = JSON.parse(await pack(news))
   expect(await unpack(JSON.stringify({ ...broken, gz: broken.gz.slice(0, 30) }))).toBeUndefined()
+})
+
+test('articles wait in their file until the browser knows their feed', async () => {
+  const { dropbox, phone, browser, live, pages } = await pairWithNews()
+  pages[quiet] = rss('Quiet', [{ title: 'Still here' }])
+  await phone.client.call('feeds.add', { url: quiet })
+  for (const device of [phone, browser]) device.pass(5)
+  await share(phone)
+  await share(browser)
+  expect(await titles(browser)).toEqual(['One'])
+  dropbox.log.length = 0
+  browser.pass(5)
+  await share(browser)
+  // It is not read again before that.
+  expect(dropbox.log.filter((line) => line.endsWith('/download'))).toEqual([])
+  await live(10, phone, browser)
+  expect(await titles(browser)).toEqual(['One', 'Still here'])
+})
+
+test('a long round of visits is not sent again with every new article', async () => {
+  const { dropbox, phone, live, pages, publish } = await pairWithNews()
+  const items = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({ title: `${index}`, text: long(6000) }))
+  for (let index = 0; index < 6; index++) {
+    pages[`${quiet}${index}`] = rss(`Quiet ${index}`, items(8))
+    await phone.client.call('feeds.add', { url: `${quiet}${index}` })
+    phone.pass(0.2)
+  }
+  await live(6, phone)
+  const sizes = () => [...dropbox.files.values()].map(({ text }) => text.length)
+  const total = sizes().reduce((sum, size) => sum + size)
+  await publish('Two')
+  await live(6, phone)
+  expect(sizes().reduce((sum, size) => sum + size) - total).toBeLessThan(total / 4)
+  expect(Math.max(...sizes())).toBeLessThan(700_000)
+}, 20_000)
+
+test('whoever takes over also sends what the other one may have missed', async () => {
+  const { dropbox, phone, browser, live, pages } = await pairWithNews()
+  const computer = await setup(pages, { kind: 'desktop', clouds }, dropbox.http)
+  computer.pass(7)
+  await connect(computer, dropbox)
+  const all = async (minutes: number, ...devices: Device[]) => {
+    computer.pass(minutes)
+    for (let minute = 0; minute < minutes; minute++) await live(1, ...devices)
+  }
+  // Only the computer reads this article, and the phone goes on for some hours before its battery is empty.
+  pages[closed] = rss('Closed', [{ title: 'Missed' }, { title: 'One' }])
+  await computer.client.call('feeds.refresh', {})
+  delete pages[closed]
+  pages[quiet] = rss('Quiet', [])
+  await phone.client.call('feeds.add', { url: quiet })
+  for (const title of ['Four', 'Five', 'Six']) {
+    await all(90, phone)
+    pages[quiet] = rss('Quiet', [{ title }])
+    await phone.client.call('feeds.refresh', {})
+    await all(6, phone)
+  }
+  expect(piecesIn(dropbox)).toHaveLength(1)
+  await browser.client.call('feeds.refresh', {})
+  await all(20)
+  // Someone is in front of the browser, so it does not take hours.
+  await computer.engine.tick()
+  await computer.client.call('sync.now', {})
+  computer.pass(5)
+  await computer.engine.tick()
+  await live(5, browser)
+  expect(new Set(piecesIn(dropbox).map(({ device }) => device)).size).toBe(2)
+  expect(await titles(browser)).toEqual(['Five', 'Four', 'Missed', 'One', 'Six'])
+})
+
+test('what the browser has read itself is not replaced by an older text', async () => {
+  const { dropbox, phone, browser, live, pages } = await pairWithNews()
+  pages[open] = rss('Open', [{ title: 'Early', guid: 'a' }])
+  await phone.client.call('feeds.add', { url: open })
+  await phone.client.call('sync.now', {})
+  await browser.client.call('sync.now', {})
+  await live(1, browser)
+  for (const device of [phone, browser]) device.pass(60)
+  pages[open] = rss('Open', [{ title: 'Late', guid: 'a' }, { title: 'New' }])
+  await browser.client.call('feeds.refresh', {})
+  const readFeed = () =>
+    browser.engine.system.db.all<{ id: string }>('SELECT * FROM feeds WHERE url = ?', [open])
+  const [feed] = await readFeed()
+  // The phone has not looked since.
+  await share(phone)
+  browser.pass(5)
+  await share(browser)
+  expect(piecesIn(dropbox)).toHaveLength(1)
+  expect(await titles(browser)).toEqual(['Late', 'New', 'One'])
+  expect(await readFeed()).toEqual([feed])
+
+  // From then on it is the other way round.
+  pages[open] = rss('Open', [{ title: 'Latest', guid: 'a' }, { title: 'New' }])
+  for (const device of [phone, browser]) device.pass(60)
+  await phone.client.call('feeds.refresh', { id: feed?.id as string })
+  await share(phone)
+  browser.pass(5)
+  await share(browser)
+  expect(await titles(browser)).toEqual(['Latest', 'New', 'One'])
+})
+
+test('a full storage is still read, and what is old makes room first', async () => {
+  const { dropbox, phone, browser, live, publish } = await pairWithNews()
+  await publish('Two')
+  await live(5, phone)
+  for (const device of [phone, browser]) device.pass(31)
+  let uploads = 0
+  let isFull = true
+  const answer = dropbox.http
+  dropbox.http = (url, options) => {
+    if (!isFull || !url.endsWith('/2/files/upload')) return answer(url, options)
+    uploads++
+    const text = '{"error_summary": "path/insufficient_space/"}'
+    return Promise.resolve({ ok: false, status: 409, url, text, headers: new Headers() })
+  }
+  browser.pass(5)
+  await share(browser)
+  expect(await titles(browser)).toEqual(['One', 'Two'])
+
+  for (const device of [phone, browser]) device.pass(10 * 24 * 60)
+  uploads = 0
+  await expect(share(phone)).rejects.toThrow('is full')
+  expect(piecesIn(dropbox)).toEqual([])
+  phone.pass(56)
+  await share(phone)
+  expect(uploads).toBe(1)
+  isFull = false
+  phone.pass(5)
+  await share(phone)
+  expect(piecesIn(dropbox)).toHaveLength(1)
+})
+
+test('sends again what is gone from the storage, and what went wrong with a feed', async () => {
+  const { dropbox, phone, browser, live, pages } = await pairWithNews()
+  const [first] = piecesIn(dropbox)
+  dropbox.files.delete(first?.file.name as string)
+  await live(8, phone)
+  expect(piecesIn(dropbox)).toHaveLength(1)
+  delete pages[closed]
+  phone.pass(24 * 60)
+  browser.pass(24 * 60)
+  await browser.client.call('feeds.refresh', {})
+  await phone.client.call('feeds.refresh', {})
+  await live(8, phone, browser)
+  expect(await errors(browser)).toEqual([[closed, 'The website cannot find this feed.']])
+})
+
+test('a clock that is far ahead fills no storage', async () => {
+  const { dropbox, phone, browser, live, publish } = await pairWithNews()
+  const ahead = await setup(phone.pages, { kind: 'desktop', clouds }, dropbox.http)
+  ahead.pass(7 + 5 * 60)
+  await connect(ahead, dropbox)
+  await ahead.engine.tick()
+  for (let hour = 0; hour < 12; hour++) {
+    await publish(...Array.from({ length: hour }, (_, index) => `${index}`))
+    ahead.pass(63)
+    await live(60, phone)
+    await ahead.engine.tick()
+  }
+  expect(piecesIn(dropbox).length).toBeLessThan(4)
+  await browser.client.call('feeds.refresh', {})
+  expect(await titles(browser)).toHaveLength(12)
+})
+
+test('a refused password is not sent again for the news', async () => {
+  const { dropbox, phone, browser } = await pairWithNews()
+  dropbox.revoke()
+  for (const device of [phone, browser]) {
+    device.pass(30)
+    await device.client.call('sync.now', {})
+    dropbox.log.length = 0
+    device.pass(6)
+    await share(device)
+    expect(dropbox.log).toEqual([])
+  }
+})
+
+test('after two weeks without a browser, nothing of it stays in the storage', async () => {
+  const { dropbox, phone, browser, live } = await pairWithNews()
+  const flags = () => [...dropbox.files.keys()].filter((name) => name.endsWith('.reader'))
+  expect(flags()).toHaveLength(1)
+  for (const device of [phone, browser]) device.pass(15 * 24 * 60)
+  await live(7, phone)
+  expect([...flags(), ...piecesIn(dropbox)]).toEqual([])
+})
+
+test('finds what is new without going through all articles', async () => {
+  const { phone, live } = await pairWithNews()
+  const { db } = phone.engine.system
+  const all = vi.spyOn(db, 'all')
+  await live(6, phone)
+  const [sql, params] = all.mock.calls.find(([sql]) => /^SELECT 1 FROM articles/.test(sql)) ?? []
+  const plan = await db.all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`, params)
+  expect(plan[0]?.detail).toBe('SEARCH a USING COVERING INDEX articles_by_arrival (fetched_at>?)')
 })

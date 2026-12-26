@@ -13,7 +13,7 @@ export async function keepFiles(): Promise<void> {
     const { origin } = location
     const loaded = performance.getEntriesByType('resource').map(({ name }) => name)
     const early = loaded.filter((url) => url.startsWith(origin) && url.includes('/assets/'))
-    for (const file of new Set(['./', ...early, ...files])) await fetch(file)
+    for (const file of new Set([...early, ...files, './'])) await fetch(file)
   } catch {
     // Without a connection, all of this waits for the next start.
   }

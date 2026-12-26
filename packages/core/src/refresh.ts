@@ -1,6 +1,6 @@
 import { sideBySide } from './breathe.ts'
 import type { System } from './context.ts'
-import { type Db, first, storageTrouble } from './db.ts'
+import { type Db, first, type Statement, storageTrouble } from './db.ts'
 import { explain, noAnswer, noWebsite, statusText, tooFast } from './feed/health.ts'
 import { type Hub, hasHub, hubOf, hubStatements } from './feed/hub.ts'
 import { takePage } from './feed/kept.ts'
@@ -16,7 +16,7 @@ import { visitMail } from './mail/visit.ts'
 import { NoServer } from './mail/wire.ts'
 import { cutOff, isHeldUp, noteAnswer } from './online.ts'
 import { longestKeep } from './prune.ts'
-import { forgetOldNames, oldRead, readersOf } from './readers.ts'
+import { forgetOldNames, oldRead, type Reader, readersOf } from './readers.ts'
 import { askedToWait, habit } from './rhythm.ts'
 import {
   failureStatement,
@@ -28,7 +28,7 @@ import {
 } from './silence.ts'
 import { compareArticles, type Round, storeArticles } from './storing.ts'
 import { inTurn, storeInTurn } from './turns.ts'
-import { type Answer, type FeedRow, visitStatement } from './visits.ts'
+import { type Answer, type FeedRow, takenStatement, visitStatement } from './visits.ts'
 import { untilWifiEnds, waitsForWifi } from './wifi.ts'
 
 const minute = 60_000
@@ -476,16 +476,9 @@ async function take(
   const latest = Math.max(feed.last_article_at ?? 0, ...dates) || null
   const listed = found.undated.length > 0 ? JSON.stringify(found.undated) : null
   const visited = { ...feed, last_article_at: latest, listed }
-  const isDated = !isPage(feed.url) && parsed.articles.some(({ publishedAt }) => publishedAt)
   const { stored } = await storeInTurn(db, () =>
     storeArticles(system, feed, found, desk.round, [
-      ...(feed.fetched_at
-        ? []
-        : [
-            // Without dates, only the top of the list counts as new. Pages have them at best for some articles.
-            oldRead(now(), feed.id, undefined, isDated ? 7 : 0),
-            ...forgetOldNames(readers, feed.id, parsed.title),
-          ]),
+      ...firstStatements(system, feed, parsed, readers),
       visitStatement(system, visited, response, { readers, times, parsed, found }),
       ...hubStatements(feed, hub),
     ]),
@@ -500,19 +493,25 @@ async function take(
   return added
 }
 
+/** What another device has read of a feed, and when it visited it last. */
+export interface Elsewhere {
+  parsed: ParsedFeed
+  readAt: number
+}
+
 /**
  * Takes what another device has read, see newsfiles/take.ts. Its website is visited first when nobody has done that yet,
  * because a first visit knows best which articles are old. Also returns the addresses of the feeds that are here.
  */
 export const takeFeeds = (
   system: System,
-  feeds: Map<string, ParsedFeed>,
+  feeds: Map<string, Elsewhere>,
 ): Promise<{ added: number; addresses: Map<string, string> }> =>
   atDesk(system, async (desk) => {
     const { db, now } = system
     const addresses = new Map<string, string>()
     let added = 0
-    for (const [id, parsed] of feeds) {
+    for (const [id, elsewhere] of feeds) {
       const known = await rowOf(db, id)
       if (known && !known.fetched_at && known.next_fetch_at <= now())
         await visitOf(system, desk, known)()
@@ -520,17 +519,56 @@ export const takeFeeds = (
       const feed = await rowOf(db, id)
       if (!feed) continue
       addresses.set(id, feed.url)
-      const work = take(system, desk, feed, { status: 200, headers: new Headers() }, parsed)
+      const work = takeOver(system, desk, feed, elsewhere)
       desk.visits.set(id, () => work.catch(() => 0))
       added += await work.finally(() => desk.visits.delete(id))
-      // A website that lets no page in is still asked only once a day.
-      await db.run('UPDATE feeds SET next_fetch_at = max(next_fetch_at, ?) WHERE id = ?', [
-        feed.next_fetch_at,
-        id,
-      ])
     }
     return { added, addresses }
   })
+
+/** When the website is visited from here, and what it said the last time, stays as it is. */
+async function takeOver(
+  system: System,
+  desk: Desk,
+  feed: FeedRow,
+  { parsed, readAt }: Elsewhere,
+): Promise<number> {
+  const { db } = system
+  const [found, readers] = await Promise.all([
+    compareArticles(system, feed, parsed, desk.round),
+    readersOf(db, feed.id),
+  ])
+  // This device may have read a newer text since. Then only what it does not have yet, or only as a bookmark, counts.
+  const isLater = readAt > (feed.fetched_at ?? 0)
+  const wanted = isLater
+    ? found
+    : {
+        ...found,
+        changed: found.changed.filter(({ old }) => old.isCopy),
+        redated: [],
+        versions: [],
+      }
+  const { stored } = await storeInTurn(db, () =>
+    storeArticles(system, feed, wanted, desk.round, [
+      ...firstStatements(system, feed, parsed, readers),
+      takenStatement(system, feed, { parsed, readAt, isLater, hasNews: found.fresh.length > 0 }),
+    ]),
+  )
+  return stored
+}
+
+/** Of what a first visit brings, most counts as read. */
+function firstStatements(
+  { now }: System,
+  { id, url, fetched_at }: FeedRow,
+  { title, articles }: ParsedFeed,
+  readers: Reader[],
+): Statement[] {
+  if (fetched_at) return []
+  const isDated = !isPage(url) && articles.some(({ publishedAt }) => publishedAt)
+  // Without dates, only the top of the list counts as new. Pages have them at best for some articles.
+  return [oldRead(now(), id, undefined, isDated ? 7 : 0), ...forgetOldNames(readers, id, title)]
+}
 
 /** When the newest articles of a feed came. */
 const timesOf = async (db: Db, id: string): Promise<number[]> =>

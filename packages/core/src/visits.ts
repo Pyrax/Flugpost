@@ -100,3 +100,40 @@ export function visitStatement(
     ],
   }
 }
+
+/** The same for a visit that another device has made at `readAt`. */
+export function takenStatement(
+  { now }: System,
+  { id, last_article_at }: FeedRow,
+  taken: { parsed: ParsedFeed; readAt: number; isLater: boolean; hasNews: boolean },
+): Statement {
+  const { parsed, isLater, hasNews } = taken
+  const time = now()
+  const latest = Math.max(
+    last_article_at ?? 0,
+    ...parsed.articles.map(({ publishedAt = 0 }) => publishedAt),
+  )
+  // Its clock may be ahead.
+  const readAt = Math.min(taken.readAt, time)
+  const later = `failures = 0, first_at = iif(fetched_at IS NULL, ?, first_at), fetched_at = ?, title = ?,
+    site_url = coalesce(?, site_url), icon_url = coalesce(icon_url, ?), lang = coalesce(?, lang),`
+  return {
+    sql: `UPDATE feeds SET ${isLater ? later : ''} last_article_at = ?, found_at = iif(?, ?, found_at) WHERE id = ?`,
+    params: [
+      ...(isLater
+        ? [
+            time,
+            readAt,
+            parsed.title,
+            parsed.siteUrl ?? null,
+            parsed.iconUrl ?? null,
+            parsed.lang ?? null,
+          ]
+        : []),
+      latest || null,
+      hasNews ? 1 : 0,
+      time,
+      id,
+    ],
+  }
+}

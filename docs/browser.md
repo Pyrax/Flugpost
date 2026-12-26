@@ -10,6 +10,8 @@ It is best as one more device beside the app on your phone or computer, because 
 2. Open the page in your browser, choose **Start in this browser** and then **Connect your storage**.
 3. Choose Dropbox there as well. Dropbox shows a code, and you enter it in Flugpost.
 
+Both only meet when they have the same [registration](sync.md#registration) with Dropbox, because each one has a folder of its own there. The page of this project has the one of its releases. If you built the app yourself or run a server with a registration of your own, [build the page as well](#on-an-address-of-your-own), with the same value.
+
 Your feeds, folders, bookmarks, notes and settings are there after a few seconds. The news follow as soon as Flugpost on your phone or computer is open the next time, or when Android wakes it. From then on, both stay the same in both directions, see [Sync](sync.md).
 
 Dropbox is the only one of the large storages that works here. Google and Microsoft only let a program sign in the way Flugpost does it. A storage with WebDAV works if it lets pages of other websites in, which Nextcloud and most others do not.
@@ -23,7 +25,7 @@ So there are two ways, and the page uses both by itself:
 - **Straight from the website**, if it allows that. Many blogs do, and most large newspapers do not.
 - **From your storage.** When the page syncs, it leaves a note there that a browser wants news. An app or a server of yours that syncs with the same storage sees it, and leaves its articles of the last seven days there. While you have the page open, new ones come every few minutes, as long as that app is open or that server runs. Otherwise they come about once an hour. After two weeks without the page, the app stops and deletes the files.
 
-You can follow a website on the page that it cannot read itself. Your phone or computer gets the new feed with the next sync and reads it from then on.
+You can also follow feeds that the page cannot read itself, from Discover or by the address of the feed. Your phone or computer gets them with the next sync and reads them from then on. When a website lets no page in at all, the page cannot find its feed either, so add that one on your phone or computer.
 
 An app that is closed reads nothing. Android wakes it from time to time, a computer does not, and on an iPhone it can be hours. [Your own server](self-hosting.md) reads all day long. It also brings the web app along and needs none of this.
 
@@ -33,23 +35,23 @@ On mobile data, your phone leaves news there only while you use the page, and ne
 
 Everything is in a database among the private files that the browser keeps for this page. No other website can open them, only pages at the same address, `pyrax.github.io`. Those are all from the maintainer of this project. Settings, **This browser** says how much it is.
 
-A browser can delete such files, so it is no place for your only copy. Sync, and everything comes back from your storage. Or use **Export everything** under Settings, Import and export from time to time. You can import that file again on the same page.
+A browser can delete such files, so it is no place for your only copy. Sync, and your feeds, bookmarks, notes, summaries and settings come back from your storage. Keys, connections, plugins and chats with the assistant do not, as with [every device](sync.md#what-is-synced). Or use **Export everything** under Settings, Import and export from time to time. You can import that file again on the same page.
 
 - **Chrome, Edge and Firefox** delete them only when the computer runs out of room. **Ask the browser to keep it** prevents that, too.
 - **Safari** deletes them when you have not opened the page for some weeks. On an iPhone or an iPad, add the page to your Home Screen, and they stay.
 - **A private window** forgets everything when you close it. In Firefox and Safari, the page does not start there at all.
 - **Deleting the data of websites** in the settings of the browser deletes them as well.
 
-To leave a computer that is not yours, choose **Delete everything here** under Settings, This browser. Your storage and your other devices keep what they have. If you cannot open the page there any more, take the permission away on [the page of Dropbox](https://www.dropbox.com/account/connected_apps). That stops all your devices, and you connect the others again.
+To leave a computer that is not yours, choose **Delete everything here** under Settings, This browser. Your storage and your other devices keep what they have. If the page says that your data is not deleted yet, another tab still has it open. Close that tab. If you cannot open the page there any more, take the permission away on [the page of Dropbox](https://www.dropbox.com/account/connected_apps). That stops all your devices, and you connect the others again.
 
-The page opens without a connection, too, about ten seconds after your first visit. Several tabs share the same data.
+The page opens without a connection, too, about ten seconds after your first visit. Several tabs share the same data. When one of them has it and is asleep, the others say so, and go on once you have looked at that tab or closed it.
 
 ## What it cannot do
 
 - **Nothing happens while the page is closed**: no news, no alerts and no summaries at a time of day. The apps and a server can do that.
-- **No mailboxes**, no folder with Markdown files, and none of the programs on your computer such as Claude Code. A page may not reach them.
+- **No mailboxes**, and none of the programs on your computer such as Claude Code. A page may not reach them. A folder with [Markdown files](markdown.md) works in Chrome and Edge on a computer, while the page is open.
 - **AI with a key of your own** works with every provider that lets pages in, such as OpenRouter, Google Gemini and Anthropic. The key stays in this browser.
-- **Whole articles, pictures for articles and Discover** only work for websites that let the page in.
+- **Whole articles, missing pictures and what you search for under Discover** only work for websites that let the page in.
 - **Some connected services** do not let a page in either. Flugpost then says so.
 
 ## On an address of your own

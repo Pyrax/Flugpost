@@ -156,6 +156,76 @@ test('leaves nothing behind when someone deletes everything', async ({ page, wor
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
   for (const one of [page, other])
     await expect(one.getByRole('button', { name: 'Start in this browser' })).toBeVisible()
+  const left = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory()
+    const files = await Array.fromAsync(root.keys())
+    return [...files, ...Object.keys(localStorage), ...Object.keys(sessionStorage)]
+  })
+  expect(left).toEqual([])
   await start(page)
   await expect(page.getByRole('button', { name: /Unsubscribe/ })).toHaveCount(0)
+})
+
+test('saves what someone has typed on a phone when they leave the page', async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: 'http://localhost:4173',
+    storageState: { cookies: [], origins: [] },
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 400, height: 800 },
+  })
+  const world = await openWorld(context)
+  world.websites.set(open, { isOpen: true, body: rss('Open', [['A bridge opens', 'At last.']]) })
+  const page = await context.newPage()
+  await start(page)
+  await follow(page, open, 'Open')
+  await finish(page)
+  await bookmark(page, 'A bridge opens')
+  const address = page.url()
+  await page.getByRole('button', { name: 'More' }).last().click()
+  await page.getByRole('menuitem', { name: 'Write a note' }).click()
+  await page.getByRole('textbox', { name: 'Your note' }).fill('Milk and tea')
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true })
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+  })
+  await new Promise((done) => setTimeout(done, 1500))
+  await page.close()
+  const later = await context.newPage()
+  await later.goto(address)
+  await expect(later.getByText('Milk and tea')).toBeVisible()
+  await context.close()
+})
+
+test('begins anew when the data is damaged', async ({ page, context }) => {
+  await start(page)
+  await page.goto('/icon.svg')
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const root = await navigator.storage.getDirectory()
+        const ours = await root.getDirectoryHandle('.flugpost')
+        const files = await ours.getDirectoryHandle('.opaque')
+        for await (const [, file] of files.entries() as AsyncIterable<
+          [string, FileSystemFileHandle]
+        >) {
+          if ((await file.getFile()).size < 100_000) continue
+          // The first 4 kB only say what the file is called.
+          const writer = await file.createWritable({ keepExistingData: true })
+          await writer.write({ type: 'write', position: 4096, data: new Uint8Array(4096).fill(7) })
+          await writer.close()
+          return true
+        }
+        return false
+      }),
+    )
+    .toBe(true)
+  await page.goto('/')
+  await expect(
+    page.getByRole('heading', { name: 'Your data in this browser is damaged' }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Delete it and begin anew' }).click()
+  await expect(page.getByRole('button', { name: 'Start in this browser' })).toBeVisible()
+  await context.newPage().then((other) => start(other))
 })

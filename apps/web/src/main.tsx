@@ -39,10 +39,12 @@ const Ready = ({ client }: { client: Client }) => (
 function Local({
   start,
   Broken,
+  Wait = Loading,
 }: {
   start: () => Promise<Client>
   /** What to show when it does not start. */
   Broken?: ComponentType<{ error: Error }>
+  Wait?: ComponentType
 }) {
   const [client, setClient] = useState<Client>()
   const [error, setError] = useState<Error>()
@@ -62,7 +64,7 @@ function Local({
     )
   if (error && Broken) return <Broken error={error} />
   if (error) return <Problem error={error} retry={() => location.reload()} />
-  return client ? <Ready client={client} /> : <Loading />
+  return client ? <Ready client={client} /> : <Wait />
 }
 
 /** Whatever this window holds, such as an open article or the words of a search, was for the person before. */
