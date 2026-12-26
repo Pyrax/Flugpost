@@ -1,3 +1,5 @@
+import type { ThemeId } from './index.ts'
+
 /** Sounds are small recipes for WebAudio instead of recordings, so a theme costs no download. */
 interface Tone {
   wave: 'sine' | 'triangle' | 'square' | 'sawtooth' | 'noise'
@@ -227,7 +229,7 @@ const circuit: Set = {
   },
 }
 
-export const sounds = {
+export const sounds: Record<ThemeId, Set> = {
   altitude,
   'night-market': nightMarket,
   airship,
