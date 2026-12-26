@@ -13,7 +13,7 @@ They are also in the folder [`schemas`](../schemas).
 
 ## In an editor
 
-Name the schema in the first line of a manifest. VS Code, JetBrains, Zed and others then show what each field is for, offer the commands and colors there are, and mark mistakes. VS Code first marks the address as untrusted: choose **Configure Trusted Domains** in its quick fix and trust the domain.
+Name the schema in the first line of a manifest. VS Code, JetBrains, Zed and others then show what each field is for, offer the commands and colors there are, and mark mistakes. A file of **Export everything** names its schema by itself. VS Code first marks the address as untrusted: choose **Configure Trusted Domains** in its quick fix and trust the domain.
 
 ```json
 {
@@ -30,7 +30,7 @@ The schema of the manifest is stricter than the app in one point: it also marks 
 pipx run check-jsonschema --schemafile https://pyrax.github.io/Flugpost/schemas/export.schema.json flugpost-2026-12-26.json
 ```
 
-The file stays on your computer. Only the schema is loaded.
+The file stays on your computer. Only the schema is loaded. This also works for files of older versions, which do not name a schema yet.
 
 ## Write a file to import
 

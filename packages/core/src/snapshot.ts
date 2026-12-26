@@ -49,6 +49,8 @@ const aiText = z
     createdAt: stamp.describe('When it was written'),
   })
   .describe('What an AI wrote about an article')
+/** Where every push to main puts schemas/, see apps/web/vite.config.ts. Exports and plugins name it, so it stays. */
+export const schemaSite = 'https://pyrax.github.io/Flugpost/schemas/'
 /** The descriptions are also what `schemas/export.schema.json` tells others, see scripts/schemas.ts. */
 export const snapshotSchema = z.object({
   format: z.literal('flugpost'),

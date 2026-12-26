@@ -2040,6 +2040,10 @@
           "deleted"
         ]
       }
+    },
+    "$schema": {
+      "description": "Address of this schema, for editors",
+      "type": "string"
     }
   },
   "required": [

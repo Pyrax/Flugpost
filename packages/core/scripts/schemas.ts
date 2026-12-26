@@ -9,10 +9,7 @@ import { commands, describeCommands } from '../src/engine.ts'
 import { color, colors, manifestSchema } from '../src/plugins.ts'
 import { ruleSpec } from '../src/rules.ts'
 import { rowSchemas } from '../src/settings.ts'
-import { isPrivate, snapshotSchema } from '../src/snapshot.ts'
-
-/** Where every push to main puts the files, see apps/web/vite.config.ts. Others name these addresses, so they stay. */
-const website = 'https://pyrax.github.io/Flugpost/schemas/'
+import { isPrivate, schemaSite, snapshotSchema } from '../src/snapshot.ts'
 
 /** For a pattern that takes small and capital letters. JSON Schema has no flag for that, and Zod only leaves it out. */
 const inBothCases = (pattern: string) =>
@@ -64,11 +61,13 @@ const fileOf = (
   { $schema, ...schema }: Json,
 ) => ({
   $schema,
-  $id: website + name,
+  $id: schemaSite + name,
   title,
   description,
   ...schema,
 })
+
+const $schema = z.string().optional().describe('Address of this schema, for editors')
 
 /** The same list with more about what is in its entries. */
 const withMore = <Shape extends z.ZodRawShape>(
@@ -84,6 +83,7 @@ function exportSchema(name: string) {
   const known = [...rowSchemas].filter(([key]) => !isPrivate(key))
   // Only between devices.
   const file = snapshotSchema.omit({ isPart: true, thinker: true }).extend({
+    $schema,
     folders: withMore(folders, { options: folderOptions }),
     feeds: withMore(feeds, {
       options: feedOptions.extend({
@@ -160,7 +160,7 @@ function pluginSchema(name: string) {
     .filter(([id, command]) => mayUse(id, command))
     .map(([id, { summary }]) => z.literal(id).describe(summary))
   const manifest = manifestSchema.extend({
-    $schema: z.string().optional().describe('Address of this schema, for editors'),
+    $schema,
     commands: z
       .array(z.union(usable))
       .max(40)

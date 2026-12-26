@@ -123,6 +123,7 @@ test('describes an export and what arrives at a webhook', async () => {
   const { client, requests } = await busy()
   const saved = JSON.parse(JSON.stringify(await client.call('data.export', {})))
   expect(check('export.schema.json')(saved)).toEqual([])
+  expect(Object.entries(saved)[0]).toEqual(['$schema', idOf('export.schema.json')])
   // Each list has something in it, and nothing goes without a word about it.
   const { properties } = files['export.schema.json'] as { properties: Record<string, object> }
   expect(Object.keys(saved).sort()).toEqual(Object.keys(properties).sort())
