@@ -194,7 +194,7 @@ function Home({ home }: { home: HomeModel }) {
 }
 
 const Hero: ThemeModule['Hero'] = ({ article }) => (
-  <div className="globe-hero">
+  <div className="globe-hero hero-wide">
     <Photo src={article.imageUrl} eager />
   </div>
 )
