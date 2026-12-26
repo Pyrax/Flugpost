@@ -674,7 +674,15 @@ test('light rests longer after each round over all lines of Circuit, until the p
   await isResting(false)
 })
 
-for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive', 'Circuit'])
+for (const theme of [
+  'Altitude',
+  'Globe',
+  'Night market',
+  'Airship',
+  'Station',
+  'Archive',
+  'Circuit',
+])
   test(`${theme} opens in light and dark, and its articles scroll`, async ({ page }) => {
     await page.goto('/#/settings/appearance')
     await page.getByText(theme, { exact: true }).click()
@@ -708,6 +716,45 @@ for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'
     await article.hover({ position: { x: 90, y: 90 } })
     await page.mouse.wheel(0, 600)
     await expect(title).not.toBeInViewport()
+  })
+
+test('the globe names the place of the story that someone points at, and keeps it', async ({
+  page,
+}) => {
+  await page.goto('/?theme=globe#/home')
+  const name = page.locator('.globe-name')
+  const photo = page.locator('.globe-card')
+  for (const [story, place] of [
+    ['Kyoto limits visitors', 'Kyoto'],
+    ['Night trains return', 'Europe'],
+  ] as const) {
+    await page.locator('.wire', { hasText: story }).hover()
+    await expect(name).toHaveText(place)
+    await expect(photo).toContainText(story)
+  }
+  // On the way to the photo, the mouse leaves the story, and the photo still belongs to it.
+  await photo.click()
+  await expect(page.getByRole('heading', { level: 1, name: /Night trains return/ })).toBeVisible()
+})
+
+for (const theme of [
+  'altitude',
+  'globe',
+  'night-market',
+  'airship',
+  'station',
+  'archive',
+  'circuit',
+])
+  test(`Home fits a phone in ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`/?theme=${theme}#/home`)
+    const row = page.locator('.latest .row').first()
+    await expect(row).toBeVisible()
+    // Nothing goes sideways, and the list has the whole width.
+    const home = page.locator('.home')
+    expect(await home.evaluate((it) => it.scrollWidth - it.clientWidth)).toBe(0)
+    expect((await row.boundingBox())?.width).toBeGreaterThan(340)
   })
 
 test('going back in time in Archive moves nothing on the page', async ({ page }) => {

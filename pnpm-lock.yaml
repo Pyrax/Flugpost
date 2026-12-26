@@ -224,6 +224,9 @@ importers:
       hono:
         specifier: ^5.0.5
         version: 5.0.5
+      htmlparser2:
+        specifier: ^12.0.0
+        version: 12.0.0
       nodemailer:
         specifier: ^11.1.0
         version: 11.1.0
@@ -265,6 +268,9 @@ importers:
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource-variable/jura':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/newsreader':
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/barlow':
@@ -633,6 +639,9 @@ packages:
 
   '@fontsource-variable/jura@5.3.1':
     resolution: {integrity: sha512-5uZumCEv4JE87MFAENCzRnPOGFHb3UalM4oKJ3uyIwTsND4rdauWGutBxV8zvVIu9fdc4qDGa4IBEx0APs8CqQ==}
+
+  '@fontsource-variable/newsreader@5.3.1':
+    resolution: {integrity: sha512-4Q0C5ZKVhL2s6H89ZGsbqdSkA7mc4mcbjw1281TLggSU5ukNrCmF4Ut+4FQmirV/uXzqJ8bw68oe6xRs+tDf3A==}
 
   '@fontsource/barlow-condensed@5.3.1':
     resolution: {integrity: sha512-SEowCWoitdlMlYn4zSME7DcmpLwU5KFOnoyetqwJ7FowreqvUlBVIF1vD4csKU8zEcRMOlcE8yBmf0nuJKXBrg==}
@@ -2186,6 +2195,8 @@ snapshots:
   '@fontsource-variable/ibm-plex-sans@5.3.1': {}
 
   '@fontsource-variable/jura@5.3.1': {}
+
+  '@fontsource-variable/newsreader@5.3.1': {}
 
   '@fontsource/barlow-condensed@5.3.1': {}
 

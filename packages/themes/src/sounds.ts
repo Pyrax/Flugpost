@@ -229,6 +229,43 @@ const circuit: Set = {
   },
 }
 
+/** The time signal of a radio station: short pips, and a long one for what has arrived. */
+const globe: Set = {
+  move: { tones: [tone('noise', 1200, 150, 0.08, { to: 2100, attack: 60 })], room: 0.25 },
+  open: {
+    tones: [
+      tone('noise', 800, 240, 0.08, { to: 2200, attack: 100 }),
+      tone('sine', 1000, 90, 0.08, { at: 70, attack: 6 }),
+    ],
+    room: 0.3,
+  },
+  save: {
+    tones: [
+      tone('sine', 1000, 90, 0.16, { attack: 6 }),
+      tone('sine', 1500, 220, 0.12, { at: 110 }),
+    ],
+    room: 0.35,
+  },
+  done: { tones: [tone('sine', 1000, 80, 0.12, { attack: 6 })], room: 0.2 },
+  news: {
+    tones: [
+      tone('sine', 1000, 100, 0.18, { attack: 6 }),
+      tone('sine', 1000, 520, 0.2, { at: 300, attack: 6 }),
+    ],
+    room: 0.45,
+  },
+  alert: {
+    tones: [
+      tone('sine', 1000, 100, 0.26, { attack: 6 }),
+      tone('sine', 1000, 100, 0.26, { at: 260, attack: 6 }),
+      tone('sine', 1000, 100, 0.26, { at: 520, attack: 6 }),
+      tone('sine', 1000, 620, 0.28, { at: 780, attack: 6 }),
+    ],
+    room: 0.4,
+  },
+  error: { tones: [tone('sine', 420, 300, 0.2, { to: 300, attack: 8 })], room: 0.25 },
+}
+
 export const sounds: Record<ThemeId, Set> = {
   altitude,
   'night-market': nightMarket,
@@ -236,4 +273,5 @@ export const sounds: Record<ThemeId, Set> = {
   station,
   archive,
   circuit,
+  globe,
 }

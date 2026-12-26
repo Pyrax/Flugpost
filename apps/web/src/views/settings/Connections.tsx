@@ -323,7 +323,7 @@ function ConnectService({ service, connection, onClose }: Connecting & { onClose
                 {'. '}
                 {t('Or let Flugpost write Markdown files into a folder:')}{' '}
                 <a className="link" href={pathOf({ view: 'settings', id: 'markdown' })}>
-                  {t('Markdown and Obsidian')}
+                  {t('Markdown')}
                 </a>
               </>
             )}

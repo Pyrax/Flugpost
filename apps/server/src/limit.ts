@@ -1,3 +1,15 @@
+import { UserError } from '@flugpost/core'
+import { bodyLimit } from 'hono/body-limit'
+
+/** Refuses what is longer than a request can sensibly be. */
+export const sizeLimit = (maxSize: number) =>
+  bodyLimit({
+    maxSize,
+    onError: () => {
+      throw new UserError('This is too large.', 413)
+    },
+  })
+
 /** IPv4 addresses that are written as IPv6 ones begin like this, and only their end tells them apart. */
 const ipv4Networks = ['0:0:0:0', '64:ff9b:0:0']
 

@@ -1,6 +1,7 @@
 export { paletteBase, paletteOf, palettes } from './palettes.ts'
 
-export type ThemeId = 'airship' | 'night-market' | 'station' | 'archive' | 'altitude' | 'circuit'
+export type ThemeId =
+  'airship' | 'night-market' | 'station' | 'archive' | 'globe' | 'altitude' | 'circuit'
 export type Mode = 'light' | 'dark'
 
 /** The colors every screen is built from. */
@@ -203,6 +204,48 @@ export const themes: Theme[] = [
       onSceneMuted: '#B3C2C7',
       onSceneAccent: '#FF9C5C',
       scrim: '#05090B',
+    },
+  },
+  {
+    id: 'globe',
+    name: 'Globe',
+    about: 'The earth as it is lit right now. It turns to where the news comes from.',
+    onDemand: true,
+    light: {
+      bg: '#E6EDF1',
+      panel: '#F8FBFC',
+      raised: '#FFFFFF',
+      ink: '#0F1E29',
+      muted: '#4A5A66',
+      line: '#CDD8DF',
+      accent: '#9A2460',
+      onAccent: '#FFFFFF',
+      ai: '#0A5F70',
+      alert: '#A93012',
+      alertFill: '#FFE1D6',
+      onAlertFill: '#7A1E08',
+      onScene: '#0F1E29',
+      onSceneMuted: '#43535F',
+      onSceneAccent: '#8E1F58',
+      scrim: '#DCE6ED',
+    },
+    dark: {
+      bg: '#04070E',
+      panel: '#0A101B',
+      raised: '#151E2D',
+      ink: '#EEF3F9',
+      muted: '#9DACBF',
+      line: '#1F2A3C',
+      accent: '#F28CCB',
+      onAccent: '#2A0418',
+      ai: '#7FD9E6',
+      alert: '#FFA07F',
+      alertFill: '#3B1710',
+      onAlertFill: '#FFD6C7',
+      onScene: '#F1F5FB',
+      onSceneMuted: '#B4C1D3',
+      onSceneAccent: '#F79BD3',
+      scrim: '#04070E',
     },
   },
   {

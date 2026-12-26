@@ -21,6 +21,12 @@
       "about": "An endless hall of lit photos. The further back, the older the news."
     },
     {
+      "id": "globe",
+      "name": "Globe",
+      "about": "The earth as it is lit right now. It turns to where the news comes from.",
+      "onDemand": true
+    },
+    {
       "id": "altitude",
       "name": "Altitude",
       "about": "The view from a window seat: clouds by day, the Milky Way by night.",

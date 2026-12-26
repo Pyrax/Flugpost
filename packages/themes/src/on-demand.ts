@@ -9,9 +9,15 @@ import boardLightNarrow from '../pictures/circuit/board-light-narrow.avif'
 import chipLeft from '../pictures/circuit/chip-left.avif'
 import chipMiddle from '../pictures/circuit/chip-middle.avif'
 import chipRight from '../pictures/circuit/chip-right.avif'
+import chart from '../pictures/globe/chart.avif'
+import globeDay from '../pictures/globe/day.avif'
+import lights from '../pictures/globe/lights.avif'
+import relief from '../pictures/globe/relief.avif'
 import type { ThemeId } from './index.ts'
 
 export const altitude = { day, clouds, night, mountains }
+/** A map, what the earth looks like from above by day and by night, and how steep the ground is. */
+export const globe = { chart, day: globeDay, lights, relief }
 
 export const circuit = {
   boardDark,
@@ -24,4 +30,4 @@ export const circuit = {
 }
 
 /** The pictures of all themes with `onDemand`. The apps have to know them before they load such a theme. */
-export const onDemand: { [id in ThemeId]?: Record<string, string> } = { altitude, circuit }
+export const onDemand: { [id in ThemeId]?: Record<string, string> } = { globe, altitude, circuit }
