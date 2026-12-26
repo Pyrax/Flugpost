@@ -8,7 +8,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
   if (request.method !== 'GET' || url.origin !== location.origin) return
-  if (/\/(api|mcp)(\/|$)/.test(url.pathname) || url.pathname.endsWith('/plugin.html')) return
+  if (/\/(api|mcp|dav)(\/|$)/.test(url.pathname) || url.pathname.endsWith('/plugin.html')) return
   // Files in assets/ have their content in their name and never change. The rest is asked for again.
   event.respondWith(url.pathname.includes('/assets/') ? fromCache(request) : fromNetwork(request))
 })

@@ -36,7 +36,11 @@ interface Wish {
 }
 
 /** `isOne` when somebody wants this article, and not a folder all that were kept. */
-async function load(context: Context, { id, again }: Wish, isOne: boolean): Promise<Loaded> {
+export async function loadWhole(
+  context: Context,
+  { id, again }: Wish,
+  isOne: boolean,
+): Promise<Loaded> {
   const article = await read(context, { id })
   if (!article.url) throw new UserError('This article has no web address.')
   if (article.full && !article.stale && !again) return article
@@ -67,7 +71,7 @@ const loadFull = command({
     'Load the full text of an article from its website, for feeds that only send a teaser. "again" also does that when it is here already, to see whether the website has edited it.',
   effect: 'write',
   input: z.object({ id: z.string(), again: z.boolean().default(false) }),
-  run: (context, wish) => load(context, wish, true),
+  run: (context, wish) => loadWhole(context, wish, true),
 })
 
 /** Whether a page has the title of the article, or begins like it. */
@@ -179,11 +183,15 @@ const versions = command({
   },
 })
 
+/** Whether the website of an article may have more than the teaser that its feed sent. */
+export const isTeaser = ({ more, words, url }: Article): boolean =>
+  more !== 'no' && words < teaserWords && url !== null
+
 /** The whole text where a feed sent only a teaser, for what would be of little use with the teaser alone. */
 export async function wholeArticle(context: Context, id: string, isOne = true): Promise<Article> {
   const article = await read(context, { id })
-  if (article.more === 'no' || article.words >= teaserWords || !article.url) return article
-  return load(context, { id, again: false }, isOne).catch(() => article)
+  if (!isTeaser(article)) return article
+  return loadWhole(context, { id, again: false }, isOne).catch(() => article)
 }
 
 export const wholeCommands = {

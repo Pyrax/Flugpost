@@ -60,8 +60,18 @@ export function fileName(title: string): string {
   return (cut(name, 150).trim() || 'Untitled').replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, '$1_')
 }
 
-export const isoDay = (time: number, timeZone: string) =>
-  new Intl.DateTimeFormat('en-CA', { dateStyle: 'short', timeZone }).format(time)
+/** Making one of these takes much longer than using it. */
+const dayFormats = new Map<string, Intl.DateTimeFormat>()
+export function isoDay(time: number, timeZone: string): string {
+  const format =
+    dayFormats.get(timeZone) ?? new Intl.DateTimeFormat('en-CA', { dateStyle: 'short', timeZone })
+  dayFormats.set(timeZone, format)
+  return format.format(time)
+}
+
+/** Files that begin with their day are in the right order everywhere. */
+export const datedName = (title: string, time: number, timeZone: string) =>
+  `${isoDay(time, timeZone)} ${fileName(title)}`
 const tagName = (text: string) =>
   text
     .trim()
@@ -97,15 +107,25 @@ export async function articleItem(
   settings?: Settings,
   version?: TextVersion,
 ): Promise<Item & { file: MarkdownFile }> {
-  const { markdown, timeZone } = settings ?? (await readSettings(context.db, context.userId))
-  const found = markdown.fullText
+  const chosen = settings ?? (await readSettings(context.db, context.userId))
+  const found = chosen.markdown.fullText
     ? await wholeArticle(context, id, false)
     : await articleCommands['articles.get'].run(context, { id })
+  return itemFrom(found, chosen, found.bookmarkedAt ?? context.now(), version)
+}
+
+/** The same for an article that is here already. Without a day on which it was saved, the file does not name one. */
+export function itemFrom(
+  found: Article,
+  { markdown, timeZone }: Settings,
+  savedAt: number | null,
+  version?: TextVersion,
+): Item & { file: MarkdownFile } {
   // The title belongs to the text.
   const isChoice = version && found.change?.content
   const article = isChoice ? inVersion(found, version === 'original') : found
   const byAi = isChoice && version === 'ai' ? article.change : null
-  const { title, url, discussion, author, feedTitle, publishedAt, noteText, change } = article
+  const { id, title, url, discussion, author, feedTitle, publishedAt, noteText, change } = article
   const text = byAi?.content
     ? withoutElements(withoutAddresses(byAi.content))
     : toMarkdown(parseContent(shownText(article), url))
@@ -120,12 +140,12 @@ export async function articleItem(
     author,
     publisher: feedTitle,
     published: day,
-    saved: isoDay(article.bookmarkedAt ?? context.now(), timeZone),
+    saved: savedAt === null ? undefined : isoDay(savedAt, timeZone),
     tags,
     ai_model:
       byAi?.contentModel ?? (article.ai.title || article.ai.excerpt ? change?.model : undefined),
   })
-  const name = `Articles/${day} ${fileName(title)}`
+  const name = `Articles/${datedName(title, publishedAt, timeZone)}`
   return {
     id,
     kind: 'article',
@@ -191,7 +211,7 @@ export async function summaryItem(
     withoutElements(content),
     sources.length > 0 && `## Sources\n\n${sources.join('\n')}`,
   )
-  const name = `Summaries/${day} ${fileName(title)}`
+  const name = `Summaries/${datedName(title, summary.endsAt, timeZone)}`
   return {
     id,
     kind: 'summary',

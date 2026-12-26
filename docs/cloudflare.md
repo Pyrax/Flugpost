@@ -33,7 +33,7 @@ Each person can save everything of theirs under Settings, Import and export. Tha
 - The free plan is enough for one person with about 250 busy feeds, or for three people with about 100 each. It allows [5 million rows read a day](https://developers.cloudflare.com/durable-objects/platform/pricing/), and most of them are read while somebody has Flugpost open. Above that, the server [rests until midnight UTC](#limits). From about 300 feeds on, Flugpost checks each of them a little less often.
 - It also allows 100,000 rows written a day, and each article that arrives takes about a dozen. So the first day of 200 feeds with 40 articles each can use them up. Then it [rests](#limits) too, and the other feeds follow by themselves.
 - For email, set `SMTP_URL` and `MAIL_FROM` as [secrets](https://developers.cloudflare.com/workers/configuration/secrets/), for example with `pnpm dlx wrangler secret put SMTP_URL`. For your own address, set `FLUGPOST_URL`.
-- There is no disk, so Markdown files go to a [connected program](connectors.md) such as Notion or a webhook, or are fetched by a [script](markdown.md#a-script-that-fetches-files), not into a folder.
+- There is no disk, so Markdown files do not go into a folder. They are in the [network drive](markdown.md#a-network-drive), go to a [connected program](connectors.md) such as Notion or a webhook, or are fetched by a [script](markdown.md#a-script-that-fetches-files).
 - AI programs cannot run here. Use a service with an API key, such as Workers AI or a free model from OpenRouter.
 - Only want to reach it yourself? Put [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/) in front.
 
