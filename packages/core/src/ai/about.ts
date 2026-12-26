@@ -76,7 +76,7 @@ function inTrouble({ host: { kind }, role }: Surroundings): string {
 
 const aboutFolder: Partial<Record<Host['kind'], string>> = {
   server:
-    ' It can be on this computer (only in Chrome or Edge with HTTPS, while Flugpost is open; after a restart it needs **Allow** again) or on the server, if the administrator allows it. Under **Network drive**, **Connect a computer** shows how its file manager has all articles as files.',
+    ' It can be on this computer (only in Chrome or Edge with HTTPS, while Flugpost is open; after a restart it needs **Allow** again) or on the server, if the administrator allows it. **Connect a computer** shows how a file manager gets all articles as files.',
   browser: ' Only in Chrome or Edge on a computer, and after a restart it needs **Allow** again.',
 }
 
@@ -226,7 +226,7 @@ Where things are saved
 - There is no Flugpost company, account or tracking.
 - Read and unread articles are deleted after the times set under Reading, usually 3 months and a year. Bookmarks and notes stay, also when their feed is gone. Of an edited article, the first version and the newest ones stay as long as the article. Changed dates, counters and links are no edit.${inTrouble(surroundings)}
 - Keys and passwords are in the same database, never synced or exported.
-- Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries, chosen original titles, and the reading of the last four months. The latest change wins, but of a note both texts stay. Messages are up to each device. Each keeps files in the chosen place and reads the others every 5 minutes. For a browser without a server, one also leaves news of 7 days, no emails. Unencrypted, so its provider can read it. A Flugpost server has none, and gets back what a restored backup lacks.${surroundings.host.kind === 'server' ? '' : '\n- Sync would mix up what several people read. Each needs their own app, or an account on a Flugpost server.'}
+- Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries, chosen original titles, and the reading of the last four months. The latest change wins, but of a note both texts stay. Messages are up to each device. Each keeps files in the chosen place and reads the others every 5 minutes. For a browser without a server, one adds news of 7 days, no emails. All is unencrypted, so its provider can read it. A Flugpost server has none, and gets back what a restored backup lacks.${surroundings.host.kind === 'server' ? '' : '\n- Sync would mix up what several people read. Each needs their own app, or an account on a Flugpost server.'}
 
 AI
 - Flugpost works without AI. It can use free models (OpenRouter, Google Gemini, Mistral, Cloudflare), paid keys (Anthropic, OpenAI and others) and ${ownModels[surroundings.host.kind]}. Articles go to the chosen provider, or with Ollama and LM Studio only to the computer these run on.
