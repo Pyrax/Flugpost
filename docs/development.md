@@ -14,7 +14,7 @@ pnpm dev      # the web app with a real server
 | `pnpm check`         | Format, lint, complexity, unused and copied code, `pnpm fix` repairs the format |
 | `pnpm types`         | Types of all packages                                                           |
 | `pnpm test`          | Tests of the engine, the server and the themes, about three seconds             |
-| `pnpm e2e`           | A few flows in Chrome through the demo, about ten seconds                       |
+| `pnpm e2e`           | A few flows in Chrome through the demo, about two minutes                       |
 | `pnpm measure`       | Size of the web app, see [Size and complexity](quality.md)                      |
 | `pnpm check:catalog` | Visits the feeds under Discover                                                 |
 

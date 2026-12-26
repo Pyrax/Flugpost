@@ -162,9 +162,23 @@ const isPage = import.meta.env.MODE === 'demo'
 const Rescue = isDesktop
   ? lazy(() => import('./views/Rescue.tsx').then((m) => ({ default: m.Rescue })))
   : undefined
-const Here = isPage
-  ? lazy(() => import('./client/browser/Here.tsx').then((m) => ({ default: m.Here })))
-  : undefined
+const here = isPage ? import('./client/browser/Here.tsx') : undefined
+
+/** What comes after a `Suspense` waits for a third of a second first, however soon it is here. This does not. */
+function Page() {
+  const [Here, setHere] = useState<ComponentType<{ Local: typeof Local }>>()
+  useEffect(() => {
+    here?.then(
+      (m) => setHere(() => m.Here),
+      // React has to know about it, see onUncaughtError below.
+      (error) =>
+        setHere(() => {
+          throw error
+        }),
+    )
+  }, [])
+  return Here ? <Here Local={Local} /> : <Loading />
+}
 
 if (!isDesktop && !isPage) {
   setPlatform({
@@ -194,10 +208,8 @@ const root = isTooOld ? (
   <ForPhone code={phoneCode} />
 ) : isDesktop ? (
   <Local start={async () => (await import('./client/desktop.ts')).startDesktop()} />
-) : Here ? (
-  <Suspense fallback={<Loading />}>
-    <Here Local={Local} />
-  </Suspense>
+) : here ? (
+  <Page />
 ) : (
   <Remote />
 )

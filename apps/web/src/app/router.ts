@@ -1,6 +1,6 @@
 import { parseRoute, pathOf, type Route } from '@flugpost/app/route'
 import { visitGap } from '@flugpost/core'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { feedWindow, showFeeds } from './beside.ts'
 import { isSingle, smooth } from './platform.ts'
 import { boxOf, bringBack, type FirstRow, type Part, partAt, rowOf, whereNow } from './scroll.ts'
@@ -358,8 +358,9 @@ export function useLayer(isOpen: boolean, close: () => void, staysWithLinks = fa
   latest.current = close
   // What leads to a page closes the layers, and may open one of them again before React has seen that it was closed.
   const [closed, setClosed] = useState(0)
+  // As soon as someone sees it, the way back closes it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the layer is a new one after it was closed
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen) return
     // What was closed before may have left its entry, and then that one serves again.
     if (entry.page === undefined || layers.some(({ step }) => step === entry.step)) {
