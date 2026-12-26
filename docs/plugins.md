@@ -142,4 +142,4 @@ A theme takes the layout of a built-in one and changes its colors. It needs no c
 }
 ```
 
-`base` is `airship`, `night-market`, `station`, `archive` or `altitude`. `picture: false` puts the color `scrim` in the place of the picture. The apps [download the pictures](development.md#themes-on-demand) of `altitude` when somebody chooses a theme that shows them. All names are in [packages/themes/src/index.ts](../packages/themes/src/index.ts).
+`base` is `airship`, `night-market`, `station`, `archive`, `altitude` or `circuit`. `picture: false` puts the color `scrim` in the place of the picture. The apps [download the pictures](development.md#themes-on-demand) of `altitude` and `circuit` when somebody chooses a theme that shows them. All names are in [packages/themes/src/index.ts](../packages/themes/src/index.ts).

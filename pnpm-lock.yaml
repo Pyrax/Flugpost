@@ -261,6 +261,9 @@ importers:
       '@fontsource-variable/hanken-grotesk':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource-variable/ibm-plex-sans':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource-variable/jura':
         specifier: ^5.3.1
         version: 5.3.1
@@ -274,6 +277,9 @@ importers:
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/encode-sans-expanded':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/ibm-plex-sans-condensed':
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/michroma':
@@ -622,6 +628,9 @@ packages:
   '@fontsource-variable/hanken-grotesk@5.3.1':
     resolution: {integrity: sha512-ySeVPck2WO9F12RQchVM102SIfKWVR7mnP0cMBMO9XN2hKduqluDJkZ3mCVKRcWP9YaZj4ZZ9gKNitzGc9izFA==}
 
+  '@fontsource-variable/ibm-plex-sans@5.3.1':
+    resolution: {integrity: sha512-q1+RXYULMId4Bi579nef8g5v1frmpfniMguOQrVzENha/xDrXlwP2WNl6hkZuNm0lLfHKHIaxVpZX85TKnaoyw==}
+
   '@fontsource-variable/jura@5.3.1':
     resolution: {integrity: sha512-5uZumCEv4JE87MFAENCzRnPOGFHb3UalM4oKJ3uyIwTsND4rdauWGutBxV8zvVIu9fdc4qDGa4IBEx0APs8CqQ==}
 
@@ -636,6 +645,9 @@ packages:
 
   '@fontsource/encode-sans-expanded@5.3.1':
     resolution: {integrity: sha512-2zpwq+cnRXS/MFvWIS7u+3JxAdDwGh0x1Z5kEjRiwfoGqmRb3BMs8khg2Cap9ZtgezpqHaNiWG8y0J2hcgXgrg==}
+
+  '@fontsource/ibm-plex-sans-condensed@5.3.1':
+    resolution: {integrity: sha512-l/vFET9CuIZoKRcFivJPWr1iqnWlj+aKrArsdPFkNgNBSOnjlaPvBRAv5A+z639ePA32Fnhf6/tScqO4rfo6tA==}
 
   '@fontsource/michroma@5.3.1':
     resolution: {integrity: sha512-02TsooD/EBlsHUoYR2XUrr3oyAivHKzzOtf9oF1p6qAtjY6PbwlMzNZ1FysB6GO8Ze7DKu7UK4zrm+DUuLt3KQ==}
@@ -2171,6 +2183,8 @@ snapshots:
 
   '@fontsource-variable/hanken-grotesk@5.3.1': {}
 
+  '@fontsource-variable/ibm-plex-sans@5.3.1': {}
+
   '@fontsource-variable/jura@5.3.1': {}
 
   '@fontsource/barlow-condensed@5.3.1': {}
@@ -2180,6 +2194,8 @@ snapshots:
   '@fontsource/chakra-petch@5.3.1': {}
 
   '@fontsource/encode-sans-expanded@5.3.1': {}
+
+  '@fontsource/ibm-plex-sans-condensed@5.3.1': {}
 
   '@fontsource/michroma@5.3.1': {}
 

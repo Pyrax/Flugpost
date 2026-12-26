@@ -1,0 +1,441 @@
+/* A circuit board: green by day, black at night. The photo of the top story is the heart of the chip in the middle. */
+:root[data-theme="circuit"] {
+  --head: "IBM Plex Sans Condensed", system-ui, sans-serif;
+  --body: "IBM Plex Sans Variable", system-ui, sans-serif;
+  --head-weight: 500;
+  --head-tracking: -0.012em;
+  --head-leading: 1.1;
+  --row-weight: 500;
+  --row-size: 1.1563rem;
+  --radius: 3px;
+  --top: 72px;
+  --fly: 460ms;
+  /* Copper below the lacquer, the gap around it, and its upper edge in the light. A board of another color has its own. */
+  --copper: color-mix(in oklab, var(--scrim), #6fffc4 24%);
+  --gap: color-mix(in oklab, var(--scrim), #000 24%);
+  --shine: color-mix(in oklab, var(--scrim), #b5ffe0 48%);
+  --gold: #e0ab4a;
+  --gold-deep: #a8741c;
+  --lamp: #fff3cf;
+  --led: #12a463;
+  --led-off: #b9c9bf;
+  /* The board of a single part, which has to be seen on a panel. */
+  --board: var(--scrim);
+  &[data-mode="dark"] {
+    --gap: color-mix(in oklab, var(--scrim), #000 60%);
+    --shine: color-mix(in oklab, var(--scrim), #b5ffe0 36%);
+    --lamp: #ffe3a3;
+    --led: #7dffb4;
+    --led-off: #2f473c;
+    --board: color-mix(in oklab, var(--scrim), #6fffc4 13%);
+    --card-edge: var(--line);
+  }
+
+  .scene {
+    background: var(--scrim);
+  }
+  .scene img {
+    --deep: 7%;
+    --reach: 160vh;
+    width: 100%;
+    height: 108%;
+    object-fit: cover;
+    object-position: 0 0;
+  }
+  .brand {
+    font-family: var(--body);
+    font-size: min(1.25rem, 8.5vw / var(--zoom));
+    letter-spacing: -0.01em;
+  }
+  .row-title {
+    line-height: 1.2;
+  }
+
+  /* The board */
+  .deck {
+    position: relative;
+    display: grid;
+    grid-template: repeat(2, 1fr) / minmax(0, 1fr) minmax(0, 2.05fr) minmax(0, 1fr);
+    gap: 1.75rem clamp(64px, 6.6cqw, 132px);
+    max-width: 110rem;
+    min-height: calc(100dvh - var(--top));
+    margin-inline: auto;
+    padding: 1rem var(--gutter) 2.4rem;
+    color: var(--on-scene);
+  }
+  .core {
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: center;
+    justify-self: center;
+    width: min(100%, (100dvh - var(--top) - 16rem) * 1.35);
+    min-width: min(100%, 24rem);
+    /* How wide the chip is. */
+    --chip: 100%;
+  }
+  .lines {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .lines > svg {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .lines > canvas {
+    position: absolute;
+    color: var(--lamp);
+  }
+  .lines path {
+    fill: none;
+    stroke-linejoin: round;
+  }
+  .line-gap {
+    stroke: var(--gap);
+    stroke-width: 5.5;
+  }
+  .line-edge {
+    stroke: var(--shine);
+    stroke-width: 2;
+    translate: -0.35px -0.5px;
+  }
+  .line-copper {
+    stroke: var(--copper);
+    stroke-width: 2;
+  }
+  .line-rim,
+  .line-hole {
+    stroke-linecap: round;
+  }
+  .line-rim {
+    stroke: var(--gold);
+    stroke-width: 7;
+  }
+  .line-hole {
+    stroke: #0a0f0c;
+    stroke-width: 3;
+  }
+  .line-pad {
+    stroke: var(--gold);
+    stroke-width: 5;
+  }
+
+  /* The chip. The numbers are its measures: the photo has 24 to 15, and there are 5.3 around it on each side. */
+  .core {
+    position: relative;
+  }
+  .chip {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: var(--chip);
+    aspect-ratio: 34.6 / 25.6;
+    pointer-events: none;
+  }
+  /* Around the chip, its picture has room for the shadow. */
+  .chip img {
+    position: absolute;
+    left: -5.78%;
+    top: -7.81%;
+    width: 111.56%;
+    max-width: none;
+    height: 115.63%;
+  }
+  /* Until its picture is here, a frame stands in for it. */
+  .chip:not(:has(img:not([hidden])))::before {
+    content: "";
+    position: absolute;
+    inset: 8.6% 6.2%;
+    border: 2px solid var(--gold);
+    border-radius: var(--radius);
+  }
+  /* A chip without a photo is closed, and its lid says where the story is from. */
+  .lid {
+    display: none;
+    position: absolute;
+    inset: 12% 9.2%;
+    place-items: center;
+    padding: 1rem;
+    border-radius: 2px;
+    background: linear-gradient(118deg, #c08a30, #e9c06c 34%, #d3a145 52%, #f1d28a 68%, #b98127);
+    box-shadow:
+      0 0 0 1px #8f6118,
+      0 2px 5px rgb(0 0 0 / 0.5);
+    color: #5f3d08;
+    font-size: clamp(1.1rem, 2.4cqw, 1.9rem);
+    font-weight: 500;
+    line-height: 1.2;
+    text-align: center;
+    text-shadow: 0 1px 0 rgb(255 255 255 / 0.35);
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .core:not(:has(.photo)) .lid {
+    display: grid;
+  }
+  .lamp-1,
+  .lamp-2 {
+    animation: 9s ease-in-out infinite alternate both;
+  }
+  .lamp-1 {
+    animation-name: lamp-middle;
+  }
+  .lamp-2 {
+    animation-name: lamp-right;
+  }
+  [data-resting="true"] .chip img {
+    animation-play-state: paused;
+  }
+  .story-lead {
+    display: flex;
+    flex-direction: column;
+  }
+  .story-lead > .photo {
+    width: calc(var(--chip) * 0.6937);
+    aspect-ratio: 24 / 15;
+    margin: calc(var(--chip) * 0.153);
+    /* It lies a little deeper than the frame, and what is between them is dark. */
+    box-shadow: 0 0 0 2px #1a150c;
+  }
+  .story-lead > .story-text {
+    align-self: center;
+    width: 100%;
+    max-width: 44rem;
+    margin-top: var(--below, 2.4rem);
+  }
+  .story-lead:not(:has(.photo)) > .story-text {
+    margin-top: calc(var(--chip) * 0.74 + var(--below, 2.4rem));
+  }
+  .story-lead .story-title {
+    font-size: clamp(1.9rem, 1rem + 2.3cqw, 3.35rem);
+    line-height: 1.04;
+  }
+  .story-lead .story-excerpt {
+    margin-top: 0.7rem;
+    color: var(--on-scene-muted);
+    font-size: 1.0938rem;
+  }
+  .story-lead .meta {
+    margin-top: 0.6rem;
+    color: var(--on-scene);
+    font-weight: 500;
+    --alert: var(--on-scene-accent);
+    --ai: var(--on-scene-accent);
+  }
+
+  /* The other stories are parts on the board. */
+  .story-card {
+    position: relative;
+    align-self: center;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    color: var(--ink);
+    border-radius: var(--radius);
+    box-shadow:
+      0 0 0 1px var(--card-edge, transparent),
+      0 2px 3px rgb(0 0 0 / 0.35),
+      0 10px 22px rgb(0 0 0 / 0.28);
+  }
+  .story-card > .photo {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+  .story-card > .story-text {
+    padding: 0.85rem 2rem 1rem 1.05rem;
+  }
+  .story-card .story-title {
+    font-size: 1.25rem;
+    line-height: 1.13;
+  }
+  /* Its lamp is on until someone has read it, and flares up when light arrives. */
+  .story-card::before,
+  .story-card::after {
+    content: "";
+    position: absolute;
+    right: 0.95rem;
+    bottom: 1.2rem;
+    width: 9px;
+    height: 5px;
+    border-radius: 1.5px;
+    background: var(--led);
+  }
+  .story-card[data-read="true"]::before {
+    background: var(--led-off);
+  }
+  .story-card::after {
+    background: #fff;
+    box-shadow: 0 0 9px 3px var(--led);
+    opacity: 0;
+  }
+
+  /* Without room beside the chip, the stories are below it, and the lines run around the headline. */
+  @container (max-width: 1010px) {
+    /* Two beside each other only as long as the letters leave room for whole titles. */
+    .deck {
+      grid-template: auto / repeat(auto-fit, minmax(max(8.2rem, 34%), 1fr));
+      gap: 0.9rem;
+      min-height: 0;
+      padding: clamp(1.1rem, 4cqw, 2rem) clamp(28px, 7.2cqw, 48px) 1.9rem;
+    }
+    .core {
+      grid-area: 1 / 1 / 2 / -1;
+      width: min(100%, 38rem, (100dvh - var(--top) - 12rem) * 1.35);
+      margin-bottom: 0.6rem;
+    }
+    .story-card {
+      align-self: stretch;
+    }
+    .hold {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.75rem;
+    }
+    .hold-side {
+      position: static;
+    }
+  }
+  @media (max-width: 820px) {
+    .core {
+      width: calc(100% + 2 * 20px);
+      margin-inline: -20px;
+    }
+    .story-lead > .story-text {
+      --below: 1.5rem;
+      padding-inline: 20px;
+    }
+    .story-lead .story-title {
+      font-size: min(clamp(2.1rem, 5.2cqw, 2.9rem), 10vw / var(--zoom));
+    }
+    .story-lead .story-excerpt {
+      font-size: 1rem;
+    }
+    .story-card > .story-text {
+      padding: 0.65rem 0.75rem 1.5rem;
+    }
+    .story-card .story-title {
+      font-size: 1.1rem;
+    }
+    .story-card::before,
+    .story-card::after {
+      right: 0.75rem;
+      bottom: 0.7rem;
+    }
+    .hold {
+      padding-top: 1.75rem;
+    }
+    /* The color of the board itself would not be seen on it. */
+    .home > .filters .filter[aria-current] {
+      background: var(--on-scene-accent);
+      color: var(--scrim);
+    }
+  }
+  /* On a phone on its side, the headline stands beside the chip. */
+  @media (max-height: 500px) and (orientation: landscape) {
+    .core {
+      --chip: min(46cqw, (100dvh - var(--top) - 2.5rem) * 1.35);
+      width: 100%;
+    }
+    .story-lead {
+      display: grid;
+      grid-template-columns: var(--chip) minmax(0, 1fr);
+      gap: 2.75rem;
+      align-items: center;
+    }
+    .story-lead > .story-text {
+      grid-column: 2;
+      margin-top: 0;
+      padding-inline: 0;
+    }
+  }
+
+  /* Lists and articles */
+  .tree {
+    padding-top: 0.25rem;
+    color: var(--on-scene);
+    --focus: var(--on-scene);
+  }
+  &[data-mode="light"] .tree {
+    font-weight: 500;
+  }
+  .list,
+  .article {
+    background: var(--panel);
+  }
+
+  /*
+   * The photo of an article is a card for a slot. Its contacts are gold, with a gap where the slot has its notch, and
+   * below them lies the slot itself.
+   */
+  .card-slot {
+    max-width: 62rem;
+    margin: 0.3rem auto 0;
+    padding-inline: clamp(20px, 4vw, 48px);
+  }
+  .card-slot > div {
+    padding: 10px 10px 0;
+    background: var(--board);
+    border-radius: 4px 4px 0 0;
+  }
+  .card-slot > div::after {
+    content: "";
+    display: block;
+    height: 15px;
+    margin: 9px 4px 0;
+    background:
+      linear-gradient(var(--board) 0 0) 31% 0 / 26px 100% no-repeat,
+      repeating-linear-gradient(to right, transparent 0 7px, var(--board) 7px 11px),
+      linear-gradient(to bottom, var(--gold-deep), var(--gold) 45%, var(--gold-deep));
+  }
+  .card-slot::after {
+    content: "";
+    display: block;
+    height: 9px;
+    margin-inline: -9px;
+    border-radius: 2px;
+    background: linear-gradient(to bottom, #3b423e, #161a18 30%);
+  }
+  .card-slot .photo {
+    width: 100%;
+    max-height: min(52vh, 31rem);
+    aspect-ratio: 16 / 8;
+    border-radius: 2px;
+  }
+
+  /* A message is a small part with a lamp. While there is time to answer, light runs along its line. */
+  .toast {
+    --toast-edge: color-mix(in oklab, var(--ink) 22%, transparent);
+    background: var(--panel);
+    border-radius: var(--radius);
+  }
+  .toast[data-tone="error"] {
+    --led: var(--alert);
+  }
+  .toast-time {
+    background: linear-gradient(
+      to right,
+      transparent,
+      var(--led) 40% calc(100% - 6px),
+      var(--lamp)
+    );
+  }
+}
+
+@keyframes lamp-middle {
+  from {
+    opacity: 0;
+  }
+  50%,
+  to {
+    opacity: 1;
+  }
+}
+@keyframes lamp-right {
+  from,
+  50% {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

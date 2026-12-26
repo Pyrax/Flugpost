@@ -193,4 +193,45 @@ const archive: Set = {
   error: { tones: [tone('sine', 110, 320, 0.44, { to: 55 })], room: 0.6 },
 }
 
-export const sounds = { altitude, 'night-market': nightMarket, airship, station, archive }
+/** Small switches, and a clean tone of the speaker on the board. */
+const circuit: Set = {
+  move: { tones: [tone('noise', 3400, 14, 0.12), tone('sine', 2100, 26, 0.07, { at: 8 })] },
+  open: {
+    tones: [
+      tone('noise', 2600, 16, 0.12),
+      tone('triangle', 523, 90, 0.14, { at: 12 }),
+      tone('triangle', 1047, 150, 0.11, { at: 70 }),
+    ],
+    room: 0.12,
+  },
+  save: {
+    tones: [tone('triangle', 784, 80, 0.16), tone('triangle', 1175, 200, 0.15, { at: 75 })],
+    room: 0.18,
+  },
+  done: {
+    tones: [tone('noise', 3000, 12, 0.1), tone('triangle', 659, 60, 0.13, { at: 6 })],
+  },
+  news: {
+    tones: [659, 988, 1319].map((from, at) => tone('triangle', from, 260, 0.17, { at: at * 95 })),
+    room: 0.25,
+  },
+  alert: {
+    tones: [0, 210].flatMap((at) => [
+      tone('triangle', 1319, 90, 0.24, { at }),
+      tone('triangle', 1760, 110, 0.22, { at: at + 90 }),
+    ]),
+    room: 0.2,
+  },
+  error: {
+    tones: [tone('triangle', 294, 130, 0.24), tone('triangle', 196, 240, 0.24, { at: 140 })],
+  },
+}
+
+export const sounds = {
+  altitude,
+  'night-market': nightMarket,
+  airship,
+  station,
+  archive,
+  circuit,
+}

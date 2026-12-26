@@ -94,6 +94,7 @@
   .pane::after,
   .exhibit-floor,
   .lines,
+  .chip,
   .airship-hero :is(.scene, .ship > img, .ship-glow, .ship-name),
   .fresh,
   .reader-text > div:has(> iframe),

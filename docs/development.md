@@ -23,7 +23,7 @@ pnpm dev      # the web app with a real server
 ```
 packages/core     the engine: feeds, search, alerts and filters, summaries, AI, sync, Markdown
 packages/app      the logic of the screens: data, language, lists, reading aloud
-packages/themes   colors, sounds and pictures of the five themes
+packages/themes   colors, sounds and pictures of the themes
 apps/web          React and Tailwind
 apps/server       Hono on Node or Cloudflare, serves the web app, the API and MCP
 apps/desktop      Tauri around the web app, for Linux, Android and iPhones
@@ -47,7 +47,7 @@ apps/desktop      Tauri around the web app, for Linux, Android and iPhones
 
 ## Themes on demand
 
-The apps for Linux and phones bring Airship, Night market, Station and Archive along. The pictures of every other theme are downloaded once, when somebody chooses it, and are then on the device for good. So far that is only Altitude. Its layout, colors, sounds and font are in the apps, so a theme that only changes its colors needs no download. The web app downloads nothing in advance and gets all pictures from the server it comes from.
+The apps for Linux and phones bring Airship, Night market, Station and Archive along. The pictures of every other theme are downloaded once, when somebody chooses it, and are then on the device for good. Those are Altitude and Circuit. Their layouts, colors, sounds and fonts are in the apps, so a theme that only changes its colors needs no download. The web app downloads nothing in advance and gets all pictures from the server it comes from.
 
 - **A new theme** gets `onDemand: true` in [`packages/themes/src/index.ts`](../packages/themes/src/index.ts) and its pictures in [`on-demand.ts`](../packages/themes/src/on-demand.ts). Its screen asks for each of them with `usePicture`, because a picture may not be there yet, and names none in its CSS.
 - **They are on GitHub Pages**, beside the [demo](#online-demo). The build of the demo writes them there, and the build of an app puts their addresses in their place, see [`pictures.ts`](../apps/web/pictures.ts). An app built from a branch finds a new picture only after the merge.

@@ -64,7 +64,7 @@ export const manifestSchema = z.object({
   /** A theme needs no code: it takes the layout of a built-in theme and changes its colors. */
   theme: z
     .object({
-      base: z.enum(['altitude', 'night-market', 'airship', 'station', 'archive']),
+      base: z.enum(['altitude', 'night-market', 'airship', 'station', 'archive', 'circuit']),
       /** False puts a calm color in the place of the picture. The color is `scrim`. */
       picture: z.boolean().default(true),
       light: colors.default({}),
