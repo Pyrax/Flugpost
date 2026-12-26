@@ -491,7 +491,7 @@ test('the website has the pictures that the apps download', async ({ request }) 
   }
 })
 
-for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'])
+for (const theme of ['Altitude', 'Globe', 'Night market', 'Airship', 'Station', 'Archive'])
   test(`${theme} opens in light and dark, and its articles scroll`, async ({ page }) => {
     await page.goto('/#/settings/appearance')
     await page.getByText(theme, { exact: true }).click()
@@ -526,6 +526,25 @@ for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'
     await page.mouse.wheel(0, 600)
     await expect(title).not.toBeInViewport()
   })
+
+test('the globe names the place of the story that someone points at, and keeps it', async ({
+  page,
+}) => {
+  await page.goto('/?theme=globe#/home')
+  const name = page.locator('.globe-name')
+  const photo = page.locator('.globe-card')
+  for (const [story, place] of [
+    ['Kyoto limits visitors', 'Kyoto'],
+    ['Night trains return', 'Europe'],
+  ] as const) {
+    await page.locator('.wire', { hasText: story }).hover()
+    await expect(name).toHaveText(place)
+    await expect(photo).toContainText(story)
+  }
+  // On the way to the photo, the mouse leaves the story, and the photo still belongs to it.
+  await photo.click()
+  await expect(page.getByRole('heading', { level: 1, name: /Night trains return/ })).toBeVisible()
+})
 
 test('going back in time in Archive moves nothing on the page', async ({ page }) => {
   await page.goto('/?theme=archive#/home')

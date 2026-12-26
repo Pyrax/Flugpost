@@ -327,10 +327,11 @@
 
   @media (max-width: 820px) {
     .deck {
-      --disc: min(88cqw, 27rem);
+      --disc: min(84cqw, 26rem);
       min-height: 0;
       gap: 1.4rem;
-      padding-top: calc(var(--disc) * 0.94 + 0.5rem);
+      /* The headline begins right below the globe, so that no edge runs through its letters. */
+      padding-top: calc(var(--disc) + 0.6rem);
     }
     .globe {
       top: calc(var(--disc) * -0.095 + 0.3rem);
@@ -351,16 +352,6 @@
     }
     .deck-lead {
       width: auto;
-      /* The headline begins on the lower edge of the globe, which goes down into the dark there. */
-      &::before {
-        content: "";
-        position: absolute;
-        z-index: -1;
-        inset: -7rem calc(var(--gutter) * -1) auto;
-        height: 13rem;
-        background: linear-gradient(to bottom, transparent, var(--scrim) 68%, transparent);
-        pointer-events: none;
-      }
     }
     .story-lead .story-title {
       font-size: min(2.35rem, 11.5vw / var(--zoom));
