@@ -30,7 +30,7 @@ An article that people discuss elsewhere, such as on Hacker News, also has the a
 
 ## A folder
 
-Choose a folder under Settings, Markdown and Obsidian. New bookmarks, notes and summaries appear there by themselves, in `Articles` and `Summaries`. By the property `flugpost`, the app knows a summary again, because there may be several of the same day.
+Choose a folder under Settings, Markdown. New bookmarks, notes and summaries appear there by themselves, in `Articles` and `Summaries`. By the property `flugpost`, the app knows a summary again, because there may be several of the same day.
 
 - **Obsidian**: choose a folder in your vault. With the name of the vault, every article also gets an "Open in Obsidian" button. On an iPhone, your vaults are in the folder "Obsidian" under "On My iPhone" or "iCloud Drive".
 - **Logseq, Zettlr, Hugo, a Git repository**: the same files work everywhere.
@@ -44,7 +44,7 @@ Flugpost never touches a file you changed, moved or deleted. It belongs to you f
 
 A Flugpost server is also a drive for the file manager of a computer, like Nextcloud. Everyone finds their own articles there, each as a Markdown file, and nothing has to be installed. In a company with one server, that is all a computer needs.
 
-**Connect a computer** under Settings, Markdown and Obsidian shows the address, such as `https://news.example.org/dav`, and a password for this computer.
+**Connect a computer** under Settings, Markdown shows the address, such as `https://news.example.org/dav`, and a password for this computer.
 
 | System       | Where to enter them                                                                                                                |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------- |

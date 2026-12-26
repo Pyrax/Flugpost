@@ -105,7 +105,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   ],
   [
     'markdown',
-    'Markdown and Obsidian',
+    'Markdown',
     `a folder, such as one in an Obsidian vault, in which bookmarks, notes and summaries become files.${kind === 'server' ? ' It can be on this computer (only in Chrome or Edge with HTTPS, while Flugpost is open there; after a restart it needs **Allow** again) or on the server, if the administrator allows it. Under **Network drive**, **Connect a computer** shows how its file manager has all articles as files.' : ''} With **Name of your vault**, articles get **Open in Obsidian**.`,
   ],
   kind === 'server'
