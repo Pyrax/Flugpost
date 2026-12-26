@@ -27,15 +27,22 @@ const abilities = {
   'Content-Length': '0',
 }
 
+/** Whether the part of Windows that opens network drives asks. */
+export const isWindowsDrive = (agent: string | null | undefined) => /^DavClnt/.test(agent ?? '')
+
+/** On Cloudflare, nobody checks what an administrator enters as the address of the server. */
+const pathIn = (url = '') =>
+  /^https?:/.test(url) && URL.canParse(url) ? new URL(url).pathname.replace(/\/+$/, '') : ''
+
 /** The articles of a person as a network drive that can only be read. The password is a key from the settings. */
 export function createDrive(system: System) {
   // A proxy in front of this server may take a part of the address away.
-  const place = system.host.url ? new URL(system.host.url).pathname.replace(/\/+$/, '') : ''
+  const place = pathIn(system.host.url)
   const app = new Hono()
 
   // Windows first asks at `/` whether this is a drive, whatever address somebody has entered. Nextcloud leads it on in the same way.
   app.all('/', (c, next) =>
-    /^DavClnt/.test(c.req.header('user-agent') ?? '')
+    isWindowsDrive(c.req.header('user-agent'))
       ? Promise.resolve(c.redirect(`${place}${drivePath}/`))
       : next(),
   )
@@ -57,7 +64,7 @@ export function createDrive(system: System) {
     })
   const places = [drivePath, `${drivePath}/*`]
   // Programs only name what they want to know.
-  app.on('PROPFIND', places, sizeLimit(100_000), answer)
+  app.on('PROPFIND', places, sizeLimit(10_000), answer)
   for (const path of places) app.all(path, answer)
   return app
 }
@@ -86,15 +93,13 @@ async function enter(
   return answer(await openDrive({ ...forUser(system, userId, role, id), isForOthers: true }))
 }
 
-/** File managers send a name and a password with everything. The key alone tells who it is, so any name will do. */
+/**
+ * File managers send a name and a password with everything. The key alone tells who it is, so any name will do, also one
+ * with a colon. No key has one.
+ */
 async function sessionOf(c: Context, system: System): Promise<Session | undefined> {
   const sent = /^Basic\s+([\w+/=-]+)$/i.exec(c.req.header('authorization') ?? '')?.[1]
-  const key =
-    sent &&
-    Buffer.from(sent, 'base64')
-      .toString()
-      .replace(/^[^:]*:/, '')
-      .trim()
+  const key = sent && Buffer.from(sent, 'base64').toString().replace(/^.*:/s, '').trim()
   const session = key ? await readSession(system, key) : undefined
   // Neither a browser nor an invitation gets in, and the password of an account never lies around on a disk.
   return session?.kind === 'device' ? session : undefined

@@ -46,12 +46,12 @@ A Flugpost server is also a drive for the file manager of a computer, like Nextc
 
 **Connect a computer** under Settings, Markdown and Obsidian shows the address, such as `https://news.example.org/dav`, and a password for this computer.
 
-| System       | Where to enter them                                                                                 |
-| ------------ | --------------------------------------------------------------------------------------------------- |
-| Linux, GNOME | Settings, Online Accounts, WebDAV. Or in Files under Other Locations: `davs://news.example.org/dav` |
-| Linux, KDE   | At the top of Dolphin: `webdavs://news.example.org/dav`                                             |
-| Windows      | Explorer, This PC, Map network drive                                                                |
-| macOS        | Finder, Go, Connect to Server                                                                       |
+| System       | Where to enter them                                                                                                                |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Linux, GNOME | Settings, Online Accounts, WebDAV. Or in Files under Network, which was once called Other Locations: `davs://news.example.org/dav` |
+| Linux, KDE   | At the top of Dolphin: `webdavs://news.example.org/dav`                                                                            |
+| Windows      | Explorer, This PC, Map network drive                                                                                               |
+| macOS        | Finder, Go, Connect to Server                                                                                                      |
 
 ```text
 Bookmarks/2026-12/2026-12-23 Night trains return to eleven European cities.md
@@ -65,21 +65,23 @@ Summaries/2026-12/2026-12-23 The day in short.md
 - **The files are on the server** and come when you open them. Without a connection there are none, unless you [copy them](#a-copy-on-the-computer).
 - **Of a teaser**, the rest comes from the website, if whole articles are switched on under Settings, Reading. That takes a moment and begins when the article is new and its folder is opened, or when the file is. So a file can be longer the next time.
 - **Emails** are only there if their feed has **Allow AI and connected services** switched on.
-- **The password** is a key like those for [scripts](#http-api). Sign out a lost computer under Settings, Devices and account. The password of your account does not open the drive.
+- **The password** is a key like those for [scripts](#http-api), and whoever has it can also change your feeds, articles and settings. Sign out a lost computer under Settings, Devices and account. The password of your account does not open the drive.
 - **Windows** needs an address with HTTPS and a certificate it trusts. Microsoft no longer develops the part of Windows that opens such drives, but still ships it.
 - **Obsidian** wants to write into its vault, so give it a copy or one of the [folders](#a-folder) above.
-- **If a web server in front** asks for a name and a password of its own, it has to let `/dav` through, because a file manager only sends one of each.
+- **If something in front of the server** has a sign-in of its own, such as a web server or Cloudflare Access, it has to let `/dav` through, because a file manager can only sign in once.
 
 It is WebDAV, so any program for that works too. It was tried with GNOME, rclone and davfs2 on Linux, and not yet on Windows and macOS.
 
 ### A copy on the computer
 
-A program such as [rclone](https://rclone.org/webdav/) keeps a folder up to date that also works without a connection. The second line belongs into a timer. It brings what is new, and deletes nothing.
+A program such as [rclone](https://rclone.org/webdav/) keeps a folder up to date that also works without a connection. The second line belongs into a timer.
 
 ```sh
 rclone config create flugpost webdav url=https://news.example.org/dav vendor=other user=me pass="$KEY" --obscure
-rclone copy flugpost:Bookmarks ~/News
+rclone copy --update flugpost:Bookmarks ~/News
 ```
+
+It brings what is new or has changed, and deletes nothing. If you change a file yourself, it stays like that until the article changes on the server too. Then your changes are lost, so write into files of your own. Whole articles may arrive while it runs. It then reports that a file is corrupted, and fetches it again by itself.
 
 ## Other programs
 

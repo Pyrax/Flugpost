@@ -1,8 +1,10 @@
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { createUser } from '../src/accounts.ts'
+import { articleCommands } from '../src/commands/articles.ts'
 import { forUser } from '../src/context.ts'
 import { type DriveFile, type DriveFolder, findIn, isFolder, openDrive } from '../src/drive.ts'
 import type { Engine } from '../src/index.ts'
+import { measuresOf, remember } from '../src/measures.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
 import { fakePost, password } from './post.ts'
 import { type Item, rss, setup, start } from './setup.ts'
@@ -97,8 +99,18 @@ test('finds a file by its path, whatever a system makes of the name', async () =
     'Feeds/Alpha/2026-12/2026-12-23 Café.md/more',
     'Feeds/Gamma',
     'Feeds/..',
+    'Feeds/Alpha/2026-10',
+    'Feeds/Alpha/2026-13',
+    'Feeds/Alpha/desktop.ini',
+    'Bookmarks/2026-12',
   ])
     expect(await find(path), path).toBeUndefined()
+
+  // A folder is the same, whether someone comes to it by its name or finds it in the one above.
+  const month = (await find('Feeds/Alpha/2026-12')) as DriveFolder
+  const [listed] = await ((await find('Feeds/Alpha')) as DriveFolder).list()
+  expect(await month.changedAt()).toBe(start - 3_600_000)
+  expect(await (listed as DriveFolder).changedAt()).toBe(start - 3_600_000)
 })
 
 test('gives no two files or folders the same name, also where capitals do not count', async () => {
@@ -164,14 +176,28 @@ test('shows nothing of others, nothing muted, and emails only where that was all
   await client.call('articles.mark', { ids: articles.map((one) => one.id), bookmarked: true })
   await client.call('rules.save', { kind: 'mute', name: 'Plum', spec: { terms: ['plum'] } })
 
+  await engine.system.db.run(
+    `INSERT INTO summaries (id, user_id, kind, title, content, sources, articles, starts_at, ends_at, created_at)
+      VALUES ('a', 'local', 'day', 'The day', 'Secret.', json_array(json_object('id', ?, 'title', 'Secret offer', 'outlet', 'Paper')), 1, ?, ?, ?)`,
+    [articles[0]?.id ?? '', start - 86_400_000, start, start],
+  )
+
   const apple = 'Feeds/Alpha/2026-12/2026-12-23 Apple.md'
+  const folders = async () =>
+    Promise.all(
+      ((await (await open(engine)).list()) as DriveFolder[]).map((one) => one.changedAt()),
+    )
   expect(await namesIn(await open(engine))).toEqual([apple])
+  // Not even that something happened to one of them.
+  expect(await folders()).toEqual([undefined, start - 3_600_000, undefined])
 
   await client.call('feeds.update', { id, options: { outside: true } })
+  expect(await folders()).toEqual([start, start, start])
   expect(await namesIn(await open(engine))).toEqual([
     'Bookmarks/2026-12/2026-12-23 Secret offer.md',
     apple,
     'Feeds/Paper/2026-12/2026-12-23 Secret offer.md',
+    'Summaries/2026-12/2026-12-23 The day.md',
   ])
 
   const ben = await createUser(engine.system, { name: 'Ben', role: 'member' })
@@ -222,10 +248,76 @@ test('tells the size of a file without writing it again, until it changes', asyn
   expect((await noted.measure())?.size).toBeGreaterThan(measure?.size ?? 0)
   expect(noted.changedAt).toBeGreaterThan(first.changedAt)
 
+  // Nothing in the file says whether someone has read the article.
+  const sent = vi.spyOn(articleCommands['articles.get'], 'run')
+  await client.call('articles.mark', { ids: [await idOf('One')], read: true })
+  await (await find()).measure()
+  expect(sent).not.toHaveBeenCalled()
+  sent.mockRestore()
+
   // Somebody can delete an article between two questions.
   await engine.system.db.run('DELETE FROM articles')
   expect(await noted.read()).toBeUndefined()
   await engine.system.db.run('UPDATE feeds SET article_count = 0')
+})
+
+test('never tells the size of an older text', async () => {
+  const story = 'https://site.example/story'
+  const talk = 'https://news.ycombinator.com/item?id=1'
+  const title = 'Harbour opens after ten years of work'
+  const page = (sign: string) => `<p>There were <${sign}>12</${sign}> comments.</p>${long('It')}`
+  const beside = (text: string) =>
+    rss('Alpha', [{ title, text }]).replace(
+      /<link>[^<]*<\/link><pub|<pub/,
+      `<link>${story}</link><pub`,
+    )
+  const { client, engine, pages, pass } = await setup({
+    [alpha]: beside(page('b')),
+    [beta]: beside(`<p>Comments URL: <a href="${talk}">${talk}</a></p>`),
+  })
+  const ben = await createUser(engine.system, { name: 'Ben', role: 'member' })
+  await engine.client(ben).call('feeds.add', { url: beta })
+  await client.call('feeds.add', { url: alpha })
+  const [article] = (await client.call('articles.list', {})).articles
+  const id = article?.id ?? ''
+  await client.call('articles.mark', { ids: [id], read: true })
+
+  // In a folder, each file is only measured. Here `filesIn` compares that with what is in it.
+  const look = async () => (await filesIn(await open(engine)))[file] ?? ''
+  const file = `Feeds/Alpha/2026-12/2026-12-23 ${title}.md`
+  const before = await look()
+  await client.call('articles.mark', { ids: [id], bookmarked: true })
+  expect((await look()).length).toBe(before.length + '\nsaved: "2026-12-23"'.length)
+  await client.call('articles.mark', { ids: [id], bookmarked: false })
+  expect(await look()).toBe(before)
+
+  // Only what a person follows belongs to a story, not what others on the same server do.
+  expect(before).not.toContain(talk)
+  const { id: feed } = await client.call('feeds.add', { url: beta })
+  expect(await look()).toContain(talk)
+  await client.call('feeds.remove', { id: feed })
+  expect(await look()).toBe(before)
+
+  // A feed may send another text that is just as long.
+  pages[alpha] = beside(page('i'))
+  pass(120)
+  await client.call('feeds.refresh', {})
+  expect((await look()).length).toBe(before.length - 2)
+})
+
+test('remembers any files, and not the latest ones only', () => {
+  const measures = measuresOf(openNodeDb(':memory:'))
+  const known = { print: '', measure: { size: 1, tag: '' } }
+  const names = Array.from({ length: 51_000 }, (_, index) => String(index))
+  for (const name of names) remember(measures, name, known)
+  expect(measures.known.size).toBe(50_000)
+  // What a program finds the next time that it goes through all of them in the same order.
+  const found = names.filter((name) => {
+    const isKnown = measures.known.has(name)
+    remember(measures, name, known)
+    return isKnown
+  })
+  expect(found.length).toBeGreaterThan(45_000)
 })
 
 test('loads the rest of a teaser in peace, for the next time', async () => {
@@ -237,12 +329,12 @@ test('loads the rest of a teaser in peace, for the next time', async () => {
   const page = (title: string) =>
     `<html><head><title>${title}</title></head><body><article><h1>${title}</h1>${long('Whole').repeat(3)}</article></body></html>`
   const site = (title: string) => `https://site.example/${title}`
-  const { client, engine, requests } = await withFeed(
+  const { client, engine, pages, requests } = await withFeed(
     items,
     Object.fromEntries(items.map(({ title }) => [site(title), page(title)])),
   )
   await client.call('settings.update', { wholeArticles: false })
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true })
   onTestFinished(() => {
     vi.useRealTimers()
   })
@@ -264,16 +356,30 @@ test('loads the rest of a teaser in peace, for the next time', async () => {
   const { sizes, files } = await look()
   expect(sizes.New).toBeLessThan(teasers.New)
   const old = files.find(({ name }) => name.includes('Old'))
-  await vi.advanceTimersByTimeAsync(500)
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(loaded()).toHaveLength(before)
+  await vi.advanceTimersByTimeAsync(1500)
   expect(loaded()).toHaveLength(before + 1)
   await vi.runAllTimersAsync()
-  expect(loaded().length).toBe(before + 2)
+  expect(loaded()).toHaveLength(before + 2)
   const { sizes: whole } = await look()
   expect(whole.New).toBeGreaterThan(1000)
   expect(whole.Old).toBe(sizes.Old)
 
-  // An older one follows when someone opens it.
-  expect((await old?.read())?.size).toBe(sizes.Old)
-  await vi.runAllTimersAsync()
+  // An older one follows when someone opens it, also if the website was away before, but not each time at once.
+  const openOld = async () => {
+    expect((await old?.read())?.size).toBe(sizes.Old)
+    await vi.runAllTimersAsync()
+    return loaded().length
+  }
+  const text = pages[site('Old')] ?? ''
+  delete pages[site('Old')]
+  const tried = await openOld()
+  expect(tried).toBeGreaterThan(before + 2)
+  pages[site('Old')] = text
+  expect(await openOld()).toBe(tried)
+  expect((await look()).sizes.Old).toBe(sizes.Old)
+  vi.setSystemTime(Date.now() + 3_600_000)
+  expect(await openOld()).toBeGreaterThan(tried)
   expect((await look()).sizes.Old).toBeGreaterThan(1000)
 })

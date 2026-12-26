@@ -83,6 +83,16 @@ it('lets a computer in with a key, and with nothing else', async () => {
     expect(answer.headers.get('www-authenticate')).toMatch(/^Basic realm="Flugpost"/)
     expect(answer.headers.get('dav')).toBeNull()
   }
+  // The name is up to the person, and some have a colon.
+  for (const name of ['', 'Ada: Lokales', 'Zoë'])
+    expect(
+      (
+        await ask('GET', '/dav', {
+          Authorization: `Basic ${Buffer.from(`${name}:${key}`).toString('base64')}`,
+        })
+      ).status,
+    ).toBe(200)
+
   // The code of a phone is still good after somebody has tried it here.
   expect(await pairDevice(engine.system, code, 'Phone')).toBeTruthy()
 
@@ -161,6 +171,23 @@ it('answers what a program asks for, and says what it does not know', async () =
     expect((await ask('PROPFIND', '/dav', { Depth: '0' }, body)).status, body).toBe(400)
   const large = await ask('PROPFIND', '/dav', { Depth: '0' }, ' '.repeat(200_000))
   expect(large.status).toBe(413)
+
+  // Every file of a folder repeats the question, so a small one could fill all the memory of the server.
+  const question = (inside: string, space: string) =>
+    `<propfind xmlns="DAV:" ${space}><prop>${inside}</prop></propfind>`
+  const long = question('<x:a/>'.repeat(900), `xmlns:x="${'n'.repeat(4000)}"`)
+  const deep = question(
+    '<a>'.repeat(1500),
+    Array.from({ length: 300 }, (_, index) => `xmlns:n${index}="x"`).join(' '),
+  )
+  for (const [body, status] of [
+    [long, 400],
+    [deep, 207],
+  ] as const)
+    expect((await ask('PROPFIND', '/dav', { Depth: '0' }, body)).status).toBe(status)
+  // Names that every object in JavaScript knows are no prefixes.
+  const odd = await list('/dav', question('<constructor:a/><__proto__:b/>', ''), '0')
+  expect(odd).toContain('<a xmlns=""/><b xmlns=""/>')
 })
 
 it('sends a file whole, in parts, or not again', async () => {
@@ -236,4 +263,8 @@ it('leads Windows to the drive, and knows the address that a proxy cut off', asy
   ])
   expect((await ask('GET', article)).status).toBe(200)
   expect((await ask('GET', '/david')).status).toBe(404)
+
+  // On Cloudflare, nobody checks this address.
+  for (const url of ['news.example', 'news.example:8443', 'https://news.example:70000'])
+    expect((await (await open(url)).hrefs('/dav'))[0], url).toBe('/dav/')
 })

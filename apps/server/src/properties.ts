@@ -1,29 +1,36 @@
-import type { DriveEntry, DriveFile } from '@flugpost/core/drive'
+import { type DriveEntry, type DriveFile, isFolder } from '@flugpost/core/drive'
 import { Parser } from 'htmlparser2'
 
 /** What a program can ask about a file or folder of the drive, see RFC 4918. */
 interface Property {
-  /** Whose word it is. Those of WebDAV itself have "DAV:". */
-  space: string
-  name: string
+  /** The name of one that belongs to WebDAV itself. */
+  name?: string
+  /** How an answer says that there is no such thing. */
+  missing: string
 }
 
 /** The answer has everything unless a program names what it wants, or only wants to know which names there are. */
 export type Wish = 'all' | 'names' | Property[]
 
 const dav = 'DAV:'
+/** Every file of a folder repeats the question, and there can be thousands. No program needs a tenth of this. */
+const longest = 5_000
 
-/** Reads the question of a program. Nothing stands for a text that is not XML, and an empty one asks for everything. */
+/**
+ * Reads the question of a program. Nothing stands for a text that is not XML or far too long, and an empty one asks for
+ * everything.
+ */
 export function readWish(xml: string): Wish | undefined {
   if (!xml.trim()) return 'all'
-  const spaces: Record<string, string>[] = [{}]
+  // Each tag knows the prefixes of those around it.
+  const spaces: Record<string, string>[] = [Object.create(null)]
   const path: string[] = []
   const wanted: Property[] = []
   let kind: string | undefined
   const parser = new Parser(
     {
       onopentag(tag, attributes) {
-        const known = { ...spaces.at(-1) }
+        const known: Record<string, string> = Object.create(spaces.at(-1) ?? null)
         for (const [attribute, value] of Object.entries(attributes)) {
           const [isSpace, prefix = ''] = /^xmlns(?::(.+))?$/.exec(attribute) ?? []
           if (isSpace) known[prefix] = value
@@ -32,7 +39,11 @@ export function readWish(xml: string): Wish | undefined {
         const [name = '', prefix = ''] = tag.split(':').reverse()
         const space = known[prefix] ?? ''
         if (path.length === 1 && space === dav) kind ??= name
-        if (path.length === 2 && path[1] === 'prop') wanted.push({ space, name })
+        if (path.length === 2 && path[1] === 'prop' && isName.test(name))
+          wanted.push({
+            name: space === dav ? name : undefined,
+            missing: `<${name} xmlns="${asXml(space)}"/>`,
+          })
         path.push(name)
       },
       onclosetag() {
@@ -43,10 +54,14 @@ export function readWish(xml: string): Wish | undefined {
     { xmlMode: true },
   )
   parser.end(xml)
+  const length = wanted.reduce((sum, { missing }) => sum + missing.length, 0)
+  if (length > longest) return undefined
   if (kind === 'prop') return wanted
   if (kind === 'propname') return 'names'
   return kind === 'allprop' ? 'all' : undefined
 }
+
+const isName = /^[\p{L}_][\p{L}\p{N}._-]*$/u
 
 /** Some signs may not be in XML at all, not even as a number. */
 const asXml = (text: string) =>
@@ -57,12 +72,14 @@ const asXml = (text: string) =>
 /** Everything there is to say about an entry, as XML. Nothing when a file has just gone. */
 async function valuesOf(entry: DriveEntry): Promise<Map<string, string> | undefined> {
   const common = [['displayname', asXml(entry.name)] as const]
-  if ('list' in entry)
+  if (isFolder(entry)) {
+    const changedAt = await entry.changedAt()
     return new Map([
       ['resourcetype', '<D:collection/>'],
       ...common,
-      ...(entry.changedAt ? [['getlastmodified', dateOf(entry.changedAt)] as const] : []),
+      ...(changedAt ? [['getlastmodified', dateOf(changedAt)] as const] : []),
     ])
+  }
   const measure = await entry.measure()
   return (
     measure &&
@@ -92,18 +109,15 @@ const part = (properties: string[], status: string) =>
 export async function describe(href: string, entry: DriveEntry, wish: Wish): Promise<string> {
   const values = await valuesOf(entry)
   if (!values) return ''
-  const isOurs = ({ space, name }: Property) => space === dav && values.has(name)
-  const names =
-    typeof wish === 'string' ? [...values.keys()] : wish.filter(isOurs).map(({ name }) => name)
-  const found = names.map((name) =>
-    wish === 'names' ? `<D:${name}/>` : `<D:${name}>${values.get(name)}</D:${name}>`,
-  )
-  const missing =
-    typeof wish === 'string'
-      ? []
-      : wish
-          .filter((one) => !isOurs(one) && /^[\p{L}_][\p{L}\p{N}._-]*$/u.test(one.name))
-          .map(({ space, name }) => `<${name} xmlns="${asXml(space)}"/>`)
-  const parts = part(found, '200 OK') + part(missing, '404 Not Found')
+  const asked: Property[] =
+    typeof wish === 'string' ? [...values.keys()].map((name) => ({ name, missing: '' })) : wish
+  const found: string[] = []
+  const others: string[] = []
+  for (const { name = '', missing } of asked) {
+    const value = values.get(name)
+    if (value === undefined) others.push(missing)
+    else found.push(wish === 'names' ? `<D:${name}/>` : `<D:${name}>${value}</D:${name}>`)
+  }
+  const parts = part(found, '200 OK') + part(others, '404 Not Found')
   return `<D:response><D:href>${asXml(href)}</D:href>${parts || part([''], '200 OK')}</D:response>`
 }

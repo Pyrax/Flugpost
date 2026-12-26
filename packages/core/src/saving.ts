@@ -39,11 +39,12 @@ export function frontMatter(values: Front): string {
 
 /** File systems count bytes, and a character of Japanese takes three of them. A name may have 255 in all. */
 function cut(name: string, bytes: number): string {
-  const encoder = new TextEncoder()
   let result = ''
   let size = 0
-  for (const char of [...name].slice(0, 100)) {
-    size += encoder.encode(char).length
+  // No character has more than two of the signs that JavaScript counts.
+  for (const char of [...name.slice(0, 200)].slice(0, 100)) {
+    const code = char.codePointAt(0) ?? 0
+    size += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4
     if (size > bytes) break
     result += char
   }
@@ -56,7 +57,7 @@ export function fileName(title: string): string {
     .replace(/[\\/:*?"<>|#^[\]\p{Cc}]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/^\.+|\.+$/g, '')
+    .replace(/^\.+|(?<!\.)\.+$/g, '')
   return (cut(name, 150).trim() || 'Untitled').replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, '$1_')
 }
 
@@ -77,7 +78,7 @@ const tagName = (text: string) =>
     .trim()
     .replace(/^#/, '')
     .replace(/[^\p{L}\p{N}/_-]+/gu, '-')
-    .replace(/^-+|-+$/g, '')
+    .replace(/^-+|(?<!-)-+$/g, '')
 const tagsOf = (...lists: string[][]) => [...new Set(lists.flat().map(tagName).filter(Boolean))]
 
 /**
