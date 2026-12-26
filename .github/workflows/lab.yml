@@ -1,0 +1,45 @@
+# Only for a test of this branch in an emulator, to be removed again.
+name: Lab
+on:
+  push:
+    branches: [claude/project-thread-19qtwf]
+    paths: [lab/**]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: pnpm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v5
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: apps/desktop/src-tauri, key: build-x86 }
+      - run: pnpm install --frozen-lockfile --filter @flugpost/desktop --filter @flugpost/web...
+      - env: { FLUGPOST_TEST: "yes" }
+        run: |
+          export NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          sed -i 's#https://pyrax.github.io/Flugpost/themes/#http://127.0.0.1:4500/themes/#' apps/web/pictures.ts
+          pnpm --filter @flugpost/desktop tauri android build --apk --ci --target x86_64
+          mkdir -p apks /tmp/out && cp "$(find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)" apks/app.apk && ls -l apks
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          ram-size: 4096M
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim
+          script: timeout -k 5 600 node lab/pictures.mjs || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: lab, path: /tmp/out }
