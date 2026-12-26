@@ -261,6 +261,15 @@
     border: 7px solid var(--panel);
     box-shadow: 0 0 0 1px var(--line);
   }
+  /* An article has the ground of the window, so it goes away below the names of the pages without an edge. */
+  @media screen and (min-width: 820.02px) and (min-height: 500.02px) {
+    .article:has(> .reader) {
+      --ground: var(--bg);
+    }
+    .reader {
+      mask-image: linear-gradient(to bottom, transparent, #000 1.5rem);
+    }
+  }
   /* The ruler beside an article shows how far one has read. */
   .reader-body {
     position: relative;
@@ -272,7 +281,7 @@
     --length: calc(50 * var(--mark) + 1px);
     position: sticky;
     flex: none;
-    top: 9vh;
+    top: calc(9vh + var(--tools, 0px));
     left: 0;
     /* It is there only where the text leaves room for it. */
     width: clamp(0px, (100% - 45rem) * 99, 30px);

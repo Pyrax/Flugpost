@@ -324,6 +324,17 @@
         0 0 46px 4px color-mix(in oklab, var(--air) 45%, transparent);
     }
   }
+  /* In a wide window the photo begins behind the buttons, see reader-bar.css. The earth ends it, so it does not fade. */
+  @media screen and (min-width: 820.02px) and (min-height: 500.02px) {
+    .globe-hero {
+      height: calc(clamp(210px, 46vh, 470px) + var(--tools));
+      > .photo {
+        max-width: none;
+        max-height: none;
+        mask-image: none;
+      }
+    }
+  }
 
   /* A message goes home on a route of its own, while there is still time to use it. */
   .toast {

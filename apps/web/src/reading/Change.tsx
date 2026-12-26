@@ -17,6 +17,7 @@ import {
 } from 'react'
 import { flushSync } from 'react-dom'
 import { LineComparison, TextComparison, Versions } from '../app/parts.tsx'
+import { coveredIn } from '../app/scroll.ts'
 import { cx, Segments } from '../ui/index.tsx'
 import { AiText } from './Content.tsx'
 
@@ -211,7 +212,7 @@ function switchTo(show: () => void) {
   const box = document.querySelector('.reader')
   const body = document.querySelector<HTMLElement>('.reader-body')
   if (!box || !body) return show()
-  const start = box.getBoundingClientRect().top
+  const start = box.getBoundingClientRect().top + coveredIn(box)
   // The buttons, if they are in sight. Otherwise what is in the upper half of the screen, where people read.
   const before = places().filter(({ isButtons, top, bottom }) =>
     isButtons ? top >= start : bottom > start + box.clientHeight / 3,
