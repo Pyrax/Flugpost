@@ -23,8 +23,9 @@ import { Dialog, Loading, Problem } from '../ui/index.tsx'
 import { Toasts } from '../ui/Toasts.tsx'
 import { HomeScreen, rememberOpened } from '../views/Home.tsx'
 import { useAlerts } from './alerts.ts'
-import { serverOffer } from './arrivals.ts'
+import { fileOffer, serverOffer } from './arrivals.ts'
 import { isAsking } from './asking.ts'
+import { feedWindow } from './beside.ts'
 import { saveToBrowserFolder } from './folder.ts'
 import { homeStays } from './glide.ts'
 import { useTimeZone } from './journey.ts'
@@ -35,6 +36,7 @@ import { Tabs, Top } from './Nav.tsx'
 import {
   Careful,
   Feeds,
+  FeedWindows,
   FolderDialog,
   loadParts,
   MailWindow,
@@ -46,8 +48,10 @@ import {
   Summaries,
   Welcome,
 } from './parts.tsx'
+import { useSingle } from './platform.ts'
 import { prepare, prepareStart } from './prepare.ts'
 import {
+  isAllFeeds,
   isList,
   leadTo,
   navigate,
@@ -154,12 +158,15 @@ export function App() {
           onDone={() => {
             localStorage.setItem(startedKey, 'yes')
             setWelcoming(false)
+            // This page has a field for it already.
+            feedWindow.set(undefined)
             // The button had the focus and is gone.
             void drawn().then(() => document.querySelector<HTMLElement>('#main')?.focus())
           }}
           onSync={() => {
             navigate({ view: 'settings', id: 'sync' })
             setSyncing(true)
+            feedWindow.set(undefined)
           }}
         />
         <AtWindow />
@@ -188,9 +195,14 @@ function aloneOf({ view, id, article }: Route): 'text' | 'page' | undefined {
   return view === 'settings' && id ? 'page' : undefined
 }
 
+/** Whether the feeds stand beside it. A phone has a page of its own for them. */
+const isReading = ({ view }: Route, isSingle: boolean) =>
+  isList(view) || (view === 'feeds' && !isSingle)
+
 /** What kind of page it is, for its styles. */
-function kindOf({ view, article }: Route): 'reading' | 'article' | 'home' | 'page' {
-  if (isList(view)) return 'reading'
+function kindOf(route: Route, isSingle: boolean): 'reading' | 'article' | 'home' | 'page' {
+  const { view, article } = route
+  if (isReading(route, isSingle)) return 'reading'
   if (article) return 'article'
   return view === 'home' ? 'home' : 'page'
 }
@@ -226,10 +238,11 @@ function Main({ theme }: { theme: ThemeModule }) {
   useMoveSound(route)
   useReturnToPlace(route)
   useFocusOnPage(route)
-  const isRule = Boolean(ruleAbout.use())
-  const isFolder = Boolean(editedFolder.use())
-  const isMail = Boolean(mailWindow.use())
-  const isSending = Boolean(sendTo.use())
+  const isSingle = useSingle()
+  useEffect(() => {
+    // The window became wider, and has the feeds beside the lists now.
+    if (isAllFeeds(route) && !isSingle) navigate({ view: 'feeds' }, { replace: true })
+  }, [route, isSingle])
   useEffect(() => {
     // The first tap is most likely on an article.
     const prepare = () => Promise.all([Reader.prepare(), prepareToListen()])
@@ -254,7 +267,7 @@ function Main({ theme }: { theme: ThemeModule }) {
     <div
       className="app"
       data-view={route.view}
-      data-kind={kindOf(route)}
+      data-kind={kindOf(route, isSingle)}
       data-alone={aloneOf(route)}
     >
       {/* biome-ignore lint/a11y/useValidAnchor: the address holds the page, so the jump needs a handler */}
@@ -281,7 +294,7 @@ function Main({ theme }: { theme: ThemeModule }) {
         )}
         <Careful place={`${route.view} ${route.id} ${route.article}`}>
           <Suspense fallback={<Loading />}>
-            <Screen route={route} theme={theme} />
+            <Screen route={route} theme={theme} isSingle={isSingle} />
           </Suspense>
         </Careful>
       </main>
@@ -290,34 +303,7 @@ function Main({ theme }: { theme: ThemeModule }) {
       <Assistant isPage={route.view === 'chat' && !route.article} />
       <ArticleMenu />
       <AtWindow />
-      {isRule && (
-        <Careful place="rule">
-          <Suspense>
-            <RuleAboutArticle />
-          </Suspense>
-        </Careful>
-      )}
-      {isFolder && (
-        <Careful place="folder">
-          <Suspense>
-            <FolderDialog />
-          </Suspense>
-        </Careful>
-      )}
-      {isMail && (
-        <Careful place="mail">
-          <Suspense>
-            <MailWindow />
-          </Suspense>
-        </Careful>
-      )}
-      {isSending && (
-        <Careful place="send">
-          <Suspense>
-            <SendTo />
-          </Suspense>
-        </Careful>
-      )}
+      <Windows isSingle={isSingle} />
       <Dialog title={t('Keyboard')} open={help} onClose={() => setHelp(false)} wide>
         <Careful place="keyboard">
           <Suspense fallback={<Loading />}>
@@ -331,8 +317,42 @@ function Main({ theme }: { theme: ThemeModule }) {
   )
 }
 
-function Screen({ route, theme }: { route: Route; theme: ThemeModule }): ReactNode {
-  if (isList(route.view)) return <Reading route={route} hero={theme.Hero} />
+/** What opens above any page. Each is loaded when somebody asks for it. */
+function Windows({ isSingle }: { isSingle: boolean }) {
+  const isFeed = Boolean(feedWindow.use())
+  const isFile = fileOffer.use() && !isSingle
+  // It also asks about a file, and takes the offer for that away at once.
+  const [hasFeeds, setHasFeeds] = useState(false)
+  if ((isFeed || isFile) && !hasFeeds) setHasFeeds(true)
+  const windows = [
+    ['feeds', hasFeeds, FeedWindows],
+    ['rule', ruleAbout.use(), RuleAboutArticle],
+    ['folder', editedFolder.use(), FolderDialog],
+    ['mail', mailWindow.use(), MailWindow],
+    ['send', sendTo.use(), SendTo],
+  ] as const
+  return windows.map(
+    ([name, isOpen, Window]) =>
+      isOpen && (
+        <Careful key={name} place={name}>
+          <Suspense>
+            <Window />
+          </Suspense>
+        </Careful>
+      ),
+  )
+}
+
+function Screen({
+  route,
+  theme,
+  isSingle,
+}: {
+  route: Route
+  theme: ThemeModule
+  isSingle: boolean
+}): ReactNode {
+  if (isReading(route, isSingle)) return <Reading route={route} hero={theme.Hero} />
   // From Home, a summary or a chat an article opens as a page of its own.
   const { view, id, article } = route
   if (article) {

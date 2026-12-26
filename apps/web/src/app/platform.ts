@@ -113,6 +113,11 @@ export const useNarrow = narrow.use
 export const isSingle = single.is
 export const useSingle = single.use
 
+const columns = screen('(min-width: 1180.02px)')
+/** Whether the feeds have room beside a list and a text. */
+export const hasColumns = columns.is
+export const useColumns = columns.use
+
 /** Whether people point with a finger here, and not with a mouse. */
 export const isTouch = () => matchMedia('(pointer: coarse)').matches
 

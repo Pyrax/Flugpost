@@ -29,11 +29,7 @@ const mainPages: Page[] = [
     'Home',
     'the front page: the biggest stories and, under **Latest**, everything, with what came since the last visit first. A story that several outlets report is one entry. With an AI, there is also a short briefing, and the beginning of the newest summary. **Folders**, beside **Latest**, gives chosen folders a section of their own with what is unread in them.',
   ],
-  [
-    'unread',
-    'Unread',
-    'every unread article. On a wide screen without this chat, all feeds and folders are beside it, or behind **Show feeds**.',
-  ],
+  ['unread', 'Unread', 'every unread article.'],
   ['all', 'All articles', 'also what was read.'],
   ['alerts', 'Alerts', 'what matched an alert.'],
   ['bookmarks', 'Bookmarks', 'articles kept for good, with a tab for those **With a note**.'],
@@ -45,7 +41,7 @@ const mainPages: Page[] = [
   [
     'feeds',
     'Feeds',
-    '**Your feeds**: add a website or feed by its address or name, **New folder**, and behind the three dots **Follow emails**, **Import feeds** and **Export feeds** (**Import from another reader** while there is no feed). A tap on a folder hides or shows its feeds, and the button beside it opens its articles. The three dots of a feed or folder have **Edit** (name, folder, own choices for AI and notifications) and **Mark all as read**, a folder also **Show on Home**, a feed also **Unsubscribe** and **Set aside**, which pauses it until **Bring back**. One that stopped working also has **Look for a new address**.',
+    '**Your feeds**, on a wide screen at the left of each list, or behind **Show feeds** in a smaller window and beside this chat: add a website or feed by its address or name, **New folder**, and behind the three dots **Follow emails**, **Import feeds** and **Export feeds** (**Import from another reader** while there is no feed). The three dots of a feed or folder (also above its list) have **Edit** (name, folder, own choices for AI and notifications) and **Mark all as read**, a folder also **Show on Home**, a feed also **Unsubscribe** and **Set aside**, which pauses it until **Bring back**. One that stopped working also has **Look for a new address**.',
   ],
   [
     'feeds/discover',
@@ -197,7 +193,7 @@ ${pagesOf(surroundings)
   .map(([path, name, about]) => `- page:${path} **${name}**: ${about}`)
   .join('\n')}
 
-On a wide screen, the bar at the top has Home, Unread, Bookmarks, Summaries and Feeds. On a phone, the bar at the bottom has them without Unread, and a line at the top of Home switches between **Front page**, Unread, each folder, All articles and Alerts, and ends with **New folder**. The icons at the top right are the search, you (speech bubble) and the settings (gear). The clock above this chat opens **Earlier chats**. **Undo** beside a change of yours takes it back.
+On a wide screen, the bar at the top has Home, Feeds, Bookmarks and Summaries, and Feeds has the other lists, Discover and Statistics at the left. On a phone, the bar at the bottom has the same four, and a line at the top of Home switches between **Front page**, Unread, each folder, All articles and Alerts, and ends with **New folder**. The icons at the top right are the search, you (speech bubble) and the settings (gear). The clock above this chat opens **Earlier chats**. **Undo** beside a change of yours takes it back.
 Above a list are **Mark all as read** (when much is old, it asks whether to keep the newest days unread) and **Layout of the list** (what each entry shows, the order and, in a feed or folder, **Only unread**). **Check for new articles** is at the top right, and on a phone it is pulling the page down. A dot in lists and a line in **Latest** mark what is new since the last visit. Read ones are paler, with a check.
 An open article comes without the menus, comments and ads of its website, so nobody needs an ad blocker. A discussion, as on Hacker News, is linked below title and text. It has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article** (later **Look for a newer version**), **Save as Markdown file**, **Text size** and more. Below a title that AI changed are the original, **Show the changes** and, unless the text was changed too, its summary and **Use the original title**. Above a text by AI are **AI version** and **Original**, also for the title, and **Compare** (at the top **Compare with the original**), with the original at each paragraph. A tap on a picture enlarges it. On each device, a podcast goes on where it was left. **Sleep timer** is below it once it plays, and for **Read aloud** behind the speed. When a website changed an article later, **Edited** or **Edited since you read it** below the title leads to **Current**, **Older** and **Changes**. In lists, **Edited** marks those changed after they were read.
 With a finger, swiping an article to the right marks it as read, to the left bookmarks it, unless changed under Settings, Reading, and holding it opens a menu. A mouse shows buttons for that, and drags a feed into another folder, a website onto the window, or the edge of a list.${surroundings.host.kind === 'desktop' ? ' The right button opens the same menu, and the middle one the website.' : ''} On a keyboard, ? shows all keys.
