@@ -6,7 +6,7 @@ let room: ConvolverNode | undefined
 let noise: AudioBuffer | undefined
 let rest: ReturnType<typeof setTimeout> | undefined
 let settings: { theme: ThemeId; on: boolean; volume: number } = {
-  theme: 'altitude',
+  theme: 'airship',
   on: false,
   volume: 0.5,
 }

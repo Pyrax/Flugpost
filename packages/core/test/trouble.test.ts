@@ -6,6 +6,7 @@ import { expect, test, vi } from 'vitest'
 import { createEngine, type Db, UserError, type Value } from '../src/index.ts'
 import { placeKey, stateKey } from '../src/places.ts'
 import { rescue } from '../src/rescue.ts'
+import { migrations } from '../src/schema.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
 import { stopIn, stopOf } from '../src/stop.ts'
 import { rss, setup, start } from './setup.ts'
@@ -423,7 +424,8 @@ test('goes on with a rescue that was interrupted, and syncs everything once more
   save.run(placeKey, JSON.stringify({ kind: 'folder', folder: '/shared' }))
   save.run(stateKey, JSON.stringify({ at: start }))
   // The file of an older version, which had no such table.
-  old.exec('DROP TABLE mail_pictures; UPDATE schema_version SET version = version - 1')
+  const step = migrations.findIndex((statements) => statements.join().includes('mail_pictures'))
+  old.exec(`DROP TABLE mail_pictures; DELETE FROM schema_version WHERE version > ${step}`)
   old.exec('PRAGMA journal_mode = DELETE')
   old.close()
   const db = openNew(join(folder, 'again.db'))

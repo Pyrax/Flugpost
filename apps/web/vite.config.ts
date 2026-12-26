@@ -3,6 +3,7 @@ import tailwind from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { registrationsFrom } from '../../packages/core/src/clouds/registrations.ts'
+import { leaveOut, publish } from './pictures.ts'
 
 const server = process.env.FLUGPOST_SERVER ?? 'http://localhost:4400'
 
@@ -35,13 +36,22 @@ const contentPolicy = (): Plugin => ({
   ],
 })
 
-/** The packages of the fonts bring an older format along, which no browser that runs this app ever asks for. */
-const onlyWoff2 = (): Plugin => ({
-  name: 'only-woff2',
+/** The letters that Western Europe can do without, as the packages of the fonts name them in other places. */
+const latinExt =
+  'U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF'
+
+/**
+ * The packages of the fonts bring an older format along, which no browser that runs this app ever asks for. And they do
+ * not say what the files with rare letters are for, so that every browser would load them on the first visit.
+ */
+const letters = (): Plugin => ({
+  name: 'letters',
   enforce: 'pre',
   transform: (code, id) =>
     id.includes('@fontsource/')
-      ? code.replace(/,\s*url\([^)]+\.woff\)\s*format\('woff'\)/g, '')
+      ? code
+          .replace(/,\s*url\([^)]+\.woff\)\s*format\('woff'\)/g, '')
+          .replace(/}\s*$/, id.includes('/latin-ext-') ? `  unicode-range: ${latinExt};\n}` : '}')
       : undefined,
 })
 
@@ -116,7 +126,15 @@ const build = process.env.TAURI_ENV_PLATFORM ? Date.now().toString(36) : ''
 export default defineConfig({
   base: './',
   define: { __CLOUDS__: JSON.stringify(clouds), __BUILD__: JSON.stringify(build) },
-  plugins: [react(), tailwind(), contentPolicy(), onlyWoff2(), demo()],
+  plugins: [
+    react(),
+    tailwind(),
+    contentPolicy(),
+    letters(),
+    demo(),
+    publish(),
+    ...(process.env.TAURI_ENV_PLATFORM ? [leaveOut()] : []),
+  ],
   resolve: {
     alias: [
       {

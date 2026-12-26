@@ -23,8 +23,16 @@
     "homepage": "https://github.com/Pyrax/Flugpost",
     "license": "MIT",
     "linux": {
-      "deb": { "recommends": ["speech-dispatcher"], "desktopTemplate": "flugpost.desktop" },
-      "rpm": { "recommends": ["speech-dispatcher"], "desktopTemplate": "flugpost.desktop" }
+      "deb": {
+        "recommends": ["speech-dispatcher"],
+        "desktopTemplate": "flugpost.desktop",
+        "compression": { "type": "xz", "level": 9 }
+      },
+      "rpm": {
+        "recommends": ["speech-dispatcher"],
+        "desktopTemplate": "flugpost.desktop",
+        "compression": { "type": "xz", "level": 9 }
+      }
     },
     "icon": [
       "icons/32x32.png",

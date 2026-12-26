@@ -43,6 +43,7 @@ After you add, change or remove a built-in plugin or theme:
 3. Read the description again, in the manifest of the plugin or as `about` of the theme. The assistant recommends by it, so it has to say what it is good for in plain words.
 4. Look whether `about.ts` says that something does not work which a plugin now does, or the other way round.
 5. Correct the table in [docs/plugins.md](docs/plugins.md), and the numbers there and in the [README](README.md).
+6. The apps bring only the pictures of Airship and Night market along, and those of every new theme are downloaded. Follow [Themes on demand](docs/development.md#themes-on-demand).
 
 | What        | Where                                                                                                                                                                    |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
