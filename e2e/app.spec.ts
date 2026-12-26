@@ -1,4 +1,5 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test'
+import { published } from '../apps/web/pictures.ts'
 
 /** Every flow also fails when a page logs an error. */
 const test = base.extend<{ page: Page }>({
@@ -481,6 +482,13 @@ test('photos that got lost in a tunnel come back on their own, also on the board
   await page.unroute(photos)
   await expect(story.locator('img')).toBeVisible({ timeout: 12_000 })
   await expect.poll(isPainted).toBe(true)
+})
+
+test('the website has the pictures that the apps download', async ({ request }) => {
+  for (const name of published.values()) {
+    const answer = await request.get(`/themes/${name}`)
+    expect(answer.headers()['content-type']).toBe(`image/${name.split('.').at(-1)}`)
+  }
 })
 
 for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'])
@@ -1051,10 +1059,11 @@ test.describe('with a finger', () => {
       const source = home.locator('.cite').first()
       await expect(source).toBeVisible()
       await home.evaluate((box) => {
-        const isEndless = ({ effect }: Animation) =>
-          effect?.getComputedTiming().endTime === Infinity
+        // The airship floats for a minute.
+        const isLong = ({ effect }: Animation) =>
+          Number(effect?.getComputedTiming().endTime) > 10_000
         const motions = box.getAnimations({ subtree: true })
-        const clock = motions.filter((it) => it.timeline === document.timeline && !isEndless(it))
+        const clock = motions.filter((it) => it.timeline === document.timeline && !isLong(it))
         return Promise.all(clock.map(({ finished }) => finished)).then(() => undefined)
       })
       const story = home.getByRole('link', { name: /Flamingos return/ }).first()
@@ -1084,6 +1093,7 @@ test.describe('with a finger', () => {
         expect(await place(link)).toBe(before)
       }
       // The summary names stories that stand further down. Whoever comes back is still at the summary.
+      await source.scrollIntoViewIfNeeded()
       await goThereAndBack(source)
       await story.scrollIntoViewIfNeeded()
       await goThereAndBack(story)

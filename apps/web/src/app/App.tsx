@@ -57,6 +57,7 @@ import {
   useReturnToPlace,
   useRoute,
 } from './router.ts'
+import { scenery, useMissingPictures } from './scenery.ts'
 import { useShell } from './shell.ts'
 import { play, tuneSound } from './sound.ts'
 import { applyLook, look, lookOf } from './theme.ts'
@@ -68,14 +69,6 @@ import { drawn } from './wait.ts'
 /** Whoever skipped the first screen is not asked again on this device. */
 const startedKey = 'flugpost:started'
 
-/** The pictures behind the page. */
-const scenery = () =>
-  Promise.allSettled(
-    [...document.querySelectorAll<HTMLImageElement>('.scene img')]
-      .filter((picture) => picture.checkVisibility())
-      .map((picture) => picture.decode()),
-  )
-
 /** The theme of the settings, once its code and pictures are here. Until then the old one stays. */
 function useTheme(): ThemeModule | undefined {
   const { data: settings, isStale } = useData('settings.get')
@@ -83,6 +76,7 @@ function useTheme(): ThemeModule | undefined {
   const now = look.use()
   const [theme, setTheme] = useState(() => loadedTheme(now.theme))
   const shown = useRef(now)
+  useMissingPictures(now)
   useEffect(() => {
     // The look of this device is newer than settings that were kept from the last time.
     if (settings && plugins && !isStale)

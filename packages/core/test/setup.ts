@@ -53,6 +53,22 @@ const wrongCounts = (db: Db) =>
       LEFT JOIN read_counts r ON r.user_id = u.user_id AND r.feed_id = f.id WHERE kept <> counted`,
   )
 
+/** Folders on a disk that several devices share. */
+export function sharedFiles() {
+  const disk = new Map<string, string>()
+  const files = {
+    read: async (folder: string, path: string) => disk.get(`${folder}/${path}`),
+    write: async (folder: string, path: string, content: string) =>
+      void disk.set(`${folder}/${path}`, content),
+    remove: async (folder: string, path: string) => void disk.delete(`${folder}/${path}`),
+    list: async (folder: string) =>
+      [...disk.keys()]
+        .filter((path) => path.startsWith(`${folder}/`))
+        .map((path) => path.slice(folder.length + 1)),
+  } satisfies Host['files']
+  return { disk, files }
+}
+
 /** What comes from a website that leads to another address, for the time being or for good. */
 export const redirected = async (url: string, text = '', isPermanent = false) => ({
   ok: text !== '',

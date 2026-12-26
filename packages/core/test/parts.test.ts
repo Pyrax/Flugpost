@@ -11,7 +11,7 @@ import { filesSince } from '../src/saving.ts'
 import type { Snapshot } from '../src/snapshot.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
 import { createWebdav } from './services.ts'
-import { fakeAi, rss, setup, start } from './setup.ts'
+import { fakeAi, rss, setup, sharedFiles, start } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
 const pages = {
@@ -170,14 +170,7 @@ test('goes on after the clock was ahead, and after someone deleted the files', a
 })
 
 test('keeps to its files in a folder, which has no versions, and after choosing the place again', async () => {
-  const disk = new Map<string, string>()
-  const files = {
-    read: async (_: string, name: string) => disk.get(name),
-    write: async (_: string, name: string, text: string) => {
-      disk.set(name, text)
-    },
-    list: async () => [...disk.keys()],
-  }
+  const { disk, files } = sharedFiles()
   const laptop = await setup(pages, { kind: 'desktop', files })
   await laptop.client.call('feeds.add', { url: feed })
   const place = { kind: 'folder', folder: '/home/ada/Sync' } as const

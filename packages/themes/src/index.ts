@@ -1,9 +1,9 @@
 import { type Recipe, type SoundName, sounds } from './sounds.ts'
 
-export { paletteOf, palettes } from './palettes.ts'
+export { paletteBase, paletteOf, palettes } from './palettes.ts'
 export type { Recipe, SoundName } from './sounds.ts'
 
-export type ThemeId = 'altitude' | 'night-market' | 'airship' | 'station' | 'archive'
+export type ThemeId = 'airship' | 'night-market' | 'station' | 'archive' | 'altitude'
 export type Mode = 'light' | 'dark'
 
 /** The colors every screen is built from. */
@@ -36,53 +36,56 @@ interface Theme {
   id: ThemeId
   name: string
   about: string
+  /** The apps leave its pictures out and download them once someone chooses it, see docs/development.md. */
+  onDemand?: true
   light: Colors
   dark: Colors
   sounds: Record<SoundName, Recipe>
 }
 
+/** The first one is what everybody begins with, also `theme` in the settings of the engine. */
 export const themes: Theme[] = [
   {
-    id: 'altitude',
-    name: 'Altitude',
-    about: 'The view from a window seat: clouds by day, the Milky Way by night.',
+    id: 'airship',
+    name: 'Airship',
+    about: 'A slow airship carries the top story over a giant city.',
     light: {
-      bg: '#FFFFFF',
-      panel: '#FFFFFF',
-      raised: '#F1F5F9',
-      ink: '#10233A',
-      muted: '#56667A',
-      line: '#E1E7ED',
-      accent: '#1C62B8',
-      onAccent: '#FFFFFF',
-      ai: '#0B6B77',
-      alert: '#B43628',
-      alertFill: '#FCE9E6',
-      onAlertFill: '#8E241A',
-      onScene: '#FFFFFF',
-      onSceneMuted: '#DCEAF5',
-      onSceneAccent: '#FFFFFF',
-      scrim: '#0B3E70',
+      bg: '#F6E7CF',
+      panel: '#F6E7CF',
+      raised: '#FFF6E6',
+      ink: '#1B0C03',
+      muted: '#5F4226',
+      line: '#D9BD93',
+      accent: '#96300A',
+      onAccent: '#FFF6E6',
+      ai: '#1E5B66',
+      alert: '#A1200A',
+      alertFill: '#8C2606',
+      onAlertFill: '#FFF1DC',
+      onScene: '#1B0C03',
+      onSceneMuted: '#3D230E',
+      onSceneAccent: '#4A1202',
+      scrim: '#C98438',
     },
     dark: {
-      bg: '#0D131C',
-      panel: '#0D131C',
-      raised: '#17202D',
-      ink: '#E7ECF3',
-      muted: '#96A3B4',
-      line: '#212B38',
-      accent: '#8DB8F2',
-      onAccent: '#0A1626',
-      ai: '#7FD0DB',
-      alert: '#F08A7E',
-      alertFill: '#3A1D1B',
-      onAlertFill: '#FFC9C2',
-      onScene: '#F5F8FC',
-      onSceneMuted: '#C2CEDD',
-      onSceneAccent: '#FFFFFF',
-      scrim: '#0A1018',
+      bg: '#0B151B',
+      panel: '#101F27',
+      raised: '#1A2D37',
+      ink: '#EEF3F4',
+      muted: '#9FB2B9',
+      line: '#2B414B',
+      accent: '#FFA25C',
+      onAccent: '#1B0C03',
+      ai: '#86D6E2',
+      alert: '#FF9477',
+      alertFill: '#5A2412',
+      onAlertFill: '#FFD9C4',
+      onScene: '#F6F3EC',
+      onSceneMuted: '#C3D0D4',
+      onSceneAccent: '#FFB57E',
+      scrim: '#0B151B',
     },
-    sounds: sounds.altitude,
+    sounds: sounds.airship,
   },
   {
     id: 'night-market',
@@ -125,48 +128,6 @@ export const themes: Theme[] = [
       scrim: '#07060C',
     },
     sounds: sounds['night-market'],
-  },
-  {
-    id: 'airship',
-    name: 'Airship',
-    about: 'A slow airship carries the top story over a giant city.',
-    light: {
-      bg: '#F6E7CF',
-      panel: '#F6E7CF',
-      raised: '#FFF6E6',
-      ink: '#1B0C03',
-      muted: '#5F4226',
-      line: '#D9BD93',
-      accent: '#96300A',
-      onAccent: '#FFF6E6',
-      ai: '#1E5B66',
-      alert: '#A1200A',
-      alertFill: '#8C2606',
-      onAlertFill: '#FFF1DC',
-      onScene: '#1B0C03',
-      onSceneMuted: '#3D230E',
-      onSceneAccent: '#4A1202',
-      scrim: '#C98438',
-    },
-    dark: {
-      bg: '#0B151B',
-      panel: '#101F27',
-      raised: '#1A2D37',
-      ink: '#EEF3F4',
-      muted: '#9FB2B9',
-      line: '#2B414B',
-      accent: '#FFA25C',
-      onAccent: '#1B0C03',
-      ai: '#86D6E2',
-      alert: '#FF9477',
-      alertFill: '#5A2412',
-      onAlertFill: '#FFD9C4',
-      onScene: '#F6F3EC',
-      onSceneMuted: '#C3D0D4',
-      onSceneAccent: '#FFB57E',
-      scrim: '#0B151B',
-    },
-    sounds: sounds.airship,
   },
   {
     id: 'station',
@@ -251,6 +212,49 @@ export const themes: Theme[] = [
       scrim: '#05090B',
     },
     sounds: sounds.archive,
+  },
+  {
+    id: 'altitude',
+    name: 'Altitude',
+    about: 'The view from a window seat: clouds by day, the Milky Way by night.',
+    onDemand: true,
+    light: {
+      bg: '#FFFFFF',
+      panel: '#FFFFFF',
+      raised: '#F1F5F9',
+      ink: '#10233A',
+      muted: '#56667A',
+      line: '#E1E7ED',
+      accent: '#1C62B8',
+      onAccent: '#FFFFFF',
+      ai: '#0B6B77',
+      alert: '#B43628',
+      alertFill: '#FCE9E6',
+      onAlertFill: '#8E241A',
+      onScene: '#FFFFFF',
+      onSceneMuted: '#DCEAF5',
+      onSceneAccent: '#FFFFFF',
+      scrim: '#0B3E70',
+    },
+    dark: {
+      bg: '#0D131C',
+      panel: '#0D131C',
+      raised: '#17202D',
+      ink: '#E7ECF3',
+      muted: '#96A3B4',
+      line: '#212B38',
+      accent: '#8DB8F2',
+      onAccent: '#0A1626',
+      ai: '#7FD0DB',
+      alert: '#F08A7E',
+      alertFill: '#3A1D1B',
+      onAlertFill: '#FFC9C2',
+      onScene: '#F5F8FC',
+      onSceneMuted: '#C2CEDD',
+      onSceneAccent: '#FFFFFF',
+      scrim: '#0A1018',
+    },
+    sounds: sounds.altitude,
   },
 ]
 

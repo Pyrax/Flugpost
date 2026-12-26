@@ -83,6 +83,10 @@ export function webdavFolder(
       const now = (await storage.list()).find((file) => file.name === name)
       if (!now || (old?.version && old.version === now.version)) throw new Error('Not written')
     },
+    async remove({ name }) {
+      // Some accounts may write files and not delete them.
+      await ask(name, { method: 'DELETE' }, [403, 404, 405])
+    },
     async claim(name, text, old) {
       const version = old?.version?.replaceAll('&quot;', '"')
       // A weak tag (W/) and a date never count as the same.

@@ -3,6 +3,7 @@ import type { CloudKind, Tokens } from './clouds/types.ts'
 import { type Context, type System, UserError } from './context.ts'
 import { isUntrusted, noTrust } from './http.ts'
 import { newId } from './id.ts'
+import type { Ages } from './leftovers.ts'
 import type { Told } from './parts.ts'
 import { readValue, saveValue, writeValue } from './settings.ts'
 import { inTurn } from './turns.ts'
@@ -58,11 +59,13 @@ export interface Progress extends Problem {
   prints?: Record<string, string[]>
   /** The versions of the files that are in this database already. */
   seen?: Record<string, string>
+  /** Since when each of them has not changed, see leftovers.ts. */
+  ages?: Ages
   /** How often telling everything has failed, when it did last, and why. That is shown until it works. */
   failed?: { at: number; count: number; problem: Problem }
 }
 
-type Status = Omit<Progress, 'told' | 'prints' | 'seen'> & { told?: Pick<Told, 'at'> }
+type Status = Omit<Progress, 'told' | 'prints' | 'seen' | 'ages'> & { told?: Pick<Told, 'at'> }
 
 /**
  * Telling everything can be megabytes, and a phone pays for them. So each time it fails, the pause is twice as long.
@@ -88,7 +91,7 @@ export const readProgress = (context: Context) =>
  */
 export async function readStatus({ db, userId }: Context) {
   const [row] = await db.all<{ value: string }>(
-    `SELECT json_remove(value, '$.told.names', '$.told.own', '$.prints', '$.seen') AS value FROM settings
+    `SELECT json_remove(value, '$.told.names', '$.told.own', '$.prints', '$.seen', '$.ages') AS value FROM settings
       WHERE user_id = ? AND key = ?`,
     [userId, stateKey],
   )
