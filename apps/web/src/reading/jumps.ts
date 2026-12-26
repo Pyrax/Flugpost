@@ -1,10 +1,14 @@
 import { type RefObject, useEffect, useState } from 'react'
 import { useLayer } from '../app/router.ts'
+import { coveredIn } from '../app/scroll.ts'
 
-/** Where a place begins, in screens below the top of the article. */
+/** How much of the text is in sight below the buttons. */
+const heightOf = (box: Element) => box.clientHeight - coveredIn(box)
+
+/** Where a place begins, in screens below the first line in sight. */
 function placeIn(box: Element, place: Element): number {
-  const { top, height } = box.getBoundingClientRect()
-  return (place.getBoundingClientRect().top - top) / height
+  const top = box.getBoundingClientRect().top + coveredIn(box)
+  return (place.getBoundingClientRect().top - top) / heightOf(box)
 }
 
 /** Whether a place is in sight, or at most so many screens away. */
@@ -16,7 +20,7 @@ function isNear(box: Element, place: Element, screens = 0): boolean {
 /** Shows for a moment where a place is, and scrolls to it unless there is no need. */
 function land(box: Element, place: HTMLElement): void {
   const at = placeIn(box, place)
-  if (at < 0 || at > 0.7) box.scrollTop += (at - 0.25) * box.clientHeight
+  if (at < 0 || at > 0.7) box.scrollTop += (at - 0.25) * heightOf(box)
   // Whoever uses a keyboard or a screen reader goes on from there. A link can have the focus anyway.
   if (!place.matches('a')) place.tabIndex = -1
   place.focus({ preventScroll: true })

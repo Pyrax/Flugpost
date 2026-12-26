@@ -4,6 +4,7 @@ import { choices, useSettings } from '@flugpost/app/settings'
 import { store } from '@flugpost/app/store'
 import { toast } from '@flugpost/app/toast'
 import { type Mode, paletteBase, palettes, type ThemeId, themeOf, themes } from '@flugpost/themes'
+import type { SoundName } from '@flugpost/themes/sounds'
 import { thumbs } from '@flugpost/themes/thumbs'
 import { Check, Volume2 } from 'lucide-react'
 import { useEffect } from 'react'
@@ -11,7 +12,7 @@ import { useNarrow } from '../../app/platform.ts'
 import { preview } from '../../app/sound.ts'
 import { colorsOf, look, mode } from '../../app/theme.ts'
 import { bare, getPictures, openPictures } from '../../themes/pictures.ts'
-import { Choice, cx, IconButton, Segments, Switch, soft } from '../../ui/index.tsx'
+import { Button, Choice, cx, IconButton, Segments, Switch, soft } from '../../ui/index.tsx'
 import { cameFrom, OfferButton, useLook } from './looking.tsx'
 import { Section } from './parts.tsx'
 import './appearance.css'
@@ -201,6 +202,17 @@ function OtherThemes() {
   )
 }
 
+/** All of them can be heard. The two that arrive by themselves come first. */
+const soundNames = (): Record<SoundName, string> => ({
+  news: t('Notification'),
+  alert: t('Alert'),
+  error: t('Error'),
+  save: t('Saved'),
+  done: t('Done'),
+  open: t('Open article'),
+  move: t('Change page'),
+})
+
 export function Appearance() {
   const { settings, set } = useSettings()
   if (!settings) return null
@@ -241,24 +253,40 @@ export function Appearance() {
           onChange={(sounds) => void set({ sounds })}
         />
         {settings.sounds && (
-          <div className="setting">
-            <label htmlFor="volume">{t('Volume')}</label>
-            <input
-              id="volume"
-              type="range"
-              min={0.05}
-              max={1}
-              step={0.05}
-              defaultValue={settings.volume}
-              className="w-52 max-w-full accent-accent"
-              // With `onChange` every step on the way would be saved and heard, all sounds at once.
-              ref={(slider) => {
-                if (!slider) return
-                slider.onchange = () =>
-                  void set({ volume: Number(slider.value) }).then(() => preview(look.get().theme))
-              }}
-            />
-          </div>
+          <>
+            <div className="setting">
+              <label htmlFor="volume">{t('Volume')}</label>
+              <input
+                id="volume"
+                type="range"
+                min={0.05}
+                max={1}
+                step={0.05}
+                defaultValue={settings.volume}
+                className="w-52 max-w-full accent-accent"
+                // With `onChange` every step on the way would be saved and heard, all sounds at once.
+                ref={(slider) => {
+                  if (!slider) return
+                  slider.onchange = () =>
+                    void set({ volume: Number(slider.value) }).then(() => preview(look.get().theme))
+                }}
+              />
+            </div>
+            <div className="setting">
+              <span className="font-semibold text-[0.9375rem]">{t('Test')}</span>
+              <fieldset aria-label={t('Test')} className="flex flex-wrap gap-2">
+                {Object.entries(soundNames()).map(([name, label]) => (
+                  <Button
+                    key={name}
+                    small
+                    onClick={() => preview(look.get().theme, name as SoundName)}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </fieldset>
+            </div>
+          </>
         )}
       </Section>
     </>

@@ -16,7 +16,7 @@ export type Hero = ComponentType<{ article: ArticleRow }>
 
 /** The plain photo above an article. Themes replace it with their own. */
 export const PlainHero: Hero = ({ article }) => (
-  <Photo src={article.imageUrl} eager className="hero" />
+  <Photo src={article.imageUrl} eager className="hero hero-wide" />
 )
 
 /** The article someone wants to pass on, see SendTo.tsx. */

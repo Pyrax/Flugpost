@@ -45,6 +45,9 @@ export const rowOf = (id = '', box = boxOf('list')) =>
   box?.querySelector<HTMLElement>(`:is(.row, .story)[data-id="${CSS.escape(id)}"]`)
 
 const topOf = (element: Element) => element.getBoundingClientRect().top
+/** How much of its upper end lies behind the buttons of an article, see reader-bar.css. */
+export const coveredIn = (box: Element) =>
+  Number.parseFloat(getComputedStyle(box).scrollPaddingTop) || 0
 
 /** What a text or a page consists of. One that holds others comes before them. */
 const piecesOf = (box: HTMLElement) => [
