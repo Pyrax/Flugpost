@@ -458,8 +458,9 @@ test('takes the feeds away from above the list as soon as something else is want
   await page.getByRole('menuitem', { name: 'Delete the folder' }).click()
   await expect(page).toHaveURL(/#\/unread$/)
   await expect(tree).toBeHidden()
+  // The page before it is the same list, so the way back leads on to the search, and never to the folder.
   await page.goBack()
-  await expect(page).toHaveURL(/#\/unread$/)
+  await expect(page).toHaveURL(/#\/search$/)
 })
 
 test('stays in the settings when the AI goes away beside the assistant', async ({ page }) => {
