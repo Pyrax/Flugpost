@@ -133,7 +133,9 @@ export function CleanUp({ feeds, onClose }: { feeds: Feed[]; onClose: () => void
   }
   const leave = (how: typeof remove) => {
     onClose()
-    void how(...picked)
+    void how(...picked).then((isGone) => {
+      if (isGone) for (const { id } of picked) leavePage(id)
+    })
   }
 
   const group = (title: string, hint: string, list: Feed[]) => {

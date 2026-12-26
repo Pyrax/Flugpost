@@ -3,7 +3,7 @@ import { lastArticle, sortByFolder } from '@flugpost/app/feeds'
 import { closedFolders, foldOrOpen } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import type { Feed, Folder } from '@flugpost/core'
-import { Archive, CircleAlert } from 'lucide-react'
+import { Archive, CircleAlert, Eye } from 'lucide-react'
 import { type ReactNode, Suspense, useState } from 'react'
 import { useAlertCount } from '../app/alerts.ts'
 import { feedWindow, hidesRead } from '../app/beside.ts'
@@ -26,7 +26,8 @@ export function Tree({ route }: { route: Route }) {
     route.view === view && route.id === id ? 'page' : undefined
   const hasFilter = data.feeds.length > many
   const words = hasFilter ? filter.trim().toLowerCase() : ''
-  const { folders, rest } = sortByFolder(data, words)
+  const { matching, folders, rest } = sortByFolder(data, words)
+  const aside = matching(data.aside)
   const shown = (feeds: Feed[]) =>
     isShort && !words ? feeds.filter(({ id, unread }) => unread > 0 || current('feed', id)) : feeds
   const broken = data.feeds.filter(({ error }) => error).length
@@ -101,14 +102,20 @@ export function Tree({ route }: { route: Route }) {
       })}
       {folders.length > 0 && rest.length > 0 && <div className="h-2" />}
       <div data-folder="">{shown(rest).map((feed) => link(feed))}</div>
-      {words && folders.length + rest.length === 0 && (
+      {words && folders.length + rest.length + aside.length === 0 && (
         <p className="px-2.5 text-sm">{t('No feed of this name.')}</p>
       )}
-      {!words && Boolean(data.aside?.length) && (
+      {isShort && !words && (
+        <button type="button" className="tree-row" onClick={() => hidesRead.set(false)}>
+          <Eye aria-hidden className="size-4 flex-none" />
+          {t('Show all feeds')}
+        </button>
+      )}
+      {aside.length > 0 && (
         <button type="button" className="tree-row" onClick={() => feedWindow.set('aside')}>
           <Archive aria-hidden className="size-4 flex-none" />
           {t('Set aside')}
-          <Count value={data.aside?.length} />
+          <Count value={aside.length} />
         </button>
       )}
     </nav>

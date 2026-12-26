@@ -7,7 +7,7 @@ import { treeOver } from '../app/beside.ts'
 import { Reader, TreePane } from '../app/late.tsx'
 import { FeedsPage } from '../app/parts.tsx'
 import { isTouch } from '../app/platform.ts'
-import { cameBack, leavePage, type Route, readRoute } from '../app/router.ts'
+import { cameBack, forgetPage, leavePage, type Route, readRoute } from '../app/router.ts'
 import { usePageTitle } from '../app/title.ts'
 import { Loading } from '../ui/index.tsx'
 import { ArticleList } from './List.tsx'
@@ -36,18 +36,22 @@ export function Reading({ route, hero }: { route: Route; hero: Hero }) {
   }
   usePageTitle(route.article ? undefined : titles[route.view])
   useEffect(() => {
-    // Once there was room beside the list, they do not come back above it by themselves.
-    if (tree.hasRoom) treeOver.set(false)
-  }, [tree.hasRoom])
+    // Once they had a place of their own, they do not come back above the list by themselves.
+    if (tree.hasRoom || tree.isSingle) treeOver.set(false)
+  }, [tree.hasRoom, tree.isSingle])
   // The back button can lead to a feed or folder that was removed in the meantime. Another device can also remove the
   // folder that is open here, whose list would stay without a tab.
   const isUnknown = (route.view === 'feed' && !feed) || (route.view === 'folder' && !folder)
   const isOver = cameBack() || (route.view === 'folder' && !isStale)
   const isGone = data !== undefined && isUnknown && !route.article && isOver
+  useEffect(() => {
+    // The name at the top would lead back here again and again.
+    if (data && !isStale && isUnknown && route.id) forgetPage(route.id)
+  }, [data, isStale, isUnknown, route.id])
   const last = useRef(folder)
   if (folder) last.current = folder
   useLayoutEffect(() => {
-    // Whoever has just deleted it here is on the way to Home already.
+    // Whoever has just deleted it here is on the way to the lists already.
     if (!isGone || !route.id || readRoute().id !== route.id) return
     const before = last.current?.id === route.id ? last.current?.name : undefined
     // Behind an old address, the page says that it is gone.

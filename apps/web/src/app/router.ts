@@ -1,6 +1,6 @@
 import { parseRoute, pathOf, type Route } from '@flugpost/app/route'
 import { visitGap } from '@flugpost/core'
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { feedWindow, showFeeds } from './beside.ts'
 import { isSingle, smooth } from './platform.ts'
 import { boxOf, bringBack, type FirstRow, type Part, partAt, rowOf, whereNow } from './scroll.ts'
@@ -33,6 +33,8 @@ const listeners = new Set<() => void>()
 const oldEntry = readEntry()
 let entry: Entry = oldEntry ?? { step: 0 }
 history.replaceState(entry, '')
+/** Whether the person came here with the back or forward button, and not to something new. */
+let isReturn = false
 let current: Route = { view: 'unread' }
 let address = ''
 current = readAddress()
@@ -43,8 +45,6 @@ let seen: { route: Route; place: number; isGone?: boolean } = {
   route: current,
   place: placeOf(entry),
 }
-/** Whether the person came here with the back or forward button, and not to something new. */
-let isReturn = false
 
 const isFrontPage = ({ view, article }: Route) => view === 'home' && !article
 /** Someone fell asleep over an article, for example. In the morning, the page behind it is the one of yesterday. */
@@ -74,7 +74,9 @@ function placeFor(route: Route): Route {
 
 function readAddress(): Route {
   const route = parseRoute(location.hash)
-  const place = placeFor(route)
+  // The way back leads to the lists, and opens nothing above them.
+  const isBack = isReturn && isAllFeeds(route) && !isSingle()
+  const place = isBack ? listsHome() : placeFor(route)
   if (place !== route) history.replaceState(history.state, '', pathOf(place))
   address = location.hash
   return place
@@ -189,11 +191,19 @@ export const cameBack = () => isReturn
 /** Where the lists are: on a phone in Home. */
 const listsHome = (): Route => ({ view: isSingle() ? 'home' : 'unread' })
 
-/** After a feed or folder is gone, its page is not the right place any more. A feed that moved is another one, `next`. */
-export const leavePage = (id: string, next = listsHome()) => {
+/** Nothing leads back to the page of a feed or folder that is gone. */
+export const forgetPage = (id: string) => {
   for (const [part, { route }] of lastIn) if (route.id === id) lastIn.delete(part)
   if (seen.route.id === id) seen = { ...seen, isGone: true }
-  if (current.id === id) navigate(next, { replace: true })
+}
+
+/** After a feed or folder is gone, its page is not the right place any more. A feed that moved is another one, `next`. */
+export const leavePage = (id: string, next = listsHome()) => {
+  forgetPage(id)
+  if (current.id !== id) return
+  // The feeds may lie above their list, and their entry is not the one to replace.
+  uncover()
+  navigate(next, { replace: true })
 }
 
 interface Way {
@@ -346,6 +356,9 @@ export function stepBack(): boolean {
 export function useLayer(isOpen: boolean, close: () => void, staysWithLinks = false): void {
   const latest = useRef(close)
   latest.current = close
+  // What leads to a page closes the layers, and may open one of them again before React has seen that it was closed.
+  const [closed, setClosed] = useState(0)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the layer is a new one after it was closed
   useEffect(() => {
     if (!isOpen) return
     // What was closed before may have left its entry, and then that one serves again.
@@ -355,7 +368,10 @@ export function useLayer(isOpen: boolean, close: () => void, staysWithLinks = fa
     }
     const layer = {
       step: entry.step,
-      close: () => latest.current(),
+      close: () => {
+        latest.current()
+        setClosed((times) => times + 1)
+      },
       staysWithLinks,
     }
     layers.push(layer)
@@ -364,7 +380,7 @@ export function useLayer(isOpen: boolean, close: () => void, staysWithLinks = fa
       if (at >= 0) layers.splice(at, 1)
     }
     // Once a phone stands upright again, the assistant lies above a page that was opened beside it.
-  }, [isOpen, staysWithLinks])
+  }, [isOpen, staysWithLinks, closed])
 }
 
 type Places = Map<Part, number>

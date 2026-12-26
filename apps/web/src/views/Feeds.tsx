@@ -96,7 +96,7 @@ export function Feeds({ tab = 'yours' }: { tab?: string }) {
 /** Discover or the statistics beside the feeds, which a narrow window has as tabs of the page above. */
 export function FeedsPage({ id }: { id?: string }) {
   const page = useRef<HTMLDivElement>(null)
-  useSameLine(() => page.current)
+  useSameLine(() => page.current, undefined, id)
   return (
     <div ref={page} key={id} className="pane-scroll">
       <div className="feeds-body">{id === 'statistics' ? <Statistics /> : <Discover />}</div>

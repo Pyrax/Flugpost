@@ -158,12 +158,15 @@ export function App() {
           onDone={() => {
             localStorage.setItem(startedKey, 'yes')
             setWelcoming(false)
+            // This page has a field for it already.
+            feedWindow.set(undefined)
             // The button had the focus and is gone.
             void drawn().then(() => document.querySelector<HTMLElement>('#main')?.focus())
           }}
           onSync={() => {
             navigate({ view: 'settings', id: 'sync' })
             setSyncing(true)
+            feedWindow.set(undefined)
           }}
         />
         <AtWindow />
@@ -238,7 +241,7 @@ function Main({ theme }: { theme: ThemeModule }) {
   const isSingle = useSingle()
   useEffect(() => {
     // The window became wider, and has the feeds beside the lists now.
-    if (isAllFeeds(route) && !isSingle) navigate({ view: 'unread' }, { replace: true })
+    if (isAllFeeds(route) && !isSingle) navigate({ view: 'feeds' }, { replace: true })
   }, [route, isSingle])
   useEffect(() => {
     // The first tap is most likely on an article.

@@ -11,22 +11,24 @@ export function useTree() {
   const hasRoom = useColumns() && !isAsked
   const isBeside = treeOpen.use()
   const isOver = treeOver.use()
+  // A phone has a page for the feeds.
+  const isSingle = useSingle()
   return {
     hasRoom,
-    isOpen: hasRoom ? isBeside : isOver,
+    isSingle,
+    isOpen: hasRoom ? isBeside : isOver && !isSingle,
     show: (isShown: boolean) => (hasRoom ? treeOpen : treeOver).set(isShown),
   }
 }
 
 export function TreeToggle() {
-  const { isOpen, show } = useTree()
-  // A phone has a page for the feeds.
-  if (useSingle()) return null
+  const { isSingle, isOpen, show } = useTree()
+  if (isSingle) return null
   return (
     <IconButton
       label={t(isOpen ? 'Hide feeds' : 'Show feeds')}
       aria-expanded={isOpen}
-      className="tree-toggle -ms-3"
+      className="-ms-3"
       onClick={() => show(!isOpen)}
     >
       <PanelLeft className="size-[1.15rem]" />

@@ -21,11 +21,20 @@ export function TreePane({ route, isOver }: { route: Route; isOver: boolean }) {
       // A menu or a window above it closes first.
       if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return
       event.preventDefault()
+      // The assistant beside it stays open.
+      event.stopPropagation()
       close()
     }
+    // What lies below cannot be seen, so nothing there may have the focus.
+    const onFocus = ({ target }: FocusEvent) => {
+      const isBelow = target instanceof Element && target.closest('.reading')
+      if (isBelow && !pane.current?.contains(target)) close()
+    }
     addEventListener('keydown', onKey, { capture: true })
+    addEventListener('focusin', onFocus)
     return () => {
       removeEventListener('keydown', onKey, { capture: true })
+      removeEventListener('focusin', onFocus)
       if (pane.current?.contains(document.activeElement) && before instanceof HTMLElement)
         before.focus({ preventScroll: true })
     }
@@ -41,7 +50,10 @@ export function TreePane({ route, isOver }: { route: Route; isOver: boolean }) {
   )
   return (
     <>
-      {isOver && <div className="tree-shade" onPointerDown={close} />}
+      {/* Closing it earlier would let the tap go through to what lies below. */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes it too */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: only for a mouse or a finger */}
+      {isOver && <div className="tree-shade" onClick={close} />}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: Enter clicks a link by itself, and Escape closes this */}
       <aside
         ref={pane}

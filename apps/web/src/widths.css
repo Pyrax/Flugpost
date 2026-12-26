@@ -75,7 +75,7 @@
 }
 
 /*
- * What someone asks about stays visible beside the assistant. The feeds step aside, see Reading.tsx, and then the list
+ * What someone asks about stays visible beside the assistant. The feeds step aside, see TreeToggle.tsx, and then the list
  * and the text take turns.
  */
 @media (min-width: 820.02px) {
@@ -236,7 +236,7 @@
 /* The end of a page, a list or an article can be reached above the bar of the voice. */
 .app:has(> .speech)
   > .main
-  :is(.home > :last-child, .list > .pane-scroll, .page-inner, .settings-body) {
+  :is(.home > :last-child, .list > .pane-scroll, .page-inner, .feeds-body, .settings-body) {
   padding-bottom: calc(var(--speech) + 2rem);
 }
 /* Also in the copy that fades away when an article closes, see glide.ts. That one has no bar. */

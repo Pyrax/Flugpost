@@ -21,7 +21,7 @@ import { Menu } from '../ui/menu.tsx'
 import { useAlertCount } from './alerts.ts'
 import { askAssistant, isAsking } from './asking.ts'
 import { platform, useSingle } from './platform.ts'
-import { isIncoming, navigate, pathOf, type Route, readRoute, switchTo, uncover } from './router.ts'
+import { isIncoming, leadTo, pathOf, type Route, readRoute, switchTo, uncover } from './router.ts'
 
 /**
  * The pages. A phone has the lists of what came in above Home, and a page for all feeds. In a wide window both are one:
@@ -128,12 +128,12 @@ export function Top({ route }: { route: Route }) {
             items={[
               ...pages.map((plugin) => ({
                 label: plugin.hooks.page?.title ?? plugin.name,
-                run: () => navigate({ view: 'plugin', id: plugin.id }),
+                run: () => leadTo({ view: 'plugin', id: plugin.id }),
               })),
               'line' as const,
               {
                 label: t('Manage plugins'),
-                run: () => navigate({ view: 'settings', id: 'plugins' }),
+                run: () => leadTo({ view: 'settings', id: 'plugins' }),
               },
             ]}
           />

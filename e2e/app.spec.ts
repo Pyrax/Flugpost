@@ -414,9 +414,52 @@ test('shows the feeds above the list where there is no room beside it', async ({
   // With enough room it stands beside the list, and with less again it does not cover the list by itself.
   await page.setViewportSize({ width: 1400, height: 800 })
   await expect(tree).toBeVisible()
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await expect(tree).toBeHidden()
+  await show.click()
   await page.setViewportSize({ width: 700, height: 800 })
   await expect(tree).toBeHidden()
   await expect(show).toBeHidden()
+})
+
+test('takes the feeds away from above the list as soon as something else is wanted', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await page.goto('/#/home')
+  await expect(page.locator('.home .story').first()).toBeVisible()
+  const tree = page.locator('.tree')
+  const show = page.getByRole('button', { name: 'Show feeds' })
+  // Asking for them again while they are there still leaves them the first thing that the way back closes.
+  for (const key of ['g', 'f', 'g', 'f']) await page.keyboard.press(key)
+  await expect(tree).toBeVisible()
+  await page.goBack()
+  await expect(tree).toBeHidden()
+  await expect(page).toHaveURL(/#\/unread$/)
+  // No key goes on below them, where nobody sees the focus.
+  await show.click()
+  await tree.getByRole('link', { name: 'Statistics' }).focus()
+  await page.keyboard.press('Tab')
+  await expect(tree).toBeHidden()
+  await expect(show).toBeFocused()
+  await show.click()
+  await page.getByRole('link', { name: 'Search' }).click()
+  await expect(page.locator('#search')).toBeFocused()
+  await expect(tree).toBeHidden()
+
+  // A folder that is deleted there takes its page with it.
+  await page.goto('/#/unread')
+  await show.click()
+  await tree.getByRole('link', { name: 'Tech' }).click()
+  await expect(page).toHaveURL(/#\/folder\//)
+  await show.click()
+  await tree.getByRole('link', { name: 'Tech' }).hover()
+  await tree.getByRole('button', { name: 'Options for Tech' }).click()
+  await page.getByRole('menuitem', { name: 'Delete the folder' }).click()
+  await expect(page).toHaveURL(/#\/unread$/)
+  await expect(tree).toBeHidden()
+  await page.goBack()
+  await expect(page).toHaveURL(/#\/unread$/)
 })
 
 test('stays in the settings when the AI goes away beside the assistant', async ({ page }) => {
@@ -624,6 +667,25 @@ test('going back in time in Archive moves nothing on the page', async ({ page })
 
 test.describe('with a finger', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 915 } })
+
+  test('a tap beside the feeds on a tablet only closes them', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await page.goto('/#/feeds/statistics')
+    const leave = page.getByRole('button', { name: 'Unsubscribe' }).first()
+    await expect(leave).toBeVisible()
+    await page.getByRole('button', { name: 'Show feeds' }).tap()
+    await expect(page.locator('.tree').getByRole('link', { name: 'Unread' })).toBeFocused()
+    const { x, y, width, height } = (await leave.boundingBox()) ?? {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+    }
+    await page.touchscreen.tap(x + width / 2, y + height / 2)
+    await expect(page.locator('.tree')).toBeHidden()
+    await expect(page.getByText(/^Unsubscribed/)).toBeHidden()
+    await expect(leave).toBeVisible()
+  })
 
   test('the article is there again when the assistant closes', async ({ page }) => {
     await page.goto('/#/home')
