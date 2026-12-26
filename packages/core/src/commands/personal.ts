@@ -23,7 +23,6 @@ import { checkSnapshot, schemaSite, takeSnapshot } from '../snapshot.ts'
 import { inTurn } from '../turns.ts'
 import { sinceOf, type Visit, visitGap, visitKey } from '../visit.ts'
 import { forgetTrouble } from './ai.ts'
-import { type ArticleRow, articleCommands } from './articles.ts'
 import { assertTheme } from './extras.ts'
 
 const day = 86_400_000
@@ -75,35 +74,6 @@ const visit = command({
     const next: Visit = { since: current && sinceOf(current, time), last: time }
     await saveValue(context, visitKey, next)
     return { since: next.since }
-  },
-})
-
-const sections = command({
-  summary:
-    'The first unread articles of each folder that has a section of its own on the front page',
-  effect: 'read',
-  input: z.object({ limit: z.number().int().min(1).max(50).default(8) }),
-  async run(
-    context,
-    { limit },
-  ): Promise<{ id: string; feeds: string[]; articles: ArticleRow[] }[]> {
-    const folders = await context.db.all<{ id: string; feeds: string }>(
-      `SELECT id, (SELECT json_group_array(feed_id) FROM subscriptions s
-          WHERE s.user_id = folders.user_id AND s.folder_id = folders.id AND s.deleted = 0) AS feeds
-        FROM folders WHERE user_id = ? AND deleted = 0 AND json_extract(options, '$.home') = 1
-        ORDER BY position, name COLLATE NOCASE`,
-      [context.userId],
-    )
-    return Promise.all(
-      folders.map(async ({ id, feeds }) => {
-        const { articles } = await articleCommands['articles.list'].run(context, {
-          view: 'unread',
-          folderId: id,
-          limit,
-        })
-        return { id, feeds: JSON.parse(feeds) as string[], articles }
-      }),
-    )
   },
 })
 
@@ -363,7 +333,6 @@ const importData = command({
 export const personalCommands = {
   'home.get': home,
   'home.visit': visit,
-  'articles.sections': sections,
   'settings.get': getSettings,
   'settings.update': updateSettings,
   'rules.list': listRules,

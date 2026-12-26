@@ -258,13 +258,7 @@
   .hold .latest {
     margin-inline: max(-1.25rem, var(--gutter) * -1);
   }
-  /* The briefing below has no heading, and would seem to belong to the last folder. */
-  .hold > .sections {
-    padding-bottom: 1.75rem;
-    border-bottom: 1px solid var(--line);
-  }
-  .latest-title,
-  .section-title {
+  .latest-title {
     font-size: 2rem;
   }
 
@@ -371,6 +365,9 @@
     .hold {
       grid-template-columns: minmax(0, 1fr);
       gap: 2rem;
+    }
+    .hold-side {
+      position: static;
     }
   }
   @media (max-width: 820px) {

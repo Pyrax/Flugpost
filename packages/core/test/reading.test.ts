@@ -412,48 +412,47 @@ test('a damaged rule of one person does not stop a feed', async () => {
   expect(await client.call('rules.list', {})).toEqual([])
 })
 
-test('a folder has a section on the front page once someone wants it, with what is unread', async () => {
+test('a folder that someone keeps off the front page is only missing there', async () => {
   const { client } = await setup(pages())
   const { id: quiet } = await client.call('folders.add', { name: 'Quiet' })
   const { id: loud } = await client.call('folders.add', { name: 'Loud' })
   await client.call('feeds.add', { url: alpha, folderId: quiet })
   await client.call('feeds.add', { url: beta, folderId: loud })
-  const sections = async () =>
-    (await client.call('articles.sections', {})).map(({ id, articles }) => [
-      id,
-      articles.map(({ title }) => title.split(' ')[0]),
-    ])
-  expect(await sections()).toEqual([])
-  await client.call('folders.update', { id: quiet, options: { home: true } })
-  // The other outlet has a newer article about the volcano, but it is not in this folder.
-  expect(await sections()).toEqual([[quiet, ['Volcano', 'Old']]])
-  const [section] = await client.call('articles.sections', { limit: 1 })
-  const [feed] = (await client.call('feeds.list', {})).feeds.filter(
-    (feed) => feed.folderId === quiet,
-  )
-  expect(section?.feeds).toEqual([feed?.id])
-  await client.call('articles.mark', { ids: [section?.articles[0]?.id ?? ''], read: true })
-  await client.call('folders.update', { id: quiet, name: 'Rare' })
-  expect(await sections()).toEqual([[quiet, ['Old']]])
+  const first = ({ title }: { title: string }) => title.split(' ')[0]
+  const onHome = async () => {
+    const input = { onHome: true } as const
+    const { articles } = await client.call('articles.list', input)
+    return [articles.map(first), (await client.call('articles.top', input)).map(first)]
+  }
+  expect(await onHome()).toEqual([['Iceland:', 'Old'], ['Iceland:']])
 
-  await client.call('folders.update', { id: loud, options: { home: true } })
-  await client.call('folders.sort', { ids: [loud, quiet] })
-  expect(await sections()).toEqual([
-    [loud, ['Iceland:']],
-    [quiet, ['Old']],
-  ])
+  await client.call('folders.update', { id: loud, options: { onHome: false } })
+  // The other outlet has a newer article about the volcano, so this one stood behind it.
+  expect(await onHome()).toEqual([['Volcano', 'Old'], ['Volcano']])
+  const { articles } = await client.call('articles.list', { onHome: true })
+  expect(articles[0]?.others).toHaveLength(1)
+  expect((await client.call('articles.list', {})).articles.map(first)).toEqual(['Iceland:', 'Old'])
+  expect((await client.call('articles.top', {})).map(first)).toEqual(['Iceland:'])
+  const inFolder = { folderId: loud, view: 'unread' } as const
+  expect((await client.call('articles.list', inFolder)).articles).toHaveLength(1)
+  expect((await client.call('home.get', {})).unread).toBe(3)
+
   const data = await client.call('data.export', {})
-  await client.call('folders.update', { id: quiet, options: { home: false } })
-  await client.call('folders.remove', { id: loud })
-  expect(await sections()).toEqual([])
-
   const other = await setup(pages())
   await other.client.call('data.import', { data })
   const { folders } = await other.client.call('feeds.list', {})
-  expect(folders.map(({ name, options }) => [name, options.home])).toEqual([
-    ['Loud', true],
-    ['Rare', true],
+  expect(folders.map(({ name, options }) => [name, options.onHome])).toEqual([
+    ['Quiet', undefined],
+    ['Loud', false],
   ])
+
+  // A feed without a folder is always there, also when its folder is gone.
+  await client.call('folders.update', { id: quiet, options: { onHome: false } })
+  expect(await onHome()).toEqual([[], []])
+  await client.call('folders.remove', { id: loud })
+  expect(await onHome()).toEqual([['Iceland:'], ['Iceland:']])
+  await client.call('folders.update', { id: quiet, options: { onHome: true } })
+  expect(await onHome()).toEqual([['Iceland:', 'Old'], ['Iceland:']])
 })
 
 test('keeps folders and feeds through OPML', async () => {

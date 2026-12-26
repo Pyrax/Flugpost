@@ -57,8 +57,6 @@ const readsFrom: Partial<Record<CommandName | 'head', Topic[]>> = {
   // Lists and Home stay as they are while someone reads. What is new only announces itself.
   'articles.list': ['lists'],
   'articles.top': ['lists'],
-  // Home itself looks for folders that have other feeds, see fillSections.
-  'articles.sections': ['lists'],
   head: ['lists', 'articles'],
   'home.get': ['articles', 'feeds', 'rules'],
   'feeds.list': ['feeds', 'articles', 'notices'],
@@ -141,7 +139,6 @@ export async function changeSettings(
 const gcTime = 30 * 60_000
 const longer = new Set<CommandName>([
   'articles.top',
-  'articles.sections',
   'home.get',
   'notices.list',
   'summaries.teaser',
@@ -304,10 +301,9 @@ export function messageOf(error: unknown): string {
 
 /** The rows of every list and of Home. */
 const loadedRows = (): ArticleRow[] => [
-  ...(queries.getQueryData<ArticleRow[]>(['articles.top', {}]) ?? []),
   ...queries
-    .getQueriesData<Output<'articles.sections'>>({ queryKey: ['articles.sections'] })
-    .flatMap(([, sections]) => sections?.flatMap(({ articles }) => articles) ?? []),
+    .getQueriesData<ArticleRow[]>({ queryKey: ['articles.top'] })
+    .flatMap(([, top]) => top ?? []),
   ...queries
     .getQueriesData<InfiniteData<ListPage>>({ queryKey: ['articles.list'] })
     .flatMap(([, data]) => data?.pages.flatMap(({ articles }) => articles) ?? []),
@@ -338,7 +334,6 @@ function changeRows(
     pages: data.pages.map(inside),
   }))
   update<ArticleRow[]>(['articles.top'], (top) => top.filter(({ id }) => !gone.has(id)).map(change))
-  update<Output<'articles.sections'>>(['articles.sections'], (sections) => sections.map(inside))
   update<Output<'articles.get'>>(['articles.get'], change)
 }
 
@@ -403,9 +398,6 @@ export function knownArticle(id: string): ArticleRow | undefined {
   return [
     ...copies<ArticleRow>(['articles.get', { id }], (article) => [article]),
     ...copies<ArticleRow[]>(['articles.top'], (top) => top),
-    ...copies<Output<'articles.sections'>>(['articles.sections'], (sections) =>
-      sections.flatMap(({ articles }) => articles),
-    ),
     ...copies<InfiniteData<ListPage>>(['articles.list'], ({ pages }) =>
       pages.flatMap(({ articles }) => articles),
     ),
@@ -516,7 +508,7 @@ function isTouched({ queryKey: [name, input], state }: Query, topics: Set<Topic>
 
 /** Whether these are the articles of Home or of a list. */
 export const holdsRows = ({ queryKey: [name] }: Query): boolean =>
-  name === 'articles.list' || name === 'articles.top' || name === 'articles.sections'
+  name === 'articles.list' || name === 'articles.top'
 
 /** Loads again what an event from the engine touches. `check` looks for what another device may have changed. */
 export function follow(client: Client, check: (client: Client) => Promise<void>): () => void {

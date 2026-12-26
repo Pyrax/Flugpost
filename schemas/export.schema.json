@@ -102,8 +102,8 @@
                   }
                 }
               },
-              "home": {
-                "description": "True gives this folder a section of its own on the front page",
+              "onHome": {
+                "description": "False keeps the articles of this folder off the front page. All lists still have them",
                 "type": "boolean"
               }
             }

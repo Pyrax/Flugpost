@@ -430,6 +430,46 @@ test('shows the feeds above the list where there is no room beside it', async ({
   await expect(show).toBeHidden()
 })
 
+test('a folder can be kept off Home, and stays in the lists', async ({ page }) => {
+  await page.goto('/')
+  const home = page.locator('.home')
+  const [ours, other] = [/Night trains return/, /Linux update costs/].map((name) =>
+    home.getByRole('link', { name }).first(),
+  )
+  const folders = page.getByRole('button', { name: 'Folders on Home' })
+  const choice = (name: string) => page.getByRole('menuitemcheckbox', { name })
+  await expect(ours).toBeVisible()
+  await folders.click()
+  await expect(choice('World')).toBeChecked()
+  const { y } = (await folders.boundingBox()) ?? {}
+  await choice('World').click()
+  await expect(home.getByRole('link', { name: /Night trains return/ })).toHaveCount(0)
+  await expect(other).toBeVisible()
+  // The stories above need another height now, and the list stays where it was.
+  expect((await folders.boundingBox())?.y).toBeCloseTo(y ?? 0, 0)
+  await page.keyboard.press('Escape')
+
+  await page.goto('/#/unread')
+  await expect(page.getByRole('link', { name: /Night trains return/ })).toBeVisible()
+  await page.locator('.tree').getByRole('link', { name: 'World' }).click()
+  await page.getByRole('button', { name: 'Options for World' }).first().click()
+  await expect(choice('Show on Home')).not.toBeChecked()
+  await choice('Show on Home').click()
+  await expect(page.getByText('World is on Home again')).toBeVisible()
+  await page.getByRole('link', { name: 'Home', exact: true }).click()
+  await expect(ours).toBeVisible()
+
+  // Without any of them, there is still a way to bring them back, and on a phone one to the lists.
+  await folders.click()
+  for (const name of ['World', 'Economy', 'Tech', 'Security', 'Science']) await choice(name).click()
+  await expect(page.getByRole('heading', { name: 'No folder is shown on Home' })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.locator('.filters').getByRole('link', { name: /^Unread/ })).toBeVisible()
+  await folders.click()
+  await choice('Tech').click()
+  await expect(other).toBeVisible()
+})
+
 test('takes the feeds away from above the list as soon as something else is wanted', async ({
   page,
 }) => {
@@ -687,7 +727,7 @@ test('light rests longer after each round over all lines of Circuit, until the p
   await isResting(false)
 })
 
-const layouts = [
+for (const theme of [
   'Altitude',
   'Globe',
   'Night market',
@@ -696,9 +736,7 @@ const layouts = [
   'Archive',
   'Circuit',
   'Data center',
-]
-
-for (const theme of layouts)
+])
   test(`${theme} fits a phone and opens in light and dark, and its articles scroll`, async ({
     page,
   }) => {
@@ -748,30 +786,6 @@ for (const theme of layouts)
     await page.mouse.wheel(0, 600)
     await expect(title).not.toBeInViewport()
   })
-
-test('a folder on Home stays free of the summary that moves along beside the list', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 720 })
-  await page.goto('/#/home')
-  await page.getByRole('button', { name: 'Folders on Home' }).click()
-  await page.getByRole('menuitemcheckbox', { name: 'World' }).click()
-  await page.keyboard.press('Escape')
-  const folder = page.getByRole('region', { name: 'World' })
-  // In Altitude, the summary has a column of its own from the top on.
-  for (const theme of layouts.filter((it) => it !== 'Altitude')) {
-    await page.goto('/#/settings/appearance')
-    await page.getByText(theme, { exact: true }).click()
-    const id = theme.toLowerCase().replace(' ', '-')
-    await expect(page.locator('html')).toHaveAttribute('data-theme', id)
-    await page.getByRole('link', { name: 'Home' }).click()
-    await expect(page.locator('.briefing')).toBeVisible()
-    // The end of the window is far below the folder then, and the summary goes along with that end.
-    await folder.evaluate((it) => it.scrollIntoView({ behavior: 'instant' }))
-    const { y = 0, height = 0 } = (await folder.boundingBox()) ?? {}
-    expect((await page.locator('.briefing').boundingBox())?.y).toBeGreaterThan(y + height)
-  }
-})
 
 /** The computer of a test may draw so slowly that the hall would keep still, so its time goes on only here. */
 async function openHall(page: Page) {

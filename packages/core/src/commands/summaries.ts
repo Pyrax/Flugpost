@@ -3,6 +3,7 @@ import { modelFor } from '../ai/connections.ts'
 import { hasBudget } from '../ai/usage.ts'
 import { command, UserError } from '../context.ts'
 import { first } from '../db.ts'
+import { isOnHome } from '../home.ts'
 import { newId } from '../id.ts'
 import {
   readSettings,
@@ -119,8 +120,8 @@ const visit = command({
     const fresh = await first<{ count: number }>(
       db,
       `SELECT count(*) AS count FROM articles a JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
-        WHERE a.published_at > ?`,
-      [userId, since],
+        WHERE a.published_at > ? AND ${isOnHome('s.feed_id', '?')}`,
+      [userId, since, userId],
     )
     if ((fresh?.count ?? 0) < 5) return null
     const key = `${userId} ${id}`

@@ -11,6 +11,7 @@ import {
   useMarks,
   useRun,
 } from './data.ts'
+import { isOnHome } from './folders.ts'
 import { plural, t } from './language.ts'
 import { waitsForWifi } from './pictures.ts'
 import type { Route } from './route.ts'
@@ -260,6 +261,8 @@ export function useNewer(
 /** Why a list is empty, when the reason is not that everything was read. */
 export function useEmptyReason({ view, id }: Route): {
   isWaiting: boolean
+  /** On Home, when every feed is in a folder that someone has taken off it. */
+  isAllOff: boolean
   isEmptyFolder: boolean
   /** The feed was removed or set aside. Its bookmarks still lead to it. */
   isLeft: boolean
@@ -269,14 +272,21 @@ export function useEmptyReason({ view, id }: Route): {
   broken: { id: string; title: string; error: string }[]
 } {
   const { data } = useData('feeds.list')
+  const off = new Set(
+    data?.folders.flatMap((folder) => (view === 'home' && !isOnHome(folder) ? folder.id : [])),
+  )
   const feeds = (data?.feeds ?? []).filter(
-    (feed) => (view !== 'feed' || feed.id === id) && (view !== 'folder' || feed.folderId === id),
+    ({ id: feed, folderId }) =>
+      (view !== 'feed' || feed === id) &&
+      (view !== 'folder' || folderId === id) &&
+      !(folderId && off.has(folderId)),
   )
   const isKnown = data?.folders.some((folder) => folder.id === id)
   const broken = feeds.flatMap(({ id, title, error }) => (error ? [{ id, title, error }] : []))
   return {
     // Nothing can be said about a feed that was never visited.
     isWaiting: feeds.some(({ fetchedAt, error }) => fetchedAt === null && !error),
+    isAllOff: off.size > 0 && Boolean(data?.feeds.length) && feeds.length === 0,
     isEmptyFolder: view === 'folder' && Boolean(isKnown) && feeds.length === 0,
     isLeft: view === 'feed' && Boolean(data) && feeds.length === 0,
     isGone: view === 'folder' && Boolean(data) && !isKnown,

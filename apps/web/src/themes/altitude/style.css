@@ -226,9 +226,6 @@
     width: min(6.2rem, 28vw);
     aspect-ratio: 4 / 3;
   }
-  .section-stories {
-    --column: 40%;
-  }
   .latest {
     margin-inline: max(-1.25rem, var(--gutter) * -1);
   }
@@ -292,9 +289,6 @@
     .story-main .story-text {
       display: block;
       max-width: 38rem;
-    }
-    .section-stories {
-      --column: 22%;
     }
   }
   /* Beside the assistant, the sky gives way, and in a narrow window it stands above the news like on a phone.

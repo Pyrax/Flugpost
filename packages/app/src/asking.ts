@@ -185,7 +185,7 @@ const fieldNames: Record<string, string> = {
   url: 'Address',
   order: 'Order',
   folderId: 'Folder',
-  home: 'Show on Home',
+  onHome: 'Show on Home',
   feedId: 'Feed',
   view: 'List',
   query: 'Search',
@@ -326,12 +326,14 @@ const emptyNames: Record<string, string> = {
   language: 'Never',
 }
 /** These options of a feed or a folder have no setting for everything. */
-const isOwn = (field: string) => ['keep', 'fullText', 'home', 'outside', 'pictures'].includes(field)
+const isOwn = (field: string) => ['keep', 'fullText', 'outside', 'pictures'].includes(field)
 
 function inWords(value: unknown, path: string[], names: Asked['names']): string {
   const field = path.at(-1) ?? ''
   const chosen = valueNames[field]?.().find(([known]) => known === value)
   if (chosen) return chosen[1]
+  // Every folder is on Home until someone does not want that.
+  if (field === 'onHome' && value === null) return t('on')
   if (value === null && path.includes('options')) return t(isOwn(field) ? 'off' : 'as everywhere')
   if (isEmpty(value)) return t(emptyNames[field] ?? 'none')
   if (value === true) return t('on')

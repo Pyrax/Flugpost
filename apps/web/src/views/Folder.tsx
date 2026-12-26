@@ -1,6 +1,6 @@
 import { answerOf, fromAnswer, useAiChoices } from '@flugpost/app/ai'
 import { useData, useRun } from '@flugpost/app/data'
-import { editedFolder, wantedFolder } from '@flugpost/app/folders'
+import { editedFolder, isOnHome } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { problemWith } from '@flugpost/app/languages'
 import { useMarkAll } from '@flugpost/app/lists'
@@ -17,7 +17,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useState } from 'react'
-import { leadTo, leavePage } from '../app/router.ts'
+import { leavePage } from '../app/router.ts'
 import { Choices } from '../ui/Choices.tsx'
 import {
   Button,
@@ -121,30 +121,16 @@ function useMoves({ id, name }: Folder): MenuEntry[] {
 
 /** What can be done with a folder. Its place can be changed where someone sees the others. */
 export function FolderMenu({ folder, canMove }: { folder: Folder; canMove?: boolean }) {
-  const { id, name, options, unread } = folder
+  const { id, name, unread } = folder
   const moves = useMoves(folder)
   const run = useRun()
-  const { data } = useData('feeds.list')
   const markAll = useMarkAll()
-  const show = async () => {
-    const home = !options.home
-    // The next change of a folder takes the message away, such as when it leaves Home again.
-    const of = 'folders.update'
-    if ((await run('folders.update', { id, options: { home } })) === false || !home) return
-    if (!data?.feeds.some(({ folderId }) => folderId === id))
-      return toast(t('{name} appears on Home as soon as it has feeds', { name }), {
-        of,
-        action: { label: t('Choose feeds'), run: () => editedFolder.set({ id }) },
-      })
-    toast(t('{name} is on Home', { name }), {
-      of,
-      action: {
-        label: t('Show'),
-        run: () => {
-          wantedFolder.set(id)
-          leadTo({ view: 'home' })
-        },
-      },
+  const show = async (onHome: boolean) => {
+    if ((await run('folders.update', { id, options: { onHome } })) === false) return
+    toast(t(onHome ? '{name} is on Home again' : '{name} is no longer on Home', { name }), {
+      // The next change of a folder takes the message away, such as when it comes back.
+      of: 'folders.update',
+      undo: () => void run('folders.update', { id, options: { onHome: !onHome } }),
     })
   }
   const remove = async () => {
@@ -169,10 +155,9 @@ export function FolderMenu({ folder, canMove }: { folder: Folder; canMove?: bool
         },
         {
           label: t('Show on Home'),
-          hint: t('A section with what is unread in it'),
           icon: <House />,
-          checked: options.home ?? false,
-          run: () => void show(),
+          checked: isOnHome(folder),
+          run: () => void show(!isOnHome(folder)),
         },
         ...(canMove ? moves : []),
         'line',
@@ -289,9 +274,9 @@ function EditFolder({ folder, onClose }: { folder: Folder; onClose: () => void }
       <div>
         <Switch
           label={t('Show on Home')}
-          hint={t('A section with what is unread in it')}
-          checked={folder.options.home ?? false}
-          onChange={(home) => set({ home })}
+          hint={t('Without this, its articles are only in the lists')}
+          checked={isOnHome(folder)}
+          onChange={(onHome) => set({ onHome })}
         />
         <Switch
           label={t('Include in notifications')}

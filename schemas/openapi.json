@@ -112,6 +112,10 @@
                     "type": "integer",
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991
+                  },
+                  "onHome": {
+                    "description": "True leaves out the folders that the person keeps off the front page",
+                    "type": "boolean"
                   }
                 }
               }
@@ -180,6 +184,10 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 50
+                  },
+                  "onHome": {
+                    "description": "True leaves out the folders that the person keeps off the front page",
+                    "type": "boolean"
                   }
                 }
               }
@@ -1886,8 +1894,8 @@
                           }
                         }
                       },
-                      "home": {
-                        "description": "True gives this folder a section of its own on the front page",
+                      "onHome": {
+                        "description": "False keeps the articles of this folder off the front page. All lists still have them",
                         "type": "boolean"
                       }
                     }
@@ -2410,74 +2418,6 @@
               "schema": {
                 "type": "object",
                 "properties": {}
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The answer, or null when there is nothing to say",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "400": {
-            "description": "It did not work, often because something about the input is wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The key is missing or no longer works",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "It did not work",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/call/articles.sections": {
-      "post": {
-        "operationId": "articles_sections",
-        "tags": [
-          "articles"
-        ],
-        "summary": "The first unread articles of each folder that has a section of its own on the front page",
-        "description": "Changes nothing that the person chose or wrote.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "limit": {
-                    "default": 8,
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 50
-                  }
-                }
               }
             }
           }

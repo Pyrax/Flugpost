@@ -133,7 +133,7 @@
     }
   }
   .row .photo,
-  :is(.story-small, .story-brief) .photo,
+  .story-small .photo,
   .button-solid {
     --c: 9px;
   }
@@ -145,7 +145,7 @@
   .toast::before,
   .toast::after,
   .row .photo,
-  :is(.story-small, .story-brief) .photo,
+  .story-small .photo,
   .button-solid {
     clip-path: polygon(
       0 0,
@@ -377,13 +377,6 @@
     font-size: clamp(1.3rem, 1rem + 0.7vw, 1.7rem);
     line-height: 1.12;
   }
-  .sections {
-    gap: clamp(14px, 1.7vw, 26px);
-    margin-top: clamp(14px, 1.7vw, 26px);
-  }
-  .section {
-    padding: 1.3rem 1.55rem 0.9rem;
-  }
   .market-rest {
     display: grid;
     grid-template-columns: minmax(280px, 1fr) minmax(0, 1.93fr);
@@ -401,8 +394,8 @@
   .market-rest:has(.hold-side[hidden]) {
     grid-template-columns: minmax(0, 1fr);
   }
-  .hold-stays {
-    gap: clamp(14px, 1.7vw, 26px);
+  .hold-side {
+    gap: inherit;
   }
   .teaser {
     border-color: transparent;
@@ -430,6 +423,9 @@
     .market-rest {
       grid-template-columns: minmax(0, 1fr);
       min-height: 0;
+    }
+    .hold-side {
+      position: static;
     }
     .story-lead {
       min-height: min(68cqw, 30rem);

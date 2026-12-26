@@ -1,14 +1,15 @@
 import { compareQuestion, openChat } from '@flugpost/app/chat'
 import { guessLanguage, langOf, wordsBelow } from '@flugpost/app/content'
 import { useData } from '@flugpost/app/data'
-import type { HomeModel, PlacedSection } from '@flugpost/app/home'
-import { dayName, language, plural, since, t } from '@flugpost/app/language'
+import { isOnHome } from '@flugpost/app/folders'
+import type { HomeModel } from '@flugpost/app/home'
+import { dayName, language, since, t } from '@flugpost/app/language'
 import { plainRow } from '@flugpost/app/settings'
 import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import { teaserName } from '@flugpost/app/summaries'
 import type { ArticleRow } from '@flugpost/core'
 import { ArrowUp, ScrollText, Volume2 } from 'lucide-react'
-import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AiText } from '../app/late.tsx'
 import { smooth } from '../app/platform.ts'
 import { cameBack, navigate, pathOf } from '../app/router.ts'
@@ -201,6 +202,7 @@ const homeRow = { ...plainRow, image: true }
 /** Everything else, newest first. More arrives while someone scrolls. */
 export function Latest({ home, articles }: { home: HomeModel; articles: ArticleRow[] }) {
   const { data: settings } = useData('settings.get')
+  const { data: feeds } = useData('feeds.list')
   const end = useRef<HTMLDivElement>(null)
   const { hasMore, loadMore } = home
   const more = useRef(loadMore)
@@ -217,7 +219,8 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
     observer.observe(end.current)
     return () => observer.disconnect()
   }, [hasMore, articles.length])
-  if (articles.length === 0) return null
+  // Whoever has taken folders off Home finds them here again, also when all that is left stands further up.
+  if (articles.length === 0 && (!feeds || feeds.folders.every(isOnHome))) return null
   let day = dayName(Date.now())
   // The new ones stand first.
   const count = articles.findIndex((it) => !home.isNew(it))
@@ -227,7 +230,11 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
         <h2 className="head">{t('Latest')}</h2>
         <FoldersHere />
       </div>
-      <SwipeHint />
+      {articles.length > 0 ? (
+        <SwipeHint />
+      ) : (
+        <p className="latest-end">{t('The folders shown here have nothing else.')}</p>
+      )}
       {articles.map((article, index) => {
         const name = dayName(article.publishedAt)
         const heading = name !== day
@@ -262,80 +269,13 @@ const NewUntilHere = ({ count, from = 0 }: { count: number; from?: number }) => 
   </p>
 )
 
-/** The folders that someone gave a place on the front page, each with its first unread stories. */
-export function Sections({
-  home,
-  sections,
-  panel,
-}: {
-  home: HomeModel
-  sections: PlacedSection[]
-  /** The class of the panel that a theme puts around each of them. */
-  panel?: string
-}) {
-  if (sections.length === 0) return null
-  return (
-    <div className="sections">
-      {sections.map(({ id, name, unread, articles, isAbove }) => {
-        const path = pathOf({ view: 'folder', id })
-        return (
-          <section key={id} data-folder={id} className={cx('section', panel)} aria-label={name}>
-            <div className="section-head">
-              <h2 className="head section-title">
-                <a href={path}>{name}</a>
-              </h2>
-              {articles.length > 0 || (unread > 0 && !isAbove) ? (
-                <a href={path} className="section-more">
-                  {/* What came in the meantime does not push the page away under someone who reads it. */}
-                  {articles.length > 0 ? t('Show all') : plural(unread, '{n} unread', '{n} unread')}
-                </a>
-              ) : (
-                <span className="section-more">{t(isAbove ? 'See above' : 'All read')}</span>
-              )}
-            </div>
-            {articles.length > 0 && (
-              <div className="section-stories">
-                {articles.map((article) => (
-                  <Story key={article.id} article={article} home={home} look="brief" />
-                ))}
-              </div>
-            )}
-          </section>
-        )
-      })}
-    </div>
-  )
-}
-
-/** The briefing and the newest summary. They stay in sight beside the list, and never leave the room beside it. */
-export const Side = ({
-  home: { briefing, teaser },
-  children,
-}: {
-  home: HomeModel
-  children: ReactNode
-}) => (
-  <div className="hold-side" hidden={briefing === null && !teaser}>
-    <div className="hold-stays">{children}</div>
-  </div>
-)
-
-/** What comes after the first screen: the folders, and below them the briefing and the list. */
-export const Hold = ({
-  home,
-  sections,
-  articles,
-}: {
-  home: HomeModel
-  sections: PlacedSection[]
-  articles: ArticleRow[]
-}) => (
+/** What comes after the first screen: the briefing at the side, and the list. */
+export const Hold = ({ home, articles }: { home: HomeModel; articles: ArticleRow[] }) => (
   <div className="hold">
-    <Sections home={home} sections={sections} />
-    <Side home={home}>
+    <div className="hold-side" hidden={home.briefing === null && !home.teaser}>
       <Briefing home={home} />
       <SummaryTeaser home={home} />
-    </Side>
+    </div>
     <Latest home={home} articles={articles} />
   </div>
 )

@@ -6,7 +6,7 @@ import { useLayoutEffect } from 'react'
 import { mode } from '../../app/theme.ts'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { PlainHero } from '../../reading/open.tsx'
-import { Briefing, Latest, Sections, Story, SummaryTeaser } from '../parts.tsx'
+import { Briefing, Latest, Story, SummaryTeaser } from '../parts.tsx'
 import { usePicture } from '../pictures.ts'
 import type { ThemeModule } from '../types.ts'
 
@@ -28,11 +28,10 @@ const Scene = () => {
 }
 
 function Home({ home }: { home: HomeModel }) {
-  const { take, rest, sections } = places(home)
+  const { take, rest } = places(home)
   const alerts = take(home.alerts, 2)
   const best = [home.lead, ...home.features, ...home.latest]
   const main = take(best, 2)
-  const folders = sections()
   const more = take(best, 6 - alerts.length)
   return (
     <div className="home">
@@ -52,7 +51,6 @@ function Home({ home }: { home: HomeModel }) {
             <Story key={article.id} article={article} home={home} look="small" />
           ))}
         </div>
-        <Sections home={home} sections={folders} />
         <Latest home={home} articles={rest()} />
       </div>
     </div>

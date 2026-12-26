@@ -482,10 +482,8 @@
       gap: 1.5rem;
     }
     .hold-side {
+      position: static;
       order: -1;
-    }
-    .hold > .sections {
-      margin-block: 0.75rem;
     }
     .hold .latest {
       margin-inline: calc(var(--gutter) * -1);

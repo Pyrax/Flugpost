@@ -12,8 +12,8 @@ export const editedFolder = store<{ id?: string; feed?: string; made?: Folder } 
   undefined,
 )
 
-/** The folder that someone wants to see on the front page, until Home has scrolled to it. */
-export const wantedFolder = store<string | undefined>(undefined)
+/** Whether the articles of a folder appear on the front page too. They do until someone does not want that. */
+export const isOnHome = ({ options }: Folder) => options.onHome !== false
 
 /** The folders that show only their name, on the page of all feeds and in the list beside the articles. */
 export const closedFolders = store<string[]>([], 'closed-folders')

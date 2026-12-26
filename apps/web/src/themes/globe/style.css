@@ -274,13 +274,15 @@
       grid-template-columns: minmax(0, 1fr);
       gap: 2rem;
     }
+    .hold-side {
+      position: static;
+    }
     /* Its rows bring a margin of their own. */
     .hold .latest {
       margin-inline: max(-1.25rem, var(--gutter) * -1);
     }
   }
-  .latest-title,
-  .section-title {
+  .latest-title {
     font-size: 1.75rem;
   }
 

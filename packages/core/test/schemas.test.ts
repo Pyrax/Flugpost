@@ -86,7 +86,7 @@ async function busy() {
   const [folder] = (await client.call('feeds.list', {})).folders
   await client.call('folders.update', {
     id: folder?.id ?? '',
-    options: { home: true, ai: { titles: 'always', language: null } },
+    options: { onHome: false, ai: { titles: 'always', language: null } },
   })
   await client.call('feeds.update', {
     id: followed?.id ?? '',

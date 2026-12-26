@@ -732,6 +732,33 @@ test('briefs on what is new, and at the limit Home gets no list of titles instea
   expect(await client.call('summaries.visit', {})).toMatchObject({ model: 'small' })
 })
 
+test('the briefing leaves out a folder that is not on Home, and the other summaries do not', async () => {
+  const other = 'https://beta.example/feed'
+  const { client, pages, pass } = await withAi(() => '- Trains return [1].')
+  const { id } = await client.call('folders.add', { name: 'Sport' })
+  pages[other] = rss('Beta', [{ title: 'Match' }])
+  await client.call('feeds.add', { url: other, folderId: id })
+  await client.call('folders.update', { id, options: { onHome: false } })
+  const comeBack = async (hour: number, ours: number) => {
+    await client.call('home.visit', {})
+    pass(60)
+    const items = (name: string, count: number) =>
+      Array.from({ length: count }, (_, n) => ({ title: `${name} ${n} at ${hour}`, age: -hour }))
+    pages[feed] = rss('Alpha', items('Train', ours))
+    pages[other] = rss('Beta', items('Match', 5))
+    await client.call('feeds.refresh', {})
+    return client.call('summaries.visit', {})
+  }
+  // Too little is new there for a briefing.
+  expect(await comeBack(1, 2)).toBeNull()
+  const briefing = await comeBack(2, 5)
+  expect(briefing?.articles).toBe(5)
+  expect(briefing?.sources.filter(({ title }) => title.startsWith('Match'))).toEqual([])
+  const { id: written } = await client.call('summaries.create', { period: 'day' })
+  const { sources } = await client.call('summaries.get', { id: written })
+  expect(sources.some(({ title }) => title.startsWith('Match'))).toBe(true)
+})
+
 test('writes a daily summary with and without an AI', async () => {
   const free = await setup({ [feed]: rss('Alpha', [{ title: 'Parliament passes budget' }]) })
   await free.client.call('feeds.add', { url: feed })
