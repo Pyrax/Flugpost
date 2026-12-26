@@ -1788,3 +1788,69 @@ test('an update keeps settings and feeds, also when a device with the new versio
     },
   ])
 })
+
+test('two devices that change the same thing at the same moment come to the same result', async () => {
+  const { laptop, phone, rounds, passAll } = await pair()
+  const { id } = await laptop.client.call('rules.save', {
+    kind: 'mute',
+    name: 'Trains',
+    spec: { terms: ['train'] },
+  })
+  await rounds()
+  const one = await laptop.idOf('One')
+  const two = await laptop.idOf('Two')
+  passAll(5)
+  await laptop.client.call('settings.update', { theme: 'station', digests: { daily: false } })
+  await phone.client.call('settings.update', { theme: 'archive', digests: { daily: true } })
+  await laptop.client.call('articles.mark', { ids: [one], read: true, bookmarked: true })
+  await phone.client.call('articles.mark', { ids: [one], read: false, bookmarked: false })
+  await laptop.client.call('articles.mark', { ids: [two], read: false })
+  await phone.client.call('articles.mark', { ids: [two], read: true })
+  await laptop.client.call('rules.save', { id, kind: 'mute', name: 'A', spec: { terms: ['a'] } })
+  await phone.client.call('rules.save', { id, kind: 'mute', name: 'B', spec: { terms: ['b'] } })
+  await rounds()
+  const all = async (device: Device) => {
+    const { theme, digests } = await device.client.call('settings.get', {})
+    const rules = await device.client.call('rules.list', {})
+    return {
+      ...{ theme, daily: digests.daily },
+      rules: rules.map(({ name, spec }) => [name, spec.terms]),
+      one: await stateOf(device, one),
+      two: await stateOf(device, two),
+    }
+  }
+  const result = await all(laptop)
+  expect(await all(phone)).toEqual(result)
+  expect(result).toMatchObject({
+    theme: 'station',
+    one: { read: true, bookmarked: true },
+    two: { read: true },
+  })
+  // Then nobody corrects the other any more.
+  laptop.requests.length = 0
+  phone.requests.length = 0
+  await rounds()
+  expect(
+    [...laptop.requests, ...phone.requests].filter(({ body }) => body && body.length > 200),
+  ).toEqual([])
+})
+
+test('a clock that is ahead does not keep two other devices apart', async () => {
+  const { device, laptop, phone, rounds, passAll } = await pair()
+  const tablet = await device()
+  tablet.pass(hour)
+  await tablet.connect()
+  await tablet.client.call('settings.update', { theme: 'airship' })
+  await tablet.sync()
+  await rounds()
+  passAll(5)
+  await laptop.client.call('settings.update', { theme: 'station' })
+  passAll(5)
+  await phone.client.call('settings.update', { theme: 'archive' })
+  for (let round = 0; round < 3; round++)
+    for (const one of [laptop, phone, tablet]) await one.sync()
+  const themes = [laptop, phone, tablet].map(
+    async ({ client }) => (await client.call('settings.get', {})).theme,
+  )
+  expect(new Set(await Promise.all(themes)).size).toBe(1)
+})

@@ -12,28 +12,12 @@ import type { FileLog } from '../src/careful.ts'
 import { connectors } from '../src/connectors/index.ts'
 import { forUser, type Host } from '../src/context.ts'
 import type { Http } from '../src/http.ts'
-import { hasTimes, rss, setup, start } from './setup.ts'
+import { hasTimes, rss, setup, sharedFiles, start } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
 const pages = () => ({
   [feed]: rss('Alpha', [{ title: 'One', text: '<p>First <b>text</b></p>' }, { title: 'Two' }]),
 })
-
-/** Folders that several devices share. */
-function sharedFiles() {
-  const disk = new Map<string, string>()
-  const files: Host['files'] = {
-    read: async (folder, path) => disk.get(`${folder}/${path}`),
-    write: async (folder, path, content) => {
-      disk.set(`${folder}/${path}`, content)
-    },
-    list: async (folder) =>
-      [...disk.keys()]
-        .filter((path) => path.startsWith(`${folder}/`))
-        .map((path) => path.slice(folder.length + 1)),
-  }
-  return { disk, files }
-}
 
 test('two devices end up the same, whatever the order', async () => {
   const { files } = sharedFiles()

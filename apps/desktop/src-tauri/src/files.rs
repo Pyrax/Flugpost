@@ -93,6 +93,16 @@ fn write(file: &Path, content: &str) -> io::Result<()> {
     fs::rename(part, file)
 }
 
+/// Only what Flugpost has put there itself, see leftovers.ts.
+#[tauri::command(async)]
+pub fn file_remove(options: State<'_, Options>, folder: &str, path: &str) -> Result<(), String> {
+    let file = place(&options, folder, path)?;
+    block_in_place(|| match fs::remove_file(file) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(text(error)),
+        _ => Ok(()),
+    })
+}
+
 #[tauri::command(async)]
 pub fn file_list(options: State<'_, Options>, folder: &str) -> Result<Vec<String>, String> {
     let root = place(&options, folder, "")?;

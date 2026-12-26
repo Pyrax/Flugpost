@@ -39,7 +39,9 @@ A storage or a folder needs no such names. Each device compares its own files th
 
 Deleted the files by accident? Every device writes its files again the next time.
 
-The files of a device that you no longer use stay there, with bookmarks and notes that you have deleted since. They bring nothing back, but a new device reads all of them once. To tidy up, delete all files of Flugpost in the storage, and every device writes its own again. The hidden folder of Google Drive is emptied in its settings, under “Manage apps”.
+The files of a device that you no longer use are gone after about two months. The others know everything in them by then, and delete them when they have not changed for 60 days. So a phone that you sold leaves nothing behind, and neither does a browser that forgets everything. When the device comes back after all, it writes its files again. For that, one of the others needs this version of Flugpost.
+
+To tidy up sooner, delete all files of Flugpost in the storage, and every device writes its own again. The hidden folder of Google Drive is emptied in its settings, under “Manage apps”.
 
 ## Several devices with an AI
 
