@@ -19,9 +19,10 @@ function pace() {
     /** Answers whether the share has changed. */
     note(milliseconds: number): boolean {
       times.push(milliseconds)
-      if (times.length < 24) return false
+      const isHopeless = times.length > 7 && Math.min(...times) > 100
+      if (times.length < 24 && !isHopeless) return false
       // Nearly all pictures have to come in time, because one late picture in ten already looks like a stutter.
-      const usual = times.sort((a, b) => a - b)[20] ?? 0
+      const usual = times.sort((a, b) => a - b)[Math.floor(times.length * 0.85)] ?? 0
       times = []
       if (usual < 21) {
         bad = 0
@@ -60,17 +61,23 @@ interface Work {
   draw(): void
   /** Takes this share of the full sharpness. */
   resize(share: number): void
+  /** It moves with the page, so it goes on while someone scrolls, if the device is fast enough. */
+  scrolls?: boolean
 }
+
+/** While an article opens or closes in the Android app, all of the time belongs to that, see glide.ts. */
+const isGliding = () => 'glide' in document.documentElement.dataset
 
 const isCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** Draws as long as something moves and somebody sees it, and then rests. */
-export function loop(canvas: HTMLCanvasElement, { step, settle, draw, resize }: Work) {
+export function loop(canvas: HTMLCanvasElement, { step, settle, draw, resize, scrolls }: Work) {
   const speed = pace()
   let listeners: AbortController | undefined
   let isSeen = true
   let scrolling: ReturnType<typeof setTimeout> | undefined
   let frame = 0
+  let isFirst = false
   let again = 0
   let last = 0
   let until = 0
@@ -89,10 +96,18 @@ export function loop(canvas: HTMLCanvasElement, { step, settle, draw, resize }: 
   const tick = (now: number) => {
     const passed = now - last
     frame = requestAnimationFrame(tick)
+    if (isGliding()) return
+    if (isFirst) {
+      isFirst = false
+      last = now
+      speed.forget()
+      if (!isStill()) resize(speed.share())
+      return
+    }
     // It turns so slowly that more than some 70 pictures in a second would be wasted.
     if (passed < 10) return
     last = now
-    if (passed < 200 && speed.note(passed)) resize(speed.share())
+    if (speed.note(passed)) resize(speed.share())
     const life = Math.min(1, Math.max(0, (until - now) / 4000))
     const goesOn = !isStill() && step(Math.min(0.05, passed / 1000), life)
     if (goesOn) return draw()
@@ -105,9 +120,7 @@ export function loop(canvas: HTMLCanvasElement, { step, settle, draw, resize }: 
   /** Goes on where it was. */
   const start = () => {
     if (frame || !listeners || !isSeen || scrolling || document.hidden) return
-    last = performance.now()
-    speed.forget()
-    if (!isStill()) resize(speed.share())
+    isFirst = true
     frame = requestAnimationFrame(tick)
   }
   /** Someone is here, so it moves for a while. */
@@ -117,11 +130,16 @@ export function loop(canvas: HTMLCanvasElement, { step, settle, draw, resize }: 
   }
   // While the page scrolls, all of the time belongs to that.
   const onScroll = () => {
+    if (scrolls && (isStill() || speed.share() === 1)) {
+      if (!isStill()) wake()
+      return
+    }
     stop()
     clearTimeout(scrolling)
     scrolling = setTimeout(() => {
       scrolling = undefined
-      start()
+      if (scrolls) wake()
+      else start()
     }, 160)
   }
   const sight = new IntersectionObserver((entries) => {
@@ -133,7 +151,12 @@ export function loop(canvas: HTMLCanvasElement, { step, settle, draw, resize }: 
   return {
     wake,
     start,
-    resize: () => resize(frame ? speed.share() : 1),
+    /** Whether it only shows a picture that stays. */
+    isStill,
+    resize(): void {
+      resize(frame ? speed.share() : 1)
+      if (!frame) drawLast()
+    },
     begin(): void {
       listeners = new AbortController()
       const { signal } = listeners

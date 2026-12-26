@@ -113,6 +113,10 @@ export const useNarrow = narrow.use
 export const isSingle = single.is
 export const useSingle = single.use
 
+const upright = screen('(max-width: 820px) and (orientation: portrait)')
+/** For a scene that has another picture for a phone, as long as nobody turns the phone on its side. */
+export const useUpright = upright.use
+
 const columns = screen('(min-width: 1180.02px)')
 /** Whether the feeds have room beside a list and a text. */
 export const hasColumns = columns.is

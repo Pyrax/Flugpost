@@ -9,7 +9,7 @@
 | globe/lights                                | NASA, NOAA        | public domain                                                   |
 | globe/chart                                 | NOAA, USGS        | public domain                                                   |
 | globe/relief                                | NOAA, USGS        | public domain                                                   |
-| airship, circuit                            | made for Flugpost | the license of this repository                                  |
+| airship, circuit, data-center               | made for Flugpost | the license of this repository                                  |
 
 Each of these pictures is there as AVIF and, for the Linux app, as WebP. Only airship/grain is WebP for all. The photos were scaled down and compressed. The clouds and the mountains of Altitude are also there on their own (altitude/day-near and altitude/night-near, cut out of the same photos and under the same licenses), so that they can move in front of the sky. Nothing else was changed. The pictures in thumbs are screenshots of the themes.
 

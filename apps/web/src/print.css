@@ -102,6 +102,11 @@
   .globe,
   .globe-hero::after,
   .airship-hero :is(.scene, .ship > img, .ship-glow, .ship-name),
+  .screen::before,
+  .shine,
+  .screen-name,
+  .vent,
+  .story-unit::after,
   .fresh,
   .reader-text > div:has(> iframe),
   .reader-text ~ *,
@@ -159,6 +164,13 @@
   /* The Linux app prints Home as it is in a wide window, where the sky of Altitude is as high as the window. */
   .sky {
     height: auto !important;
+  }
+  .rack {
+    padding: 0 !important;
+    background: none !important;
+  }
+  .screen > .story-lead {
+    padding: 0 !important;
   }
   /* On Home, the words of some stories lie on their photo. */
   .story,

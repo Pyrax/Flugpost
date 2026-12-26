@@ -1,3 +1,4 @@
+import { build, sheetOf, type Tool, unpack } from '../chip.ts'
 import {
   ballCorners,
   chartColors,
@@ -8,7 +9,6 @@ import {
   spaceColors,
 } from './shaders.ts'
 import { distance, matrixOf, type Spot, vectorOf } from './sphere.ts'
-import type { Order, Pixels } from './unpack.ts'
 
 /** How far the picture goes beyond the globe, in its radii. The routes and the air need this room. */
 export const margin = 1.19
@@ -44,46 +44,15 @@ export interface Picture {
   bare: number[]
 }
 
-type Uniforms = Record<string, WebGLUniformLocation | null>
-interface Tool {
-  program: WebGLProgram
-  at: Uniforms
-}
-
-function build(gl: WebGL2RenderingContext, corners: string, colors: string): Tool {
-  const program = gl.createProgram()
-  for (const [kind, text] of [
-    [gl.VERTEX_SHADER, corners],
-    [gl.FRAGMENT_SHADER, colors],
-  ] as const) {
-    const shader = gl.createShader(kind) as WebGLShader
-    gl.shaderSource(shader, text)
-    gl.compileShader(shader)
-    gl.attachShader(program, shader)
-  }
-  // All of them have the corners in the same place, so they can share their setup.
-  gl.bindAttribLocation(program, 0, 'corner')
-  gl.linkProgram(program)
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost())
-    throw new Error(`The globe cannot be drawn: ${gl.getProgramInfoLog(program)}`)
-  const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) ?? 0
-  const names = Array.from({ length: count }, (_, at) => gl.getActiveUniform(program, at)?.name)
-  return {
-    program,
-    at: Object.fromEntries(
-      names.flatMap((name) => (name ? [[name, gl.getUniformLocation(program, name)]] : [])),
-    ),
-  }
-}
-
 const steps = 72
 
 function setUp(gl: WebGL2RenderingContext) {
+  // All of them have the corners in the same place, so they can share their setup.
   const tools = {
-    chart: build(gl, ballCorners, chartColors),
-    space: build(gl, ballCorners, spaceColors),
-    route: build(gl, routeCorners, routeColors),
-    pin: build(gl, pinCorners, pinColors),
+    chart: build(gl, ballCorners, chartColors, 'corner'),
+    space: build(gl, ballCorners, spaceColors, 'corner'),
+    route: build(gl, routeCorners, routeColors, 'corner'),
+    pin: build(gl, pinCorners, pinColors, 'corner'),
   }
   const shapeOf = (corners: number[]) => {
     const shape = gl.createVertexArray()
@@ -107,22 +76,6 @@ function setUp(gl: WebGL2RenderingContext) {
 const widths: Record<keyof Maps, number> = { ground: 3072, relief: 2048, lights: 3072 }
 const widthOf = (map: keyof Maps, side: number) => Math.min(widths[map], side > 1300 ? 3072 : 2048)
 
-async function load(address: string, width: number): Promise<TexImageSource> {
-  const worker = new Worker(new URL('./unpack.ts', import.meta.url), { type: 'module' })
-  const map = await new Promise<Pixels | undefined>((done) => {
-    worker.onmessage = ({ data }: MessageEvent<Pixels | undefined>) => done(data)
-    worker.onerror = () => done(undefined)
-    const order: Order = { address: new URL(address, location.href).href, width }
-    worker.postMessage(order)
-  })
-  worker.terminate()
-  if (map) return new ImageData(map.data, map.width)
-  const image = new Image()
-  image.src = address
-  await image.decode()
-  return image
-}
-
 const pause = () => new Promise((done) => setTimeout(done, 40))
 
 /** Draws the globe on a canvas. There is none where the browser or the graphics chip cannot do that. */
@@ -130,22 +83,13 @@ export function painter(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext('webgl2', { antialias: false, depth: false, alpha: true })
   if (!gl) return undefined
   let tools = setUp(gl)
-  const sharp = gl.getExtension('EXT_texture_filter_anisotropic')
   const sheets = new Map<string, WebGLTexture>()
   let wanted: string[] = []
 
   const put = (map: string, address: string, source: TexImageSource) => {
-    const texture = gl.createTexture()
-    gl.bindTexture(gl.TEXTURE_2D, texture)
     // Only the ground has colors.
     const [inside, format] = map === 'ground' ? [gl.RGBA8, gl.RGBA] : [gl.R8, gl.RED]
-    gl.texImage2D(gl.TEXTURE_2D, 0, inside, format, gl.UNSIGNED_BYTE, source)
-    gl.generateMipmap(gl.TEXTURE_2D)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-    // Towards the edge, one looks at the map from the side.
-    if (sharp) gl.texParameteri(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 4)
-    sheets.set(address, texture)
+    sheets.set(address, sheetOf(gl, source, inside, format))
   }
 
   const use = ({ program, at }: Tool, { middle }: Picture) => {
@@ -227,7 +171,7 @@ export function painter(canvas: HTMLCanvasElement) {
         ([, address]) => !sheets.has(address),
       )
       const sources = await Promise.all(
-        missing.map(([map, address]) => load(address, widthOf(map, canvas.width))),
+        missing.map(([map, address]) => unpack(address, widthOf(map, canvas.width))),
       )
       for (const [index, [map, address]] of missing.entries()) {
         const source = sources[index]

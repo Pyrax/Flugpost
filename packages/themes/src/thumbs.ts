@@ -14,6 +14,10 @@ import circuitDark from '../pictures/thumbs/circuit-dark.webp'
 import circuitDarkPhone from '../pictures/thumbs/circuit-dark-phone.webp'
 import circuitLight from '../pictures/thumbs/circuit-light.webp'
 import circuitLightPhone from '../pictures/thumbs/circuit-light-phone.webp'
+import dataCenterDark from '../pictures/thumbs/data-center-dark.webp'
+import dataCenterDarkPhone from '../pictures/thumbs/data-center-dark-phone.webp'
+import dataCenterLight from '../pictures/thumbs/data-center-light.webp'
+import dataCenterLightPhone from '../pictures/thumbs/data-center-light-phone.webp'
 import globeDark from '../pictures/thumbs/globe-dark.webp'
 import globeDarkPhone from '../pictures/thumbs/globe-dark-phone.webp'
 import globeLight from '../pictures/thumbs/globe-light.webp'
@@ -59,6 +63,10 @@ export const thumbs: Record<ThemeId, Record<Mode, Thumb>> = {
   circuit: {
     light: { wide: circuitLight, phone: circuitLightPhone },
     dark: { wide: circuitDark, phone: circuitDarkPhone },
+  },
+  'data-center': {
+    light: { wide: dataCenterLight, phone: dataCenterLightPhone },
+    dark: { wide: dataCenterDark, phone: dataCenterDarkPhone },
   },
   globe: {
     light: { wide: globeLight, phone: globeLightPhone },

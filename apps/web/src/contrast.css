@@ -6,7 +6,8 @@
   }
   /* Words get a ground of their own on a picture, but the signs beside them do not. */
   .scene > *,
-  .scene::after {
+  .scene::after,
+  .shine {
     display: none;
   }
   /* A sign keeps a color of its own there, such as the yellow of Night Market on white. */
