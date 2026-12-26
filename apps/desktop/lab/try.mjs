@@ -182,11 +182,26 @@ for (const [theme, mode] of [
   ['Night market', 'Dark'],
   ['Station', 'Light'],
   ['Archive', 'Light'],
+  // These are downloaded first, as Altitude above.
+  ['Globe', 'Light'],
+  ['Circuit', 'Dark'],
+  ['Data center', 'Light'],
+  ['Data center', 'Dark'],
 ]) {
   const name = `${theme.split(' ')[0].toLowerCase()}-${mode.toLowerCase()}`
   await step(`${theme}, ${mode}: into an article and back`, async () => {
     await go('#/settings/appearance')
     await placeOf('.theme-card', theme)
+    log(
+      'note',
+      await ask(
+        (theme) =>
+          [...document.querySelectorAll('.theme-card')]
+            .find((card) => card.textContent.trim().startsWith(theme))
+            ?.querySelector('.theme-note')?.textContent,
+        theme,
+      ),
+    )
     await ask(
       (theme, mode) => {
         const all = [...document.querySelectorAll('label, button')]
@@ -531,7 +546,7 @@ await step('shows a short message above the tabs, and takes the change back', as
 })
 await step('marks the theme that was chosen', async () => {
   await go('#/settings/appearance')
-  for (const name of ['Station', 'Night market', 'Archive', 'Airship', 'Altitude']) {
+  for (const name of ['Station', 'Night market', 'Archive', 'Airship', 'Altitude', 'Globe']) {
     await placeOf('.theme-card', name)
     await sleep(1200)
     await tap('.theme-card', name)
