@@ -21,7 +21,7 @@ export const shared = z.object({
     .describe('What AI does here. Leave a value out to use the general setting.'),
 })
 
-const folderOptions = shared.extend({
+export const folderOptions = shared.extend({
   home: z
     .boolean()
     .optional()

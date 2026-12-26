@@ -21,7 +21,7 @@ import { forgetVisits } from './prune.ts'
 import { isAlone } from './readers.ts'
 import { ruleSpec } from './rules.ts'
 import { indexAgainStatement, indexMissingStatement } from './search.ts'
-import { settingRows } from './settings.ts'
+import { rowSchemas, settingRows } from './settings.ts'
 import { addedTime, aiTextsIn, isLeftAlone, isPrivate, type Snapshot } from './snapshot.ts'
 import { passOn, rememberKnown, sameTextAt, settleEdits, versionStatements } from './versions.ts'
 
@@ -51,7 +51,7 @@ export async function mergeSnapshot(
     ...feedStatements(userId, news.feeds, restores),
     ...(isOnly ? moveStatements(news, now) : []),
     ...folderStatements(userId, news.folders, restores),
-    ...settingStatements(userId, news.settings),
+    ...settingStatements(userId, news.settings, restores),
   ])
   // First for the marks, which have to know of the edits, and below once more for those that are new.
   const versions = await versionStatements(db, userId, news.versions ?? [], now, isShared)
@@ -285,7 +285,7 @@ const moveStatements = ({ feeds, savedAt }: Snapshot, now: number): Statement[] 
 const channelsKey = 'notifications.channels'
 const withApp = (channels: unknown[]) => ['app', ...channels.filter((name) => name !== 'app')]
 
-function settingStatements(userId: string, settings: Snapshot['settings']) {
+function settingStatements(userId: string, settings: Snapshot['settings'], restores: boolean) {
   const shared = (value: string) =>
     `iif(settings.key = '${channelsKey}', replace(replace(${value}, '"app",', ''), '"app"', ''), ${value})`
   const sql = `INSERT INTO settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE
@@ -296,7 +296,12 @@ function settingStatements(userId: string, settings: Snapshot['settings']) {
   return settings.flatMap(({ key: name, value: whole, updatedAt }) =>
     // Files of the first versions hold a whole group in one entry.
     settingRows({ [name]: whole })
-      .filter(([key]) => !isPrivate(key))
+      // Another device may have a newer version, which knows more values. In a file, a wrong one would only hide the choice
+      // that is here.
+      .filter(
+        ([key, value]) =>
+          !isPrivate(key) && !(restores && rowSchemas.get(key)?.safeParse(value).success === false),
+      )
       .map(([key, value]) => {
         const own = key === channelsKey && Array.isArray(value) ? withApp(value) : value
         return { sql, params: [userId, key, JSON.stringify(own), updatedAt] }

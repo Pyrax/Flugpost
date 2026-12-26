@@ -26,23 +26,36 @@ export const isLeftAlone = `(prompt = '' AND content IS NULL AND model IN (${["'
  */
 /** A time that every device can show. Pages with a later one than this would not open. */
 const stamp = z.number().int().nonnegative().max(8.64e15)
-const aiText = z.object({
-  title: z.string().nullable(),
-  excerpt: z.string().nullable(),
-  reason: z.string().nullable(),
-  model: z.string(),
-  prompt: z.string(),
-  content: z.string().nullable(),
-  contentModel: z.string().nullable(),
-  contentPrompt: z.string().nullable(),
-  /** It covers what the feed sent, and the website may have more. */
-  contentIsStart: z.boolean().optional(),
-  createdAt: stamp,
-})
-const snapshotSchema = z.object({
+const flag = z.union([z.literal(0), z.literal(1)])
+const articleId = z.string().describe('Id of the article, see the id of a bookmark')
+
+const aiText = z
+  .object({
+    title: z.string().nullable(),
+    excerpt: z.string().nullable().describe('The short summary'),
+    reason: z.string().nullable().describe('Why the AI wrote another title'),
+    model: z.string(),
+    prompt: z.string().describe('What the AI was asked for title and summary'),
+    content: z
+      .string()
+      .nullable()
+      .describe('The whole text as Markdown, once someone asked for it'),
+    contentModel: z.string().nullable(),
+    contentPrompt: z.string().nullable().describe('What the AI was asked for the whole text'),
+    contentIsStart: z
+      .boolean()
+      .optional()
+      .describe('It covers what the feed sent, and the website may have more'),
+    createdAt: stamp.describe('When it was written'),
+  })
+  .describe('What an AI wrote about an article')
+/** Where every push to main puts schemas/, see apps/web/vite.config.ts. Exports and plugins name it, so it stays. */
+export const schemaSite = 'https://pyrax.github.io/Flugpost/schemas/'
+/** The descriptions are also what `schemas/export.schema.json` tells others, see scripts/schemas.ts. */
+export const snapshotSchema = z.object({
   format: z.literal('flugpost'),
-  version: z.literal(1),
-  savedAt: stamp,
+  version: z.literal(1).describe('Version of this format'),
+  savedAt: stamp.describe('When the file was written, in milliseconds since 1970 as all times'),
   /** Only what is new, see parts.ts. */
   isPart: z.boolean().optional(),
   /** The device that says this, or that a server knows of, when its AI works by itself. See thinkers.ts. */
@@ -51,149 +64,199 @@ const snapshotSchema = z.object({
     z.object({
       id: z.string(),
       name: z.string(),
-      position: z.number(),
+      position: z.number().describe('The smallest one comes first'),
       options: z.record(z.string(), z.unknown()),
       nameChangedAt: stamp.optional(),
       positionChangedAt: stamp.optional(),
       optionsChangedAt: stamp.optional(),
-      /** When it was made, changed or deleted last. Another place among the folders does not count. */
-      deletedChangedAt: stamp.optional(),
-      /** The latest of these times, for versions that take a folder as a whole. */
-      updatedAt: stamp,
+      deletedChangedAt: stamp
+        .describe(
+          'When it was made, changed or deleted last. Another place among the folders does not count',
+        )
+        .optional(),
+      updatedAt: stamp.describe(
+        'The latest of these times. It also counts for each of them that is left out',
+      ),
       deleted: z.boolean(),
     }),
   ),
   feeds: z.array(
     z.object({
-      url: z.url({ protocol: /^https?$/ }),
-      /** Where the website has sent it for good, as long as that works. */
-      movedTo: z.string().optional(),
-      siteUrl: z.string().nullish(),
-      feedTitle: z.string(),
-      folderId: z.string().nullable(),
-      title: z.string().nullable(),
+      url: z
+        .url({ protocol: /^https?$/ })
+        .describe(
+          'Address of the feed as browsers write it, such as with a slash after the host. There is only one entry for each.',
+        ),
+      movedTo: z
+        .string()
+        .optional()
+        .describe('Where the website has sent it for good, as long as that works'),
+      siteUrl: z.string().nullish().describe('The website it belongs to'),
+      feedTitle: z.string().describe('What the feed calls itself'),
+      folderId: z.string().nullable().describe('Id of its folder'),
+      title: z.string().nullable().describe('What the person calls it, when that is another name'),
       options: z.record(z.string(), z.unknown()),
       folderChangedAt: stamp.optional(),
       titleChangedAt: stamp.optional(),
-      /** The later one of the next two, for versions that take the options as a whole. */
-      optionsChangedAt: stamp.optional(),
-      /** When someone last chose an option. */
-      chosenAt: stamp.optional(),
-      /** When the feed was last set aside or brought back. That is `aside` among the options. */
-      asideChangedAt: stamp.optional(),
-      addedAt: stamp,
-      /** When it was removed before that, if other devices may have missed it. */
-      removedAt: stamp.optional(),
-      updatedAt: stamp,
-      deleted: z.boolean(),
+      optionsChangedAt: stamp
+        .describe('The later one of the next two. It also counts for each of them that is left out')
+        .optional(),
+      chosenAt: stamp.describe('When someone last chose an option').optional(),
+      asideChangedAt: stamp.describe('When the feed was last set aside or brought back').optional(),
+      addedAt: stamp.describe(
+        'When it was followed. Articles from more than a week before that count as read, except for the newest five.',
+      ),
+      removedAt: stamp
+        .describe('When it was removed before that, if other devices may have missed it')
+        .optional(),
+      updatedAt: stamp.describe(
+        'When it was followed, changed, removed, set aside or brought back last. It also counts for each time that is left out.',
+      ),
+      deleted: z
+        .boolean()
+        .describe('True when it was removed, and also as long as it is set aside'),
     }),
   ),
-  settings: z.array(z.object({ key: z.string(), value: z.unknown(), updatedAt: stamp })),
-  rules: z.array(
+  settings: z.array(
     z.object({
-      id: z.string(),
-      kind: z.enum(['mute', 'alert', 'save']),
-      name: z.string(),
-      spec: z.unknown(),
-      enabled: z.boolean(),
+      key: z
+        .string()
+        .describe('Name of the setting, with its group before a dot, such as ai.titles'),
+      value: z.unknown(),
       updatedAt: stamp,
-      deleted: z.boolean(),
     }),
   ),
-  /**
-   * article id, read, bookmarked at, opened at, seconds read, reading changed at, note, bookmark changed at, note
-   * changed at. Backups from the first days end with the note.
-   */
-  marks: z.array(
-    z.tuple([
-      z.string(),
-      z.union([z.literal(0), z.literal(1)]),
-      stamp.nullable(),
-      stamp.nullable(),
-      stamp,
-      stamp,
-      z.string().nullable(),
-      stamp.optional(),
-      stamp.optional(),
-    ]),
-  ),
-  /** For notes: which texts they have replaced, see notes.ts. Without it, only the time of the note is known. */
-  notes: z
-    .array(
-      z.tuple([
-        z.string(),
-        z.object({
-          /** Everything before then. */
-          until: stamp,
-          /** The names of those after it. */
-          seen: z.array(z.string()),
-          /** Texts that were written without knowing of each other, each with its time. */
-          parts: z.array(z.tuple([stamp, z.string()])).optional(),
-        }),
-      ]),
-    )
-    .optional(),
-  bookmarks: z.array(
-    z.object({
-      id: z.string(),
-      feedUrl: z.string(),
-      guid: z.string(),
-      url: z.string().nullable(),
-      /** Where people discuss it. Older versions leave it out. */
-      discussion: z.string().optional(),
-      title: z.string(),
-      excerpt: z.string(),
-      content: z.string(),
-      author: z.string().nullable(),
-      imageUrl: z.string().nullable(),
-      words: z.number(),
-      publishedAt: stamp,
-      /** What an AI wrote about it, however long ago. Older versions leave it out. */
-      ai: aiText.optional(),
-    }),
-  ),
-  /** Texts that articles had before and after an edit, see versions.ts. Older files have none. */
-  versions: z
+  rules: z
     .array(
       z.object({
         id: z.string(),
-        at: stamp,
-        backAt: stamp.nullable(),
-        title: z.string(),
-        content: z.string(),
-        whole: z.string().nullable(),
+        kind: z
+          .enum(['mute', 'alert', 'save'])
+          .describe('mute hides articles, alert tells about them, save bookmarks them'),
+        name: z.string(),
+        spec: z.unknown(),
+        enabled: z.boolean(),
+        updatedAt: stamp,
+        deleted: z.boolean(),
       }),
     )
-    .optional(),
-  /** For articles with versions: since when the text is known that was read last. */
-  readTexts: z.array(z.tuple([z.string(), stamp])).optional(),
-  /**
-   * article id, whether its original title is wanted in place of the one by an AI, chosen at. A longer mark would be
-   * refused by the versions of Flugpost that do not know of it.
-   */
+    .describe('Alerts and filters'),
+  /** Backups from the first days end with the note. */
+  marks: z
+    .array(
+      z.tuple([
+        articleId,
+        flag.describe('1 when it was read'),
+        stamp.describe('When it was bookmarked').nullable(),
+        stamp.describe('When it was opened').nullable(),
+        z.number().int().nonnegative().max(8.64e15).describe('How many seconds it was read'),
+        stamp.describe(
+          'When it was last marked as read or unread, or first opened if nobody had done that. 0 when nobody did either.',
+        ),
+        z.string().nullable().describe('The note, as Markdown'),
+        stamp.describe('When the bookmark was set or removed').optional(),
+        stamp.describe('When the note changed').optional(),
+      ]),
+    )
+    .describe(
+      'What the person did with an article. Without an entry here, a bookmark does not show',
+    ),
+  notes: z
+    .array(
+      z.tuple([
+        articleId,
+        z.object({
+          until: stamp.describe('Every text of the note from before then was replaced'),
+          seen: z.array(z.string()).describe('The names of texts after it that were replaced'),
+          parts: z
+            .array(z.tuple([stamp, z.string()]))
+            .optional()
+            .describe('Texts that were written without knowing of each other, each with its time'),
+        }),
+      ]),
+    )
+    .optional()
+    .describe(
+      'Which texts a note has replaced. Without it, Flugpost may keep both texts where there is a note already.',
+    ),
+  bookmarks: z
+    .array(
+      z.object({
+        id: z
+          .string()
+          .describe(
+            'Flugpost makes it from the address of the feed and the guid, see articleId in packages/core/src/feed/parse.ts. With any other one, the article is there twice once the feed brings it.',
+          ),
+        feedUrl: z
+          .string()
+          .describe('Address of the feed. It needs an entry in feeds, which can be a deleted one'),
+        guid: z.string().describe('What the feed calls the article'),
+        url: z.string().nullable(),
+        discussion: z.string().optional().describe('Where people discuss it'),
+        title: z.string(),
+        excerpt: z.string().describe('The first sentences, without formatting'),
+        content: z.string().describe('The article as HTML'),
+        author: z.string().nullable(),
+        imageUrl: z.string().nullable(),
+        words: z.number().describe('How many words it has'),
+        publishedAt: stamp,
+        ai: aiText.optional(),
+      }),
+    )
+    .describe('The articles that were bookmarked or have a note'),
+  versions: z
+    .array(
+      z.object({
+        id: articleId,
+        at: stamp.describe('Since when the text is known'),
+        backAt: stamp
+          .describe('When it came back after another text had taken its place')
+          .nullable(),
+        title: z.string(),
+        content: z.string().describe('What the feed sent, as HTML'),
+        whole: z
+          .string()
+          .nullable()
+          .describe('The whole article as HTML, where it was loaded from the website'),
+      }),
+    )
+    .optional()
+    .describe('Texts that articles had before and after an edit'),
+  readTexts: z
+    .array(z.tuple([articleId, stamp]))
+    .optional()
+    .describe('For articles with versions: since when the text is known that was read last'),
+  /** A longer mark would be refused by the versions of Flugpost that do not know of it. */
   originals: z
-    .array(z.tuple([z.string(), z.union([z.literal(0), z.literal(1)]), stamp]))
-    .optional(),
-  /** What an AI wrote lately, so that a phone shows the work of a computer or server. */
-  aiTexts: z.array(aiText.extend({ id: z.string() })),
+    .array(
+      z.tuple([
+        articleId,
+        flag.describe('1 when the original title is wanted'),
+        stamp.describe('When that was chosen'),
+      ]),
+    )
+    .optional()
+    .describe('For which articles someone wants the original title or the one by an AI'),
+  /** So that a phone shows the work of a computer or server. */
+  aiTexts: z.array(aiText.extend({ id: articleId })).describe('What an AI wrote lately'),
   summaries: z.array(
     z.object({
       id: z.string(),
       kind: z.enum(['visit', 'day', 'week', 'month', 'topic']),
       topic: z.string().nullable(),
       title: z.string(),
-      content: z.string(),
+      content: z.string().describe('Markdown. [1] points to the first source'),
       sources: z.array(
         z.object({
-          id: z.string(),
+          id: articleId,
           title: z.string(),
           outlet: z.string(),
           url: z.string().nullable(),
         }),
       ),
-      model: z.string().nullable(),
-      prompt: z.string().nullable(),
-      articles: z.number(),
+      model: z.string().nullable().describe('null for a list of titles that no AI wrote'),
+      prompt: z.string().nullable().describe('What the AI was asked'),
+      articles: z.number().describe('How many articles it covers'),
       startsAt: stamp,
       endsAt: stamp,
       createdAt: stamp,

@@ -17,7 +17,7 @@ Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries, texts an
 
 Theme, brightness, text size and justified text are among the settings, so all devices look the same. For another look on your phone than on your computer, switch on **Use this look only on this device** on one of them, under Settings, Appearance. What you choose there from then on stays there, and the other devices keep theirs. When you switch it off, the device gets their look back. On a server, this is for one browser, until you sign out there.
 
-What you have read goes to other devices for four months, and what an AI wrote for two weeks, or with its article for as long as that is a bookmark or has a note. A device that has it keeps it, but one that joins later does not get what is older. The same goes for summaries of more than four months ago, when the place is a server. In a storage or a folder, all of them are there. **Export everything**, under Settings, Import and export, has everything in one file.
+What you have read goes to other devices for four months, and what an AI wrote for two weeks, or with its article for as long as that is a bookmark or has a note. A device that has it keeps it, but one that joins later does not get what is older. The same goes for summaries of more than four months ago, when the place is a server. In a storage or a folder, all of them are there. **Export everything**, under Settings, Import and export, has everything in one file, and a [JSON Schema](schemas.md) says what is in it.
 
 The versions of an edited article go to your other devices when you have opened it, bookmarked it or written a note about it. Each device keeps those of the other articles for itself, or the files would be sent all day long.
 

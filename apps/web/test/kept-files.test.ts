@@ -100,6 +100,16 @@ test('the old version still opens when the connection breaks during an update', 
   expect(await load('assets/later-a.js', 'cors')).toBe('later a')
 })
 
+test('whoever opens a schema of the website still has the app without a connection', async () => {
+  website = { ...version('a'), 'schemas/plugin.schema.json': '{}' }
+  await load()
+  const before = files()
+  expect(await load('schemas/plugin.schema.json')).toBe('')
+  expect(files()).toEqual(before)
+  offline()
+  expect(await load()).toContain('main-a')
+})
+
 test('without a list of files, what a page needs later comes when somebody needs it', async () => {
   const { 'files.json': _, ...before } = version('a')
   website = before

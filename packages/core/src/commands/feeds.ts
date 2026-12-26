@@ -65,7 +65,7 @@ type FeedAnswer = Omit<Feed, 'options' | 'isGone' | 'isAside' | 'mail'> & {
   failures: number
 }
 
-const options = shared.extend({
+export const feedOptions = shared.extend({
   fullText: z
     .boolean()
     .optional()
@@ -80,7 +80,7 @@ const options = shared.extend({
     .describe('True lets AI, plugins and connected services have the emails of this feed'),
   pictures: z.boolean().optional().describe('True loads the pictures in emails without asking'),
 })
-type FeedOptions = z.infer<typeof options>
+type FeedOptions = z.infer<typeof feedOptions>
 
 const list = command({
   summary: 'List all feeds and folders with their unread counts, and how many alerts are new',
@@ -257,7 +257,7 @@ const update = command({
       .optional()
       .describe('Empty restores the title of the publisher'),
     folderId: z.string().nullable().optional(),
-    options: options.optional().describe('Set a value to null to remove it'),
+    options: feedOptions.optional().describe('Set a value to null to remove it'),
   }),
   async run(context, { id, title, folderId, options }) {
     const { db, userId, now, changed } = context
