@@ -72,6 +72,7 @@ export const manifestSchema = z.object({
         'archive',
         'globe',
         'circuit',
+        'data-center',
       ]),
       /** False puts a calm color in the place of the picture. The color is `scrim`. */
       picture: z.boolean().default(true),

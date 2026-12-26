@@ -36,7 +36,13 @@
   border-inline-end: 1px solid var(--line);
 }
 /* In the dark, the bar above has nearly the color of the pages in these themes. The others have an edge of their own. */
-:is([data-theme="altitude"], [data-theme="archive"], [data-theme="circuit"], [data-theme="globe"]) {
+:is(
+  [data-theme="altitude"],
+  [data-theme="archive"],
+  [data-theme="circuit"],
+  [data-theme="data-center"],
+  [data-theme="globe"]
+) {
   :is(.list, .page-fill) {
     border-top: 1px solid var(--line);
   }

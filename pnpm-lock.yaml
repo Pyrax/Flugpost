@@ -273,6 +273,9 @@ importers:
       '@fontsource-variable/newsreader':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource-variable/overpass':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource/barlow':
         specifier: ^5.3.1
         version: 5.3.1
@@ -642,6 +645,9 @@ packages:
 
   '@fontsource-variable/newsreader@5.3.1':
     resolution: {integrity: sha512-4Q0C5ZKVhL2s6H89ZGsbqdSkA7mc4mcbjw1281TLggSU5ukNrCmF4Ut+4FQmirV/uXzqJ8bw68oe6xRs+tDf3A==}
+
+  '@fontsource-variable/overpass@5.3.1':
+    resolution: {integrity: sha512-U3b+g98S8J5mNzrl/NhHfZSQTUiExVGJX1Qb8RGjVGWwbEHk0/YwOLioZiXCmBP1qGRqtY4l09lUye4LHPv6nw==}
 
   '@fontsource/barlow-condensed@5.3.1':
     resolution: {integrity: sha512-SEowCWoitdlMlYn4zSME7DcmpLwU5KFOnoyetqwJ7FowreqvUlBVIF1vD4csKU8zEcRMOlcE8yBmf0nuJKXBrg==}
@@ -2197,6 +2203,8 @@ snapshots:
   '@fontsource-variable/jura@5.3.1': {}
 
   '@fontsource-variable/newsreader@5.3.1': {}
+
+  '@fontsource-variable/overpass@5.3.1': {}
 
   '@fontsource/barlow-condensed@5.3.1': {}
 

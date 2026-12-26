@@ -1,5 +1,5 @@
+import { loop } from '../loop.ts'
 import { flights } from './flights.ts'
-import { loop } from './loop.ts'
 import { type Maps, margin, painter } from './paint.ts'
 import { project, type Spot, sunAt, turnedTo } from './sphere.ts'
 import { turning } from './turning.ts'

@@ -37,6 +37,12 @@
       "name": "Circuit",
       "about": "A circuit board. Light runs from the chip with the top story to the others.",
       "onDemand": true
+    },
+    {
+      "id": "data-center",
+      "name": "Data center",
+      "about": "Alone between dark racks, at night. Routers blink, and one of the lights is failing.",
+      "onDemand": true
     }
   ],
   "colors": [

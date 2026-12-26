@@ -47,7 +47,7 @@ apps/desktop      Tauri around the web app, for Linux, Android and iPhones
 
 ## Themes on demand
 
-The apps for Linux and phones bring Airship, Night market, Station and Archive along. The pictures of every other theme are downloaded once, when somebody chooses it, and are then on the device for good. Those are Globe, Altitude and Circuit. Their layouts, colors, sounds and fonts are in the apps, so a theme that only changes the colors needs no download. The web app downloads nothing in advance and gets all pictures from the server it comes from.
+The apps for Linux and phones bring Airship, Night market, Station and Archive along. The pictures of every other theme are downloaded once, when somebody chooses it, and are then on the device for good. Those are Globe, Altitude, Circuit and Data center. Their layouts, colors, sounds and fonts are in the apps, so a theme that only changes the colors needs no download. The web app downloads nothing in advance and gets all pictures from the server it comes from.
 
 - **A new theme** gets `onDemand: true` in [`packages/themes/src/index.ts`](../packages/themes/src/index.ts) and its pictures in [`on-demand.ts`](../packages/themes/src/on-demand.ts). Its screen asks for each of them with `usePicture`, because a picture may not be there yet, and names none in its CSS. A theme that draws everything itself has nothing to download and needs none of this.
 - **They are on GitHub Pages**, beside the [page](#online-page). The build of the page writes them there, and the build of an app puts their addresses in their place, see [`pictures.ts`](../apps/web/pictures.ts). An app built from a branch finds a new picture only after the merge.

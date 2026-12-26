@@ -682,6 +682,7 @@ for (const theme of [
   'Station',
   'Archive',
   'Circuit',
+  'Data center',
 ])
   test(`${theme} opens in light and dark, and its articles scroll`, async ({ page }) => {
     await page.goto('/#/settings/appearance')
@@ -718,6 +719,78 @@ for (const theme of [
     await expect(title).not.toBeInViewport()
   })
 
+/** The computer of a test may draw so slowly that the hall would keep still, so its time goes on only here. */
+async function openHall(page: Page) {
+  // Fewer dots take less time.
+  await page.setViewportSize({ width: 600, height: 400 })
+  await page.clock.install({ time: new Date('2026-01-01T12:00:00Z') })
+  await page.goto('/?theme=data-center#/home')
+  await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'))
+  const hall = page.locator('.hall-planes[data-here]')
+  // The picture stays visible, because it must not cover the scene.
+  const style = '* { visibility: hidden } .hall, .hall-planes { visibility: visible !important }'
+  const see = async () => (await page.screenshot({ style })).toString('base64')
+  return {
+    isThere: () =>
+      expect(async () => {
+        await page.clock.runFor(200)
+        await expect(hall).toBeVisible({ timeout: 100 })
+      }).toPass(),
+    /** Whether anything in it changes. */
+    async lives(): Promise<boolean> {
+      const before = await see()
+      await page.clock.runFor(400)
+      return (await see()) !== before
+    },
+  }
+}
+
+test('the hall of Data center lives, and rests after a minute', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const { isThere, lives } = await openHall(page)
+  await isThere()
+  expect(await lives()).toBe(true)
+  await page.clock.fastForward(70_000)
+  await page.clock.runFor(200)
+  expect(await lives()).toBe(false)
+  await page.mouse.move(300, 200)
+  expect(await lives()).toBe(true)
+})
+
+test('the hall of Data center goes on after the change from day to night', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' })
+  const { isThere, lives } = await openHall(page)
+  await isThere()
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(page.locator('.hall')).toHaveAttribute('src', /hall-dark/)
+  await isThere()
+  expect(await lives()).toBe(true)
+})
+
+test('the hall of Data center keeps still for whoever wants less motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { isThere, lives } = await openHall(page)
+  await isThere()
+  await page.clock.runFor(200)
+  await page.mouse.move(300, 200)
+  expect(await lives()).toBe(false)
+})
+
+test('Data center shows its hall as a picture where a part of the scene is missing', async ({
+  page,
+}) => {
+  await page.route(/hall-dark-off/, (route) => route.fulfill({ body: 'No picture' }))
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/?theme=data-center#/home')
+  const picture = page.locator('.hall')
+  await expect(picture).toHaveAttribute('src', /hall-dark/)
+  await expect(page.locator('.hall-planes')).toBeAttached()
+  await expect(page.locator('.hall-planes[data-here]')).toHaveCount(0)
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(picture).toHaveAttribute('src', /hall-light/)
+  await expect(page.locator('.hall-planes[data-here]')).toHaveCount(1)
+})
+
 test('the globe names the place of the story that someone points at, and keeps it', async ({
   page,
 }) => {
@@ -745,6 +818,7 @@ for (const theme of [
   'station',
   'archive',
   'circuit',
+  'data-center',
 ])
   test(`Home fits a phone in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })

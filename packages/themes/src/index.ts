@@ -1,7 +1,14 @@
 export { paletteBase, paletteOf, palettes } from './palettes.ts'
 
 export type ThemeId =
-  'airship' | 'night-market' | 'station' | 'archive' | 'globe' | 'altitude' | 'circuit'
+  | 'airship'
+  | 'night-market'
+  | 'station'
+  | 'archive'
+  | 'globe'
+  | 'altitude'
+  | 'circuit'
+  | 'data-center'
 export type Mode = 'light' | 'dark'
 
 /** The colors every screen is built from. */
@@ -330,6 +337,48 @@ export const themes: Theme[] = [
       onSceneMuted: '#B8C8BE',
       onSceneAccent: '#F3C973',
       scrim: '#060E0B',
+    },
+  },
+  {
+    id: 'data-center',
+    name: 'Data center',
+    about: 'Alone between dark racks, at night. Routers blink, and one of the lights is failing.',
+    onDemand: true,
+    light: {
+      bg: '#DCE2E0',
+      panel: '#EBEFED',
+      raised: '#F8FAF9',
+      ink: '#10191B',
+      muted: '#47555A',
+      line: '#C3CDCA',
+      accent: '#A21C10',
+      onAccent: '#FFFFFF',
+      ai: '#0A596B',
+      alert: '#8A4400',
+      alertFill: '#FFE2B3',
+      onAlertFill: '#663600',
+      onScene: '#0F1719',
+      onSceneMuted: '#2C383B',
+      onSceneAccent: '#8E150A',
+      scrim: '#D2D9D6',
+    },
+    dark: {
+      bg: '#070B0D',
+      panel: '#0D1215',
+      raised: '#182024',
+      ink: '#E8EFF1',
+      muted: '#9BA9AF',
+      line: '#212C32',
+      accent: '#FF7A66',
+      onAccent: '#1E0602',
+      ai: '#7FD3E4',
+      alert: '#FFBE55',
+      alertFill: '#38260A',
+      onAlertFill: '#FFDFA3',
+      onScene: '#EDF3F4',
+      onSceneMuted: '#C6D1D5',
+      onSceneAccent: '#FF8F7D',
+      scrim: '#070B0D',
     },
   },
 ]
