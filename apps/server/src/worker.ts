@@ -13,6 +13,7 @@ import { hasUsers } from '@flugpost/core/accounts'
 import { migrate } from '@flugpost/core/schema'
 import { readValue, writeValue } from '@flugpost/core/settings'
 import { createApp } from './app.ts'
+import { isWindowsDrive } from './drive.ts'
 import { createHubs, type Hubs } from './hubs.ts'
 import { createMailer } from './mail.ts'
 import { createPush } from './push.ts'
@@ -24,6 +25,7 @@ import { answerStop } from './stopped.ts'
  * as on a server of your own, and the free plan is enough for a family or a small team.
  */
 interface Env {
+  ASSETS: { fetch(request: Request): Promise<Response> }
   FLUGPOST: { getByName(name: string): { fetch(request: Request): Promise<Response> } }
   FLUGPOST_SETUP_CODE?: string
   FLUGPOST_URL?: string
@@ -56,8 +58,11 @@ const openMail: Host['openMail'] = async ({ host: hostname, port }) => {
 }
 
 export default {
-  // Files of the web app are served before this runs, see wrangler.jsonc.
+  // Files of the web app are served before this runs, see wrangler.jsonc. Only its first page is not, because Windows asks
+  // there for a network drive.
   async fetch(request: Request, env: Env): Promise<Response> {
+    if (new URL(request.url).pathname === '/' && !isWindowsDrive(request.headers.get('user-agent')))
+      return env.ASSETS.fetch(request)
     try {
       return await env.FLUGPOST.getByName('main').fetch(request)
     } catch (error) {

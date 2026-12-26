@@ -144,7 +144,7 @@ export default defineConfig(({ mode }) => ({
     ],
   },
   worker: { format: 'es' },
-  server: { port: 5173, proxy: { '/api': server } },
+  server: { port: 5173, proxy: { '/api': server, '/dav': server } },
   optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
   build: {
     target: 'es2023',

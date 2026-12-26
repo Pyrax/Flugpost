@@ -12,7 +12,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || !url.href.startsWith(registration.scope)) return
   // Whatever needs a key is no file of the app, but for example someone's storage at the same address.
   if (request.headers.has('authorization')) return
-  if (/\/(api|mcp)(\/|$)/.test(url.pathname) || url.pathname.endsWith('/plugin.html')) return
+  if (/\/(api|mcp|dav)(\/|$)/.test(url.pathname) || url.pathname.endsWith('/plugin.html')) return
   // Files in assets/ have their content in their name and never change. The rest is asked for again.
   event.respondWith(url.pathname.includes('/assets/') ? fromCache(request) : fromNetwork(event))
 })
@@ -32,8 +32,9 @@ async function fromNetwork(event) {
   const old = await cache.match(request, anyone)
   try {
     const response = await fetch(request)
-    // While the server starts again, whatever stands in front of it answers with a page of its own.
-    if (old && response.status >= 500) return old
+    // While the server starts again, whatever stands in front of it answers with a page of its own. Cloudflare does so with
+    // 429 once the server has had all requests of a day.
+    if (old && (response.status >= 500 || response.status === 429)) return old
     if (!response.ok) return response
     const isPage = request.mode === 'navigate' || request.url === registration.scope
     if (isPage && !(await takePage(event, cache, old, response.clone()))) return old

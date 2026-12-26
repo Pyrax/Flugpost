@@ -76,7 +76,7 @@ function inTrouble({ host: { kind }, role }: Surroundings): string {
 
 const aboutFolder: Partial<Record<Host['kind'], string>> = {
   server:
-    ' It can be on this computer (only in Chrome or Edge with HTTPS, while Flugpost is open there; after a restart it needs **Allow** again) or on the server, if the administrator allows it.',
+    ' It can be on this computer (only in Chrome or Edge with HTTPS, while Flugpost is open; after a restart it needs **Allow** again) or on the server, if the administrator allows it. Under **Network drive**, **Connect a computer** shows how its file manager has all articles as files.',
   browser: ' Only in Chrome or Edge on a computer, and after a restart it needs **Allow** again.',
 }
 
@@ -118,7 +118,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   ],
   [
     'markdown',
-    'Markdown and Obsidian',
+    'Markdown',
     `a folder, such as one in an Obsidian vault, in which bookmarks, notes and summaries become files.${aboutFolder[kind] ?? ''} With **Name of your vault**, articles get **Open in Obsidian**.`,
   ],
   kind === 'server'
@@ -218,16 +218,15 @@ Files and formats
 - Feeds can be RSS, Atom, RDF or JSON Feed. Of many websites without one, Flugpost reads the list of articles.
 - OPML holds feeds and folders, to move from or to another reader.${surroundings.host.kind === 'phone' && !isIphone(surroundings) ? ' Other apps can open such a file with Flugpost, which asks before it follows anything.' : ''}
 - **Export everything** writes one JSON file with feeds, folders, alerts, filters, settings, bookmarked articles, notes, summaries, what was read and the versions of edited articles that the person opened. Other articles, keys, connections and plugins are not in it. **Import** adds such a file to what is here and brings back what was removed since. The newer entry wins.
-- Markdown files are in the folders Articles and Summaries. Those of articles have the properties title, source, discussion, author, publisher, published, saved and tags, then note and text; those of summaries title, date, kind, topic and tags, then text and sources. Flugpost never touches a file that somebody changed, moved or deleted.
-- Only a Flugpost server has an HTTP API and MCP for other programs.
+- Markdown files are in the folders Articles and Summaries. Properties of articles: title, source, discussion, author, publisher, published, saved, tags. Of summaries: title, date, kind, topic, tags. Flugpost never touches a changed, moved or deleted file.${surroundings.host.kind === 'server' ? ' The network drive has Bookmarks, Feeds and Summaries by month. It is read-only, with emails only of feeds that allow it.' : ''}
+- Only a Flugpost server has a network drive (WebDAV), an HTTP API and MCP for other programs.
 
 Where things are saved
 - ${isIphone(surroundings) ? placeOnIphone : places[surroundings.host.kind]}
 - There is no Flugpost company, account or tracking.
 - Read and unread articles are deleted after the times set under Reading, usually 3 months and a year. Bookmarks and notes stay, also when their feed is gone. Of an edited article, the first version and the newest ones stay as long as the article. Changed dates, counters and links are no edit.${inTrouble(surroundings)}
 - Keys and passwords are in the same database, never synced or exported.
-- Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries, chosen original titles, and the reading of the last four months. The latest change wins, but of a note both texts stay. Messages are up to each device. Each keeps files in the chosen place and reads the others every five minutes. For a browser without a server, one also leaves the news of 7 days, no emails. Unencrypted, so its provider could read it. A Flugpost server has none, and gets back what a restored backup lacks.
-- Sync would mix up what several people read. Each needs their own app, or an account on a Flugpost server.
+- Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries, chosen original titles, and the reading of the last four months. The latest change wins, but of a note both texts stay. Messages are up to each device. Each keeps files in the chosen place and reads the others every 5 minutes. For a browser without a server, one also leaves news of 7 days, no emails. Unencrypted, so its provider can read it. A Flugpost server has none, and gets back what a restored backup lacks.${surroundings.host.kind === 'server' ? '' : '\n- Sync would mix up what several people read. Each needs their own app, or an account on a Flugpost server.'}
 
 AI
 - Flugpost works without AI. It can use free models (OpenRouter, Google Gemini, Mistral, Cloudflare), paid keys (Anthropic, OpenAI and others) and ${ownModels[surroundings.host.kind]}. Articles go to the chosen provider, or with Ollama and LM Studio only to the computer these run on.

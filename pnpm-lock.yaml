@@ -224,6 +224,9 @@ importers:
       hono:
         specifier: ^5.0.5
         version: 5.0.5
+      htmlparser2:
+        specifier: ^12.0.0
+        version: 12.0.0
       nodemailer:
         specifier: ^11.1.0
         version: 11.1.0

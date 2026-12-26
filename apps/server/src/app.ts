@@ -19,11 +19,11 @@ import {
   setPassword,
 } from '@flugpost/core/accounts'
 import { type Context, Hono } from 'hono'
-import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { streamSSE } from 'hono/streaming'
+import { createDrive } from './drive.ts'
 import type { Hubs } from './hubs.ts'
-import { createLimit, visitorOf } from './limit.ts'
+import { createLimit, sizeLimit, visitorOf } from './limit.ts'
 import { answerMcp } from './mcp.ts'
 import { answerStop } from './stopped.ts'
 
@@ -73,14 +73,6 @@ async function fields(c: Context) {
   const text = (name: string) => String(body[name] ?? '').slice(0, 400)
   return { name: text('name'), password: text('password'), code: text('code') }
 }
-
-const sizeLimit = (maxSize: number) =>
-  bodyLimit({
-    maxSize,
-    onError: () => {
-      throw new UserError('This is too large.', 413)
-    },
-  })
 
 const giveCookie = (c: Context, token: string) =>
   setCookie(c, cookie, token, {
@@ -260,6 +252,7 @@ export function createApp(options: AppOptions) {
 
   addDoor(app, options)
   if (options.hubs) app.route('/api/hub', options.hubs.door)
+  app.route('/', createDrive(system))
 
   /** For apps, which have no page of their own here. */
   app.post('/api/pair', sizeLimit(20_000), async (c) => {
@@ -269,7 +262,7 @@ export function createApp(options: AppOptions) {
 
   /** Browsers come with a cookie, apps and scripts with a key. Links and codes open nothing else. */
   const signedIn = async (c: Context<Env>, next: () => Promise<void>) => {
-    // A name and a password in this header are for a web server in front of this one, and open nothing here.
+    // A name and a password in this header are for the drive or for a web server in front of this one.
     const key = /^(?:Bearer\s+)?(\S+)$/i.exec(c.req.header('authorization') ?? '')?.[1]
     const token = key ?? getCookie(c, cookie)
     const session = token ? await readSession(system, token) : undefined
