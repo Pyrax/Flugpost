@@ -6,6 +6,7 @@ import { type Context, command, UserError } from '../context.ts'
 import { joinReadCounts, unreadCount } from '../counts.ts'
 import { first, parameters, runAll, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
+import { KeptOutError } from '../feed/challenge.ts'
 import {
   completeUrl,
   discover,
@@ -179,6 +180,8 @@ const find = command({
       if (feeds.length > 0) return { feeds }
       throw new UserError(nothingAt(url))
     } catch (error) {
+      if (error instanceof KeptOutError && (await isHeldUp(context, completeUrl(url) ?? '')))
+        throw new UserError(signInFirst)
       if (error instanceof UserError) throw error
       throw new UserError(
         'This website could not be reached. Check the address and your connection.',
