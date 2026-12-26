@@ -8,7 +8,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
   if (request.method !== 'GET' || url.origin !== location.origin) return
-  if (/\/(api|mcp)(\/|$)/.test(url.pathname) || url.pathname.endsWith('/plugin.html')) return
+  if (/\/(api|mcp|dav)(\/|$)/.test(url.pathname) || url.pathname.endsWith('/plugin.html')) return
   // Files in assets/ have their content in their name and never change. The rest is asked for again.
   event.respondWith(url.pathname.includes('/assets/') ? fromCache(request) : fromNetwork(request))
 })
@@ -22,8 +22,10 @@ async function fromNetwork(request) {
   const cache = await caches.open(cacheName)
   try {
     const response = await keep(cache, request)
-    // While the server starts again, whatever stands in front of it answers with a page of its own.
-    return (response.status >= 500 && (await cache.match(request))) || response
+    // While the server starts again, whatever stands in front of it answers with a page of its own. Cloudflare does so with
+    // 429 once the server has had all requests of a day.
+    const isOther = response.status >= 500 || response.status === 429
+    return (isOther && (await cache.match(request))) || response
   } catch (error) {
     const old = await cache.match(request)
     if (old) return old
