@@ -17,6 +17,10 @@
   .scene {
     background: var(--bg);
   }
+  /* The pages have no ground of their own, so nothing else shows where the bar ends. */
+  .top {
+    border-bottom: 1px solid var(--line);
+  }
   .brand {
     font-size: min(1.0625rem, 6vw / var(--zoom));
     font-weight: 400;
@@ -236,6 +240,10 @@
   .tree {
     border-inline-end: 1px solid var(--line);
   }
+  /* The first row keeps away from the line above it. */
+  .tree .pane-scroll {
+    padding-top: 0.625rem;
+  }
   .day {
     background: var(--bg);
   }
@@ -261,7 +269,7 @@
     border: 7px solid var(--panel);
     box-shadow: 0 0 0 1px var(--line);
   }
-  /* An article has the ground of the window, so it goes away below the names of the pages without an edge. */
+  /* An article has the ground of the window, and its text goes away softly below the line under the bar. */
   @media screen and (min-width: 820.02px) and (min-height: 500.02px) {
     .article:has(> .reader) {
       --ground: var(--bg);
