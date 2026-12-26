@@ -26,6 +26,8 @@ const walls = store<string[]>([])
 const walked = store(0)
 
 const bays = 10
+/** How many stories stand beside the one in the middle. */
+const shown = 7
 
 /**
  * The hall is made of flat pictures in a 3D space of CSS. The nearest bay holds the newest photos.
@@ -208,8 +210,6 @@ function useTravel(home: HomeModel) {
   // `until` leads further back than the page reaches, to a list that begins at that time.
   const [place, setPlace] = useState<{ at: number; id?: string; until?: number }>({ at: 0 })
   const [isNew, setNew] = useState(false)
-  const [tall, setTall] = useState(0)
-  const front = useRef<HTMLDivElement>(null)
   const last = useRef(0)
   const wanted = useRef<number>(undefined)
   const { until } = place
@@ -225,8 +225,6 @@ function useTravel(home: HomeModel) {
     // Whoever drags the bar sees one story after another. A fade that starts again each time would flicker.
     setNew(Date.now() - last.current > 400)
     last.current = Date.now()
-    // Below a story the bar stays under the finger, also when the next one is shorter.
-    setTall(Math.max(tall, front.current?.offsetHeight ?? 0))
     setPlace({ at: next, id: latest[next]?.id, until })
   }
   const move = (next: number) => {
@@ -258,17 +256,16 @@ function useTravel(home: HomeModel) {
   useBeginning(home, () => {
     wanted.current = undefined
     setPlace({ at: 0 })
-    setTall(0)
   })
   // For whoever comes back to Home the story is there already, so it arrives only once.
-  return { list, at, isPast, move, leap, step, front, isNew, settle: () => setNew(false), tall }
+  return { list, at, isPast, move, leap, step, isNew, settle: () => setNew(false) }
 }
 
 function Home({ home }: { home: HomeModel }) {
   const { latest, lead: top } = home
   const travel = useTravel(home)
   useReadingOrder(home.ids)
-  const { front: place, isNew, settle, tall } = travel
+  const { isNew, settle } = travel
   const isNow = travel.at === 0 && !travel.isPast
   const { take, rest, sections } = places(home)
   const photos = [...new Set(home.features.flatMap(({ imageUrl }) => imageUrl ?? []))].slice(0, 16)
@@ -283,15 +280,13 @@ function Home({ home }: { home: HomeModel }) {
   const [first] = take([top, ...latest], 1)
   const folders = sections()
   const front: ArticleRow | undefined = isNow ? first : travel.list[travel.at]
-  const list = isNow ? take(latest, 7) : travel.list.slice(travel.at + 1, travel.at + 8)
+  const list = isNow ? take(latest, shown) : travel.list.slice(travel.at + 1, travel.at + 1 + shown)
   return (
     <div className="home">
       <HomeTools />
       <div className="deck">
         <div
-          ref={place}
           className="front"
-          style={{ '--tall': `${tall}px` } as React.CSSProperties}
           // The story stands in the middle beside the list, and is the first one to read all the same.
           data-id={front?.id}
         >
@@ -329,7 +324,12 @@ function Home({ home }: { home: HomeModel }) {
             </a>
           )}
         </div>
-        <section className="shelf" aria-label={t('Latest')}>
+        <section
+          className="shelf"
+          aria-label={t('Latest')}
+          // It keeps its height at the end of the bar too, where fewer are left.
+          style={{ '--rows': Math.min(shown, latest.length - 1) } as React.CSSProperties}
+        >
           {list.map((article) => (
             <div
               key={article.id}

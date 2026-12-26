@@ -182,7 +182,7 @@
   }
   .deck {
     display: grid;
-    grid-template: minmax(0, 1fr) auto / minmax(0, 1.35fr) minmax(300px, 0.8fr);
+    grid-template: minmax(30rem, 1fr) auto / minmax(0, 1.35fr) minmax(300px, 0.8fr);
     gap: 1.4rem clamp(40px, 11vw, 220px);
     min-height: calc(100dvh - var(--top));
     padding: 1.4rem var(--gutter) 1.9rem;
@@ -194,23 +194,37 @@
     );
     color: var(--on-scene);
   }
+  /* Whoever drags the time bar sees many stories, and none of them moves the bar: they take the room that is there. */
   .front {
+    --lead-size: clamp(1.75rem, 0.8rem + 2.05vw, 3rem);
     display: flex;
     align-items: center;
-    min-width: 0;
+    contain: size;
+  }
+  .story-lead {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    max-height: 100%;
+  }
+  .story-lead > * {
+    flex: none;
   }
   .story-lead[data-new="true"] {
     animation: arrive 520ms var(--ease);
   }
+  /* A long headline takes some of its height. */
   .front-photo {
-    display: block;
+    flex: var(--grow, 0) 1 auto;
     width: min(100%, calc((100dvh - var(--top) - 21rem) * 1.78));
     min-width: min(100%, 20rem);
+    min-height: 0;
+    aspect-ratio: 16 / 9;
     margin-bottom: 1.7rem;
   }
   .front-photo .photo {
     width: 100%;
-    aspect-ratio: 16 / 9;
+    height: 100%;
     box-shadow:
       0 0 0 1px rgb(255 255 255 / 0.12),
       0 30px 80px rgb(0 0 0 / 0.55);
@@ -220,13 +234,14 @@
   }
   /* Without its own photo, the text would stand on the ones at the walls. */
   .story-lead[data-plain="true"] {
+    flex: 0 1 auto;
     padding: 1.5rem 1.75rem;
     background: color-mix(in oklab, var(--bg) 88%, transparent);
     backdrop-filter: blur(14px);
   }
   .story-lead .story-title {
     max-width: var(--lead-width, calc(22ch + 0.8rem));
-    font-size: clamp(1.75rem, 0.8rem + 2.05vw, 3rem);
+    font-size: var(--lead-size);
   }
   .story-lead .story-excerpt {
     max-width: 40em;
@@ -239,8 +254,12 @@
     font-size: 0.9375rem;
     font-weight: 500;
   }
+  /* Each story has the same room, whether its headline is long or short. */
   .shelf {
+    --row-lines: 2;
+    --row: calc(var(--row-lines) * 1.26rem + 2.98rem);
     align-self: center;
+    min-height: calc(var(--rows) * var(--row) + 1.2rem);
     padding: 0.6rem 1.25rem;
     margin-inline-end: -0.6rem;
     background: color-mix(in oklab, var(--bg) 88%, transparent);
@@ -253,7 +272,9 @@
   .shelf-row {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
+    align-content: center;
     column-gap: 1.6rem;
+    height: var(--row);
     padding-block: 0.72rem;
   }
   .shelf-row + .shelf-row {
@@ -275,6 +296,7 @@
     font-size: 1rem;
     font-weight: 650;
     letter-spacing: 0;
+    -webkit-line-clamp: var(--row-lines);
   }
   .story-line .meta {
     margin-top: 0.15rem;
@@ -407,6 +429,12 @@
       display: none;
     }
   }
+  /* On a phone, and in a narrow window with two columns. */
+  @container (max-width: 30rem) or ((min-width: 1000.02px) and (max-width: 76rem)) {
+    .shelf {
+      --row-lines: 3;
+    }
+  }
   @container (max-width: 1000px) {
     .deck {
       grid-template: auto auto auto / minmax(0, 1fr);
@@ -419,9 +447,17 @@
         color-mix(in oklab, var(--bg) 72%, transparent) calc(56vw + 1.4rem)
       );
     }
+    /* As high as a photo above a headline of three lines, a teaser and the line with the outlet. */
     .front {
+      --photo: clamp(20rem, (100dvh - var(--top) - 21rem) * 1.78, 100cqw - 2 * var(--gutter));
+      --lines: 3;
+      --words: calc((var(--lines) * var(--head-leading) + 0.12) * var(--lead-size) + 5.8rem);
+      --grow: 1;
       align-items: end;
-      min-height: var(--tall);
+      height: calc(var(--photo) * 9 / 16 + 1.7rem + var(--words));
+    }
+    .story-lead[data-plain="false"] {
+      height: 100%;
     }
     .timebar {
       grid-row: 2;
@@ -461,15 +497,23 @@
     .deck {
       background: color-mix(in oklab, var(--bg) 72%, transparent);
     }
-    .story-lead:has(.front-photo) {
-      display: grid;
-      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    .front {
+      --lines: 5;
       align-items: center;
-      gap: 0 1.75rem;
+      height: calc(var(--words) + 1.5rem);
+    }
+    .story-lead[data-plain="true"] {
+      padding-block: 0.75rem;
+    }
+    .story-lead[data-plain="false"] {
+      justify-content: center;
+      padding-inline-start: calc(52% + 1.75rem);
     }
     .front-photo {
-      grid-row: 1 / span 9;
-      width: 100%;
+      position: absolute;
+      inset-inline-start: 0;
+      width: 52%;
+      height: 100%;
       margin-bottom: 0;
     }
   }
@@ -487,6 +531,9 @@
     &[data-shell="android"] .app:has(> .chat-panel) .hall {
       opacity: 0;
       transition: opacity 0s 240ms;
+    }
+    .front {
+      --photo: 100cqw;
     }
     .front-photo {
       width: calc(100% + 2 * var(--gutter));

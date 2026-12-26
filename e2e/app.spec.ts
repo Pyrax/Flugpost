@@ -527,6 +527,32 @@ for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'
     await expect(title).not.toBeInViewport()
   })
 
+test('going back in time in Archive moves nothing on the page', async ({ page }) => {
+  await page.goto('/?theme=archive#/home')
+  const bar = page.getByRole('slider', { name: 'Go back in time' })
+  const heights = () =>
+    page
+      .locator('.front, .shelf, .deck')
+      .evaluateAll((parts) => parts.map((part) => part.getBoundingClientRect().height))
+  // A low window, one with a narrow list, and a phone.
+  for (const [width, height] of [
+    [1280, 720],
+    [1024, 768],
+    [412, 915],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await bar.press('Home')
+    const before = await heights()
+    // With a photo and without, with long headlines and short ones, and at the end, where nothing comes after it.
+    for (const key of [...Array(6).fill('ArrowRight'), 'End']) {
+      const at = await bar.getAttribute('aria-valuenow')
+      await bar.press(key)
+      await expect(bar).not.toHaveAttribute('aria-valuenow', String(at))
+      expect(await heights()).toEqual(before)
+    }
+  }
+})
+
 test.describe('with a finger', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 915 } })
 
