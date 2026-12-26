@@ -64,10 +64,11 @@ export async function connect() {
     if (!page) continue
     waiting = new Map()
     socket = new WebSocket(page.webSocketDebuggerUrl)
-    await new Promise((done, fail) => {
-      socket.onopen = done
-      socket.onerror = () => fail(new Error('no connection to the page'))
+    const isOpen = await new Promise((done) => {
+      socket.onopen = () => done(true)
+      socket.onerror = () => done(false)
     })
+    if (!isOpen) continue
     socket.onmessage = ({ data }) => {
       const { id, result, method, params } = JSON.parse(data)
       if (method === 'Runtime.exceptionThrown')

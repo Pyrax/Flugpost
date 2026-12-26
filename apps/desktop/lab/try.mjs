@@ -164,6 +164,8 @@ fill()
 await step('opens with news', async () => {
   await open()
   await until(() => Boolean(document.querySelector('.home a')))
+  // First it shows what it kept of the start before, which had other settings.
+  await until(() => document.documentElement.dataset.theme === 'altitude')
 })
 /** Each movement of an article says so there, see glide.ts. After a failure, the app has started again. */
 const countMoves = () =>
@@ -451,6 +453,8 @@ await step('swipes an article and holds it for its menu', async () => {
   await until(() => Boolean(document.querySelector('dialog[open]')))
   await snap('t3-held-home', 1200)
   back()
+  // On a slow emulator, the press would otherwise come after the next step has begun.
+  await until(() => !document.querySelector('dialog[open]'))
 })
 await step('the back button closes what is on top first', async () => {
   await go('#/home')
