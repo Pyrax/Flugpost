@@ -31,9 +31,9 @@ On mobile data, your phone leaves news there only while you use the page, and ne
 
 ## What stays where
 
-Everything is in a database among the private files that the browser keeps for this page. No other website can open them. Settings, **This browser** says how much it is.
+Everything is in a database among the private files that the browser keeps for this page. No other website can open them, only pages at the same address, `pyrax.github.io`. Those are all from the maintainer of this project. Settings, **This browser** says how much it is.
 
-A browser can delete such files. So sync, and everything comes back from your storage.
+A browser can delete such files, so it is no place for your only copy. Sync, and everything comes back from your storage. Or use **Export everything** under Settings, Import and export from time to time. You can import that file again on the same page.
 
 - **Chrome, Edge and Firefox** delete them only when the computer runs out of room. **Ask the browser to keep it** prevents that, too.
 - **Safari** deletes them when you have not opened the page for some weeks. On an iPhone or an iPad, add the page to your Home Screen, and they stay.

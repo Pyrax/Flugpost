@@ -101,6 +101,11 @@ function FirstVisit() {
             </Button>
           </Way>
         </div>
+        <p className="border-line border-t pt-4 text-muted text-sm leading-relaxed">
+          {t(
+            'A browser can lose what it keeps. So for your own news, sync regularly or export a backup from time to time.',
+          )}
+        </p>
       </div>
     </Front>
   )

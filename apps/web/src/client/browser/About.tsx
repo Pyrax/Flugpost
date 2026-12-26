@@ -55,11 +55,16 @@ export function AboutBrowser({ onWipe }: { onWipe: () => Promise<void> }) {
         about={
           <>
             {t(
-              'Flugpost runs in this browser without a server, and only this browser has your data. Sync with your own storage to have it on your other devices, and to get it back when the browser loses it.',
-            )}{' '}
-            <a href={pathOf({ view: 'settings', id: 'sync' })} className="link">
-              {t('Choose a storage')}
-            </a>
+              'Flugpost runs in this browser without a server. A browser can lose what it keeps, so do not leave your data only here. Sync with your own storage, or export everything from time to time.',
+            )}
+            <span className="mt-1 flex flex-wrap gap-x-4">
+              <a href={pathOf({ view: 'settings', id: 'sync' })} className="link">
+                {t('Sync')}
+              </a>
+              <a href={pathOf({ view: 'settings', id: 'data' })} className="link">
+                {t('Import and export')}
+              </a>
+            </span>
           </>
         }
       >
