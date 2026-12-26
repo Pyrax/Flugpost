@@ -9,6 +9,14 @@ const test = base.extend<{ page: Page }>({
     page
       .context()
       .on('console', (message) => message.type() === 'error' && errors.push(message.text()))
+    const goto = page.goto.bind(page)
+    // Playwright looks less and less often for what is not there yet, and would find the page half a second late.
+    const isHere = () => document.querySelector('main') ?? !document.querySelector('#root')
+    page.goto = async (...to) => {
+      const answer = await goto(...to)
+      await page.waitForFunction(isHere)
+      return answer
+    }
     await use(page)
     expect(errors).toEqual([])
   },
@@ -580,6 +588,7 @@ test('photos that got lost in a tunnel come back on their own, also on the board
   // The browser believes to be online all the time, as many phones do. A page of nothing is no picture.
   const photos = /\/(earth|kyoto|leds|train)-[^/]+\.webp$/
   await page.route(photos, (route) => route.fulfill({ contentType: 'text/html', body: '' }))
+  await page.clock.install()
   await page.goto('/?theme=airship#/home')
   const story = page.locator('.deck-cards .story', { hasText: 'Night trains return' })
   const isPainted = () =>
@@ -593,7 +602,8 @@ test('photos that got lost in a tunnel come back on their own, also on the board
   expect(await isPainted()).toBe(false)
 
   await page.unroute(photos)
-  await expect(story.locator('img')).toBeVisible({ timeout: 12_000 })
+  await page.clock.fastForward(5000)
+  await expect(story.locator('img')).toBeVisible({ timeout: 7000 })
   await expect.poll(isPainted).toBe(true)
 })
 
@@ -632,6 +642,8 @@ test('light rests longer after each round over all lines of Circuit, until the p
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.clock.install()
+  // Time stands still but for `seconds`, however long the computer takes in between.
+  await page.clock.pauseAt(Date.now() + 60_000)
   await page.goto('/?theme=circuit#/home')
   const deck = page.locator('.deck')
   const seconds = async (count: number) => {
@@ -640,16 +652,17 @@ test('light rests longer after each round over all lines of Circuit, until the p
     await page.clock.runFor(count * 1000)
   }
   const isResting = (is: boolean) => expect(deck).toHaveAttribute('data-resting', String(is))
-  await expect(deck.locator('.line-pad')).toHaveCount(1)
+  // The light gets ready together with its canvas.
+  const isReady = () => expect(deck.locator('canvas[style]').first()).toBeAttached()
+  await isReady()
   const lines = (await deck.locator('.line-pad').getAttribute('d'))?.match(/M/g)?.length ?? 0
   const round = async () => {
     await isResting(false)
     for (let line = 1; line < lines; line++) await seconds(2.4)
     await isResting(false)
-    await seconds(3)
+    await seconds(3.5)
     await isResting(true)
   }
-  await seconds(0.5)
   await round()
   await seconds(8)
   await isResting(true)
@@ -668,7 +681,7 @@ test('light rests longer after each round over all lines of Circuit, until the p
   await isResting(false)
 
   await page.reload()
-  await seconds(0.5)
+  await isReady()
   await round()
   await seconds(10)
   await isResting(false)
@@ -684,9 +697,24 @@ for (const theme of [
   'Circuit',
   'Data center',
 ])
-  test(`${theme} opens in light and dark, and its articles scroll`, async ({ page }) => {
+  test(`${theme} fits a phone and opens in light and dark, and its articles scroll`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/#/settings/appearance')
     await page.getByText(theme, { exact: true }).click()
+    // Until its files are here, the page looks as before.
+    const id = theme.toLowerCase().replace(' ', '-')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', id)
+    await page.getByRole('link', { name: 'Home' }).click()
+    const row = page.locator('.latest .row').first()
+    await expect(row).toBeVisible()
+    // Nothing goes sideways, and the list has the whole width.
+    const home = page.locator('.home')
+    expect(await home.evaluate((it) => it.scrollWidth - it.clientWidth)).toBe(0)
+    expect((await row.boundingBox())?.width).toBeGreaterThan(340)
+    // Fewer dots take less time, above all for the globe.
+    await page.setViewportSize({ width: 1280, height: 560 })
     for (const mode of ['Dark', 'Light']) {
       await page.goto('/#/settings/appearance')
       await page.getByText(mode, { exact: true }).click()
@@ -723,9 +751,9 @@ for (const theme of [
 async function openHall(page: Page) {
   // Fewer dots take less time.
   await page.setViewportSize({ width: 600, height: 400 })
-  await page.clock.install({ time: new Date('2026-01-01T12:00:00Z') })
+  await page.clock.install()
+  await page.clock.pauseAt(Date.now() + 60_000)
   await page.goto('/?theme=data-center#/home')
-  await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'))
   const hall = page.locator('.hall-planes[data-here]')
   // The picture stays visible, because it must not cover the scene.
   const style = '* { visibility: hidden } .hall, .hall-planes { visibility: visible !important }'
@@ -809,27 +837,6 @@ test('the globe names the place of the story that someone points at, and keeps i
   await photo.click()
   await expect(page.getByRole('heading', { level: 1, name: /Night trains return/ })).toBeVisible()
 })
-
-for (const theme of [
-  'altitude',
-  'globe',
-  'night-market',
-  'airship',
-  'station',
-  'archive',
-  'circuit',
-  'data-center',
-])
-  test(`Home fits a phone in ${theme}`, async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto(`/?theme=${theme}#/home`)
-    const row = page.locator('.latest .row').first()
-    await expect(row).toBeVisible()
-    // Nothing goes sideways, and the list has the whole width.
-    const home = page.locator('.home')
-    expect(await home.evaluate((it) => it.scrollWidth - it.clientWidth)).toBe(0)
-    expect((await row.boundingBox())?.width).toBeGreaterThan(340)
-  })
 
 test('going back in time in Archive moves nothing on the page', async ({ page }) => {
   await page.goto('/?theme=archive#/home')
@@ -996,6 +1003,8 @@ test.describe('with a finger', () => {
     const title = page.locator('.reader-title')
     await page.locator('.list a[href*="unread/"]').first().waitFor()
     await page.getByRole('button', { name: 'Assistant' }).first().tap()
+    // An article that opens before it would lie below it.
+    await expect(assistant).toBeVisible()
     await page.locator('.list a[href*="unread/"]').first().tap()
     await expect(title).toBeVisible()
     const first = await title.innerText()
@@ -1040,7 +1049,7 @@ test.describe('with a finger', () => {
     })
     // The demo has nothing to hear, so one of its articles gets a podcast on the way here.
     const words = 'From March, sleeper trains'
-    await page.route(/assets\/.*\.js$/, async (route) => {
+    await page.route(/assets\/demo-.*\.js$/, async (route) => {
       const response = await route.fetch()
       const body = await response.text()
       const sound = '<audio src=https://sound.example/1.wav></audio>'
@@ -1444,8 +1453,7 @@ test.describe('with a finger', () => {
         const isLong = ({ effect }: Animation) =>
           Number(effect?.getComputedTiming().endTime) > 10_000
         const motions = box.getAnimations({ subtree: true })
-        const clock = motions.filter((it) => it.timeline === document.timeline && !isLong(it))
-        return Promise.all(clock.map(({ finished }) => finished)).then(() => undefined)
+        for (const it of motions) if (it.timeline === document.timeline && !isLong(it)) it.finish()
       })
       const story = home.getByRole('link', { name: /Flamingos return/ }).first()
       const place = (link: Locator) =>
@@ -1460,16 +1468,18 @@ test.describe('with a finger', () => {
             last = top
           }
         })
+      const hasMoved = () => page.waitForFunction(() => !document.querySelector('[data-glide]'))
       const goThereAndBack = async (link: Locator) => {
         await rest(link)
         const before = await place(link)
         await link.dispatchEvent('click')
         await expect(page.locator('.reader-title')).toBeVisible()
+        await hasMoved()
         await expect(home).toBeHidden()
         await page.goBack()
-        await expect(page.locator('.article')).toHaveCount(0)
         // While it moves, parts of both pages are there. Nothing of the old one may stay.
-        await expect(page.locator('[data-glide], .leaving, .flight')).toHaveCount(0)
+        await hasMoved()
+        await expect(page.locator('.article, [data-glide], .leaving, .flight')).toHaveCount(0)
         await expect(link).toBeInViewport()
         expect(await place(link)).toBe(before)
       }
@@ -1515,12 +1525,10 @@ test.describe('with a finger', () => {
     })
 
     test('lets the airship fly into an article and back', async ({ page }) => {
-      await page.addInitScript(() => {
-        const look = { theme: 'airship', mode: 'dark', textSize: 'medium', justify: false }
-        localStorage.setItem('flugpost:look', JSON.stringify(look))
-      })
+      await page.emulateMedia({ colorScheme: 'dark' })
       await page.goto('/#/home')
       await expect(page.locator('.home .airship')).toBeVisible()
+      await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark')
       /** How far the board in flight is away from the one of the page, at the start and at the end of its way. */
       const fly = (step: 'open' | 'back') =>
         page.evaluate(async (step) => {

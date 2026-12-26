@@ -3,7 +3,6 @@ import { openWorld, rss } from './world.ts'
 
 /** The page without a server, among websites, a Dropbox and a phone that exist only here. */
 const test = base.extend<{ world: Awaited<ReturnType<typeof openWorld>> }>({
-  storageState: { cookies: [], origins: [] },
   world: async ({ context }, use) => use(await openWorld(context)),
 })
 
@@ -216,7 +215,6 @@ test('leaves nothing behind when someone deletes everything', async ({ page, wor
 test('saves what someone has typed on a phone when they leave the page', async ({ browser }) => {
   const context = await browser.newContext({
     baseURL: 'http://localhost:4173',
-    storageState: { cookies: [], origins: [] },
     hasTouch: true,
     isMobile: true,
     viewport: { width: 400, height: 800 },
@@ -237,7 +235,9 @@ test('saves what someone has typed on a phone when they leave the page', async (
     Object.defineProperty(document, 'visibilityState', { value: 'hidden' })
     document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
   })
-  await new Promise((done) => setTimeout(done, 1500))
+  // The page lets go of its files once everything is written.
+  const holds = () => page.evaluate(async () => (await navigator.locks.query()).held?.length)
+  await expect.poll(holds).toBe(0)
   await page.close()
   const later = await context.newPage()
   await later.goto(address)
