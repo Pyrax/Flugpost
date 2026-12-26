@@ -38,7 +38,7 @@ function useChoice() {
       if (!isHere)
         return toast(
           t('{name} could not be downloaded. Check your connection and try it again.', { name }),
-          { tone: 'error' },
+          { tone: 'error', of: 'settings.update' },
         )
     }
     setLoading(undefined)

@@ -35,7 +35,7 @@ The total of lines and packages has no limit and only shows where the project is
 
 ## How it grew
 
-The size of the web app is compressed. What a browser really loads on the first visit is about 40 kB more: the theme with its font and its picture.
+The size of the web app is compressed. What a browser really loads on the first visit is more: also the code of Home, and the theme with its fonts and pictures. With Airship, that was 411 kB in all on 26 December 2026, and 382 kB on a phone.
 
 | State                       | Web, to start | Phone, code |      .apk |      .deb | Lines of code | Functions above 25 | Files above 600 lines | Duplicated |
 | --------------------------- | ------------: | ----------: | --------: | --------: | ------------: | -----------------: | --------------------: | ---------: |
