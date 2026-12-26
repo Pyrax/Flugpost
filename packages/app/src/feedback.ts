@@ -1,4 +1,4 @@
-import type { SoundName } from '@flugpost/themes'
+import type { SoundName } from '@flugpost/themes/sounds'
 
 type Player = (name: SoundName) => void
 let player: Player | undefined

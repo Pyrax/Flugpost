@@ -14,14 +14,14 @@
 - **AI you choose**: a free model, a program on your computer, the AI that some phones bring along or your own API key. It can replace clickbait titles, rewrite foreign articles and answer questions. Everything it writes is marked, and you can always go back to the original.
 - **An assistant** that finds feeds, sorts them into folders, changes settings and asks before every change.
 - **Edited articles** keep their older versions. You see what a website has changed since you read it, on all your devices.
-- **Markdown**: bookmarks, notes and summaries become files in your Obsidian vault or go to any other program.
+- **Markdown**: bookmarks, notes and summaries become files in your Obsidian vault or go to any other program. A server is also a [network drive](docs/markdown.md#a-network-drive) with a file for every article.
 - **More than websites**: 41 services to follow by name, from YouTube and Bluesky to Telegram channels, status pages and new CVE numbers. A `package.json`, SBOM or `requirements.txt` follows the releases of a whole project.
 - **Emails, too**: connect a mailbox and choose which emails become a feed, by folder, sender and words in the subject. Flugpost only reads them, and [no AI gets them](docs/privacy.md#emails) until you allow it.
 - **Connections** to 77 services: Notion, Slack, Matrix, Raindrop, Jira, Home Assistant, n8n, Zapier and [many more](docs/connectors.md).
 - **21 plugins** that take one tap, such as news about the software from your SBOM, or who owns the outlet of an article. [Writing one](docs/plugins.md) takes a small file.
 - **Sync** through Google Drive, Dropbox, OneDrive, Nextcloud, any other storage with WebDAV, a folder or your own server. Import and export with OPML.
 - **Statistics** for you alone: what each feed sends, how much of it you open, and which feeds you could drop.
-- **Five themes** in light and dark, with sounds that can be turned off.
+- **Six themes** in light and dark, with sounds that can be turned off.
 
 ## Get it
 

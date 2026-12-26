@@ -20,6 +20,7 @@ import {
 } from './judging.ts'
 import { keepPictures } from './mail/pictures.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
+import { noteCorrections } from './measures.ts'
 import { movingNotes } from './notes.ts'
 import { pastOf } from './past.ts'
 import { longestKeep } from './prune.ts'
@@ -168,6 +169,10 @@ export async function storeArticles(
   const store = async () => {
     await keepPictures(db, fresh)
     await runAll(db, statements)
+    noteCorrections(
+      db,
+      changed.map(({ article }) => article.id),
+    )
     if (judged.length > 0) await followNewMutes(system, feed.id, rules, judged)
     await followNewTitles(system, rules, titled)
     // On a device, nobody else can have brought one.
