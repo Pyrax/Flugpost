@@ -277,13 +277,13 @@ const rowSchemas = new Map<string, z.ZodType>(
 )
 
 /** For work of the engine, which needs no look. What a person sees or changes comes from `settingsHere`. */
-export async function readSettings(db: Db, userId: string, lookKey = ''): Promise<Settings> {
+export async function readSettings(db: Db, userId: string, ownKey = ''): Promise<Settings> {
   // Only a few settings differ from the defaults. What has a colon in its name is not a setting, and may be large.
   const rows = await db.all<{ key: string; value: string }>(
     "SELECT key, value FROM settings WHERE user_id = ? AND (key NOT LIKE '%:%' OR key = ?)",
-    [userId, lookKey],
+    [userId, ownKey],
   )
-  const look = rows.find(({ key }) => key === lookKey)
+  const look = rows.find(({ key }) => key === ownKey)
   const own = Object.entries(look ? (JSON.parse(look.value) ?? {}) : {})
   const stored: Record<string, unknown> = {}
   // The last one counts.

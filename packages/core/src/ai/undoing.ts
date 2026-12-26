@@ -212,8 +212,8 @@ export async function watch(
 }
 
 /** A device whose own look goes gets the one that the others have by now, and not the one from before. */
-const withoutLook = (fields: Fields): Fields =>
-  fields.ownLook === false
+const withoutLook = (fields: Fields, before?: Fields): Fields =>
+  before?.ownLook === false
     ? Object.fromEntries(Object.entries(fields).filter(([field]) => !lookParts.includes(field)))
     : fields
 
@@ -236,8 +236,11 @@ function moving(id: string, folderId: unknown, folders: Things): Step {
 }
 
 /** Gives fields the values that they had. */
-function changing({ kind, id }: Change, fields: Fields, folders: Things): Step[] {
-  const { aside, folderId, read, bookmarkedAt, note, original, ...others } = withoutLook(fields)
+function changing({ kind, id, before }: Change, fields: Fields, folders: Things): Step[] {
+  const { aside, folderId, read, bookmarkedAt, note, original, ...others } = withoutLook(
+    fields,
+    before,
+  )
   const steps: (Step | false)[] = [
     read !== undefined && ['articles.mark', { ids: [id], read: markOf(read)[0] === 1 }],
     bookmarkedAt !== undefined && [
