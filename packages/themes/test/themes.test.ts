@@ -101,8 +101,9 @@ test.each(themes)('an entry of a menu that removes something stays readable in $
 })
 
 test('every background is there twice, because the app for Linux cannot show AVIF', () => {
-  const files = globSync('{airship,altitude,globe,night-market}/*.{avif,webp}', {
+  const files = globSync('*/*.{avif,webp}', {
     cwd: new URL('../pictures', import.meta.url),
+    exclude: ['thumbs'],
   })
   const namesOf = (end: string) =>
     files.filter((file) => file.endsWith(end)).map((file) => file.slice(0, -end.length))
