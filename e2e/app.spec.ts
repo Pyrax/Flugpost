@@ -491,7 +491,30 @@ test('the website has the pictures that the apps download', async ({ request }) 
   }
 })
 
-for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'])
+test('light runs over the board of Circuit, and rests when nobody touches it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.clock.install()
+  await page.goto('/?theme=circuit#/home')
+  const deck = page.locator('.deck')
+  await expect(deck.locator('.story-card')).toHaveCount(4)
+  const isLit = () =>
+    deck
+      .locator('canvas')
+      .evaluateAll((sides: HTMLCanvasElement[]) =>
+        sides.some((side) =>
+          side.getContext('2d')?.getImageData(0, 0, side.width, side.height).data.some(Boolean),
+        ),
+      )
+  await expect.poll(isLit).toBe(true)
+  await page.clock.fastForward(70_000)
+  await expect(deck).toHaveAttribute('data-resting', 'true')
+  await expect.poll(isLit).toBe(false)
+  await page.mouse.move(300, 300)
+  await expect(deck).toHaveAttribute('data-resting', 'false')
+  await expect.poll(isLit).toBe(true)
+})
+
+for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive', 'Circuit'])
   test(`${theme} opens in light and dark, and its articles scroll`, async ({ page }) => {
     await page.goto('/#/settings/appearance')
     await page.getByText(theme, { exact: true }).click()

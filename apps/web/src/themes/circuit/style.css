@@ -398,9 +398,13 @@
   }
   .card-slot .photo {
     width: 100%;
-    max-height: min(52vh, 31rem);
+    max-height: min(46vh, 31rem);
     aspect-ratio: 16 / 8;
     border-radius: 2px;
+    /* Below it, one still sees how the article begins, see widths.css. */
+    @media (max-height: 500px) {
+      max-height: 34vh;
+    }
   }
 
   /* A message is a small part with a lamp. While there is time to answer, light runs along its line. */
