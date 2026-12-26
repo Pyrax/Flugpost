@@ -11,6 +11,7 @@ import {
   useMarks,
   useRun,
 } from './data.ts'
+import { isOnHome } from './folders.ts'
 import { plural, t } from './language.ts'
 import { waitsForWifi } from './pictures.ts'
 import type { Route } from './route.ts'
@@ -44,16 +45,19 @@ export function inputOf({ view, id }: Route, unread = onlyUnread.get()): ListInp
 
 let visits = 0
 
-/** Checks one feed or all of them. Feeds that are being checked already are not asked twice. */
+/**
+ * Checks one feed or all of them. Feeds that are being checked already are not asked twice. With `onHome`, the answer
+ * counts only what appears there.
+ */
 export function useVisit() {
   const run = useRun()
   const client = useClient()
-  return async (id?: string) => {
+  return async (id?: string, onHome?: boolean) => {
     if (visits++ === 0) refreshing.set({ done: 0, total: 0 })
     const stop = client.subscribe((event) => {
       if (event.type === 'refresh') refreshing.set({ done: event.done, total: event.total })
     })
-    const result = await run('feeds.refresh', { id })
+    const result = await run('feeds.refresh', { id, onHome })
     stop()
     if (--visits === 0) refreshing.set(undefined)
     return result
@@ -91,18 +95,19 @@ const brokenLine = (broken: Checked['broken'], first: Checked['broken'][number],
  * Checks one feed or all of them, and says what came of it. Some feeds are always down for a while, so among many only
  * their own page tells about it. It is worth an error when most of them failed, such as without a connection. Those that
  * were checked a moment ago were not asked again. `takeIn` brings what came to the page, together with what was there
- * before the check and only `offered`.
+ * before the check and only `offered`. Someone who `isAtHome` hears only of what they find there.
  */
 export function useRefresh(
   showBroken?: () => void,
   takeIn?: () => Promise<void>,
   offered = () => 0,
+  isAtHome = () => false,
 ) {
   const visit = useVisit()
   return async (id?: string) => {
     if (refreshing.get()) return
     const waiting = offered()
-    const result = await visit(id)
+    const result = await visit(id, isAtHome() || undefined)
     if (!result) return
     await takeIn?.()
     const { added, broken } = result
@@ -229,13 +234,15 @@ export const newerLabel = (count: number): string =>
 
 /**
  * Tells whether something newer than the list has arrived, without moving the list under the reader. With `all` of its
- * articles, late ones count too: a slow feed may bring something that is older than the first article.
+ * articles, late ones count too: a slow feed may bring something that is older than the first article. An answer from
+ * before the list was `loadedAt` knows nothing newer, such as after a folder has left Home.
  */
 export function useNewer(
   input: ListInput,
   top: ArticleRow | undefined,
   newest: boolean,
   all?: ArticleRow[],
+  loadedAt = 0,
 ) {
   const client = useClient()
   // Bookmarks stand in the order in which they were saved, and only the person adds any.
@@ -247,7 +254,7 @@ export function useNewer(
     staleTime: Number.POSITIVE_INFINITY,
   })
   // An answer from before the order was changed would still be here.
-  if (!isWatched || !data || !top) return 0
+  if (!isWatched || !data || !top || data.loadedAt < loadedAt) return 0
   if (all) {
     const known = new Set(all.flatMap(({ id, others }) => [id, ...others.map(({ id }) => id)]))
     return data.articles.filter(({ id }) => !known.has(id)).length
@@ -260,6 +267,8 @@ export function useNewer(
 /** Why a list is empty, when the reason is not that everything was read. */
 export function useEmptyReason({ view, id }: Route): {
   isWaiting: boolean
+  /** On Home, when every feed is in a folder that someone has taken off it. */
+  isAllOff: boolean
   isEmptyFolder: boolean
   /** The feed was removed or set aside. Its bookmarks still lead to it. */
   isLeft: boolean
@@ -269,14 +278,21 @@ export function useEmptyReason({ view, id }: Route): {
   broken: { id: string; title: string; error: string }[]
 } {
   const { data } = useData('feeds.list')
+  const off = new Set(
+    data?.folders.flatMap((folder) => (view === 'home' && !isOnHome(folder) ? folder.id : [])),
+  )
   const feeds = (data?.feeds ?? []).filter(
-    (feed) => (view !== 'feed' || feed.id === id) && (view !== 'folder' || feed.folderId === id),
+    ({ id: feed, folderId }) =>
+      (view !== 'feed' || feed === id) &&
+      (view !== 'folder' || folderId === id) &&
+      !(folderId && off.has(folderId)),
   )
   const isKnown = data?.folders.some((folder) => folder.id === id)
   const broken = feeds.flatMap(({ id, title, error }) => (error ? [{ id, title, error }] : []))
   return {
     // Nothing can be said about a feed that was never visited.
     isWaiting: feeds.some(({ fetchedAt, error }) => fetchedAt === null && !error),
+    isAllOff: off.size > 0 && Boolean(data?.feeds.length) && feeds.length === 0,
     isEmptyFolder: view === 'folder' && Boolean(isKnown) && feeds.length === 0,
     isLeft: view === 'feed' && Boolean(data) && feeds.length === 0,
     isGone: view === 'folder' && Boolean(data) && !isKnown,

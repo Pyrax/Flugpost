@@ -67,15 +67,16 @@
   }
 }
 @media (max-width: 820px) {
-  .home > .filters {
+  :is(.home, .page) > .filters {
     display: flex;
     position: relative;
     z-index: 1;
     min-height: 3.5rem;
     padding-inline: var(--gutter);
   }
-  /* The front pages of these themes keep a distance to the edges, and the line goes from one to the other. */
-  :is([data-theme="night-market"], [data-theme="station"]) .home > .filters {
+  /* A page and the front pages of these themes keep a distance to the edges. The line goes from one to the other. */
+  :is([data-theme="night-market"], [data-theme="station"]) .home > .filters,
+  .page > .filters {
     margin-inline: calc(var(--gutter) * -1);
   }
   .pane-head > .icon-button.check {

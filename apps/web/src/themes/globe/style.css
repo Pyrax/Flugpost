@@ -282,8 +282,7 @@
       margin-inline: max(-1.25rem, var(--gutter) * -1);
     }
   }
-  .latest-title,
-  .section-title {
+  .latest-title {
     font-size: 1.75rem;
   }
 

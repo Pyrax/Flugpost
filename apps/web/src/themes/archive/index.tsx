@@ -267,7 +267,7 @@ function Home({ home }: { home: HomeModel }) {
   useReadingOrder(home.ids)
   const { isNew, settle } = travel
   const isNow = travel.at === 0 && !travel.isPast
-  const { take, rest, sections } = places(home)
+  const { take, rest } = places(home)
   const photos = [...new Set(home.features.flatMap(({ imageUrl }) => imageUrl ?? []))].slice(0, 16)
   const key = photos.join()
   // biome-ignore lint/correctness/useExhaustiveDependencies: the photos are in the key
@@ -276,9 +276,7 @@ function Home({ home }: { home: HomeModel }) {
   }, [key])
   useEffect(() => () => walked.set(0), [])
 
-  // The folders do not change while someone goes back in time.
   const [first] = take([top, ...latest], 1)
-  const folders = sections()
   const front: ArticleRow | undefined = isNow ? first : travel.list[travel.at]
   const list = isNow ? take(latest, shown) : travel.list.slice(travel.at + 1, travel.at + 1 + shown)
   return (
@@ -345,7 +343,7 @@ function Home({ home }: { home: HomeModel }) {
         </section>
         <TimeBar home={home} travel={travel} />
       </div>
-      <Hold home={home} sections={folders} articles={isNow ? rest() : home.list} />
+      <Hold home={home} articles={isNow ? rest() : home.list} />
     </div>
   )
 }

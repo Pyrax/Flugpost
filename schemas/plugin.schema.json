@@ -184,11 +184,6 @@
           },
           {
             "type": "string",
-            "const": "articles.sections",
-            "description": "The first unread articles of each folder that has a section of its own on the front page"
-          },
-          {
-            "type": "string",
             "const": "settings.get",
             "description": "Read all settings"
           },

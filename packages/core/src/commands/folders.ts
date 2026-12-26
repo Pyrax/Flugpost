@@ -22,10 +22,13 @@ export const shared = z.object({
 })
 
 export const folderOptions = shared.extend({
-  home: z
+  // Not only "home": with that, older versions noted whether a folder had a section of its own there.
+  onHome: z
     .boolean()
     .optional()
-    .describe('True gives this folder a section of its own on the front page'),
+    .describe(
+      'False keeps the articles of this folder off the front page. All lists still have them',
+    ),
 })
 type FolderOptions = z.infer<typeof folderOptions>
 
@@ -119,6 +122,7 @@ const updateFolder = command({
       [...params, time, userId, id],
     )
     changed('feeds')
+    if (options?.onHome !== undefined) changed('home')
   },
 })
 

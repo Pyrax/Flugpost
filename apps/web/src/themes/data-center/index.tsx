@@ -89,10 +89,9 @@ function Shine({ photo }: { photo: string | null }) {
 }
 
 function Home({ home }: { home: HomeModel }) {
-  const { take, rest, sections } = places(home)
+  const { take, rest } = places(home)
   const [lead] = take([home.lead, ...home.latest], 1)
   const alerts = take(home.alerts, 1)
-  const folders = sections()
   const units = [...alerts, ...take([...home.features, ...home.latest], 5 - alerts.length)]
   const unit = (article: (typeof units)[number]) => (
     <Story key={article.id} article={article} home={home} look="unit" />
@@ -118,7 +117,7 @@ function Home({ home }: { home: HomeModel }) {
           </div>
         )}
       </div>
-      <Hold home={home} sections={folders} articles={rest()} />
+      <Hold home={home} articles={rest()} />
     </div>
   )
 }

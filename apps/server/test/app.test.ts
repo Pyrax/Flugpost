@@ -99,6 +99,14 @@ describe('the door of the server', () => {
     expect((await post('/api/call/accounts.me', {})).status).toBe(401)
   })
 
+  it('answers a window from before the folders on Home could be chosen', async () => {
+    const { post, cookieOf } = await open()
+    const cookie = cookieOf(await post('/api/setup', { name: 'Ada', password }))
+    const sections = await post('/api/call/articles.sections', { limit: 8 }, cookie)
+    expect([sections.status, await sections.json()]).toEqual([200, []])
+    expect((await post('/api/call/articles.sections', {})).status).toBe(401)
+  })
+
   it('calls browsers and systems by their own names, whatever else they say they are', async () => {
     const { post, cookieOf } = await open()
     const chrome = 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0'

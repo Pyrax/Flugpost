@@ -1,17 +1,18 @@
 import { keepStill, useClient, useData } from '@flugpost/app/data'
-import { wantedFolder } from '@flugpost/app/folders'
+import { isOnHome } from '@flugpost/app/folders'
 import { renewHome, useHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { useEmptyReason } from '@flugpost/app/lists'
 import { shown } from '@flugpost/app/shown'
-import { memo, useEffect, useLayoutEffect } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef } from 'react'
 import { finishMoves } from '../app/moves.ts'
 import { cameBack, navigate, returnTo } from '../app/router.ts'
 import { rowsInSight } from '../app/scroll.ts'
-import { StopLine } from '../reading/Filters.tsx'
+import { Filters, StopLine } from '../reading/Filters.tsx'
 import { useSameLine } from '../reading/open.tsx'
 import { PullToRefresh } from '../reading/Pulls.tsx'
 import { Broken, Fetching, Newer, useRefreshHere } from '../reading/trouble.tsx'
+import { FoldersHere, isChoosing } from '../themes/FoldersHere.tsx'
 import type { ThemeModule } from '../themes/types.ts'
 import { Button, Empty, Loading, Problem } from '../ui/index.tsx'
 
@@ -69,6 +70,13 @@ export function useReadingOrder(all: string[]) {
   })
 }
 
+/** The value, or the one from before for as long as it is kept. */
+function useKept<Value>(now: Value, isKept: boolean): Value {
+  const last = useRef(now)
+  if (!isKept) last.current = now
+  return last.current
+}
+
 /** Behind another page, and while an article flies out of it or back, there is nothing on it to make again. */
 export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
   const { isPending, error, retry, ...home } = useHome(cameBack)
@@ -92,14 +100,6 @@ export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme:
     const goal = opened && led && (opened !== led || isTurned) ? storyOf(opened) : undefined
     if (goal || isTurned) returnTo('page', goal, isTurned)
   }, [])
-  const folder = wantedFolder.use()
-  useLayoutEffect(() => {
-    if (isPending || !folder) return
-    wantedFolder.set(undefined)
-    homePage()
-      ?.querySelector(`[data-folder="${CSS.escape(folder)}"]`)
-      ?.scrollIntoView()
-  }, [isPending, folder])
   useEffect(() => {
     if (isPending || !cameBack() || !opened) return
     const story = storyOf(opened)
@@ -117,6 +117,8 @@ export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme:
     addEventListener('scroll', onScroll, { capture: true, passive: true })
     return () => removeEventListener('scroll', onScroll, { capture: true })
   }, [])
+  const isEmpty = home.latest.length === 0
+  const wasEmpty = useKept(isEmpty, isChoosing.use())
   if (isPending) return <Loading />
   if (error)
     return (
@@ -126,7 +128,7 @@ export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme:
         </div>
       </div>
     )
-  if (home.latest.length === 0) return <Nothing />
+  if (isEmpty || wasEmpty) return <Nothing />
   return (
     <>
       <div className="relative top-2 z-2 grid h-0 justify-items-center">
@@ -147,14 +149,25 @@ export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme:
 
 function Nothing() {
   const refresh = useRefreshHere()
-  const { isWaiting, broken } = useEmptyReason({ view: 'home' })
+  const { isWaiting, isAllOff: isOff, broken } = useEmptyReason({ view: 'home' })
+  const isAllOff = useKept(isOff, isChoosing.use())
   const { data: feeds } = useData('feeds.list')
   const hasFeeds = feeds?.feeds.length !== 0
+  const isAnyOff = feeds?.folders.some((folder) => !isOnHome(folder))
   return (
     <div className="page">
       <StopLine />
+      {/* What is not on Home is still in the lists, and on a phone this line leads there. */}
+      {isAnyOff && <Filters route={{ view: 'home' }} />}
       <div className="page-inner panel page-panel">
-        {isWaiting ? (
+        {isAllOff ? (
+          <Empty
+            title={t('No feed is shown on Home')}
+            action={<FoldersHere className="button button-solid" />}
+          >
+            {t('Choose folders with feeds in them, and their articles appear here.')}
+          </Empty>
+        ) : isWaiting ? (
           <Fetching />
         ) : broken.length > 0 ? (
           <Broken broken={broken} />
@@ -166,6 +179,7 @@ function Nothing() {
                 <Button look="solid" onClick={() => navigate({ view: 'feeds', id: 'discover' })}>
                   {t('Discover feeds')}
                 </Button>
+                {hasFeeds && isAnyOff && <FoldersHere className="button button-line" />}
                 {hasFeeds ? (
                   <Button onClick={() => void refresh()}>{t('Check for new articles')}</Button>
                 ) : (

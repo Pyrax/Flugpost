@@ -913,7 +913,7 @@ test('a folder that was deleted by mistake comes back as it was, on every device
   ]
   const [feed] = (await client.call('feeds.list', {})).feeds
   await client.call('feeds.update', { id: feed?.id ?? '', folderId: news })
-  await client.call('folders.update', { id: news, options: { home: true } })
+  await client.call('folders.update', { id: news, options: { onHome: false } })
   const listOf = async ({ client }: Device) => {
     const { folders, feeds } = await client.call('feeds.list', {})
     return [folders, feeds.map(({ folderId }) => folderId)]

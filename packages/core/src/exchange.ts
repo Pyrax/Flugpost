@@ -5,6 +5,7 @@ import { webdavFolder } from './clouds/webdav.ts'
 import { type Context, UserError } from './context.ts'
 import { chunk } from './db.ts'
 import { tellExtras } from './extras.ts'
+import { isOnHome } from './home.ts'
 import { hashId } from './id.ts'
 import { type Ages, ageOf, leftovers, removeAll } from './leftovers.ts'
 import { nextMoment } from './moments.ts'
@@ -480,10 +481,17 @@ export async function bringIn(
   const filled = async () =>
     new Map(
       (
-        await db.all<{ id: string; folder: string | null; addedAt: number; deleted: number }>(
-          `SELECT s.feed_id AS id, s.folder_id AS folder, s.added_at AS addedAt, s.deleted FROM subscriptions s
+        await db.all<{
+          id: string
+          folder: string | null
+          addedAt: number
+          deleted: number
+          onHome: number
+        }>(
+          `SELECT s.feed_id AS id, s.folder_id AS folder, s.added_at AS addedAt, s.deleted,
+            ${isOnHome('s.feed_id', '?')} AS onHome FROM subscriptions s
           JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = ? AND f.article_count > 0`,
-          [userId],
+          [userId, userId],
         )
       ).map(({ id, ...row }) => [id, row]),
     )
@@ -508,9 +516,11 @@ export async function bringIn(
     return !deleted && (there?.deleted || there?.folder !== folder)
   })
   const isBack = [...known].some(([id, { deleted }]) => deleted && !followed.get(id)?.deleted)
+  const isOtherHome = [...known].some(([id, { onHome }]) => onHome !== followed.get(id)?.onHome)
   await followAlerts(context, await changesSince(context, rules, isMoved || isBack), old)
   const { order, mergeStories } = await readSettings(db, userId)
   if (isMoved || order !== old.order || mergeStories !== old.mergeStories) changed('lists')
+  if (isOtherHome) changed('home')
   // What comes back is no recent change, so the other devices only learn of it when they are told everything.
   if (restores)
     await db.run(

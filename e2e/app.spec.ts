@@ -430,6 +430,48 @@ test('shows the feeds above the list where there is no room beside it', async ({
   await expect(show).toBeHidden()
 })
 
+test('a folder can be kept off Home, and stays in the lists', async ({ page }) => {
+  await page.goto('/')
+  const home = page.locator('.home')
+  const [ours, other] = [/Night trains return/, /Linux update costs/].map((name) =>
+    home.getByRole('link', { name }).first(),
+  )
+  const folders = page.getByRole('button', { name: 'Folders on Home' })
+  const choice = (name: string) => page.getByRole('menuitemcheckbox', { name })
+  await expect(ours).toBeVisible()
+  await folders.click()
+  await expect(choice('World')).toBeChecked()
+  const { y } = (await folders.boundingBox()) ?? {}
+  await choice('World').click()
+  await expect(home.getByRole('link', { name: /Night trains return/ })).toHaveCount(0)
+  await expect(other).toBeVisible()
+  // The stories above need another height now, and the list stays where it was.
+  expect((await folders.boundingBox())?.y).toBeCloseTo(y ?? 0, 0)
+  await page.keyboard.press('Escape')
+
+  await page.goto('/#/unread')
+  await expect(page.getByRole('link', { name: /Night trains return/ })).toBeVisible()
+  await page.locator('.tree').getByRole('link', { name: 'World' }).click()
+  await page.getByRole('button', { name: 'Options for World' }).first().click()
+  await expect(choice('Show on Home')).not.toBeChecked()
+  await choice('Show on Home').click()
+  await expect(page.getByText('World is on Home again')).toBeVisible()
+  await page.getByRole('link', { name: 'Home', exact: true }).click()
+  await expect(ours).toBeVisible()
+
+  // Without any of them, there is still a way to bring them back, and on a phone one to the lists.
+  await folders.click()
+  for (const name of ['World', 'Economy', 'Tech', 'Security', 'Science']) await choice(name).click()
+  await expect(page.getByRole('heading', { name: 'No feed is shown on Home' })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.locator('.filters').getByRole('link', { name: /^Unread/ })).toBeVisible()
+  // The page waits until someone has chosen all that they want.
+  await folders.click()
+  for (const name of ['Tech', 'Science']) await choice(name).click()
+  await page.keyboard.press('Escape')
+  await expect(other).toBeVisible()
+})
+
 test('takes the feeds away from above the list as soon as something else is wanted', async ({
   page,
 }) => {

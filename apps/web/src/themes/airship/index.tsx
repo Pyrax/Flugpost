@@ -107,10 +107,9 @@ function Airship({
 }
 
 function Home({ home }: { home: HomeModel }) {
-  const { take, rest, sections } = places(home)
+  const { take, rest } = places(home)
   const [lead] = take([home.lead, ...home.latest], 1)
   const alerts = take(home.alerts, 1)
-  const folders = sections()
   const cards = take([...home.features, ...home.latest], 4 - alerts.length)
   return (
     <div className="home">
@@ -131,7 +130,7 @@ function Home({ home }: { home: HomeModel }) {
           ))}
         </div>
       </div>
-      <Hold home={home} sections={folders} articles={rest()} />
+      <Hold home={home} articles={rest()} />
     </div>
   )
 }

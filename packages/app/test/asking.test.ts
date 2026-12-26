@@ -159,6 +159,11 @@ test('says what is lost, also when that is long', () => {
     ['Allow AI and connected services', 'off → on'],
     ['Show pictures at once', 'off → on'],
   ])
+  const hidden = { options: { onHome: false } }
+  const shown = { options: { onHome: null } }
+  expect(askLines(asked('folders.update', hidden, { before: shown }))).toEqual([
+    ['Show on Home', 'on → off'],
+  ])
   const off = { options: { ai: { language: '' } } }
   const before = { options: { ai: { language: null } } }
   expect(askLines(asked('feeds.update', off, { before }))).toEqual([

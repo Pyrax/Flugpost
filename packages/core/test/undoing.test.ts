@@ -128,7 +128,7 @@ const changes: Record<string, (ids: Record<string, string>) => Run[]> = {
     ['folders.add', { name: 'Empty' }],
     ['folders.remove', { id: Work }],
     ['folders.sort', { ids: [Home, Work] }],
-    ['folders.update', { id: Work, name: 'Job', options: { home: true } }],
+    ['folders.update', { id: Work, name: 'Job', options: { onHome: false } }],
   ],
   'rules and settings': ({ rule }) => [
     ['rules.save', { kind: 'mute', name: 'Quiet', spec: { terms: ['Gamma'] } }],

@@ -167,10 +167,9 @@ function Lines({ onRest }: { onRest: (isResting: boolean) => void }) {
 }
 
 function Home({ home }: { home: HomeModel }) {
-  const { take, rest, sections } = places(home)
+  const { take, rest } = places(home)
   const [lead] = take([home.lead, ...home.latest], 1)
   const alerts = take(home.alerts, 1)
-  const folders = sections()
   const cards = [...alerts, ...take([...home.features, ...home.latest], 4 - alerts.length)]
   const [isResting, setResting] = useState(false)
   return (
@@ -189,7 +188,7 @@ function Home({ home }: { home: HomeModel }) {
           <Story key={article.id} article={article} home={home} look="card" />
         ))}
       </div>
-      <Hold home={home} sections={folders} articles={rest()} />
+      <Hold home={home} articles={rest()} />
     </div>
   )
 }

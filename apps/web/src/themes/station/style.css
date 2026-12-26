@@ -220,7 +220,7 @@
     width: min(6.4rem, 28vw);
     aspect-ratio: 3 / 2;
   }
-  :is(.story-small, .story-brief) .photo {
+  .story-small .photo {
     border-radius: 6px;
   }
   .hold {
@@ -229,11 +229,6 @@
     padding-inline: 0;
     border-top: 1px solid var(--line);
     background: none;
-  }
-  /* The briefing below has no heading, and would seem to belong to the last folder. */
-  .hold > .sections {
-    padding-bottom: 1.75rem;
-    border-bottom: 1px solid var(--line);
   }
 
   /* Lists and articles */

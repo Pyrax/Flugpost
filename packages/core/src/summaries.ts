@@ -9,6 +9,7 @@ import { hasDense } from './content/dense.ts'
 import { firstLine } from './content/markdown.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
+import { isOnHome } from './home.ts'
 import { mayLeave, mayTell } from './mail/privacy.ts'
 import { noticeStatement } from './notices.ts'
 import { readSettings, readValue, type Settings, saveValue } from './settings.ts'
@@ -128,11 +129,13 @@ interface Period {
 /** Picks the stories that matter most to this reader: many outlets, feeds they open often, their own bookmarks. */
 async function collect(
   context: Context,
-  { from, to, topic }: Period,
+  { kind, from, to, topic }: Period,
   limit: number,
 ): Promise<{ stories: Story[]; total: number }> {
   const { db, userId, now } = context
   const words = topic?.match(/[\p{L}\p{N}]+/gu) ?? []
+  // The briefing stands there, and tells about the same folders.
+  const isForHome = kind === 'visit'
   const hasWord = (word: string) =>
     hasDense(word)
       ? "AND a.title || ' ' || a.excerpt || ' ' || a.content LIKE ?"
@@ -147,7 +150,7 @@ async function collect(
         LEFT JOIN (SELECT b.feed_id, min(1.0, count(*) / 20.0) AS share FROM marks n JOIN articles b ON b.id = n.article_id
           WHERE n.user_id = ? AND n.opened_at > ? GROUP BY b.feed_id) p ON p.feed_id = a.feed_id
         WHERE ifnull(m.muted, 0) = 0 AND ${mayLeave('a', 's.user_id')} AND a.published_at > ? AND a.published_at <= ?
-        ${words.map(hasWord).join(' ')}),
+        ${isForHome ? `AND ${isOnHome('a.feed_id', '?')}` : ''} ${words.map(hasWord).join(' ')}),
       best AS (SELECT story_id, count(DISTINCT outlet) AS outlets, sum(count(*)) OVER () AS total,
         (count(DISTINCT outlet) - 1) * 3 + max(score)
           - row_number() OVER (ORDER BY max(published_at) DESC) / max(1000.0, count(*) OVER ()) AS points
@@ -161,6 +164,7 @@ async function collect(
         ORDER BY b.points DESC, b.story_id, l.time DESC`,
     [
       ...[userId, userId, now() - 30 * day, from, to],
+      ...(isForHome ? [userId] : []),
       ...words.map((word) => (hasDense(word) ? `%${word}%` : `"${word}"`)),
       ...[limit * 2, userId],
     ],

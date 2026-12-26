@@ -9,6 +9,7 @@ import { teaserWords, textOf } from '../content/whole.ts'
 import { command, UserError } from '../context.ts'
 import { type Db, first, type Put, parameters } from '../db.ts'
 import { communityOf, withoutWays } from '../feed/discussion.ts'
+import { isOnHome } from '../home.ts'
 import { mayShow } from '../http.ts'
 import { allowedBy, isMail, isNoMail, mayLeave } from '../mail/privacy.ts'
 import { assertThere, findsOnlyKept, searchHelp, searchSql, soughtInNotes } from '../search.ts'
@@ -140,11 +141,21 @@ const scope = z.object({
     .optional()
     .describe(`Search in titles, texts, names of outlets and own notes. ${searchHelp}`),
 })
-type Scope = z.output<typeof scope> & { savedSince?: number; ids?: string[]; isForOthers?: boolean }
+type Scope = z.output<typeof scope> & {
+  savedSince?: number
+  ids?: string[]
+  onHome?: boolean
+  isForOthers?: boolean
+}
+
+const onHome = z
+  .boolean()
+  .optional()
+  .describe('True leaves out the folders that the person keeps off the front page')
 
 /** The WHERE part of a list, for the article alias `a` and its marks alias `m`. */
 function where(input: Scope, userId: string, put: Put, a = 'a', m = 'm'): string {
-  const { view, feedId, folderId, query, ids, isForOthers } = input
+  const { view, feedId, folderId, query, ids, onHome, isForOthers } = input
   return [
     ids && `${a}.id IN (SELECT value FROM json_each(${put(JSON.stringify(ids))}))`,
     isForOthers && mayLeave(a, put(userId)),
@@ -160,6 +171,7 @@ function where(input: Scope, userId: string, put: Put, a = 'a', m = 'm'): string
     // The plus keeps SQLite on the way by date, which ends as soon as the page is full.
     folderId &&
       `+${a}.feed_id IN (SELECT feed_id FROM subscriptions WHERE user_id = ${put(userId)} AND folder_id = ${put(folderId)} AND deleted = 0)`,
+    onHome && isOnHome(`${a}.feed_id`, put(userId)),
     query && searchSql(query, userId, put, a, m),
   ]
     .filter(Boolean)
@@ -212,6 +224,7 @@ const listInput = scope.extend({
     .int()
     .optional()
     .describe('Only articles with a bookmark or a note from after this time in milliseconds'),
+  onHome,
 })
 
 type Wishes = Pick<Settings, 'order' | 'mergeStories'>
@@ -300,14 +313,15 @@ const top = command({
   summary:
     'The stories of the last two days that matter most: new ones that many outlets report on come first',
   effect: 'read',
-  input: z.object({ limit: z.number().int().min(1).max(50).default(12) }),
-  async run({ db, userId, now }, { limit }) {
+  input: z.object({ limit: z.number().int().min(1).max(50).default(12), onHome }),
+  async run({ db, userId, now }, { limit, onHome }) {
     const { params, put } = parameters()
     // From feed to feed, because a server pays for each row, and looking up the feed of each article nearly doubles them.
     const best = () => `SELECT a.id, max(a.published_at) AS newest FROM subscriptions s
       CROSS JOIN articles a ON a.feed_id = s.feed_id AND a.published_at > ${put(now() - 2 * 86_400_000)}
       LEFT JOIN marks m INDEXED BY marks_state ON m.user_id = s.user_id AND m.article_id = a.id
-      WHERE s.user_id = ${put(userId)} AND s.deleted = 0 AND ifnull(m.muted, 0) = 0 AND ${isNoMail('a.feed_id')} GROUP BY +a.story_id
+      WHERE s.user_id = ${put(userId)} AND s.deleted = 0 AND ifnull(m.muted, 0) = 0 AND ${isNoMail('a.feed_id')}
+        ${onHome ? `AND ${isOnHome('s.feed_id', put(userId))}` : ''} GROUP BY +a.story_id
       ORDER BY (1 + 0.55 * (count(DISTINCT a.feed_id) - 1)) * (1 + 0.6 * (count(a.image_url) > 0))
         * (1 - 0.65 * (sum(ifnull(m.read, 0)) = count(*))) / (1 + (${put(now())} - newest) / 36000000.0) DESC, a.story_id LIMIT ${put(limit)}`
     const page =

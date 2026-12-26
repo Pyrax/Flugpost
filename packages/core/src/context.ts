@@ -138,6 +138,8 @@ export type Topic =
   | 'texts'
   /** Which articles belong into the lists, or in which order, because someone chose something else. */
   | 'lists'
+  /** Which folders the front page takes its articles from. */
+  | 'home'
   | 'feeds'
   | 'settings'
   | 'rules'

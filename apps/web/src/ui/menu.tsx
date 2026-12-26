@@ -253,17 +253,27 @@ export function Menu({
   trigger,
   className = 'icon-button',
   items,
+  onToggle,
 }: {
   label: string
   shortcut?: string
   trigger: ReactNode
   className?: string
   items: MenuEntry[]
+  /** Hears when it opens, and when it closes or leaves with its page. */
+  onToggle?: (isOpen: boolean) => void
 }) {
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   /** Where the mouse is, when its right button has opened the menu. */
   const [mouse, setMouse] = useState<Place>()
+  const tell = useRef(onToggle)
+  tell.current = onToggle
+  useLayoutEffect(() => {
+    if (!open) return
+    tell.current?.(true)
+    return () => tell.current?.(false)
+  }, [open])
   // In the desktop app, that works anywhere on the line of a feed or a folder.
   useEffect(() => {
     const line = button.current?.closest<HTMLElement>('.whole-line')
