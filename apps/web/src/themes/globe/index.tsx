@@ -7,6 +7,7 @@ import { clock } from '@flugpost/app/language'
 import type { ArticleRow } from '@flugpost/core'
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { smooth, useNarrow } from '../../app/platform.ts'
+import { navigate } from '../../app/router.ts'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { Photo } from '../../ui/index.tsx'
 import { Hold, Story, storyPath, useBeginning } from '../parts.tsx'
@@ -101,6 +102,8 @@ function Card({
   )
 }
 
+const open = ({ id }: ArticleRow) => navigate({ view: 'home', article: id })
+
 /** The first screen. What the globe shows changes often, and the lists below have nothing to do with that. */
 function Deck({
   home,
@@ -136,12 +139,18 @@ function Deck({
         at={at}
         home={from}
         onPoint={(stop, isTap) => {
-          if (isTap || stop || pointed) point(stop?.article)
+          // The dots are small for a finger, so it first sees which story it has hit.
+          if (isTap && stop && stop.article.id === chosen?.id) open(stop.article)
+          else if (isTap || stop) point(stop?.article)
         }}
+        onTurn={() => point(chosen)}
       >
         {chosen && <Card article={chosen} home={home} isLead={chosen.id === lead?.id} />}
       </Globe>
-      <div className="deck-lead">
+      <div
+        className="deck-lead"
+        onPointerEnter={({ pointerType }) => pointerType === 'mouse' && pointed && point(lead)}
+      >
         {lead && <Story article={lead} home={home} look="lead" photo={false} excerpt />}
       </div>
       <div className="wires">
@@ -151,7 +160,6 @@ function Deck({
             className="wire"
             data-on={article.id === chosen?.id || undefined}
             onPointerEnter={({ pointerType }) => pointerType === 'mouse' && point(article)}
-            onPointerLeave={({ pointerType }) => pointerType === 'mouse' && point(undefined)}
           >
             <span className="wire-place">{whereIs(article)?.name}</span>
             <Story article={article} home={home} look="wire" />

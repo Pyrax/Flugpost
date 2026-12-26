@@ -10,7 +10,15 @@ const shake = 6
  */
 export function listenToHand(
   { canvas, drag, drop, placeAt }: Stage,
-  onPoint: (place: Spot | undefined, isTap: boolean) => void,
+  {
+    point,
+    turn,
+  }: {
+    /** The mouse is over a place, or somebody taps. Beside all places there is none. */
+    point(place: Spot | undefined, isTap: boolean): void
+    /** It begins to turn. */
+    turn(): void
+  },
 ): () => void {
   const listeners = new AbortController()
   const { signal } = listeners
@@ -32,11 +40,14 @@ export function listenToHand(
       if (event.pointerType !== 'mouse') return
       const place = at(event)
       canvas.style.cursor = place ? 'pointer' : ''
-      return onPoint(place, false)
+      return point(place, false)
     }
     const by = [event.clientX - from.x, event.clientY - from.y] as const
     if (!isPull && Math.hypot(...by) < shake) return
-    if (!isPull) canvas.setPointerCapture(event.pointerId)
+    if (!isPull) {
+      canvas.setPointerCapture(event.pointerId)
+      turn()
+    }
     isPull = true
     const seconds = Math.max(0.004, (event.timeStamp - from.time) / 1000)
     // The last movements together tell how fast it goes on.
@@ -51,16 +62,14 @@ export function listenToHand(
     from = undefined
     canvas.style.cursor = ''
     if (isPull) drop(isLate ? 0 : (speed[0] ?? 0), isLate ? 0 : (speed[1] ?? 0))
-    else if (event.type === 'pointerup') onPoint(at(event), true)
+    else if (event.type === 'pointerup') point(at(event), true)
   }
   canvas.addEventListener('pointerdown', onDown, { signal })
   canvas.addEventListener('pointermove', onMove, { signal })
   canvas.addEventListener('pointerup', onUp, { signal })
   canvas.addEventListener('pointercancel', onUp, { signal })
-  canvas.addEventListener(
-    'pointerleave',
-    ({ pointerType }) => pointerType === 'mouse' && !from && onPoint(undefined, false),
-    { signal },
-  )
-  return () => listeners.abort()
+  return () => {
+    listeners.abort()
+    if (from && isPull) drop(0, 0)
+  }
 }

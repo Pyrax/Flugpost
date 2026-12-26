@@ -1,13 +1,14 @@
 import type { ArticleRow } from '@flugpost/core'
+import { type Mode, themeOf } from '@flugpost/themes'
 import { globe } from '@flugpost/themes/on-demand'
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
-import { look, mode } from '../../app/theme.ts'
+import { type Look, look, mode } from '../../app/theme.ts'
 import { usePicture } from '../pictures.ts'
 import { listenToHand } from './hand.ts'
 import { type Maps, margin } from './paint.ts'
 import type { Place } from './places.ts'
 import { type Spot, turnedTo } from './sphere.ts'
-import { createStage, type Pin, type Stage } from './stage.ts'
+import { type Colors, createStage, type Pin, type Stage } from './stage.ts'
 
 /** A story and the place that it is about. */
 export interface Stop {
@@ -35,29 +36,53 @@ function useMaps(): Maps | undefined {
   return chart ? { chart } : undefined
 }
 
-/** A color of the theme as red, green and blue between nothing and 1. A plugin may write it in any way that CSS knows. */
-function colorOf(name: string): number[] {
-  const brush = new OffscreenCanvas(1, 1).getContext('2d')
+/** A color as red, green and blue between nothing and 1. A plugin may write it in any way that CSS knows. */
+function partsOf(color: string): number[] {
+  const brush = document.createElement('canvas').getContext('2d')
   if (!brush) return [0.5, 0.5, 0.5]
-  brush.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name)
+  brush.fillStyle = color
   brush.fillRect(0, 0, 1, 1)
   return [...brush.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((part) => part / 255)
 }
 
+/** The colors of the drawing, from the theme or from a plugin that changes them. */
+function colorsFor({ theme, colors }: Look, now: Mode): Colors {
+  const { onScene, onSceneAccent, scrim } = {
+    ...themeOf('globe')[now],
+    ...(theme === 'globe' ? colors?.[now] : undefined),
+  }
+  const [sky, ink] = [partsOf(scrim), partsOf(onScene)]
+  return {
+    ink: partsOf(onSceneAccent),
+    rim: now === 'dark' ? [0.02, 0.03, 0.06] : [1, 1, 1],
+    bare: sky.map((part, at) => part * 0.88 + (ink[at] ?? 0) * 0.12),
+    isDark: now === 'dark',
+  }
+}
+
+/** Some graphics chips can do less than they say. */
+function open(start: Spot): Stage | undefined {
+  try {
+    return createStage(start)
+  } catch {
+    return undefined
+  }
+}
+
 /** Keeps the name at its place on the globe, and the line from there to the card with the photo. */
 function follow(box: HTMLElement, { canvas }: Stage) {
-  const [name, line, card] = ['.globe-name', '.globe-line', '.globe-card'].map((it) =>
-    box.querySelector<HTMLElement | SVGElement>(it),
+  const [name, line] = ['.globe-name', '.globe-line'].map((it) =>
+    box.querySelector<HTMLElement>(it),
   )
   let edge: Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'> | undefined
   let half = 0
   return {
     measure() {
       half = canvas.clientWidth / 2
-      if (!(card instanceof HTMLElement) || card.offsetWidth === 0) {
-        edge = undefined
-        return
-      }
+      // A story without a photo has no card.
+      const card = box.querySelector<HTMLElement>('.globe-card')
+      edge = undefined
+      if (!card) return
       const [left, top] = [card.offsetLeft, card.offsetTop]
       edge = { left, top, right: left + card.offsetWidth, bottom: top + card.offsetHeight }
     },
@@ -90,6 +115,7 @@ export function Globe({
   at,
   home,
   onPoint,
+  onTurn,
   children,
 }: {
   stops: Stop[]
@@ -98,6 +124,8 @@ export function Globe({
   at: [x: number, y: number]
   home: Place | undefined
   onPoint: (stop: Stop | undefined, isTap: boolean) => void
+  /** A hand turns the globe itself. */
+  onTurn: () => void
   /** The card with the photo, which a line connects with its place. */
   children: ReactNode
 }) {
@@ -105,31 +133,36 @@ export function Globe({
   const [isFlat, setFlat] = useState(false)
   const maps = useMaps()
   const now = look.use()
-  const isDark = mode.use() === 'dark'
-  const latest = useRef({ stops, onPoint })
-  latest.current = { stops, onPoint }
+  const brightness = mode.use()
+  const signs = useRef<ReturnType<typeof follow>>(undefined)
+  const latest = useRef({ stops, onPoint, onTurn })
+  latest.current = { stops, onPoint, onTurn }
 
   // Before the screen is drawn, so that the globe of the last time is there from the start.
   // biome-ignore lint/correctness/useExhaustiveDependencies: where it begins matters only once
   useLayoutEffect(() => {
     const element = box.current
     if (!element) return
-    stage ??= createStage(turnedTo(chosen ?? home ?? { lat: 30, lon: 10 }, ...at))
+    stage ??= open(turnedTo(chosen ?? home ?? { lat: 30, lon: 10 }, ...at))
     const mine = stage
     if (!mine) return setFlat(true)
     element.prepend(mine.canvas)
-    const signs = follow(element, mine)
+    const mySigns = follow(element, mine)
+    signs.current = mySigns
     const sizes = new ResizeObserver(() => {
-      signs.measure()
+      mySigns.measure()
       mine.resize()
       mine.wake()
     })
     sizes.observe(element)
-    signs.measure()
-    mine.begin(signs.move)
-    const stopListening = listenToHand(mine, (place, isTap) => {
-      const stop = latest.current.stops.find((it) => place && isSame(it.place, place))
-      latest.current.onPoint(stop, isTap)
+    mySigns.measure()
+    mine.begin(mySigns.move)
+    const stopListening = listenToHand(mine, {
+      point(place, isTap) {
+        const stop = latest.current.stops.find((it) => place && isSame(it.place, place))
+        latest.current.onPoint(stop, isTap)
+      },
+      turn: () => latest.current.onTurn(),
     })
     return () => {
       stopListening()
@@ -144,25 +177,17 @@ export function Globe({
     }
   }, [])
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the colors come with the look
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the maps are another object each time
   useLayoutEffect(() => {
-    const [scrim, ink] = [colorOf('--scrim'), colorOf('--on-scene')]
-    stage?.paint(
-      {
-        ink: colorOf('--on-scene-accent'),
-        rim: isDark ? [0.02, 0.03, 0.06] : [1, 1, 1],
-        bare: scrim.map((part, at) => part * 0.88 + (ink[at] ?? 0) * 0.12),
-        isDark,
-      },
-      maps,
-    )
-  }, [now, isDark, maps && Object.values(maps).join()])
+    stage?.paint(colorsFor(now, brightness), maps)
+  }, [now, brightness, maps && Object.values(maps).join()])
 
   const key = stops.map(({ place }) => `${place.lat} ${place.lon}`).join()
   // biome-ignore lint/correctness/useExhaustiveDependencies: the places are in the key
   useLayoutEffect(() => {
+    signs.current?.measure()
     stage?.show({ places: stops.map(({ place }) => place), chosen, home, at })
-  }, [key, chosen?.lat, chosen?.lon, home, ...at])
+  }, [key, chosen, home, ...at])
 
   const wake = () => stage?.wake()
   return (

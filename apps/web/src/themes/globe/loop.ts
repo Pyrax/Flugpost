@@ -5,6 +5,8 @@ const wakeful = 50_000
 function pace() {
   let times: number[] = []
   let share = 1
+  let first = 0
+  let isLimited = false
   return {
     /** How much of the full sharpness it can have. */
     share: () => share,
@@ -15,8 +17,11 @@ function pace() {
       if (times.length < 24) return false
       const usual = times.sort((a, b) => a - b)[12] ?? 0
       times = []
-      if (usual < 27) return false
-      share *= 0.72
+      if (usual < 27 || isLimited) return false
+      if (share === 1) first = usual
+      // A phone that saves its battery shows only 30 pictures in a second, and fewer dots change nothing about that.
+      isLimited = share < 0.55 && usual > first * 0.9 && usual < 40
+      share = isLimited ? 1 : share * 0.72
       return true
     },
     forget() {
