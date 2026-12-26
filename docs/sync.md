@@ -1,6 +1,6 @@
 # Sync
 
-Your devices stay the same without a server of ours. Choose a place that all of them reach, under Settings, Sync, and choose the same one on every device. In the browser on your own server, it is under Settings, Devices and account.
+Your devices stay the same without a server of ours. Choose a place that all of them reach, under Settings, Sync, and choose the same one on every device. In the browser on your own server, it is under Settings, Devices and account. Flugpost also runs [in a browser without a server](browser.md), and syncs like any other device there.
 
 | Place                                    | Good to know                                                                                                                                                       |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -15,6 +15,8 @@ Your devices stay the same without a server of ours. Choose a place that all of 
 
 Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries, texts an AI wrote, where you chose the original title instead of theirs, what you have read, and the versions of articles that a website edited. Of plugins and of themes that you added, only the list: each device [offers what it lacks](plugins.md#on-your-other-devices) and installs nothing by itself. Never keys, passwords, the code and settings of plugins, chats with the assistant or [emails](privacy.md#emails). Each phone decides for itself whether it loads news only on Wi-Fi. [Privacy](privacy.md) says who can read it.
 
+Theme, brightness, text size and justified text are among the settings, so all devices look the same. For another look on your phone than on your computer, switch on **Use this look only on this device** on one of them, under Settings, Appearance. What you choose there from then on stays there, and the other devices keep theirs. When you switch it off, the device gets their look back. On a server, this is for one browser, until you sign out there.
+
 What you have read goes to other devices for four months, and what an AI wrote for two weeks, or with its article for as long as that is a bookmark or has a note. A device that has it keeps it, but one that joins later does not get what is older. The same goes for summaries of more than four months ago, when the place is a server. In a storage or a folder, all of them are there. **Export everything**, under Settings, Import and export, has everything in one file.
 
 The versions of an edited article go to your other devices when you have opened it, bookmarked it or written a note about it. Each device keeps those of the other articles for itself, or the files would be sent all day long.
@@ -24,6 +26,8 @@ Every device keeps files of its own and reads those of the others. So no device 
 `flugpost-….json` holds everything but the bookmarks and often has one or two megabytes. It is written again once a day, when anything in it is different. `flugpost-…new.json` holds what changed since, and usually has a few kilobytes. `flugpost-…b202612.json` holds the bookmarks and the articles with a note that appeared in December 2026, with their whole text and what an AI wrote about them. When that month is more than four months ago, it also holds its summaries. There is one for each month, and it is only written again when one of them comes or goes, a device loads its whole text, or an AI writes about it. All have the same form, and you can open them in any editor.
 
 `flugpost.lock` is only there when more than one device has an AI, and says whose turn it is, see below. There is nothing about you in it, only the invented name of a device.
+
+`flugpost-….reader` and `flugpost-….news` are only there when you use Flugpost [in a browser without a server](browser.md#where-the-news-come-from). The name of the first says when that was last, and there is nothing about you in it. The others hold the articles that came in the last seven days, because the browser may not read most websites itself. One app or server at a time leaves them there, and another one takes over when it says nothing for three hours, or for a quarter of an hour while you use the browser. They are packed, and are often some megabytes together, at most 60 files. Two weeks after you last used the browser, all of them are deleted. Emails are never in them. Older versions of Flugpost leave no news.
 
 When a storage refuses the large file or one of a month, for example because it is full, the device tries again after 10 minutes, then after 20 and so on, at most a day later. What is new still goes there every five minutes. **Sync now** tries at once.
 
@@ -39,7 +43,9 @@ A storage or a folder needs no such names. Each device compares its own files th
 
 Deleted the files by accident? Every device writes its files again the next time.
 
-The files of a device that you no longer use stay there, with bookmarks and notes that you have deleted since. They bring nothing back, but a new device reads all of them once. To tidy up, delete all files of Flugpost in the storage, and every device writes its own again. The hidden folder of Google Drive is emptied in its settings, under “Manage apps”.
+The files of a device that you no longer use are gone after about two months. The others know everything in them by then, and delete them when they have not changed for 60 days. So a phone that you sold leaves nothing behind, and neither does a browser that forgets everything. When the device comes back after all, it writes its files again. For that, one of the others needs this version of Flugpost.
+
+To tidy up sooner, delete all files of Flugpost in the storage, and every device writes its own again. The hidden folder of Google Drive is emptied in its settings, under “Manage apps”.
 
 ## Several devices with an AI
 

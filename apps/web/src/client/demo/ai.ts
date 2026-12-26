@@ -111,7 +111,7 @@ const topicsOf = (question: string, opening = ''): Topic[] => [
   },
   {
     about: /obsidian|markdown/,
-    text: 'Choose a folder in your vault under [Settings, Markdown and Obsidian](page:settings/markdown). From then on, every bookmark, note and summary appears there as a Markdown file. With the name of your vault, articles also get the button **Open in Obsidian**.',
+    text: 'Choose a folder in your vault under [Settings, Markdown](page:settings/markdown). From then on, every bookmark, note and summary appears there as a Markdown file. With the name of your vault, articles also get the button **Open in Obsidian**.',
   },
   ...demoComparisons
     .filter(({ about }) => about.test(`${opening} ${question}`))

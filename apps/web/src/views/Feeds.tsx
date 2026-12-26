@@ -1,40 +1,32 @@
 import { messageOf, useClient, useData, useRun } from '@flugpost/app/data'
 import {
-  isAddress,
-  languageFrom,
-  useAddFeed,
+  lastArticle,
+  sortByFolder,
   useBringBack,
-  useOpml,
   useSetAside,
   useUnsubscribe,
 } from '@flugpost/app/feeds'
 import { editedFolder, useTellPlace } from '@flugpost/app/folders'
 import { t } from '@flugpost/app/language'
 import { useMarkAll, useRefresh } from '@flugpost/app/lists'
-import { aboutChoice, isMailAddress, mailWindow } from '@flugpost/app/mail'
+import { aboutChoice, mailWindow } from '@flugpost/app/mail'
 import { toast } from '@flugpost/app/toast'
 import type { Feed, Folder } from '@flugpost/core'
 import {
   Archive,
   CheckCheck,
-  Download,
   Ellipsis,
   FolderPlus,
   KeyRound,
-  Mail,
-  PackagePlus,
   Pencil,
-  Plus,
   RefreshCw,
   Search,
   Trash2,
-  Upload,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { siteOffer } from '../app/arrivals.ts'
 import { cameBack, leavePage, navigate, pathOf } from '../app/router.ts'
+import { FeedIcon } from '../reading/FeedIcon.tsx'
 import { useSameLine } from '../reading/open.tsx'
-import { FeedIcon } from '../reading/Tree.tsx'
 import {
   Button,
   cx,
@@ -43,22 +35,21 @@ import {
   Field,
   Loading,
   Problem,
-  pickFile,
   SearchField,
   Segments,
   Select,
   Switch,
-  saveFile,
   useDraft,
 } from '../ui/index.tsx'
 import { Menu } from '../ui/menu.tsx'
+import { AddFeed } from './AddFeed.tsx'
 import { Discover } from './Discover.tsx'
+import { FeedsMenu, useOpmlFiles } from './FeedsMenu.tsx'
 import { AiOptions } from './Folder.tsx'
 import { FoldAll, FolderSection } from './FolderSection.tsx'
-import { AsideFeeds, BrokenFeeds, lastArticle, NewAddress } from './Leaving.tsx'
+import { AsideFeeds, BrokenFeeds, NewAddress } from './Leaving.tsx'
 import { OpenedFile } from './Opened.tsx'
-import { PackagesDialog, usePackageFile } from './Packages.tsx'
-import { Found, NewsAbout, openFeed, ServicesFor, Trouble } from './Sources.tsx'
+import { Trouble } from './Sources.tsx'
 import { Statistics } from './Statistics.tsx'
 
 type Tab = 'yours' | 'discover' | 'statistics'
@@ -102,66 +93,16 @@ export function Feeds({ tab = 'yours' }: { tab?: string }) {
   )
 }
 
-/** Adds a feed by the address of a feed or a website. When a site offers several, the person chooses. */
-export function AddFeed({ stay, focus }: { stay?: boolean; focus?: boolean }) {
-  const finder = useAddFeed(stay ? undefined : openFeed)
-  const { text, setText, busy, problem, find } = finder
-  const offer = siteOffer.use()
-  // biome-ignore lint/correctness/useExhaustiveDependencies: every shared website is looked for once
-  useEffect(() => {
-    if (!offer) return
-    siteOffer.set(undefined)
-    setText(offer)
-    void find(offer)
-  }, [offer])
+/** Discover or the statistics beside the feeds, which a narrow window has as tabs of the page above. */
+export function FeedsPage({ id }: { id?: string }) {
+  const page = useRef<HTMLDivElement>(null)
+  useSameLine(() => page.current, undefined, id)
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      <form
-        className="flex gap-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          // The first screen has no window for a mailbox yet.
-          if (isMailAddress(text) && !stay)
-            mailWindow.set({ address: text.trim(), isConnecting: true })
-          else void find()
-        }}
-      >
-        <input
-          className="input"
-          aria-label={t('Website or feed')}
-          placeholder={t('Name or website')}
-          autoCapitalize="none"
-          spellCheck={false}
-          // biome-ignore lint/a11y/noAutofocus: someone who came here to add a website types it straight away
-          autoFocus={focus}
-          value={text}
-          aria-invalid={Boolean(problem)}
-          onChange={(event) => setText(event.target.value)}
-        />
-        <Button look="solid" type="submit" busy={busy} disabled={!text.trim()}>
-          {!busy && <Plus className="size-4" />}
-          {t('Add')}
-        </Button>
-      </form>
-      <Found finder={finder} />
-      <OpenedFile />
-      {!finder.found && <ServicesFor text={text} open={stay ? undefined : openFeed} />}
-      {(problem || finder.found?.[0]?.isAbout) && !isAddress(text) && !text.includes('@') && (
-        <NewsAbout
-          finder={finder}
-          language={languageFrom(navigator.languages)}
-          open={stay ? undefined : openFeed}
-        />
-      )}
+    <div ref={page} key={id} className="pane-scroll">
+      <div className="feeds-body">{id === 'statistics' ? <Statistics /> : <Discover />}</div>
     </div>
   )
 }
-
-export const useOpmlFiles = () =>
-  useOpml(
-    () => pickFile('.opml,.xml,text/xml,application/xml'),
-    (name, text) => saveFile(name, text, 'text/x-opml'),
-  )
 
 /** What the list was filtered for. Whoever comes back from one of its feeds finds the same list. */
 let lastFilter = ''
@@ -169,7 +110,6 @@ let lastFilter = ''
 function YourFeeds({ isNew }: { isNew: boolean }) {
   const { data, error, refetch } = useData('feeds.list')
   const opml = useOpmlFiles()
-  const packages = usePackageFile()
   const [filter, setFilter] = useState(() => (cameBack() ? lastFilter : ''))
   lastFilter = filter
   const [editing, setEditing] = useState<Feed>()
@@ -181,19 +121,7 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
   if (!data) return <Loading />
 
   const words = filter.trim().toLowerCase()
-  const isMatch = (text: string) => text.toLowerCase().includes(words)
-  const matching = (feeds: Feed[]) => feeds.filter(({ title, url }) => isMatch(`${title} ${url}`))
-  // Asked once and not again for each folder, because there can be thousands.
-  const byFolder = Map.groupBy(data.feeds, ({ folderId }) => folderId)
-  const folders = data.folders
-    .map((folder, at) => {
-      const inside = byFolder.get(folder.id) ?? []
-      // The name of a folder finds everything in it.
-      const isFound = isMatch(folder.name)
-      return { folder, at, inside, isFound, feeds: isFound ? inside : matching(inside) }
-    })
-    .filter(({ feeds, isFound }) => isFound || feeds.length > 0)
-  const rest = matching(byFolder.get(null) ?? [])
+  const { matching, folders, rest } = sortByFolder(data, words)
   // What the app kept from the time before there was such a list does not have it.
   const aside = matching(data.aside ?? [])
   const row = (feed: Feed) => (
@@ -202,7 +130,10 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-7">
-      <AddFeed focus={isNew} />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+        <AddFeed focus={isNew} />
+        <OpenedFile />
+      </div>
       {data.feeds.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <SearchField
@@ -216,39 +147,7 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
             <Button onClick={() => editedFolder.set({})}>
               <FolderPlus className="size-4 max-sm:hidden" /> {t('New folder')}
             </Button>
-            <Menu
-              label={t('Import and export')}
-              className="button button-line"
-              trigger={<Ellipsis className="size-5" />}
-              items={[
-                {
-                  label: t('Follow emails'),
-                  hint: t('Such as newsletters, from your mailbox'),
-                  icon: <Mail />,
-                  run: () => mailWindow.set({}),
-                },
-                'line',
-                {
-                  label: t('Import feeds'),
-                  hint: t('From another reader, as an OPML file'),
-                  icon: <Upload />,
-                  run: () => void opml.load(),
-                },
-                {
-                  label: t('Export feeds'),
-                  hint: t('For another reader, as an OPML file'),
-                  icon: <Download />,
-                  run: () => void opml.save(),
-                },
-                'line',
-                {
-                  label: t('Follow the packages of a project'),
-                  hint: t('For developers: package.json, SBOM …'),
-                  icon: <PackagePlus />,
-                  run: () => void packages.load(),
-                },
-              ]}
-            />
+            <FeedsMenu className="button button-line" />
           </div>
         </div>
       )}
@@ -271,11 +170,10 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
         </Empty>
       )}
       {!words && <FoldAll folders={data.folders} />}
-      {folders.map(({ folder, at, inside, feeds }) => (
+      {folders.map(({ folder, inside, feeds }) => (
         <FolderSection
           key={folder.id}
           folder={folder}
-          at={at}
           inside={inside}
           all={data}
           // Whoever looks for a feed sees it in a closed folder too.
@@ -312,7 +210,6 @@ function YourFeeds({ isNew }: { isNew: boolean }) {
           onClose={() => setEditing((now) => (now === editing ? undefined : now))}
         />
       )}
-      <PackagesDialog packages={packages} />
     </div>
   )
 }

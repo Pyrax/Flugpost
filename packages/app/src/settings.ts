@@ -7,7 +7,7 @@ export function useSettings() {
   const { data } = useData('settings.get')
   const run = useRun()
   const set = (patch: Input<'settings.update'>) =>
-    changeSettings(patch, () => run('settings.update', patch))
+    changeSettings(patch, (change) => run('settings.update', change))
   return { settings: data, set }
 }
 

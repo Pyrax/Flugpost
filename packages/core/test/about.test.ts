@@ -12,7 +12,7 @@ import { fakeAi, rss, setup } from './setup.ts'
 const root = join(import.meta.dirname, '../../..')
 const read = (path: string) => readFileSync(join(root, path), 'utf8')
 
-const kinds = ['desktop', 'phone', 'server', 'browser'] as const
+const kinds = ['desktop', 'phone', 'server', 'browser', 'demo'] as const
 const everywhere = kinds.flatMap((kind) =>
   (['owner', 'member'] as const).map((role) => ({ host: { kind }, role })),
 )
@@ -96,7 +96,7 @@ test('knows the themes and plugins that come with the app', async () => {
   })
   const ids = Object.values(JSON.parse(read(`${folder}/index.json`)) as Record<string, string[]>)
   const extras = {
-    themes: themes.map(about),
+    themes: themes.map((theme) => ({ ...about(theme), onDemand: theme.onDemand })),
     colors: palettes.map(about),
     plugins: ids
       .flat()

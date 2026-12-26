@@ -43,10 +43,11 @@ export const syncCommands = {
     input: z.object({}),
     run: async (context) => ({
       ...(await syncState(context)),
+      host: context.host.kind,
       can: {
         folder: Boolean(context.host.files) && context.host.kind === 'desktop',
-        // A server is that place itself.
-        server: context.host.kind !== 'server',
+        // A server is that place itself, and shows its own pages in a browser.
+        server: context.host.kind !== 'server' && context.host.kind !== 'browser',
         drive: Boolean(context.host.clouds?.drive),
         dropbox: Boolean(context.host.clouds?.dropbox),
         onedrive: Boolean(context.host.clouds?.onedrive),

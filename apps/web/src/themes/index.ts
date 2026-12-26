@@ -1,13 +1,17 @@
 import type { ThemeId } from '@flugpost/themes'
 import { wait } from '../app/wait.ts'
+import { openPictures } from './pictures.ts'
 import type { ThemeModule } from './types.ts'
 
 const loaders: Record<ThemeId, () => Promise<{ theme: ThemeModule }>> = {
-  altitude: () => import('./altitude/index.tsx'),
-  'night-market': () => import('./night-market/index.tsx'),
   airship: () => import('./airship/index.tsx'),
+  'night-market': () => import('./night-market/index.tsx'),
   station: () => import('./station/index.tsx'),
   archive: () => import('./archive/index.tsx'),
+  globe: () => import('./globe/index.tsx'),
+  altitude: () => import('./altitude/index.tsx'),
+  circuit: () => import('./circuit/index.tsx'),
+  'data-center': () => import('./data-center/index.tsx'),
 }
 
 const loading = new Map<ThemeId, Promise<ThemeModule>>()
@@ -17,7 +21,7 @@ export function loadTheme(id: ThemeId): Promise<ThemeModule> {
   const known =
     loading.get(id) ??
     loaders[id]().then(async ({ theme }) => {
-      await letters()
+      await Promise.all([letters(), openPictures(id)])
       loaded.set(id, theme)
       return theme
     })

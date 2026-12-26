@@ -4,7 +4,7 @@
 
 **Your news by airmail.** An open-source feed reader for the browser, Linux and Android. It runs on your own device or on a server of your own, and uses AI only where you want it.
 
-**[Try the demo](https://pyrax.github.io/Flugpost/)** in your browser, without an account. Its news is invented, and what you change stays in your browser.
+**[Open it in your browser](https://pyrax.github.io/Flugpost/)**, without an account and without a server. Look around in the [demo](https://pyrax.github.io/Flugpost/?demo) with invented news, or read your own. All of it stays in your browser, and in [your own storage](docs/browser.md) if you want.
 
 > Version 0.1.0. Flugpost is built in public and changes every day. It is not in any app store yet.
 
@@ -14,14 +14,14 @@
 - **AI you choose**: a free model, a program on your computer, the AI that some phones bring along or your own API key. It can replace clickbait titles, rewrite foreign articles and answer questions. Everything it writes is marked, and you can always go back to the original.
 - **An assistant** that finds feeds, sorts them into folders, changes settings and asks before every change.
 - **Edited articles** keep their older versions. You see what a website has changed since you read it, on all your devices.
-- **Markdown**: bookmarks, notes and summaries become files in your Obsidian vault or go to any other program.
+- **Markdown**: bookmarks, notes and summaries become files in your Obsidian vault or go to any other program. A server is also a [network drive](docs/markdown.md#a-network-drive) with a file for every article.
 - **More than websites**: 41 services to follow by name, from YouTube and Bluesky to Telegram channels, status pages and new CVE numbers. A `package.json`, SBOM or `requirements.txt` follows the releases of a whole project.
 - **Emails, too**: connect a mailbox and choose which emails become a feed, by folder, sender and words in the subject. Flugpost only reads them, and [no AI gets them](docs/privacy.md#emails) until you allow it.
 - **Connections** to 77 services: Notion, Slack, Matrix, Raindrop, Jira, Home Assistant, n8n, Zapier and [many more](docs/connectors.md).
 - **21 plugins** that take one tap, such as news about the software from your SBOM, or who owns the outlet of an article. [Writing one](docs/plugins.md) takes a small file.
 - **Sync** through Google Drive, Dropbox, OneDrive, Nextcloud, any other storage with WebDAV, a folder or your own server. Import and export with OPML.
 - **Statistics** for you alone: what each feed sends, how much of it you open, and which feeds you could drop.
-- **Five themes** in light and dark, with sounds that can be turned off.
+- **Eight themes** in light and dark, with sounds that can be turned off.
 
 ## Get it
 
@@ -29,12 +29,14 @@
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
 | Linux                   | [Build the app](docs/development.md#linux-app)                                                                                                                                             | nothing                   |
 | Android, 64-bit         | [Build the app](docs/development.md#android-app)                                                                                                                                           | nothing                   |
+| A browser               | [Open the page](https://pyrax.github.io/Flugpost/) and sync it with an app or a server of yours, see [the guide](docs/browser.md)                                                          | nothing                   |
 | Your own server         | `docker compose up -d`, see [Self-hosting](docs/self-hosting.md)                                                                                                                           | your server               |
 | Your Cloudflare account | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Pyrax/Flugpost), see [the guide](docs/cloudflare.md) | nothing for a small group |
 
 ## Read more
 
 - [Sync](docs/sync.md): the same on all your devices, through a storage you already have
+- [In the browser without a server](docs/browser.md): how it works, where the news come from and what it cannot do
 - [Self-hosting](docs/self-hosting.md): Docker, Tailscale, email, all settings
 - [Cloudflare](docs/cloudflare.md): Flugpost in your own account
 - [Connections](docs/connectors.md): what can come in and where things can go

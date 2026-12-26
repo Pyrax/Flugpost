@@ -26,7 +26,7 @@ export function useUnseen() {
   // The icon of an installed page. It keeps its number also after the end, so every start takes it away.
   useEffect(() => void navigator.setAppBadge?.(count).catch(() => {}), [count])
   useEffect(() => {
-    if (platform().kind !== 'web') return
+    if (platform().kind !== 'web' && platform().kind !== 'browser') return
     let left = Date.now()
     const onChange = () => {
       left = Date.now()

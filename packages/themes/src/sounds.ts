@@ -1,3 +1,5 @@
+import type { ThemeId } from './index.ts'
+
 /** Sounds are small recipes for WebAudio instead of recordings, so a theme costs no download. */
 interface Tone {
   wave: 'sine' | 'triangle' | 'square' | 'sawtooth' | 'noise'
@@ -193,4 +195,126 @@ const archive: Set = {
   error: { tones: [tone('sine', 110, 320, 0.44, { to: 55 })], room: 0.6 },
 }
 
-export const sounds = { altitude, 'night-market': nightMarket, airship, station, archive }
+/** Small switches, and a clean tone of the speaker on the board. */
+const circuit: Set = {
+  move: { tones: [tone('noise', 3400, 14, 0.12), tone('sine', 2100, 26, 0.07, { at: 8 })] },
+  open: {
+    tones: [
+      tone('noise', 2600, 16, 0.12),
+      tone('triangle', 523, 90, 0.14, { at: 12 }),
+      tone('triangle', 1047, 150, 0.11, { at: 70 }),
+    ],
+    room: 0.12,
+  },
+  save: {
+    tones: [tone('triangle', 784, 80, 0.16), tone('triangle', 1175, 200, 0.15, { at: 75 })],
+    room: 0.18,
+  },
+  done: {
+    tones: [tone('noise', 3000, 12, 0.1), tone('triangle', 659, 60, 0.13, { at: 6 })],
+  },
+  news: {
+    tones: [659, 988, 1319].map((from, at) => tone('triangle', from, 260, 0.17, { at: at * 95 })),
+    room: 0.25,
+  },
+  alert: {
+    tones: [0, 210].flatMap((at) => [
+      tone('triangle', 1319, 90, 0.24, { at }),
+      tone('triangle', 1760, 110, 0.22, { at: at + 90 }),
+    ]),
+    room: 0.2,
+  },
+  error: {
+    tones: [tone('triangle', 294, 130, 0.24), tone('triangle', 196, 240, 0.24, { at: 140 })],
+  },
+}
+
+/** The time signal of a radio station: short pips, and a long one for what has arrived. */
+const globe: Set = {
+  move: { tones: [tone('noise', 1200, 150, 0.08, { to: 2100, attack: 60 })], room: 0.25 },
+  open: {
+    tones: [
+      tone('noise', 800, 240, 0.08, { to: 2200, attack: 100 }),
+      tone('sine', 1000, 90, 0.08, { at: 70, attack: 6 }),
+    ],
+    room: 0.3,
+  },
+  save: {
+    tones: [
+      tone('sine', 1000, 90, 0.16, { attack: 6 }),
+      tone('sine', 1500, 220, 0.12, { at: 110 }),
+    ],
+    room: 0.35,
+  },
+  done: { tones: [tone('sine', 1000, 80, 0.12, { attack: 6 })], room: 0.2 },
+  news: {
+    tones: [
+      tone('sine', 1000, 100, 0.18, { attack: 6 }),
+      tone('sine', 1000, 520, 0.2, { at: 300, attack: 6 }),
+    ],
+    room: 0.45,
+  },
+  alert: {
+    tones: [
+      tone('sine', 1000, 100, 0.26, { attack: 6 }),
+      tone('sine', 1000, 100, 0.26, { at: 260, attack: 6 }),
+      tone('sine', 1000, 100, 0.26, { at: 520, attack: 6 }),
+      tone('sine', 1000, 620, 0.28, { at: 780, attack: 6 }),
+    ],
+    room: 0.4,
+  },
+  error: { tones: [tone('sine', 420, 300, 0.2, { to: 300, attack: 8 })], room: 0.25 },
+}
+
+/** Relays and heavy doors in an empty hall, and the beep of a machine that wants something. */
+const dataCenter: Set = {
+  move: {
+    tones: [tone('noise', 2300, 16, 0.14), tone('sine', 74, 90, 0.3, { to: 58 })],
+    room: 0.4,
+  },
+  open: {
+    tones: [
+      tone('noise', 1900, 18, 0.14),
+      tone('sine', 66, 420, 0.4, { at: 20, to: 44, attack: 30 }),
+      tone('noise', 240, 520, 0.09, { at: 40, to: 620, attack: 200 }),
+    ],
+    room: 0.8,
+  },
+  save: {
+    tones: [tone('noise', 2600, 14, 0.12), tone('sine', 880, 90, 0.15, { at: 30 })],
+    room: 0.6,
+  },
+  done: {
+    tones: [tone('noise', 1700, 20, 0.14), tone('sine', 98, 80, 0.26, { to: 74 })],
+    room: 0.4,
+  },
+  news: {
+    tones: [tone('sine', 740, 130, 0.17), tone('sine', 740, 620, 0.15, { at: 260, to: 734 })],
+    room: 0.9,
+  },
+  alert: {
+    tones: [0, 420, 840].flatMap((at) => [
+      tone('triangle', 466, 300, 0.24, { at, attack: 20 }),
+      tone('sine', 58, 340, 0.36, { at, to: 46 }),
+    ]),
+    room: 0.9,
+  },
+  error: {
+    tones: [
+      tone('sawtooth', 104, 200, 0.12, { to: 98 }),
+      tone('sine', 62, 460, 0.42, { at: 90, to: 40 }),
+    ],
+    room: 0.7,
+  },
+}
+
+export const sounds: Record<ThemeId, Set> = {
+  altitude,
+  'night-market': nightMarket,
+  airship,
+  station,
+  archive,
+  circuit,
+  'data-center': dataCenter,
+  globe,
+}

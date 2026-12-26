@@ -30,6 +30,24 @@ test('a theme that was just chosen is not taken back by an answer from before', 
   expect(theme()).toBe('archive')
 })
 
+test('a theme that is chosen right after the switch takes it along', async () => {
+  const sent: object[] = []
+  const saves: ((saved: Settings | false) => void)[] = []
+  const change = (patch: Parameters<typeof changeSettings>[0]) =>
+    changeSettings(patch, (change) => {
+      sent.push(change)
+      return new Promise((done) => saves.push(done))
+    })
+  const all = [change({ ownLook: true }), change({ theme: 'station' }), change({ ownLook: false })]
+  // None of them waits. One without an answer would hold up the others, and a page that closes would lose them.
+  expect(sent).toEqual([{ ownLook: true }, { ownLook: true, theme: 'station' }, { ownLook: false }])
+  for (const done of saves) done(false)
+  await Promise.all(all)
+  void change({ theme: 'archive' })
+  expect(sent.at(-1)).toEqual({ theme: 'archive' })
+  saves.at(-1)?.(false)
+})
+
 test('a number that the assistant has set is among the choices', () => {
   expect(choices.refresh(45)[3]).toEqual([45, 'Every 45 minutes'])
   expect(choices.keep(60)).toContainEqual([60, '60 days'])

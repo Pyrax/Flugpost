@@ -3,13 +3,13 @@ import { knownArticle, messageOf, queries, queryOf, useClient } from '@flugpost/
 import { t } from '@flugpost/app/language'
 import { canListen, pause, speech } from '@flugpost/app/speech'
 import { rememberUndo, toast, undoLast } from '@flugpost/app/toast'
+import type { Output } from '@flugpost/core'
 import { useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { held } from '../reading/ArticleMenu.tsx'
 import { useArticleActions } from '../reading/actions.ts'
 import { noteEditor, sendTo, useTextSize } from '../reading/open.tsx'
 import { focused, openNeighbor } from '../reading/shown.ts'
-import { feedsInOrder } from '../reading/Tree.tsx'
 import { useCheck } from '../reading/trouble.tsx'
 import { askAssistant } from './asking.ts'
 import { platform, smooth } from './platform.ts'
@@ -23,7 +23,7 @@ import {
   switchTo,
   useRoute,
 } from './router.ts'
-import { pageBox, rowsInSight } from './scroll.ts'
+import { coveredIn, pageBox, rowsInSight } from './scroll.ts'
 import { drawn, say } from './wait.ts'
 
 /** Whether a field takes this key itself. A switch only takes those that change it. */
@@ -192,7 +192,7 @@ function turnPage(event: KeyboardEvent, openNext: () => void): void {
   if (!box?.checkVisibility()) return
   if ((event.target as HTMLElement).closest('button, a, summary')) return
   event.preventDefault()
-  const page = box.clientHeight * 0.85
+  const page = (box.clientHeight - coveredIn(box)) * 0.85
   const isEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4
   const more = box.querySelector<HTMLButtonElement>('[data-whole]')
   if (event.shiftKey) box.scrollBy({ top: -page, behavior: smooth() })
@@ -235,9 +235,12 @@ function openNext(step: 1 | -1): void {
   else if (view === 'summaries') openSummary(step)
 }
 
-/** The next feed with something to read, in the order of the feed list. */
-function feedAround(route: Route, data: Parameters<typeof feedsInOrder>[0], step: 1 | -1) {
-  const all = feedsInOrder(data)
+/** The next feed with something to read, in the order in which they stand beside a list. */
+function feedAround(route: Route, { folders, feeds }: Output<'feeds.list'>, step: 1 | -1) {
+  const all = [
+    ...folders.flatMap(({ id }) => feeds.filter(({ folderId }) => folderId === id)),
+    ...feeds.filter(({ folderId }) => !folderId),
+  ]
   const at = all.findIndex(({ id }) => route.view === 'feed' && id === route.id)
   const rest = step > 0 ? all.slice(at + 1) : all.slice(0, Math.max(at, 0)).reverse()
   return rest.find(({ unread }) => unread > 0)

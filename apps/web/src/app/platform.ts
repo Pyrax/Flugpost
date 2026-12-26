@@ -2,9 +2,12 @@ import type { Notice } from '@flugpost/core'
 import { storageTrouble } from '@flugpost/core/db'
 import { type ComponentType, useSyncExternalStore } from 'react'
 
-/** What the surroundings can do: a browser tab, the window of the desktop app, or the app on a phone. */
+/**
+ * What the surroundings can do: a page of a server (web), a page that needs none (browser), the window of the desktop
+ * app, or the app on a phone.
+ */
 export interface Platform {
-  kind: 'web' | 'desktop' | 'phone' | 'demo'
+  kind: 'web' | 'browser' | 'desktop' | 'phone' | 'demo'
   /** Lets the person choose a folder on this device. */
   pickFolder?(title: string): Promise<string | undefined>
   /** What a folder is called, where its address is nothing to read. */
@@ -109,6 +112,15 @@ export const useNarrow = narrow.use
 /** Whether a list and a text are never beside each other. That is also so on a phone that lies on its side. */
 export const isSingle = single.is
 export const useSingle = single.use
+
+const upright = screen('(max-width: 820px) and (orientation: portrait)')
+/** For a scene that has another picture for a phone, as long as nobody turns the phone on its side. */
+export const useUpright = upright.use
+
+const columns = screen('(min-width: 1180.02px)')
+/** Whether the feeds have room beside a list and a text. */
+export const hasColumns = columns.is
+export const useColumns = columns.use
 
 /** Whether people point with a finger here, and not with a mouse. */
 export const isTouch = () => matchMedia('(pointer: coarse)').matches

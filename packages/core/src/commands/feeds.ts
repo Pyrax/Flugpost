@@ -6,6 +6,7 @@ import { type Context, command, UserError } from '../context.ts'
 import { joinReadCounts, unreadCount } from '../counts.ts'
 import { first, parameters, runAll, type Statement } from '../db.ts'
 import { catalog } from '../feed/catalog.ts'
+import { KeptOutError } from '../feed/challenge.ts'
 import {
   completeUrl,
   discover,
@@ -21,14 +22,16 @@ import type { CatalogFeed } from '../feed/topics.ts'
 import { type Choice, readChoice } from '../mail/choice.ts'
 import { movingMarks, type Replacing, replacingKey } from '../moving.ts'
 import { applyMutes } from '../muting.ts'
+import { shareNews } from '../newsfiles/index.ts'
 import { movingNotes } from '../notes.ts'
 import { holdAlerts, leaveOutSince } from '../notices.ts'
 import { isHeldUp, signInFirst, troubleDuring } from '../online.ts'
 import { readOpml, readOwnFeed, writeOpml } from '../opml.ts'
 import { markOldRead } from '../readers.ts'
-import { type FeedRow, giveUp, refreshDue, refreshFeed } from '../refresh.ts'
+import { giveUp, refreshDue, refreshFeed } from '../refresh.ts'
 import { readValue, writeValue } from '../settings.ts'
 import { movedFeeds, type NewFeed, startCalmly, subscribe, subscribeAll } from '../subscribing.ts'
+import type { FeedRow } from '../visits.ts'
 import { changeOptions, type Folder, folderNamed, foldersNamed, shared } from './folders.ts'
 import { assertOwn, placing, remove, restore, setAside, trace } from './leaving.ts'
 
@@ -177,6 +180,8 @@ const find = command({
       if (feeds.length > 0) return { feeds }
       throw new UserError(nothingAt(url))
     } catch (error) {
+      if (error instanceof KeptOutError && (await isHeldUp(context, completeUrl(url) ?? '')))
+        throw new UserError(signInFirst)
       if (error instanceof UserError) throw error
       throw new UserError(
         'This website could not be reached. Check the address and your connection.',
@@ -424,7 +429,14 @@ const refresh = command({
     const { db, userId } = context
     const start = context.now()
     // What was read on another device belongs to the news too.
-    if (!id) void holdAlerts(context, syncIfDue(context, 10_000)).catch(() => {})
+    const syncing = id ? undefined : syncIfDue(context, 10_000)
+    if (syncing) void holdAlerts(context, syncing).catch(() => {})
+    // Most of the news of a browser come from another device.
+    const share = async () => {
+      if (context.host.kind !== 'browser') return 0
+      await syncing?.catch(() => {})
+      return shareNews(context, true).catch(() => 0)
+    }
     const broken = () =>
       db.all<{ id: string; title: string; error: string }>(
         `SELECT f.id, coalesce(s.title, f.title) AS title, f.error FROM feeds f
@@ -459,11 +471,10 @@ const refresh = command({
         AND id IN (SELECT feed_id FROM subscriptions WHERE user_id = ? AND deleted = 0)`,
       [context.now() - 120_000, context.now(), tooFast, tooFast, context.userId],
     )
-    return wait(
-      refreshDue(context, context.host.visitsAtOnce ?? 500, (done, total) =>
-        context.emit({ type: 'refresh', done, total, userId }),
-      ),
+    const visits = refreshDue(context, context.host.visitsAtOnce ?? 500, (done, total) =>
+      context.emit({ type: 'refresh', done, total, userId }),
     )
+    return wait(visits.then(async (added) => added + (await share())))
   },
 })
 

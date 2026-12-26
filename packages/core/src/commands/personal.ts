@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { type Context, command, UserError } from '../context.ts'
 import { joinReadCounts, unreadCount } from '../counts.ts'
-import { first, type Statement } from '../db.ts'
+import { first } from '../db.ts'
 import { retry } from '../deliver.ts'
 import { bringIn } from '../exchange.ts'
 import { newId } from '../id.ts'
@@ -10,15 +10,17 @@ import { applyMutes, tryRule } from '../muting.ts'
 import { isNews, leaveOutSince, othersOf } from '../notices.ts'
 import { isUsable, type RuleSpec, readSpec, ruleSpec } from '../rules.ts'
 import {
-  readSettings,
+  changeStatements,
+  lookKey,
+  lookKeyOf,
   readValue,
   saveValue,
-  settingRows,
+  settingsHere,
   settingsPatch,
   withoutDefaults,
-  writeValue,
 } from '../settings.ts'
 import { checkSnapshot, takeSnapshot } from '../snapshot.ts'
+import { inTurn } from '../turns.ts'
 import { sinceOf, type Visit, visitGap, visitKey } from '../visit.ts'
 import { forgetTrouble } from './ai.ts'
 import { type ArticleRow, articleCommands } from './articles.ts'
@@ -109,7 +111,7 @@ const getSettings = command({
   summary: 'Read all settings',
   effect: 'read',
   input: z.object({}),
-  run: ({ db, userId }) => readSettings(db, userId),
+  run: settingsHere,
 })
 
 /** Anywhere else it would do nothing, and nobody could see why. */
@@ -118,29 +120,40 @@ function assertTellsNetwork({ host }: Context, { wifiOnly }: { wifiOnly?: boolea
     throw new UserError('Only the app on a phone can load news only on Wi-Fi.')
 }
 
+/** The key of a script or an AI elsewhere opens a server too, but it has no screen. */
+async function assertHasScreen(context: Context, { ownLook }: { ownLook?: boolean }) {
+  const session = lookKeyOf(context).slice(lookKey.length + 1)
+  if (!ownLook || !session) return
+  const isBrowser = "SELECT 1 AS yes FROM sessions WHERE id = ? AND kind = 'web'"
+  if (!(await first(context.db, isBrowser, [session])))
+    throw new UserError('Only the app or a browser that is signed in can have a look of its own.')
+}
+
 const updateSettings = command({
   summary: 'Change one or more settings. Leave out what should stay the same.',
   effect: 'write',
   input: settingsPatch,
   async check(context, input) {
     assertTellsNetwork(context, input)
+    await assertHasScreen(context, input)
     if (input.theme) await assertTheme(context, input.theme)
   },
   async run(context, input) {
     assertTellsNetwork(context, input)
+    await assertHasScreen(context, input)
     const { db, userId, now, changed } = context
-    const time = now()
-    const statements: Statement[] = settingRows(input).map(([key, value]) =>
-      writeValue(userId, key, value, time),
-    )
-    // Whoever chooses the folder again after a problem waits for the files that are missing.
-    if (input.markdown?.folder)
-      statements.push(retry(userId, `folder:${input.markdown.folder}`, time))
-    if (statements.length > 0) await db.batch(statements)
+    // A theme that is chosen right after the switch stays here too.
+    await inTurn(context, 'settings', async () => {
+      const statements = await changeStatements(context, input)
+      // Whoever chooses the folder again after a problem waits for the files that are missing.
+      if (input.markdown?.folder)
+        statements.push(retry(userId, `folder:${input.markdown.folder}`, now()))
+      if (statements.length > 0) await db.batch(statements)
+    })
     if (input.ai || input.digests) await forgetTrouble(context)
     changed('settings', 'articles')
     if (input.order || input.mergeStories !== undefined) changed('lists')
-    return readSettings(db, userId)
+    return settingsHere(context)
   },
 })
 

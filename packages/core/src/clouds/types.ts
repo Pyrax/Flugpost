@@ -50,6 +50,8 @@ export interface SharedFolder {
   read(file: SharedFile): Promise<string | undefined>
   /** `old` is the file of that name, when there is one. */
   write(name: string, text: string, old?: SharedFile): Promise<void>
+  /** Another device may have done it already. */
+  remove(file: SharedFile): Promise<void>
   /**
    * Writes a small file only when it still is `old`, or when there is none yet. Some storages take no notice of that, so
    * a yes may be a maybe. Without it, a storage offers nothing of the kind.

@@ -1,8 +1,13 @@
 /* Someone chose the colors of their system. It replaces every background, also those that tell a state. */
 @media (forced-colors: active) {
+  /* Nothing else shows where it ends. */
+  .tree[data-over="true"] {
+    border-inline-end: 1px solid;
+  }
   /* Words get a ground of their own on a picture, but the signs beside them do not. */
   .scene > *,
-  .scene::after {
+  .scene::after,
+  .shine {
     display: none;
   }
   /* A sign keeps a color of its own there, such as the yellow of Night Market on white. */

@@ -1,4 +1,5 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test'
+import { published } from '../apps/web/pictures.ts'
 
 /** Every flow also fails when a page logs an error. */
 const test = base.extend<{ page: Page }>({
@@ -118,7 +119,7 @@ test('the assistant changes settings and folders only after a yes', async ({ pag
   await yes.click()
   await expect(page.locator('.talk').getByText('has the four feeds about software')).toBeVisible()
   await page.getByRole('link', { name: 'Feeds' }).first().click()
-  await expect(page.getByRole('heading', { name: 'Computers' })).toBeVisible()
+  await expect(page.locator('.tree').getByRole('link', { name: 'Computers' })).toBeVisible()
 })
 
 test('undoes a change of the assistant after a start, below a question that waits', async ({
@@ -276,7 +277,7 @@ test('works with a mouse: buttons at an article, a feed into another folder, a l
 test('closes a folder on the page of all feeds and in the list at the side, and still finds what is in it', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.setViewportSize({ width: 700, height: 1000 })
   await page.goto('/#/feeds')
   const world = page.getByRole('button', { name: /^World \d/ })
   const feed = page.locator('#main').getByRole('link', { name: 'Hafenpost' })
@@ -304,6 +305,7 @@ test('closes a folder on the page of all feeds and in the list at the side, and 
 
   await page.getByRole('link', { name: /unread in World$/ }).click()
   await expect(page).toHaveURL(/#\/folder\//)
+  await page.setViewportSize({ width: 1440, height: 1000 })
   const folder = page.locator('.tree [data-folder]').filter({ hasText: 'World' })
   await expect(folder.getByRole('button')).toHaveAttribute('aria-expanded', 'false')
   const other = page.locator('.tree').getByRole('link', { name: /Kernel Weekly/ })
@@ -343,10 +345,122 @@ test('leads to the list that a key or a name says, also after a folder is gone',
   await expect(page).toHaveURL(/#\/folder\//)
   await page.locator('#main').getByRole('button', { name: 'Options for World' }).first().click()
   await page.getByRole('menuitem', { name: 'Delete the folder' }).click()
-  await expect(page).toHaveURL(/#\/home$/)
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Unread' }).click()
+  await expect(page).toHaveURL(/#\/unread$/)
+  await go('h', 'home')
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Feeds' }).click()
   await expect(page).toHaveURL(/#\/unread$/)
   await expect(page.locator('.list .row').first()).toBeVisible()
+})
+
+test('has everything about the feeds beside the lists', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // Such a link may be in the bookmarks of the browser, from when there was a page for it.
+  await page.goto('/#/feeds')
+  await expect(page).toHaveURL(/#\/unread$/)
+  const names = page.getByRole('navigation', { name: 'Main' })
+  await expect(names.getByRole('link')).toHaveText([/^Home/, /^Feeds/, /^Bookmarks/, /^Summaries/])
+  await expect(names.getByRole('link', { name: 'Feeds' })).toHaveAttribute('aria-current', 'page')
+  const tree = page.locator('.tree')
+  await tree.getByRole('link', { name: 'All articles' }).click()
+  await expect(page).toHaveURL(/#\/all$/)
+
+  await tree.getByRole('button', { name: 'Add a feed' }).click()
+  const adding = page.getByRole('dialog', { name: 'Add a feed' })
+  await expect(adding.getByLabel('Website or feed')).toBeFocused()
+  await adding.getByRole('button', { name: 'Discover feeds' }).click()
+  await expect(adding).toBeHidden()
+  await expect(page.getByRole('heading', { level: 1, name: 'Discover' })).toBeVisible()
+  await expect(tree.getByRole('link', { name: 'Discover' })).toHaveAttribute('aria-current', 'page')
+  await tree.getByRole('link', { name: 'Statistics' }).click()
+  await expect(page.getByRole('heading', { name: 'What your feeds send' })).toBeVisible()
+  // From another page, its name leads to the list that was open there.
+  await names.getByRole('link', { name: 'Bookmarks' }).click()
+  await names.getByRole('link', { name: 'Feeds' }).click()
+  await expect(page).toHaveURL(/#\/all$/)
+
+  await tree.getByRole('button', { name: 'New folder' }).click()
+  await page.getByRole('dialog').getByRole('textbox').fill('Quiet')
+  await page.keyboard.press('Enter')
+  const folder = tree.getByRole('link', { name: 'Quiet' })
+  await expect(folder).toBeVisible()
+  await page.keyboard.press('Escape')
+  await tree.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Import feeds' }).waitFor()
+  await page.getByRole('menuitemcheckbox', { name: 'Hide feeds without news' }).click()
+  await expect(folder).toBeHidden()
+  await expect(tree.getByRole('link', { name: 'World' })).toBeVisible()
+})
+
+test('shows the feeds above the list where there is no room beside it', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await page.goto('/#/unread')
+  const tree = page.locator('.tree')
+  const show = page.getByRole('button', { name: 'Show feeds' })
+  await expect(tree).toBeHidden()
+  await show.click()
+  await expect(tree.getByRole('link', { name: 'Unread' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(tree).toBeHidden()
+  await expect(show).toBeFocused()
+  await show.click()
+  await expect(tree).toBeVisible()
+  await page.goBack()
+  await expect(tree).toBeHidden()
+  await expect(page).toHaveURL(/#\/unread$/)
+  await show.click()
+  await tree.getByRole('link', { name: 'Tagwerk' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Tagwerk' })).toBeVisible()
+  await expect(tree).toBeHidden()
+  // With enough room it stands beside the list, and with less again it does not cover the list by itself.
+  await page.setViewportSize({ width: 1400, height: 800 })
+  await expect(tree).toBeVisible()
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await expect(tree).toBeHidden()
+  await show.click()
+  await page.setViewportSize({ width: 700, height: 800 })
+  await expect(tree).toBeHidden()
+  await expect(show).toBeHidden()
+})
+
+test('takes the feeds away from above the list as soon as something else is wanted', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await page.goto('/#/home')
+  await expect(page.locator('.home .story').first()).toBeVisible()
+  const tree = page.locator('.tree')
+  const show = page.getByRole('button', { name: 'Show feeds' })
+  // Asking for them again while they are there still leaves them the first thing that the way back closes.
+  for (const key of ['g', 'f', 'g', 'f']) await page.keyboard.press(key)
+  await expect(tree).toBeVisible()
+  await page.goBack()
+  await expect(tree).toBeHidden()
+  await expect(page).toHaveURL(/#\/unread$/)
+  // No key goes on below them, where nobody sees the focus.
+  await show.click()
+  await tree.getByRole('link', { name: 'Statistics' }).focus()
+  await page.keyboard.press('Tab')
+  await expect(tree).toBeHidden()
+  await expect(show).toBeFocused()
+  await show.click()
+  await page.getByRole('link', { name: 'Search' }).click()
+  await expect(page.locator('#search')).toBeFocused()
+  await expect(tree).toBeHidden()
+
+  // A folder that is deleted there takes its page with it.
+  await page.goto('/#/unread')
+  await show.click()
+  await tree.getByRole('link', { name: 'Tech' }).click()
+  await expect(page).toHaveURL(/#\/folder\//)
+  await show.click()
+  await tree.getByRole('link', { name: 'Tech' }).hover()
+  await tree.getByRole('button', { name: 'Options for Tech' }).click()
+  await page.getByRole('menuitem', { name: 'Delete the folder' }).click()
+  await expect(page).toHaveURL(/#\/unread$/)
+  await expect(tree).toBeHidden()
+  // The page before it is the same list, so the way back leads on to the search, and never to the folder.
+  await page.goBack()
+  await expect(page).toHaveURL(/#\/search$/)
 })
 
 test('stays in the settings when the AI goes away beside the assistant', async ({ page }) => {
@@ -483,7 +597,93 @@ test('photos that got lost in a tunnel come back on their own, also on the board
   await expect.poll(isPainted).toBe(true)
 })
 
-for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'])
+test('the website has the pictures that the apps download', async ({ request }) => {
+  for (const name of published.values()) {
+    const answer = await request.get(`/themes/${name}`)
+    expect(answer.headers()['content-type']).toBe(`image/${name.split('.').at(-1)}`)
+  }
+})
+
+test('light runs over the board of Circuit, and rests when nobody touches it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.clock.install()
+  await page.goto('/?theme=circuit#/home')
+  const deck = page.locator('.deck')
+  await expect(deck.locator('.story-card')).toHaveCount(4)
+  const isLit = () =>
+    deck
+      .locator('canvas')
+      .evaluateAll((sides: HTMLCanvasElement[]) =>
+        sides.some((side) =>
+          side.getContext('2d')?.getImageData(0, 0, side.width, side.height).data.some(Boolean),
+        ),
+      )
+  await expect.poll(isLit).toBe(true)
+  await page.clock.fastForward(70_000)
+  await expect(deck).toHaveAttribute('data-resting', 'true')
+  await expect.poll(isLit).toBe(false)
+  await page.mouse.move(300, 300)
+  await expect(deck).toHaveAttribute('data-resting', 'false')
+  await expect.poll(isLit).toBe(true)
+})
+
+test('light rests longer after each round over all lines of Circuit, until the page loads anew', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.clock.install()
+  await page.goto('/?theme=circuit#/home')
+  const deck = page.locator('.deck')
+  const seconds = async (count: number) => {
+    // Someone is there all the time.
+    await page.mouse.move(300 + count, 300)
+    await page.clock.runFor(count * 1000)
+  }
+  const isResting = (is: boolean) => expect(deck).toHaveAttribute('data-resting', String(is))
+  await expect(deck.locator('.line-pad')).toHaveCount(1)
+  const lines = (await deck.locator('.line-pad').getAttribute('d'))?.match(/M/g)?.length ?? 0
+  const round = async () => {
+    await isResting(false)
+    for (let line = 1; line < lines; line++) await seconds(2.4)
+    await isResting(false)
+    await seconds(3)
+    await isResting(true)
+  }
+  await seconds(0.5)
+  await round()
+  await seconds(8)
+  await isResting(true)
+  await seconds(2)
+  await round()
+
+  // The way to an article and back does not end a break.
+  await deck.locator('.story-card').first().click()
+  await page.clock.runFor(1000)
+  await expect(page.locator('.article')).toBeVisible()
+  await page.goBack()
+  await page.clock.runFor(1000)
+  await seconds(8)
+  await isResting(true)
+  await seconds(10)
+  await isResting(false)
+
+  await page.reload()
+  await seconds(0.5)
+  await round()
+  await seconds(10)
+  await isResting(false)
+})
+
+for (const theme of [
+  'Altitude',
+  'Globe',
+  'Night market',
+  'Airship',
+  'Station',
+  'Archive',
+  'Circuit',
+  'Data center',
+])
   test(`${theme} opens in light and dark, and its articles scroll`, async ({ page }) => {
     await page.goto('/#/settings/appearance')
     await page.getByText(theme, { exact: true }).click()
@@ -519,8 +719,220 @@ for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'
     await expect(title).not.toBeInViewport()
   })
 
+/** The computer of a test may draw so slowly that the hall would keep still, so its time goes on only here. */
+async function openHall(page: Page) {
+  // Fewer dots take less time.
+  await page.setViewportSize({ width: 600, height: 400 })
+  await page.clock.install({ time: new Date('2026-01-01T12:00:00Z') })
+  await page.goto('/?theme=data-center#/home')
+  await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'))
+  const hall = page.locator('.hall-planes[data-here]')
+  // The picture stays visible, because it must not cover the scene.
+  const style = '* { visibility: hidden } .hall, .hall-planes { visibility: visible !important }'
+  const see = async () => (await page.screenshot({ style })).toString('base64')
+  return {
+    isThere: () =>
+      expect(async () => {
+        await page.clock.runFor(200)
+        await expect(hall).toBeVisible({ timeout: 100 })
+      }).toPass(),
+    /** Whether anything in it changes. */
+    async lives(): Promise<boolean> {
+      const before = await see()
+      await page.clock.runFor(400)
+      return (await see()) !== before
+    },
+  }
+}
+
+test('the hall of Data center lives, and rests after a minute', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const { isThere, lives } = await openHall(page)
+  await isThere()
+  expect(await lives()).toBe(true)
+  await page.clock.fastForward(70_000)
+  await page.clock.runFor(200)
+  expect(await lives()).toBe(false)
+  await page.mouse.move(300, 200)
+  expect(await lives()).toBe(true)
+})
+
+test('the hall of Data center goes on after the change from day to night', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' })
+  const { isThere, lives } = await openHall(page)
+  await isThere()
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(page.locator('.hall')).toHaveAttribute('src', /hall-dark/)
+  await isThere()
+  expect(await lives()).toBe(true)
+})
+
+test('the hall of Data center keeps still for whoever wants less motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { isThere, lives } = await openHall(page)
+  await isThere()
+  await page.clock.runFor(200)
+  await page.mouse.move(300, 200)
+  expect(await lives()).toBe(false)
+})
+
+test('Data center shows its hall as a picture where a part of the scene is missing', async ({
+  page,
+}) => {
+  await page.route(/hall-dark-off/, (route) => route.fulfill({ body: 'No picture' }))
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/?theme=data-center#/home')
+  const picture = page.locator('.hall')
+  await expect(picture).toHaveAttribute('src', /hall-dark/)
+  await expect(page.locator('.hall-planes')).toBeAttached()
+  await expect(page.locator('.hall-planes[data-here]')).toHaveCount(0)
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(picture).toHaveAttribute('src', /hall-light/)
+  await expect(page.locator('.hall-planes[data-here]')).toHaveCount(1)
+})
+
+test('the globe names the place of the story that someone points at, and keeps it', async ({
+  page,
+}) => {
+  await page.goto('/?theme=globe#/home')
+  const name = page.locator('.globe-name')
+  const photo = page.locator('.globe-card')
+  for (const [story, place] of [
+    ['Kyoto limits visitors', 'Kyoto'],
+    ['Night trains return', 'Europe'],
+  ] as const) {
+    await page.locator('.wire', { hasText: story }).hover()
+    await expect(name).toHaveText(place)
+    await expect(photo).toContainText(story)
+  }
+  // On the way to the photo, the mouse leaves the story, and the photo still belongs to it.
+  await photo.click()
+  await expect(page.getByRole('heading', { level: 1, name: /Night trains return/ })).toBeVisible()
+})
+
+for (const theme of [
+  'altitude',
+  'globe',
+  'night-market',
+  'airship',
+  'station',
+  'archive',
+  'circuit',
+  'data-center',
+])
+  test(`Home fits a phone in ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`/?theme=${theme}#/home`)
+    const row = page.locator('.latest .row').first()
+    await expect(row).toBeVisible()
+    // Nothing goes sideways, and the list has the whole width.
+    const home = page.locator('.home')
+    expect(await home.evaluate((it) => it.scrollWidth - it.clientWidth)).toBe(0)
+    expect((await row.boundingBox())?.width).toBeGreaterThan(340)
+  })
+
+test('going back in time in Archive moves nothing on the page', async ({ page }) => {
+  await page.goto('/?theme=archive#/home')
+  const bar = page.getByRole('slider', { name: 'Go back in time' })
+  const heights = () =>
+    page
+      .locator('.front, .shelf, .deck')
+      .evaluateAll((parts) => parts.map((part) => part.getBoundingClientRect().height))
+  // A low window, one with a narrow list, and a phone.
+  for (const [width, height] of [
+    [1280, 720],
+    [1024, 768],
+    [412, 915],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await bar.press('Home')
+    const before = await heights()
+    // With a photo and without, with long headlines and short ones, and at the end, where nothing comes after it.
+    for (const key of [...Array(6).fill('ArrowRight'), 'End']) {
+      const at = await bar.getAttribute('aria-valuenow')
+      await bar.press(key)
+      await expect(bar).not.toHaveAttribute('aria-valuenow', String(at))
+      expect(await heights()).toEqual(before)
+    }
+  }
+})
+
+test('the photo begins behind the buttons of an article, and nothing stops below them', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/?theme=airship#/home')
+  await page
+    .getByRole('link', { name: /Night trains return/ })
+    .first()
+    .click()
+  const reader = page.locator('.reader')
+  const bar = page.locator('.article > .reader-tools')
+  await expect(page.locator('.reader-title')).toBeVisible()
+  const { y: top = 0, height = 0 } = (await bar.boundingBox()) ?? {}
+  expect((await page.locator('.airship-hero').boundingBox())?.y).toBe(top)
+  // Whoever goes on with the Tab key sees where they are, also when that was scrolled behind the buttons.
+  const outlet = reader.getByRole('link', { name: 'Hafenpost' })
+  await outlet.evaluate((link) => {
+    const box = link.closest('.reader')
+    box?.scrollBy(0, link.getBoundingClientRect().top - box.getBoundingClientRect().top - 9)
+  })
+  const { x: left = 0, y = 0 } = (await outlet.boundingBox()) ?? {}
+  expect(y).toBeLessThan(top + height / 2)
+  // Nobody sees the link there, so a click must not open it.
+  const address = page.url()
+  await page.mouse.click(left + 9, y + 9)
+  expect(page.url()).toBe(address)
+  await outlet.focus()
+  await expect
+    .poll(async () => (await outlet.boundingBox())?.y)
+    .toBeGreaterThanOrEqual(top + height)
+  // The bar lets the mouse through to the photo, but not where its buttons are.
+  await reader.evaluate((box) => box.scrollTo(0, 0))
+  await bar.getByRole('button', { name: 'More' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Open the website' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await bar.getByRole('button', { name: 'Back' }).click()
+  await expect(page.locator('.reader')).toHaveCount(0)
+})
+
+test('an article whose photo is lost begins below its buttons', async ({ page }) => {
+  await page.route(/\/train-[^/]+\.webp$/, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '' }),
+  )
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/?theme=night-market#/home')
+  await page
+    .getByRole('link', { name: /Night trains return/ })
+    .first()
+    .click()
+  await expect(page.locator('.hero-cut .photo')).toHaveCount(0)
+  const { y = 0, height = 0 } = (await page.locator('.article > .reader-tools').boundingBox()) ?? {}
+  const title = await page.locator('.reader-title').boundingBox()
+  expect(title?.y).toBeGreaterThanOrEqual(y + height)
+})
+
 test.describe('with a finger', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 915 } })
+
+  test('a tap beside the feeds on a tablet only closes them', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await page.goto('/#/feeds/statistics')
+    const leave = page.getByRole('button', { name: 'Unsubscribe' }).first()
+    await expect(leave).toBeVisible()
+    await page.getByRole('button', { name: 'Show feeds' }).tap()
+    await expect(page.locator('.tree').getByRole('link', { name: 'Unread' })).toBeFocused()
+    const { x, y, width, height } = (await leave.boundingBox()) ?? {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+    }
+    await page.touchscreen.tap(x + width / 2, y + height / 2)
+    await expect(page.locator('.tree')).toBeHidden()
+    await expect(page.getByText(/^Unsubscribed/)).toBeHidden()
+    await expect(leave).toBeVisible()
+  })
 
   test('the article is there again when the assistant closes', async ({ page }) => {
     await page.goto('/#/home')
@@ -977,10 +1389,13 @@ test.describe('with a finger', () => {
     await story.scrollIntoViewIfNeeded()
     const place = () => story.evaluate((it) => Math.round(it.getBoundingClientRect().top))
     const before = await place()
+    // A box keeps whole pixels, and the story may lie between two of them.
+    const isBack = () =>
+      expect.poll(async () => Math.abs((await place()) - before)).toBeLessThanOrEqual(1)
     await tab('Feeds').tap()
     await feeds.evaluate((box) => box.scrollTo(0, 200))
     await tab('Home').tap()
-    await expect.poll(place).toBe(before)
+    await isBack()
 
     // An open article is a place, too.
     await story.tap()
@@ -1004,7 +1419,7 @@ test.describe('with a finger', () => {
     await expect(page.getByRole('complementary', { name: 'Assistant' })).toBeHidden()
     await expect(reader).toBeVisible()
     await tab('Home').tap()
-    await expect.poll(place).toBe(before)
+    await isBack()
     await tab('Home').tap()
     await depth(home).toBe(0)
   })
@@ -1025,10 +1440,11 @@ test.describe('with a finger', () => {
       const source = home.locator('.cite').first()
       await expect(source).toBeVisible()
       await home.evaluate((box) => {
-        const isEndless = ({ effect }: Animation) =>
-          effect?.getComputedTiming().endTime === Infinity
+        // The airship floats for a minute.
+        const isLong = ({ effect }: Animation) =>
+          Number(effect?.getComputedTiming().endTime) > 10_000
         const motions = box.getAnimations({ subtree: true })
-        const clock = motions.filter((it) => it.timeline === document.timeline && !isEndless(it))
+        const clock = motions.filter((it) => it.timeline === document.timeline && !isLong(it))
         return Promise.all(clock.map(({ finished }) => finished)).then(() => undefined)
       })
       const story = home.getByRole('link', { name: /Flamingos return/ }).first()
@@ -1058,6 +1474,7 @@ test.describe('with a finger', () => {
         expect(await place(link)).toBe(before)
       }
       // The summary names stories that stand further down. Whoever comes back is still at the summary.
+      await source.scrollIntoViewIfNeeded()
       await goThereAndBack(source)
       await story.scrollIntoViewIfNeeded()
       await goThereAndBack(story)

@@ -1,12 +1,25 @@
 /* Reading: the feeds, the list and the article, and what lies over them, the bar of the voice and the messages. */
 
 .reading {
+  position: relative;
   display: grid;
   grid-template-columns: var(--tree) var(--list) minmax(0, 1fr);
   height: 100%;
 }
 .reading[data-tree="false"] {
   grid-template-columns: var(--list) minmax(0, 1fr);
+}
+/* Discover and the statistics take the place of the list and the article. */
+.reading[data-page="true"] {
+  grid-template-columns: var(--tree) minmax(0, 1fr);
+}
+.reading[data-page="true"][data-tree="false"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.feeds-body {
+  max-width: 62rem;
+  margin-inline: auto;
+  padding: 1.75rem clamp(1.25rem, 3vw, 2.75rem) 3rem;
 }
 .pane {
   min-width: 0;
@@ -21,6 +34,29 @@
 }
 .list {
   border-inline-end: 1px solid var(--line);
+}
+/* In the dark, the bar above has nearly the color of the pages in these themes. The others have an edge of their own. */
+:is(
+  [data-theme="altitude"],
+  [data-theme="archive"],
+  [data-theme="circuit"],
+  [data-theme="data-center"],
+  [data-theme="globe"]
+) {
+  :is(.list, .page-fill) {
+    border-top: 1px solid var(--line);
+  }
+  /* A phone shows an article without the bar, and all feeds right below it. */
+  @media (min-width: 820.02px) {
+    .article:not(:has(.hero-wide)) {
+      border-top: 1px solid var(--line);
+    }
+  }
+  @media (max-width: 820px) {
+    [data-view="feeds"] .page-panel {
+      border-top: 1px solid var(--line);
+    }
+  }
 }
 .pane-scroll {
   flex: 1;
@@ -68,6 +104,36 @@
 .tree-row .count {
   margin-inline-start: auto;
   font-size: 0.8125rem;
+}
+/* The name of what follows, with what can be done with all of it. Its last icon ends where the rows do. */
+.tree-head {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  margin-block-start: 0.75rem;
+  padding-inline-start: 0.6rem;
+  > h2 {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 0.8438rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  > .icon-button {
+    min-width: 2rem;
+    height: 2rem;
+  }
+}
+/* It stays in sight below a long list of feeds. */
+.tree-foot {
+  flex: none;
+  display: grid;
+  gap: 1px;
+  margin-inline: 0.75rem;
+  padding-block: 0.5rem;
+  border-block-start: 1px solid color-mix(in oklab, currentColor 22%, transparent);
 }
 
 .row {

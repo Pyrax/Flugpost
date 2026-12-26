@@ -1,18 +1,25 @@
 import { setPlayer } from '@flugpost/app/feedback'
-import { type Recipe, type SoundName, type ThemeId, themeOf } from '@flugpost/themes'
+import type { ThemeId } from '@flugpost/themes'
+import type { Recipe, SoundName } from '@flugpost/themes/sounds'
 
 let audio: AudioContext | undefined
 let room: ConvolverNode | undefined
 let noise: AudioBuffer | undefined
 let rest: ReturnType<typeof setTimeout> | undefined
 let settings: { theme: ThemeId; on: boolean; volume: number } = {
-  theme: 'altitude',
+  theme: 'airship',
   on: false,
   volume: 0.5,
 }
 
+/** Browsers are silent until the first click or key, so the app starts without the sounds and gets them after that. */
+const find = async (theme: ThemeId, name: SoundName) =>
+  (await import('@flugpost/themes/sounds')).sounds[theme][name]
+
 export const tuneSound = (next: typeof settings) => {
   settings = next
+  // They are here before the first one is heard.
+  if (next.on) void find(next.theme, 'move').catch(() => {})
 }
 
 /** Browsers allow sound only after a first click or key. */
@@ -96,15 +103,14 @@ function perform({ tones, room: wet = 0 }: Recipe, volume: number): void {
 
 export function play(name: SoundName): void {
   if (!settings.on || settings.volume === 0) return
-  try {
-    perform(themeOf(settings.theme).sounds[name], settings.volume)
-  } catch {
+  find(settings.theme, name)
+    .then((sound) => perform(sound, settings.volume))
     // A device without an audio output is no reason to stop.
-  }
+    .catch(() => {})
 }
 
 /** Plays a sound of a theme that is not chosen yet, for the settings. */
-export const preview = (theme: ThemeId, name: SoundName = 'news') =>
-  perform(themeOf(theme).sounds[name], settings.volume || 0.5)
+export const preview = async (theme: ThemeId, name: SoundName = 'news') =>
+  perform(await find(theme, name), settings.volume || 0.5)
 
 setPlayer(play)

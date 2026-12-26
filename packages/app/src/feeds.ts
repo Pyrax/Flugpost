@@ -1,10 +1,10 @@
-import { type FeedCandidate, languages, type Output, topics } from '@flugpost/core'
+import { type Feed, type FeedCandidate, languages, type Output, topics } from '@flugpost/core'
 import { escapeHtml } from '@flugpost/core/content/text'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useRef, useState } from 'react'
 import { messageOf, queryOf, useClient, useData, useRun } from './data.ts'
 import { play } from './feedback.ts'
-import { number, plural, t } from './language.ts'
+import { number, plural, shortTime, t } from './language.ts'
 import { useVisit } from './lists.ts'
 import { isMailAddress } from './mail.ts'
 import { store } from './store.ts'
@@ -26,6 +26,32 @@ export const languageFrom = (codes: readonly string[]): Language => {
   return languages.find((code) => own.includes(code)) ?? 'en'
 }
 
+export const lastArticle = ({ lastArticleAt }: Feed) =>
+  lastArticleAt
+    ? t('Last article {time}', { time: shortTime(lastArticleAt) })
+    : t('No articles yet')
+
+/** The feeds folder by folder. Words leave only what they find, and the name of a folder finds everything in it. */
+export function sortByFolder({ folders, feeds }: Output<'feeds.list'>, words = '') {
+  const isMatch = (text: string) => text.toLowerCase().includes(words)
+  const matching = (feeds: Feed[] = []) =>
+    words ? feeds.filter(({ title, url }) => isMatch(`${title} ${url}`)) : feeds
+  // Asked once and not again for each folder, because there can be thousands.
+  const byFolder = Map.groupBy(feeds, ({ folderId }) => folderId)
+  return {
+    matching,
+    folders: folders
+      .map((folder) => {
+        const inside = byFolder.get(folder.id) ?? []
+        const isFound = isMatch(folder.name)
+        return { folder, inside, isFound, feeds: isFound ? inside : matching(inside) }
+      })
+      .filter(({ feeds, isFound }) => isFound || feeds.length > 0),
+    /** Those in no folder. */
+    rest: matching(byFolder.get(null)),
+  }
+}
+
 /** Adds a feed and offers to open it, where that is possible. */
 export function useFollow(open?: (id: string) => void) {
   const client = useClient()
@@ -33,11 +59,13 @@ export function useFollow(open?: (id: string) => void) {
   return {
     /** The address of the feed that is being added right now. */
     busy,
-    async follow(feed: { url: string; title: string }) {
+    async follow(feed: Pick<FeedCandidate, 'url' | 'title' | 'isClosed'>) {
       setBusy(feed.url)
       const { url, title: name } = feed
       let problem = t('{name} could not be added right now. Try again later.', { name })
-      const result = await client.call('feeds.add', { url, title: name }).catch((error) => {
+      // The title of one that cannot be read here is only a guess, and its own comes later.
+      const title = feed.isClosed ? undefined : name
+      const result = await client.call('feeds.add', { url, title }).catch((error) => {
         // Nobody typed an address here, so the engine's advice about it would not help. Only a demo knows better.
         if (error.status === 501) problem = messageOf(error)
       })

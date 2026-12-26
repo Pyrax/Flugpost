@@ -1,0 +1,129 @@
+/*
+ * The buttons above an article, in a window with room. They lie on what someone reads, without a ground of their own: a
+ * light mist in the color of the page keeps them readable, and the text goes away below them. A photo with the class
+ * "hero-wide" begins behind them, at the upper edge of the article, and fades into the page at its lower end. Every
+ * other photo, and a text without one, begins below them.
+ */
+@layer components {
+  @media screen and (min-width: 820.02px) and (min-height: 500.02px) {
+    .article:has(> .reader) {
+      --tools: 3.5rem;
+      /* The color of the page. */
+      --ground: var(--panel);
+      /*
+       * How thick the mist is at its upper edge and from there on. Dark letters can be read on a black photo with it,
+       * and light ones on a white one.
+       */
+      --mist-above: 76%;
+      --mist-from: 2.4rem;
+      --mist: 66%;
+      position: relative;
+    }
+    .article:has(> .reader) > .reader-tools {
+      position: absolute;
+      z-index: 2;
+      inset: 0 0 auto;
+      /* It is above a photo in flight as well, see moves.css, and leaves the front page at once. */
+      view-transition-name: tools;
+      /* The photo behind it can be scrolled and opened there, too. */
+      pointer-events: none;
+      > * {
+        pointer-events: auto;
+      }
+      &::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset: 0 0 -1.5rem;
+        background: linear-gradient(
+          to bottom,
+          color-mix(in srgb, var(--ground) var(--mist-above), transparent),
+          color-mix(in srgb, var(--ground) var(--mist), transparent) var(--mist-from) 2.4rem,
+          color-mix(in srgb, var(--ground) calc(var(--mist) * 0.4), transparent) calc(1.2rem + 50%),
+          transparent
+        );
+        pointer-events: none;
+      }
+      :is(.button, .icon-button) {
+        text-shadow:
+          0 0 3px var(--ground),
+          0 0 10px var(--ground);
+        > svg {
+          filter: drop-shadow(0 0 3px var(--ground));
+        }
+      }
+    }
+    /* A photo that could not be loaded leaves its box behind, but nothing in it. */
+    .article:has(.hero-wide:not(div:empty)) > .reader-tools {
+      &::before {
+        bottom: -2.5rem;
+      }
+      /* These colors could be lost on a photo. What they say, the sign and the word of a button say as well. */
+      > div > .button {
+        --accent: var(--ink);
+        --ai: var(--ink);
+      }
+    }
+    .article > .reader {
+      isolation: isolate;
+      scroll-padding-top: var(--tools);
+    }
+    .reader-body {
+      container: reader / inline-size;
+    }
+    /*
+     * The page itself behind the buttons: above the text that goes away there, and below the photo. It also keeps the
+     * mouse from links that nobody sees anymore.
+     */
+    .reader-body::after {
+      content: "";
+      position: sticky;
+      z-index: 1;
+      top: 0;
+      order: -1;
+      flex: none;
+      height: var(--tools);
+      background: var(--ground);
+      box-shadow: 0 0 0.625rem 0.625rem var(--ground);
+    }
+    .reader-body:has(> .hero-wide:not(div:empty))::after {
+      margin-bottom: calc(-1 * var(--tools));
+    }
+    /* A word that the article is on its way, or why it is not. */
+    .article > .reader > :not(.reader-body) {
+      margin-top: var(--tools);
+    }
+    .reader-body > :not(.reader-text) {
+      position: relative;
+      z-index: 2;
+    }
+    .photo.hero-wide,
+    .hero-wide > .photo {
+      /* In a very wide window, a photo as wide as that would be only a strip. So it fades at its sides, too. */
+      --side: clamp(0px, (100cqw - 120rem) / 2, 10rem);
+      display: block;
+      width: 100%;
+      max-width: 120rem;
+      max-height: calc(min(56vh, 34rem) + var(--tools));
+      margin-inline: auto;
+      mask-image:
+        linear-gradient(to top, transparent, #000 5rem),
+        linear-gradient(
+          to right,
+          transparent,
+          #000 var(--side) calc(100% - var(--side)),
+          transparent
+        );
+      mask-composite: intersect;
+    }
+  }
+  ::view-transition-old(tools):only-child {
+    animation: 120ms linear reverse both appear;
+  }
+  /* The mist is a picture, and there are none in the few colors that someone has chosen. */
+  @media (forced-colors: active) {
+    .article:has(> .reader) > .reader-tools {
+      background: Canvas;
+    }
+  }
+}

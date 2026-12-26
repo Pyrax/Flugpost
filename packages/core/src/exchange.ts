@@ -6,9 +6,11 @@ import { type Context, UserError } from './context.ts'
 import { chunk } from './db.ts'
 import { tellExtras } from './extras.ts'
 import { hashId } from './id.ts'
+import { type Ages, ageOf, leftovers, removeAll } from './leftovers.ts'
 import { nextMoment } from './moments.ts'
 import { about, monthsOf, printOfMonth } from './months.ts'
 import { applyMutes } from './muting.ts'
+import { noteNames } from './newsfiles/names.ts'
 import { isHeldUp, signInFirst } from './online.ts'
 import { isEmpty, isLongAgo, lately, nameOf, namesOf, type Told, without } from './parts.ts'
 import {
@@ -75,8 +77,8 @@ export async function exchange(round: Round): Promise<Progress> {
         : await exchangeFiles(Object.assign(round, { place }))),
     }
   } catch (error) {
-    const { told, prints, seen, failed } = round.before
-    return { at, told, prints, seen, failed, ...(await troubleOf(round, error)) }
+    const { told, prints, seen, ages, failed } = round.before
+    return { at, told, prints, seen, ages, failed, ...(await troubleOf(round, error)) }
   }
 }
 
@@ -229,9 +231,9 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   const { context, place, isWanted, isAsked } = round
   const { db, userId } = context
   const folder = await openFolder(context, place)
-  const files = (await folder.list()).filter(({ name }) =>
-    /^flugpost(-[a-z0-9]+)?\.json$/.test(name),
-  )
+  const all = await folder.list()
+  await noteNames(context, all)
+  const files = all.filter(({ name }) => /^flugpost(-[a-z0-9]+)?\.json$/.test(name))
   round.met = undefined
   const arrived = await readFiles(round, folder, files)
   if (!arrived) return {}
@@ -269,6 +271,8 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
       // All of it is in the others. An update that wants something gone from the storage must not leave it here.
       if (!told && files.some(({ name }) => name === own.small))
         await write(own.small, { ...without(recent, state.told.names), thinker })
+      // What they held is in the files of this device now.
+      await removeAll(folder, leftovers(files, state, own.has, now), isWanted)
     } else if (told && hasNews(told, news, thinker)) {
       await write(own.small, { ...news, thinker })
       told.own = namesOf(news)
@@ -331,8 +335,10 @@ async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: S
     told: before.told,
     prints: { ...before.prints },
     seen: {} as Record<string, string>,
+    ages: {} as Ages,
     failed: before.failed,
   }
+  const now = context.now()
   // A set, because every device tells of the same tens of thousands of articles.
   const names = new Set<string>()
   const remember = (snapshot: Snapshot) => {
@@ -351,6 +357,7 @@ async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: S
     let found: Found | undefined
     if (file.version && before.seen?.[file.id] === file.version) {
       state.seen[file.id] = file.version
+      state.ages[file.id] = before.ages?.[file.id] ?? now
       return found
     }
     await attempt(async () => {
@@ -360,6 +367,7 @@ async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: S
       const version = file.version ?? hashId(text)
       if (before.seen?.[file.id] === version) {
         state.seen[file.id] = version
+        state.ages[file.id] = before.ages?.[file.id] ?? now
         return
       }
       const data = read(text)
@@ -394,6 +402,7 @@ async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: S
     attempt(async () => {
       await bringFile(file.name, data)
       if (file.version) state.seen[file.id] = file.version
+      state.ages[file.id] = ageOf(now, before.seen?.[file.id] ? now : data.savedAt)
     })
   const { months = [], others = [] } = Object.groupBy(files, ({ name }) =>
     isMonth(name) ? 'months' : 'others',
@@ -419,6 +428,7 @@ async function readFiles(round: Round<FilePlace>, folder: SharedFolder, files: S
       ...state,
       told: told && { ...told, names: [...new Set([...told.names, ...names])] },
       seen: { ...before.seen, ...state.seen },
+      ages: { ...before.ages, ...state.ages },
     })
   }
   return { own, names, state, problem }
@@ -532,6 +542,7 @@ function localFolder(
     list: async () => (await files.list(folder)).map((name) => ({ id: name, name })),
     read: ({ name }) => files.read(folder, name),
     write: (name, text) => files.write(folder, name, text),
+    remove: async ({ name }) => files.remove?.(folder, name),
   }
 }
 

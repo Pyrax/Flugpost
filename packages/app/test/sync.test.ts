@@ -38,7 +38,7 @@ test('a known storage keeps its name after connecting', () => {
   for (const one of storages) {
     const url = storageAddress(one, 'https://cloud.example.org', 'ada@example.org')
     expect(storageOf(url).id).toBe(one.id)
-    expect(placeTitle({ kind: 'webdav', name: 'the host', url, can })).toBe(
+    expect(placeTitle({ kind: 'webdav', name: 'the host', url, can, host: 'phone' })).toBe(
       one.address ? one.name : 'the host',
     )
   }

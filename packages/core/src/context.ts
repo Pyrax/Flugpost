@@ -10,13 +10,15 @@ import type { Stop } from './stop.ts'
 
 /** What a device or server can do beyond the database and the network. Everything here is optional. */
 export interface Host {
-  kind: 'desktop' | 'phone' | 'server' | 'browser'
+  kind: 'desktop' | 'phone' | 'server' | 'browser' | 'demo'
   /** For AI services, which stream their answers. The person chose these addresses, so they may be on their own network. */
   fetch: (url: string, init?: RequestInit) => Promise<Response>
   /** Reads and writes files below a folder the person chose. Paths use "/" and never leave that folder. */
   files?: {
     read(folder: string, path: string): Promise<string | undefined>
     write(folder: string, path: string, content: string): Promise<void>
+    /** Only where devices can meet in a folder. */
+    remove?(folder: string, path: string): Promise<void>
     list(folder: string): Promise<string[]>
   }
   /**
@@ -119,6 +121,8 @@ export interface Context extends System {
   role: Role
   /** The sign-in this call came with. Only servers have those. */
   sessionId?: string
+  /** Whose look the settings are about, when it is not the one of this device. Empty for the one that all share. */
+  look?: string
   /** Set while a command runs for an AI, a plugin or a script instead of the person, see mail/privacy.ts. */
   isForOthers?: boolean
   /** Tells open windows which data changed, so they can load it again. */

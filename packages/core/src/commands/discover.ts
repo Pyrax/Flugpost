@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { command, UserError } from '../context.ts'
 import { catalog } from '../feed/catalog.ts'
+import { KeptOutError } from '../feed/challenge.ts'
 import { completeUrl, discover, findAt } from '../feed/discover.ts'
 import type { FeedSource } from '../feed/sources/types.ts'
 import { sources } from '../feed/sources.ts'
@@ -82,9 +83,17 @@ const findInSource = command({
       )
     })
     // The address may name its feed on the page, or have it in another usual place.
+    let problem: unknown
     if (feeds.length === 0 && completeUrl(text) && !source.search)
-      feeds.push(...(await discover(text, http).catch(() => [])))
-    if (feeds.length === 0 && (await isHeldUp(context, ''))) throw new UserError(signInFirst)
+      feeds.push(
+        ...(await discover(text, http).catch((error) => {
+          problem = error
+          return []
+        })),
+      )
+    if (feeds.length === 0 && (await isHeldUp(context, completeUrl(text) ?? '')))
+      throw new UserError(signInFirst)
+    if (feeds.length === 0 && problem instanceof KeptOutError) throw problem
     if (feeds.length === 0)
       throw new UserError(`Nothing was found there. An example: ${source.example}`)
     return { feeds }

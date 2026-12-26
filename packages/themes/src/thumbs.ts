@@ -10,6 +10,18 @@ import archiveDark from '../pictures/thumbs/archive-dark.webp'
 import archiveDarkPhone from '../pictures/thumbs/archive-dark-phone.webp'
 import archiveLight from '../pictures/thumbs/archive-light.webp'
 import archiveLightPhone from '../pictures/thumbs/archive-light-phone.webp'
+import circuitDark from '../pictures/thumbs/circuit-dark.webp'
+import circuitDarkPhone from '../pictures/thumbs/circuit-dark-phone.webp'
+import circuitLight from '../pictures/thumbs/circuit-light.webp'
+import circuitLightPhone from '../pictures/thumbs/circuit-light-phone.webp'
+import dataCenterDark from '../pictures/thumbs/data-center-dark.webp'
+import dataCenterDarkPhone from '../pictures/thumbs/data-center-dark-phone.webp'
+import dataCenterLight from '../pictures/thumbs/data-center-light.webp'
+import dataCenterLightPhone from '../pictures/thumbs/data-center-light-phone.webp'
+import globeDark from '../pictures/thumbs/globe-dark.webp'
+import globeDarkPhone from '../pictures/thumbs/globe-dark-phone.webp'
+import globeLight from '../pictures/thumbs/globe-light.webp'
+import globeLightPhone from '../pictures/thumbs/globe-light-phone.webp'
 import nightMarketDark from '../pictures/thumbs/night-market-dark.webp'
 import nightMarketDarkPhone from '../pictures/thumbs/night-market-dark-phone.webp'
 import nightMarketLight from '../pictures/thumbs/night-market-light.webp'
@@ -47,5 +59,17 @@ export const thumbs: Record<ThemeId, Record<Mode, Thumb>> = {
   archive: {
     light: { wide: archiveLight, phone: archiveLightPhone },
     dark: { wide: archiveDark, phone: archiveDarkPhone },
+  },
+  circuit: {
+    light: { wide: circuitLight, phone: circuitLightPhone },
+    dark: { wide: circuitDark, phone: circuitDarkPhone },
+  },
+  'data-center': {
+    light: { wide: dataCenterLight, phone: dataCenterLightPhone },
+    dark: { wide: dataCenterDark, phone: dataCenterDarkPhone },
+  },
+  globe: {
+    light: { wide: globeLight, phone: globeLightPhone },
+    dark: { wide: globeDark, phone: globeDarkPhone },
   },
 }

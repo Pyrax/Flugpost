@@ -1,19 +1,14 @@
 {
   "themes": [
     {
-      "id": "altitude",
-      "name": "Altitude",
-      "about": "The view from a window seat: clouds by day, the Milky Way by night."
+      "id": "airship",
+      "name": "Airship",
+      "about": "A slow airship carries the top story over a giant city."
     },
     {
       "id": "night-market",
       "name": "Night market",
       "about": "Neon signs over wet cobblestones. Pink is the city, cyan is the machine."
-    },
-    {
-      "id": "airship",
-      "name": "Airship",
-      "about": "A slow airship carries the top story over a giant city."
     },
     {
       "id": "station",
@@ -24,6 +19,30 @@
       "id": "archive",
       "name": "Archive",
       "about": "An endless hall of lit photos. The further back, the older the news."
+    },
+    {
+      "id": "globe",
+      "name": "Globe",
+      "about": "The earth as it is lit right now. It turns to where the news comes from.",
+      "onDemand": true
+    },
+    {
+      "id": "altitude",
+      "name": "Altitude",
+      "about": "The view from a window seat: clouds by day, the Milky Way by night.",
+      "onDemand": true
+    },
+    {
+      "id": "circuit",
+      "name": "Circuit",
+      "about": "A circuit board. Light runs from the chip with the top story to the others.",
+      "onDemand": true
+    },
+    {
+      "id": "data-center",
+      "name": "Data center",
+      "about": "Alone between dark racks, at night. Routers blink, and one of the lights is failing.",
+      "onDemand": true
     }
   ],
   "colors": [

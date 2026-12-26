@@ -5,6 +5,7 @@ import { connectionsKey } from './connectors/connections.ts'
 import type { System } from './context.ts'
 import { countAll } from './counts.ts'
 import { chunk, type Db, marks, type Statement } from './db.ts'
+import { lookKey } from './settings.ts'
 import { traceDays } from './snapshot.ts'
 
 const day = 86_400_000
@@ -157,6 +158,12 @@ export async function prune(system: System, most?: number): Promise<void> {
     },
     { sql: 'DELETE FROM notices WHERE created_at < ?', params: [now() - 60 * day] },
     staleDrafts(now()),
+    // The look of a browser that is signed out.
+    {
+      sql: `DELETE FROM settings WHERE key LIKE '${lookKey}:%' AND NOT EXISTS (SELECT 1 FROM sessions s
+        WHERE '${lookKey}:' || s.id = settings.key AND (s.expires_at IS NULL OR s.expires_at > ?))`,
+      params: [time],
+    },
     // Folders keep theirs, so that a file is never written over by another one. A connected service keeps what it got of
     // the bookmarks and notes there are. Otherwise the next note would add the article a second time.
     {

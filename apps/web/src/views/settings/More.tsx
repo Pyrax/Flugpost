@@ -20,7 +20,8 @@ import {
   WebLink,
 } from '../../ui/index.tsx'
 import { Waiting } from '../../ui/Waiting.tsx'
-import { useOpmlFiles } from '../Feeds.tsx'
+import { useOpmlFiles } from '../FeedsMenu.tsx'
+import { Drive } from './Drive.tsx'
 import { Permission } from './Notifications.tsx'
 import { Section, TimeField } from './parts.tsx'
 
@@ -171,6 +172,7 @@ export function MarkdownSettings() {
   if (!settings || !me) return <Waiting for={['settings.get', 'accounts.me']} />
   const { markdown } = settings
   const { kind, nameFolder, pickFolder } = platform()
+  const hasDrive = me.host === 'server' && kind === 'web'
   const canSave = me.can.folder || (kind !== 'phone' && browserFolder.supported)
   const choose = async () => {
     const chosen = await pickFolder?.(t('Folder for Markdown files'))
@@ -184,7 +186,7 @@ export function MarkdownSettings() {
           canSave
             ? 'Bookmarks, notes and summaries become plain text files with title, source, date and tags at the top. Obsidian and other programs read them directly.'
             : kind === 'web'
-              ? 'To write into a folder, open Flugpost in Chrome or Edge on a computer, at an address that starts with https://, or ask your administrator to allow a folder on the server. What you choose here counts for single files and for your connections.'
+              ? 'To write into a folder, open Flugpost in Chrome or Edge on a computer, at an address that starts with https://, or ask your administrator to allow a folder on the server. What you choose here counts for single files, the network drive and your connections.'
               : 'Flugpost cannot write into a folder here. What you choose counts for single files and for your connections.',
         )}
       >
@@ -232,7 +234,7 @@ export function MarkdownSettings() {
           checked={markdown.fullText}
           onChange={(fullText) => void set({ markdown: { fullText } })}
         />
-        {canSave && (
+        {(canSave || hasDrive) && (
           <Switch
             label={t('Save summaries too')}
             checked={markdown.summaries}
@@ -246,6 +248,7 @@ export function MarkdownSettings() {
           onChange={(tags) => set({ markdown: { tags } })}
         />
       </Section>
+      {hasDrive && me.name && <Drive name={me.name} />}
       <Section title="Obsidian">
         <Field
           className="py-3"

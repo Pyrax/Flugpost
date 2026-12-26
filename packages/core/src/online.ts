@@ -194,9 +194,12 @@ async function lookAt(
   }
 }
 
-/** Each comment ends at its first end. Otherwise a page that begins with some dozens of them would take forever. */
+/**
+ * Each comment ends at its first end. Otherwise a page that begins with some dozens of them would take forever. One of
+ * several megabytes would be too much as well.
+ */
 export const isWebPage = (text: string) =>
-  /^\s*(<!--((?!-->).)*-->\s*)*<(!doctype )?html/is.test(text)
+  /^\s*(<!--((?!-->).)*-->\s*)*<(!doctype )?html/is.test(text.slice(0, 100_000))
 
 /**
  * After a round without a network, the feeds wait for some minutes, and so does what needs an AI or another service.

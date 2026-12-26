@@ -1,6 +1,6 @@
 import { store } from '@flugpost/app/store'
-import { forgetFolder } from '../../app/folder.ts'
 import { forgetUnsent, valuesIn } from '../../app/kept.ts'
+import { hasOwn } from '../browser/choice.ts'
 
 /** What this browser keeps of the demo between two visits. */
 export interface Kept {
@@ -107,16 +107,18 @@ export function keeper(
   return saveSoon
 }
 
-/** Forgets everything that was changed in the demo. The address is shared with other pages, whose data stays. */
+/**
+ * Forgets everything that was changed in the demo. The address is shared with other pages, whose data stays. Someone who
+ * also has a Flugpost of their own here keeps what both use, such as the size of the lists.
+ */
 export async function startOver(): Promise<void> {
   isOver = true
-  await Promise.allSettled([
-    values('readwrite', (values) => values.clear()),
-    forgetFolder(),
-    forgetUnsent(),
-  ])
-  for (const name of Object.keys(localStorage))
-    if (name.startsWith('flugpost:')) localStorage.removeItem(name)
+  await values('readwrite', (values) => values.clear()).catch(() => {})
+  if (!hasOwn()) {
+    await forgetUnsent().catch(() => {})
+    for (const name of Object.keys(localStorage))
+      if (name.startsWith('flugpost:')) localStorage.removeItem(name)
+  }
   tell('over')
   history.replaceState(null, '', location.pathname)
   location.reload()

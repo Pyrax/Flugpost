@@ -11,6 +11,7 @@ import { hostOf } from '../feed/parse.ts'
 import { fieldsOf, isRecord } from '../fields.ts'
 import { assertAllOpen } from '../mail/privacy.ts'
 import { isReachable } from '../readers.ts'
+import { readSettings, type Settings } from '../settings.ts'
 import { inParts } from './reading.ts'
 
 export type Registry = Record<string, Command>
@@ -249,8 +250,12 @@ async function stateOf(
     return found && pick(found, like)
   }
   switch (name) {
-    case 'settings.update':
-      return pick(await read('settings.get'), input)
+    case 'settings.update': {
+      const here = await read<Settings>('settings.get')
+      // A device that gives up its own look changes the one that all share, and not the one on its screen.
+      const shared = input.ownLook === false && (await readSettings(db, userId))
+      return pick(shared ? { ...shared, ownLook: here.ownLook } : here, input)
+    }
     case 'folders.update':
       return pickFrom((await read<Feeds>('feeds.list')).folders)
     case 'rules.save':

@@ -45,6 +45,7 @@ import type { Http } from './http.ts'
 import { alertAboutTitles } from './judging.ts'
 import { runForOthers } from './mail/privacy.ts'
 import { applyMutes } from './muting.ts'
+import { shareNews } from './newsfiles/index.ts'
 import { announceNews, holdAlerts, releaseAlerts } from './notices.ts'
 import { lookForNetwork, onlineSince } from './online.ts'
 import { renewPush } from './phone-push.ts'
@@ -233,7 +234,8 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
     const added = await fetching
     // A phone that nobody looks at tells after this what is there, and not what is still held.
     const synced = Promise.all([syncing, catchingUp]).then(() => noteEvenings(system))
-    await Promise.all([forEveryone(workFor), synced])
+    const shared = synced.then(() => forEveryone((userId) => shareQuietly(unasked, userId)))
+    await Promise.all([forEveryone(workFor), shared])
     return added
   }
 
@@ -277,6 +279,12 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
 async function syncQuietly(context: Context): Promise<void> {
   await quietly(context, 'sync', () => syncIfDue(context))
   if (context.host.push) await quietly(context, 'push', () => renewPush(context))
+}
+
+/** The news also go to a browser that may not read most websites, or come from another device. */
+function shareQuietly(system: System, userId: string): Promise<unknown> {
+  const context = forUser(system, userId)
+  return quietly(context, 'news files', () => shareNews(context))
 }
 
 async function lookUp(system: System): Promise<void> {

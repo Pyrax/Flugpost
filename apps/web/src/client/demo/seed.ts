@@ -186,7 +186,7 @@ async function createDemo(db: Db, times: Times, pause: (ms: number) => Promise<u
     db,
     http,
     host: {
-      kind: 'browser',
+      kind: 'demo',
       async fetch(url, init) {
         if (!url.startsWith(aiAddress)) throw noWeb()
         return demoAi(url, init, pause)

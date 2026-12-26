@@ -1,9 +1,9 @@
 import { pairPrefix } from './accounts.ts'
 import { clouds, registrationOf, SignedOutError } from './clouds/index.ts'
-import type { CloudKind, Invitation } from './clouds/types.ts'
+import type { CloudKind, Invitation, SharedFolder } from './clouds/types.ts'
 import { type Context, UserError } from './context.ts'
 import type { Db } from './db.ts'
-import { exchange, keepProgress } from './exchange.ts'
+import { exchange, type FilePlace, keepProgress, openFolder } from './exchange.ts'
 import { isUntrusted, noTrust } from './http.ts'
 import { onlineSince } from './online.ts'
 import { partPush } from './phone-push.ts'
@@ -50,6 +50,14 @@ export const inRound = <Result>(
     // Otherwise the person chose another one.
     return place && place.id === id ? run(place) : undefined
   })
+
+/** Works in the folder where the devices meet, in turn with all the rounds. */
+export const inFolder = <Result>(
+  context: Context,
+  { id }: FilePlace,
+  run: (folder: SharedFolder) => Promise<Result>,
+): Promise<Result | undefined> =>
+  inRound(context, id, async (place) => run(await openFolder(context, place as FilePlace)))
 
 /** `isAsked` when a person wants it, and `met` when someone else answers there now. See `Round` for both. */
 export async function syncNow(context: Context, isAsked = true, met?: string): Promise<SyncState> {

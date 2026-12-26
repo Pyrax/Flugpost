@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { type Context, command, UserError } from '../context.ts'
 import builtIn from '../extras.json' with { type: 'json' }
 import type { Manifest, Plugin } from '../plugins.ts'
-import { readSettings } from '../settings.ts'
+import { settingsHere } from '../settings.ts'
 import { installedPlugins, ours, type Registry } from './plugins.ts'
 
 /** What someone wants to know of a plugin before they add it. */
@@ -39,7 +39,7 @@ const stateOf = (plugin?: Plugin) => ({
   page: plugin?.enabled && plugin.hooks.page ? `plugin/${plugin.id}` : undefined,
 })
 
-/** With an unknown name, the look would fall back to Altitude without a word. */
+/** With an unknown name, the look would fall back to the first one without a word. */
 export async function assertTheme(context: Context, id: string): Promise<void> {
   if ([...builtIn.themes, ...builtIn.colors].some((theme) => theme.id === id)) return
   const plugins = await installedPlugins(context, {})
@@ -56,9 +56,10 @@ export const extraCommandsOf = (registry: () => Registry) => ({
     input: z.object({}),
     async run(context) {
       const [{ theme }, plugins] = await Promise.all([
-        readSettings(context.db, context.userId),
+        settingsHere(context),
         installedPlugins(context, registry()),
       ])
+      const isApp = context.host.kind === 'desktop' || context.host.kind === 'phone'
       const fromUs = new Map(
         plugins.filter(({ source }) => source === ours).map((plugin) => [plugin.id, plugin]),
       )
@@ -71,7 +72,16 @@ export const extraCommandsOf = (registry: () => Registry) => ({
           .map(({ id, name, description }) => ({ id, name, about: description }))
       return {
         theme,
-        themes: [...builtIn.themes, ...ownThemes(true)],
+        themes: [
+          ...builtIn.themes.map(({ onDemand, ...theme }) => ({
+            ...theme,
+            pictures:
+              isApp && onDemand
+                ? 'downloaded from the website of Flugpost once it is chosen'
+                : undefined,
+          })),
+          ...ownThemes(true),
+        ],
         themesWithoutPicture: [...builtIn.colors, ...ownThemes(false)],
         plugins: builtIn.plugins.map(({ version: _, ...plugin }) => ({
           ...plugin,

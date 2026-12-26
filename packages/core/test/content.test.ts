@@ -210,6 +210,12 @@ test('loses nothing in quotes, lists and tables', () => {
 test('makes file names and front matter that every system accepts', () => {
   expect(fileName('What? A/B: "test" #1 [draft]...')).toBe('What A B test 1 draft')
   expect(fileName('???')).toBe('Untitled')
+  expect(fileName('...a.b...')).toBe('a.b')
+  // Titles come from anywhere, and a server writes these names for everyone.
+  const begin = performance.now()
+  expect(fileName(`a${'.'.repeat(100_000)}b`)).toHaveLength(100)
+  expect(fileName('😀'.repeat(50_000))).toBe('😀'.repeat(37))
+  expect(performance.now() - begin).toBeLessThan(500)
   expect(frontMatter({ title: 'Say "hi": now', tags: ['a', 'b'], empty: '', count: 2 })).toBe(
     '---\ntitle: "Say \\"hi\\": now"\ntags: ["a", "b"]\ncount: 2\n---\n',
   )

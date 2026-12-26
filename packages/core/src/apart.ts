@@ -33,10 +33,10 @@ export interface DistantEngine {
   receive(reply: Reply): void
 }
 
-export function engineOver(send: (question: Question) => void): DistantEngine {
+/** `last` is the number before the first question. Several sides that ask the same engine count from different ones. */
+export function engineOver(send: (question: Question) => void, last = 0): DistantEngine {
   const waiting = new Map<number, PromiseWithResolvers<unknown>>()
   const listeners = new Set<(event: EngineEvent) => void>()
-  let last = 0
   const ask = <T>(name: Question['name'], input?: unknown): Promise<T> => {
     const id = ++last
     const answer = Promise.withResolvers<unknown>()

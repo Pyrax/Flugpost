@@ -8,6 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./thumbs": "./src/thumbs.ts",
+    "./on-demand": "./src/on-demand.ts",
+    "./sounds": "./src/sounds.ts",
     "./pictures/*": "./pictures/*"
   },
   "scripts": {

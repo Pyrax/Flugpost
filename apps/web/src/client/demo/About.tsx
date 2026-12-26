@@ -3,6 +3,7 @@ import { about } from '@flugpost/app/settings'
 import { pathOf } from '../../app/router.ts'
 import { Button, useConfirm } from '../../ui/index.tsx'
 import { Section } from '../../views/settings/parts.tsx'
+import { choose } from '../browser/choice.ts'
 import { isKept, startOver } from './keep.ts'
 
 const differences = [
@@ -32,17 +33,22 @@ export function AboutDemo() {
     <>
       <Section
         about={t(
-          'Flugpost is a free and open-source feed reader. It brings the news of all your websites together, on your own device or server. There is no app to download yet: run it on your server or in your Cloudflare account, or build the app for Linux or Android.',
+          'Flugpost is a free and open-source feed reader. It brings the news of all your websites together, on your own device or server. There is no app to download yet: start in this browser, run it on your server or in your Cloudflare account, or build the app for Linux or Android.',
         )}
       >
-        <a
-          href={`${about.source}#get-it`}
-          className="button button-solid"
-          target="_blank"
-          rel="noopener"
-        >
-          {t('Get Flugpost')}
-        </a>
+        <div className="flex flex-wrap gap-2">
+          <Button look="solid" onClick={() => choose('own')}>
+            {t('Start in this browser')}
+          </Button>
+          <a
+            href={`${about.source}#get-it`}
+            className="button button-line"
+            target="_blank"
+            rel="noopener"
+          >
+            {t('Get Flugpost')}
+          </a>
+        </div>
       </Section>
       <Section title={t('What the full app does')}>
         <ul className="grid max-w-[62ch] list-disc gap-1.5 ps-5 text-[0.9375rem] leading-relaxed">

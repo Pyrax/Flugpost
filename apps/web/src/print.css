@@ -87,14 +87,26 @@
   .list-edge,
   .pointed,
   .filters,
-  .tree,
+  :is(.tree, .tree-shade),
   .reader-blank,
   :is(.reading, .split):has(.reader-text, .settings-body) > .list,
   .pane::before,
   .pane::after,
   .exhibit-floor,
   .lines,
+  .chip,
+  .card-slot::after,
+  .card-slot > div::after,
+  .story-card::before,
+  .story-card::after,
+  .globe,
+  .globe-hero::after,
   .airship-hero :is(.scene, .ship > img, .ship-glow, .ship-name),
+  .screen::before,
+  .shine,
+  .screen-name,
+  .vent,
+  .story-unit::after,
   .fresh,
   .reader-text > div:has(> iframe),
   .reader-text ~ *,
@@ -123,6 +135,10 @@
     margin: 0 0 1.5rem !important;
     padding: 0 !important;
   }
+  .card-slot > div {
+    padding: 0 !important;
+    background: none !important;
+  }
   /* Only the photo stays of the airship. Chrome would also leave the first page empty for it. */
   .airship-hero,
   .airship-hero > *,
@@ -140,9 +156,21 @@
       display: none !important;
     }
   }
+  /* The globe is not on paper, and neither is the room that it takes above the first story on a narrow screen. */
+  [data-theme="globe"] .deck {
+    min-height: 0 !important;
+    padding-top: 0 !important;
+  }
   /* The Linux app prints Home as it is in a wide window, where the sky of Altitude is as high as the window. */
   .sky {
     height: auto !important;
+  }
+  .rack {
+    padding: 0 !important;
+    background: none !important;
+  }
+  .screen > .story-lead {
+    padding: 0 !important;
   }
   /* On Home, the words of some stories lie on their photo. */
   .story,
