@@ -23,9 +23,9 @@ A browser asks each website whether a page of somebody else may read its feed. T
 So there are two ways, and the page uses both by itself:
 
 - **Straight from the website**, if it allows that. Many blogs do, and most large newspapers do not.
-- **From your storage.** When the page syncs, it leaves a note there that a browser wants news. An app or a server of yours that syncs with the same storage sees it, and leaves its articles of the last seven days there. While you have the page open, new ones come every few minutes, as long as that app is open or that server runs. Otherwise they come about once an hour. After two weeks without the page, the app stops and deletes the files.
+- **From your storage.** When the page syncs, it leaves a note there that a browser wants news. An app or a server of yours that syncs with the same storage sees it, and leaves its articles of the last seven days there, and the ten newest of every feed, however old they are. For very many feeds with long articles, it can be fewer than ten. While you have the page open, new ones come every few minutes, as long as that app is open or that server runs. Otherwise they come about once an hour. After two weeks without the page, the app stops and deletes the files.
 
-You can also follow feeds that the page cannot read itself, from Discover or by the address of the feed. Your phone or computer gets them with the next sync and reads them from then on. When a website lets no page in at all, the page cannot find its feed either, so add that one on your phone or computer.
+You can also follow feeds that the page cannot read itself, from Discover or by the address of the feed. Your phone or computer gets them with the next sync and reads them from then on. Until then, the page says so instead of showing its articles. When a website lets no page in at all, the page cannot find its feed either, so add that one on your phone or computer.
 
 An app that is closed reads nothing. Android wakes it from time to time, a computer does not, and on an iPhone it can be hours. [Your own server](self-hosting.md) reads all day long. It also brings the web app along and needs none of this.
 

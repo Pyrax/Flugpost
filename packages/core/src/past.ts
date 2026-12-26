@@ -5,7 +5,16 @@ const day = 86_400_000
 
 interface Fresh {
   id: string
+  guid: string
   publishedAt: number
+}
+
+/** What another device of the person has said about the articles that it sends, see newsfiles/take.ts. */
+export interface KnownPast {
+  /** The guids of those that count as read there. */
+  old: Set<string>
+  /** Whether these are the newest ones however old they are, and not what has just come there. */
+  isStart: boolean
 }
 
 /** The ids of articles for each person. */
@@ -23,10 +32,11 @@ interface Past {
 
 export async function pastOf(
   db: Db,
-  feed: { id: string; fetched_at: number | null },
+  feed: { id: string; fetched_at: number | null; past?: KnownPast },
   fresh: Fresh[],
   now: number,
 ): Promise<Past> {
+  if (feed.past) return toldPast(db, feed.id, feed.past, fresh, now)
   const last = feed.fetched_at ?? 0
   if (isMail(feed.id) || !last || fresh.length === 0)
     return { old: new Map(), silent: new Map(), returned: [] }
@@ -38,6 +48,25 @@ export async function pastOf(
   for (const [userId, ids] of between)
     silent.set(userId, new Set([...ids, ...(old.get(userId) ?? [])]))
   return { old, silent, returned: [...between.keys()] }
+}
+
+/** The other device knows best what is old. It has rung for what is no news any more. */
+async function toldPast(
+  db: Db,
+  id: string,
+  { old, isStart }: KnownPast,
+  fresh: Fresh[],
+  now: number,
+): Promise<Past> {
+  const isOld = ({ guid }: Fresh) => old.has(guid)
+  const isSilent = (one: Fresh) => isStart || isOld(one) || one.publishedAt < now - 7 * day
+  const readers = await db.all<{ userId: string }>(
+    'SELECT user_id AS userId FROM subscriptions WHERE feed_id = ? AND deleted = 0',
+    [id],
+  )
+  const forAll = (articles: Fresh[]): Ids =>
+    new Map(readers.map(({ userId }) => [userId, idsOf(articles)]))
+  return { old: forAll(fresh.filter(isOld)), silent: forAll(fresh.filter(isSilent)), returned: [] }
 }
 
 /**
@@ -77,4 +106,4 @@ async function gapFor(db: Db, id: string, fresh: Fresh[], last: number): Promise
   )
 }
 
-const idsOf = (articles: Fresh[]) => new Set(articles.map(({ id }) => id))
+const idsOf = (articles: Pick<Fresh, 'id'>[]) => new Set(articles.map(({ id }) => id))
