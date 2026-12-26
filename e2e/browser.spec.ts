@@ -27,6 +27,14 @@ async function finish(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Start reading' }).click()
 }
 
+/** All that the page has in this browser. */
+const kept = (page: Page) =>
+  page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory()
+    const files = await Array.fromAsync(root.keys())
+    return { files, local: { ...localStorage }, session: { ...sessionStorage } }
+  })
+
 const article = (page: Page, title: string) =>
   page.getByRole('link', { name: new RegExp(title) }).first()
 
@@ -145,6 +153,10 @@ test('opens without a connection', async ({ page, world, context }) => {
 
 test('leaves nothing behind when someone deletes everything', async ({ page, world, context }) => {
   world.websites.set(open, { isOpen: true, body: rss('Open', [['A bridge opens', 'At last.']]) })
+  await page.goto('/')
+  await page.reload()
+  // A page keeps the look of the first visit and an empty list of places, which say nothing about anybody.
+  const before = await kept(page)
   await start(page)
   await follow(page, open, 'Open')
   await finish(page)
@@ -154,14 +166,11 @@ test('leaves nothing behind when someone deletes everything', async ({ page, wor
   await page.goto('/#/settings/browser')
   await page.getByRole('button', { name: 'Delete everything here' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
-  for (const one of [page, other])
+  for (const one of [page, other]) {
     await expect(one.getByRole('button', { name: 'Start in this browser' })).toBeVisible()
-  const left = await page.evaluate(async () => {
-    const root = await navigator.storage.getDirectory()
-    const files = await Array.fromAsync(root.keys())
-    return [...files, ...Object.keys(localStorage), ...Object.keys(sessionStorage)]
-  })
-  expect(left).toEqual([])
+    await one.reload()
+    expect(await kept(one)).toEqual(before)
+  }
   await start(page)
   await expect(page.getByRole('button', { name: /Unsubscribe/ })).toHaveCount(0)
 })

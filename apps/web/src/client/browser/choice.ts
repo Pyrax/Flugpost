@@ -15,6 +15,13 @@ function read(): Choice | undefined {
 
 export const choice = store(read())
 
+function forget(kept: Storage): void {
+  for (const name of Object.keys(kept)) if (name.startsWith('flugpost')) kept.removeItem(name)
+}
+
+// The last page of this tab showed something that is gone, for example since another tab has deleted everything.
+if (!choice.get()) forget(sessionStorage)
+
 /** Also while they look at the demo. */
 export const hasOwn = () => localStorage.getItem(key) === 'own'
 
@@ -32,8 +39,8 @@ const leavingKey = 'flugpost-leaving'
 export const isLeaving = store(localStorage.getItem(leavingKey) !== null)
 
 function forgetKept(): void {
-  for (const kept of [localStorage, sessionStorage])
-    for (const name of Object.keys(kept)) if (name.startsWith('flugpost')) kept.removeItem(name)
+  forget(localStorage)
+  forget(sessionStorage)
 }
 
 export function leave(): void {

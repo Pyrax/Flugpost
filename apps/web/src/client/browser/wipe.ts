@@ -5,7 +5,8 @@ import { directory } from './place.ts'
 
 /** Tells the other tabs that everything is gone. */
 const others = new BroadcastChannel('flugpost-wiped')
-others.addEventListener('message', () => location.reload())
+const beginAnew = () => location.replace(location.pathname)
+others.addEventListener('message', beginAnew)
 
 /**
  * Deletes everything that Flugpost has in this browser, also for the other tabs. The files come last, on a page that
@@ -16,7 +17,7 @@ export async function wipe(engine?: Worker): Promise<void> {
   leave()
   engine?.terminate()
   others.postMessage(true)
-  location.replace(location.pathname)
+  beginAnew()
 }
 
 /** The files stay locked until all tabs have let go of them. One that is asleep only does so when it wakes up. */
