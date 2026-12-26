@@ -259,7 +259,9 @@ test('begins anew when the data is damaged', async ({ page, context }) => {
         >) {
           if ((await file.getFile()).size < 100_000) continue
           // The first 4 kB only say what the file is called.
-          const writer = await file.createWritable({ keepExistingData: true })
+          const writer = await file.createWritable({ keepExistingData: true }).catch(() => null)
+          // The page from before is still letting go of its files.
+          if (!writer) return false
           await writer.write({ type: 'write', position: 4096, data: new Uint8Array(4096).fill(7) })
           await writer.close()
           return true
