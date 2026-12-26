@@ -8,7 +8,7 @@ import { canListen, listenToMarkdown } from '@flugpost/app/speech'
 import { teaserName } from '@flugpost/app/summaries'
 import type { ArticleRow } from '@flugpost/core'
 import { ArrowUp, ScrollText, Volume2 } from 'lucide-react'
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AiText } from '../app/late.tsx'
 import { smooth } from '../app/platform.ts'
 import { cameBack, navigate, pathOf } from '../app/router.ts'
@@ -307,6 +307,19 @@ export function Sections({
   )
 }
 
+/** The briefing and the newest summary. They stay in sight beside the list, and never leave the room beside it. */
+export const Side = ({
+  home: { briefing, teaser },
+  children,
+}: {
+  home: HomeModel
+  children: ReactNode
+}) => (
+  <div className="hold-side" hidden={briefing === null && !teaser}>
+    <div className="hold-stays">{children}</div>
+  </div>
+)
+
 /** What comes after the first screen: the folders, and below them the briefing and the list. */
 export const Hold = ({
   home,
@@ -319,10 +332,10 @@ export const Hold = ({
 }) => (
   <div className="hold">
     <Sections home={home} sections={sections} />
-    <div className="hold-side" hidden={home.briefing === null && !home.teaser}>
+    <Side home={home}>
       <Briefing home={home} />
       <SummaryTeaser home={home} />
-    </div>
+    </Side>
     <Latest home={home} articles={articles} />
   </div>
 )

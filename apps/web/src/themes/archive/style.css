@@ -482,7 +482,6 @@
       gap: 1.5rem;
     }
     .hold-side {
-      position: static;
       order: -1;
     }
     .hold > .sections {

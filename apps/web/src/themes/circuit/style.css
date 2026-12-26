@@ -314,9 +314,6 @@
       grid-template-columns: minmax(0, 1fr);
       gap: 1.75rem;
     }
-    .hold-side {
-      position: static;
-    }
   }
   /* So narrow a board has only few lines, and they need less room above the headline. */
   @container (max-width: 480px) {

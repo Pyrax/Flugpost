@@ -401,8 +401,8 @@
   .market-rest:has(.hold-side[hidden]) {
     grid-template-columns: minmax(0, 1fr);
   }
-  .hold-side {
-    gap: inherit;
+  .hold-stays {
+    gap: clamp(14px, 1.7vw, 26px);
   }
   .teaser {
     border-color: transparent;
@@ -430,9 +430,6 @@
     .market-rest {
       grid-template-columns: minmax(0, 1fr);
       min-height: 0;
-    }
-    .hold-side {
-      position: static;
     }
     .story-lead {
       min-height: min(68cqw, 30rem);

@@ -687,7 +687,7 @@ test('light rests longer after each round over all lines of Circuit, until the p
   await isResting(false)
 })
 
-for (const theme of [
+const layouts = [
   'Altitude',
   'Globe',
   'Night market',
@@ -696,7 +696,9 @@ for (const theme of [
   'Archive',
   'Circuit',
   'Data center',
-])
+]
+
+for (const theme of layouts)
   test(`${theme} fits a phone and opens in light and dark, and its articles scroll`, async ({
     page,
   }) => {
@@ -746,6 +748,30 @@ for (const theme of [
     await page.mouse.wheel(0, 600)
     await expect(title).not.toBeInViewport()
   })
+
+test('a folder on Home stays free of the summary that moves along beside the list', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/#/home')
+  await page.getByRole('button', { name: 'Folders on Home' }).click()
+  await page.getByRole('menuitemcheckbox', { name: 'World' }).click()
+  await page.keyboard.press('Escape')
+  const folder = page.getByRole('region', { name: 'World' })
+  // In Altitude, the summary has a column of its own from the top on.
+  for (const theme of layouts.filter((it) => it !== 'Altitude')) {
+    await page.goto('/#/settings/appearance')
+    await page.getByText(theme, { exact: true }).click()
+    const id = theme.toLowerCase().replace(' ', '-')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', id)
+    await page.getByRole('link', { name: 'Home' }).click()
+    await expect(page.locator('.briefing')).toBeVisible()
+    // The end of the window is far below the folder then, and the summary goes along with that end.
+    await folder.evaluate((it) => it.scrollIntoView({ behavior: 'instant' }))
+    const { y = 0, height = 0 } = (await folder.boundingBox()) ?? {}
+    expect((await page.locator('.briefing').boundingBox())?.y).toBeGreaterThan(y + height)
+  }
+})
 
 /** The computer of a test may draw so slowly that the hall would keep still, so its time goes on only here. */
 async function openHall(page: Page) {

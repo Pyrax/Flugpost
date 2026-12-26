@@ -330,9 +330,6 @@
       grid-template-columns: minmax(0, 1fr);
       gap: 1.5rem;
     }
-    .hold-side {
-      position: static;
-    }
   }
   /* A phone on its side is low, so the headline stands beside the dial there. */
   @media (min-width: 820.02px) and (max-width: 1080px) and (max-height: 500px) {

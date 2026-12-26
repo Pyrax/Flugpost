@@ -450,7 +450,13 @@ body:has(.chat-panel, [data-view="chat"]) .toasts {
 .hold:has(.hold-side[hidden]) {
   grid-template-columns: minmax(0, 1fr);
 }
+/* As high as the list beside it. What stays in sight only moves within it, and never over the folders above. */
 .hold-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-self: stretch;
+}
+.hold-stays {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;

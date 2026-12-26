@@ -397,9 +397,6 @@
       grid-template-columns: minmax(0, 1fr);
       gap: 1.75rem;
     }
-    .hold-side {
-      position: static;
-    }
   }
   /* A tablet has room for two stories in a row, and for the aisle beside the screen. */
   @container (min-width: 620px) and (max-width: 1010px) {
