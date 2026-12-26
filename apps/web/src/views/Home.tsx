@@ -4,7 +4,7 @@ import { renewHome, useHome } from '@flugpost/app/home'
 import { t } from '@flugpost/app/language'
 import { useEmptyReason } from '@flugpost/app/lists'
 import { shown } from '@flugpost/app/shown'
-import { memo, useEffect, useLayoutEffect } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef } from 'react'
 import { finishMoves } from '../app/moves.ts'
 import { cameBack, navigate, returnTo } from '../app/router.ts'
 import { rowsInSight } from '../app/scroll.ts'
@@ -12,7 +12,7 @@ import { Filters, StopLine } from '../reading/Filters.tsx'
 import { useSameLine } from '../reading/open.tsx'
 import { PullToRefresh } from '../reading/Pulls.tsx'
 import { Broken, Fetching, Newer, useRefreshHere } from '../reading/trouble.tsx'
-import { FoldersHere } from '../themes/FoldersHere.tsx'
+import { FoldersHere, isChoosing } from '../themes/FoldersHere.tsx'
 import type { ThemeModule } from '../themes/types.ts'
 import { Button, Empty, Loading, Problem } from '../ui/index.tsx'
 
@@ -70,6 +70,13 @@ export function useReadingOrder(all: string[]) {
   })
 }
 
+/** The value, or the one from before for as long as it is kept. */
+function useKept<Value>(now: Value, isKept: boolean): Value {
+  const last = useRef(now)
+  if (!isKept) last.current = now
+  return last.current
+}
+
 /** Behind another page, and while an article flies out of it or back, there is nothing on it to make again. */
 export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme: ThemeModule }) {
   const { isPending, error, retry, ...home } = useHome(cameBack)
@@ -110,6 +117,8 @@ export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme:
     addEventListener('scroll', onScroll, { capture: true, passive: true })
     return () => removeEventListener('scroll', onScroll, { capture: true })
   }, [])
+  const isEmpty = home.latest.length === 0
+  const wasEmpty = useKept(isEmpty, isChoosing.use())
   if (isPending) return <Loading />
   if (error)
     return (
@@ -119,7 +128,7 @@ export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme:
         </div>
       </div>
     )
-  if (home.latest.length === 0) return <Nothing />
+  if (isEmpty || wasEmpty) return <Nothing />
   return (
     <>
       <div className="relative top-2 z-2 grid h-0 justify-items-center">
@@ -140,7 +149,8 @@ export const HomeScreen = memo(function HomeScreen({ theme: { Home } }: { theme:
 
 function Nothing() {
   const refresh = useRefreshHere()
-  const { isWaiting, isAllOff, broken } = useEmptyReason({ view: 'home' })
+  const { isWaiting, isAllOff: isOff, broken } = useEmptyReason({ view: 'home' })
+  const isAllOff = useKept(isOff, isChoosing.use())
   const { data: feeds } = useData('feeds.list')
   const hasFeeds = feeds?.feeds.length !== 0
   const isAnyOff = feeds?.folders.some((folder) => !isOnHome(folder))
@@ -152,10 +162,10 @@ function Nothing() {
       <div className="page-inner panel page-panel">
         {isAllOff ? (
           <Empty
-            title={t('No folder is shown on Home')}
+            title={t('No feed is shown on Home')}
             action={<FoldersHere className="button button-solid" />}
           >
-            {t('Choose at least one, and its articles appear here.')}
+            {t('Choose folders with feeds in them, and their articles appear here.')}
           </Empty>
         ) : isWaiting ? (
           <Fetching />

@@ -233,7 +233,7 @@ export function Latest({ home, articles }: { home: HomeModel; articles: ArticleR
       {articles.length > 0 ? (
         <SwipeHint />
       ) : (
-        <p className="latest-end">{t('The folders shown here have nothing else.')}</p>
+        <p className="latest-end">{t('There is nothing else on Home.')}</p>
       )}
       {articles.map((article, index) => {
         const name = dayName(article.publishedAt)

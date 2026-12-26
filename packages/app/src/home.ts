@@ -211,9 +211,11 @@ export async function renewHome(client: Client): Promise<void> {
   begun = { since: counts.since }
   queries.setQueryData(countsKey, counts)
   showTeaser(teaser)
-  // Whoever has scrolled far down keeps the place as long as there is nothing new. That may also come further down.
-  const known = new Set(old.pages.flatMap(storiesOf).map(({ id }) => id))
-  const isSame = old.pages.length > 1 && page.articles.every(({ id }) => known.has(id))
+  // Whoever has scrolled far down keeps the place as long as the list begins the same. Something new may also come
+  // further down, and something may be gone.
+  const idsOf = (articles: ArticleRow[]) => articles.map(({ id }) => id).join()
+  const beginning = old.pages.flatMap(storiesOf).slice(0, homeInput.limit)
+  const isSame = old.pages.length > 1 && idsOf(page.articles) === idsOf(beginning)
   if (isSame) return
   show(() => {
     queries.setQueryData<Pages>(listKey, { pages: [page], pageParams: [undefined] })
@@ -328,7 +330,8 @@ export function useHome(
     return chosen.ids.flatMap((id) => byId.get(id) ?? [])
   }, [latest, top])
 
-  const newer = useNewer(homeInput, latest[0], true, latest)
+  const loadedAt = list.data?.pages[0]?.loadedAt
+  const newer = useNewer(homeInput, latest[0], true, latest, loadedAt)
 
   const outlets = useMemo(() => new Map(feeds?.feeds.map(({ id, title }) => [id, title])), [feeds])
   const alertIds = useMemo(
@@ -364,7 +367,8 @@ export function useHome(
     namesOf: (article) => namesOf(article, outlets),
     isNew,
     isAlert: ({ id }) => alertIds.has(id),
-    newer: grows ? 0 : newer,
+    // A longer list is loaded again page by page, and is not complete until then.
+    newer: grows || list.isRefetching ? 0 : newer,
     hasMore: list.hasNextPage,
     loadMore: () => {
       if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage()

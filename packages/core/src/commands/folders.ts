@@ -122,7 +122,7 @@ const updateFolder = command({
       [...params, time, userId, id],
     )
     changed('feeds')
-    if (options?.onHome !== undefined) changed('lists')
+    if (options?.onHome !== undefined) changed('home')
   },
 })
 

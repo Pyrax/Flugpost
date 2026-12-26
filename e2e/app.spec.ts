@@ -462,11 +462,13 @@ test('a folder can be kept off Home, and stays in the lists', async ({ page }) =
   // Without any of them, there is still a way to bring them back, and on a phone one to the lists.
   await folders.click()
   for (const name of ['World', 'Economy', 'Tech', 'Security', 'Science']) await choice(name).click()
-  await expect(page.getByRole('heading', { name: 'No folder is shown on Home' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No feed is shown on Home' })).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.locator('.filters').getByRole('link', { name: /^Unread/ })).toBeVisible()
+  // The page waits until someone has chosen all that they want.
   await folders.click()
-  await choice('Tech').click()
+  for (const name of ['Tech', 'Science']) await choice(name).click()
+  await page.keyboard.press('Escape')
   await expect(other).toBeVisible()
 })
 

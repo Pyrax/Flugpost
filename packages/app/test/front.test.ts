@@ -214,10 +214,12 @@ test('whoever has scrolled far down keeps the list, unless something new has com
   type Page = Pick<Output<'articles.list'>, 'articles'>
   type Pages = { pages: Page[]; pageParams: undefined[] }
   const listKey = ['articles.list', homeInput]
-  queries.setQueryData<Pages>(listKey, (old) => ({
-    pages: [...(old?.pages ?? []), { articles: [] }],
-    pageParams: [undefined, undefined],
-  }))
+  const loadMore = () =>
+    queries.setQueryData<Pages>(listKey, (old) => ({
+      pages: [...(old?.pages ?? []), { articles: [] }],
+      pageParams: [undefined, undefined],
+    }))
+  loadMore()
   const count = () => queries.getQueryData<Pages>(listKey)?.pages.length
   await renewHome(client)
   expect(count()).toBe(2)
@@ -228,6 +230,16 @@ test('whoever has scrolled far down keeps the list, unless something new has com
   await renewHome(client)
   expect(count()).toBe(1)
   expect(titles()).toEqual(['One', 'Late', 'Two'])
+
+  // A window that was not told about it, such as without a connection, lets go of a folder now.
+  loadMore()
+  const { folderId } = await client.call('feeds.move', {
+    ids: (await client.call('feeds.list', {})).feeds.map(({ id }) => id),
+    folder: 'Loud',
+  })
+  await client.call('folders.update', { id: folderId ?? '', options: { onHome: false } })
+  await renewHome(client)
+  expect([titles(), topTitles()]).toEqual([[], []])
 })
 
 test('Home takes over what was read elsewhere, but never undoes a tap that came in between', async () => {
@@ -429,8 +441,13 @@ test('a folder leaves Home at once, and comes back to it, here and from another 
       expect([titles(), topTitles()?.toSorted()]).toEqual([expected, expected.toSorted()]),
     )
   await shows(all)
+  const [first] = rowsIn(unread) ?? []
+  patchArticles([first?.id ?? ''], { read: true })
+  await client.call('articles.mark', { ids: [first?.id ?? ''], read: true })
   await client.call('folders.update', { id, options: { onHome: false } })
   await shows(['One', 'Two'])
+  // The lists have nothing to do with it, so what was read stays in them.
+  await settled()
   expect(titles(unread)).toEqual(all)
 
   // What arrives there is not announced on Home either.
@@ -439,7 +456,7 @@ test('a folder leaves Home at once, and comes back to it, here and from another 
     { title: 'Three', age: 3 },
   ])
   pass(40)
-  await client.call('feeds.refresh', {})
+  expect((await client.call('feeds.refresh', { onHome: true })).added).toBe(0)
   await renewHome(client)
   await shows(['One', 'Two'])
 

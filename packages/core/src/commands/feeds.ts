@@ -19,6 +19,7 @@ import { everyday } from '../feed/everyday.ts'
 import { isGone, tooFast } from '../feed/health.ts'
 import { sourceOfShort } from '../feed/sources.ts'
 import type { CatalogFeed } from '../feed/topics.ts'
+import { isOnHome } from '../home.ts'
 import { type Choice, readChoice } from '../mail/choice.ts'
 import { movingMarks, type Replacing, replacingKey } from '../moving.ts'
 import { applyMutes } from '../muting.ts'
@@ -407,14 +408,19 @@ async function movedMarks({ db, userId, now }: Context, from: string, to: string
 }
 
 /** How many articles a person got since then. A rule may have hidden some, and on a server others have their own feeds. */
-async function countNew({ db, userId }: Context, since: number, feed?: string): Promise<number> {
+async function countNew(
+  { db, userId }: Context,
+  since: number,
+  { id, onHome }: { id?: string; onHome?: boolean },
+): Promise<number> {
   const row = await first<{ count: number }>(
     db,
     `SELECT count(*) AS count FROM articles a
       JOIN subscriptions s ON s.user_id = ? AND s.feed_id = a.feed_id AND s.deleted = 0
       LEFT JOIN marks m ON m.user_id = s.user_id AND m.article_id = a.id
-      WHERE a.fetched_at >= ? AND ifnull(m.muted, 0) = 0 ${feed ? 'AND a.feed_id = ?' : ''}`,
-    [userId, since, ...(feed ? [feed] : [])],
+      WHERE a.fetched_at >= ? AND ifnull(m.muted, 0) = 0 ${id ? 'AND a.feed_id = ?' : ''}
+        ${onHome ? `AND ${isOnHome('s.feed_id', '?')}` : ''}`,
+    [userId, since, ...(id ? [id] : []), ...(onHome ? [userId] : [])],
   )
   return row?.count ?? 0
 }
@@ -424,8 +430,9 @@ const refresh = command({
   effect: 'write',
   input: z.object({
     id: z.string().optional().describe('One feed. Leave out to check all feeds.'),
+    onHome: z.boolean().optional().describe('True counts only what the front page shows'),
   }),
-  async run(context, { id }) {
+  async run(context, { id, onHome }) {
     const { db, userId } = context
     const start = context.now()
     // What was read on another device belongs to the news too.
@@ -451,7 +458,7 @@ const refresh = command({
       if (trouble) giveUp(context)
       // Without a network nobody waits until each website has failed. The visits go on, and may still bring something.
       const isWorthIt = trouble || (await visits) > 0
-      const added = isWorthIt ? await countNew(context, start, id) : 0
+      const added = isWorthIt ? await countNew(context, start, { id, onHome }) : 0
       return { added, broken: await broken(), trouble }
     }
     if (id) {

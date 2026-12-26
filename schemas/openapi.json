@@ -1556,6 +1556,10 @@
                   "id": {
                     "description": "One feed. Leave out to check all feeds.",
                     "type": "string"
+                  },
+                  "onHome": {
+                    "description": "True counts only what the front page shows",
+                    "type": "boolean"
                   }
                 }
               }

@@ -26,12 +26,13 @@ function showBroken() {
  */
 export function useRefreshHere() {
   const client = useClient()
+  const isAtHome = () => readRoute().view === 'home'
   const takeIn = async () => {
     if (!isAtTop()) return
-    if (readRoute().view === 'home') return renewHome(client).catch(() => {})
+    if (isAtHome()) return renewHome(client).catch(() => {})
     await queries.refetchQueries({ type: 'active', predicate: holdsRows })
   }
-  return useRefresh(showBroken, takeIn, () => offered)
+  return useRefresh(showBroken, takeIn, () => offered, isAtHome)
 }
 
 /** Checks the feed that is open, or all of them. */

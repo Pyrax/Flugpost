@@ -284,6 +284,8 @@ export function createApp(options: AppOptions) {
   app.post('/api/call/:name', signedIn, sizeLimit(80_000_000), async (c) => {
     const session = c.get('session')
     const name = c.req.param('name') as CommandName
+    // A window that is open since before an update still asks for it, and would not renew Home without an answer.
+    if (c.req.param('name') === 'articles.sections') return c.json([])
     if (session.kind === 'device' && !allowedForKeys(name))
       throw new UserError('This needs a person who is signed in.', 403)
     const input = await c.req.json().catch(() => {

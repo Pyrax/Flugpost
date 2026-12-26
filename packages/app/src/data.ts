@@ -56,8 +56,8 @@ const readsFrom: Partial<Record<CommandName | 'head', Topic[]>> = {
   'articles.versions': ['articles'],
   // Lists and Home stay as they are while someone reads. What is new only announces itself.
   'articles.list': ['lists'],
-  'articles.top': ['lists'],
-  head: ['lists', 'articles'],
+  'articles.top': ['lists', 'home'],
+  head: ['lists', 'home', 'articles'],
   'home.get': ['articles', 'feeds', 'rules'],
   'feeds.list': ['feeds', 'articles', 'notices'],
   'settings.get': ['settings'],
@@ -490,7 +490,8 @@ const saved = { bookmarked: new Set<string>(), note: new Set<string>() }
 function isTouched({ queryKey: [name, input], state }: Query, topics: Set<Topic>): boolean {
   if (readsFrom[name as CommandName]?.some((topic) => topics.has(topic))) return true
   if (name !== 'articles.list') return false
-  const { view, query } = input as ListInput
+  const { view, query, onHome } = input as ListInput
+  if (onHome && topics.has('home')) return true
   const rows = (state.data as InfiniteData<ListPage> | undefined)?.pages.flatMap(
     ({ articles }) => articles,
   )

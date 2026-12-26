@@ -519,8 +519,8 @@ export async function bringIn(
   const isOtherHome = [...known].some(([id, { onHome }]) => onHome !== followed.get(id)?.onHome)
   await followAlerts(context, await changesSince(context, rules, isMoved || isBack), old)
   const { order, mergeStories } = await readSettings(db, userId)
-  if (isMoved || isOtherHome || order !== old.order || mergeStories !== old.mergeStories)
-    changed('lists')
+  if (isMoved || order !== old.order || mergeStories !== old.mergeStories) changed('lists')
+  if (isOtherHome) changed('home')
   // What comes back is no recent change, so the other devices only learn of it when they are told everything.
   if (restores)
     await db.run(
