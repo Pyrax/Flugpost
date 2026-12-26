@@ -15,7 +15,7 @@ import {
 import { find, lose, useLost } from '../app/lost.ts'
 import { photoFrom } from '../app/photos.ts'
 import { platform, rescueFrom } from '../app/platform.ts'
-import { navigate, pathOf, type Route, readRoute, useLayer } from '../app/router.ts'
+import { leadTo, pathOf, type Route, readRoute, useLayer } from '../app/router.ts'
 import { textOf } from '../client/text.ts'
 
 export const cx = (...names: (string | false | null | undefined)[]) =>
@@ -100,7 +100,7 @@ export function IconLink({
         const isOpen = href === pathOf(readRoute())
         if (isOpen || event.ctrlKey || event.metaKey || event.shiftKey) return
         event.preventDefault()
-        navigate(to, { goesOn: 'far' })
+        leadTo(to, { goesOn: 'far' })
       }}
       className={cx('icon-button', className)}
     />

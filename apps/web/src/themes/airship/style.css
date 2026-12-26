@@ -277,6 +277,10 @@
   &[data-mode="light"] .tree {
     font-weight: 500;
   }
+  /* The picture is darker at the bottom, where the letters would have too little contrast. */
+  &[data-mode="light"] .tree-row[aria-current] {
+    background: color-mix(in oklab, currentColor 12%, transparent);
+  }
   .list,
   .article {
     background: var(--panel);
