@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { createUser } from '../src/accounts.ts'
 import { explain, isGone } from '../src/feed/health.ts'
 import { openNodeDb } from '../src/sqlite-node.ts'
-import { fakeAi, redirected, rss, setup, start } from './setup.ts'
+import { fakeAi, redirected, rss, setup, sharedFiles, start } from './setup.ts'
 
 const alpha = 'https://alpha.example/feed'
 const beta = 'https://beta.example/feed'
@@ -317,12 +317,7 @@ test('a feed that never brought an article also waits for years', async () => {
 })
 
 test('what one device sets aside, brings back or removes, the other one does too', async () => {
-  const content = new Map<string, string>()
-  const files = {
-    read: async (_: string, path: string) => content.get(path),
-    write: async (_: string, path: string, text: string) => void content.set(path, text),
-    list: async () => [...content.keys()],
-  }
+  const { files } = sharedFiles()
   const pages = { [alpha]: rss('Alpha', [{ title: 'One' }]) }
   const laptop = await setup({ ...pages }, { files, kind: 'desktop' })
   const phone = await setup({ ...pages }, { files, kind: 'desktop' })

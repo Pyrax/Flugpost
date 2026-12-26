@@ -114,6 +114,17 @@ export const dropbox: Cloud = {
     async write(name, text) {
       await upload(call, name, text, 'overwrite')
     },
+    async remove({ id }) {
+      await call(
+        `${api}/delete_v2`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: id }),
+        },
+        [409],
+      )
+    },
     async claim(name, text, old) {
       const mode = old ? { '.tag': 'update', update: old.version } : 'add'
       return (await upload(call, name, text, mode, [409])).ok ? 'sure' : 'refused'
