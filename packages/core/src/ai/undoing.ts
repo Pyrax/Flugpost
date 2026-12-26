@@ -4,7 +4,7 @@ import type { Rule } from '../commands/personal.ts'
 import type { Context } from '../context.ts'
 import { first } from '../db.ts'
 import { type Fields, fieldsOf, isRecord } from '../fields.ts'
-import { lookParts } from '../settings.ts'
+import { lookKeyOf, lookParts, readSettings } from '../settings.ts'
 import type { Registry } from './permission.ts'
 
 /**
@@ -96,6 +96,21 @@ const inFields = (rows: { id: string; options?: string }[]): Things =>
     ]),
   )
 
+/**
+ * The settings that all devices share have no id, and the look that only this device has is a thing of its own. What is
+ * undone somewhere else, or after one of them took the place of the other, changes the right one that way.
+ */
+async function looks(context: Context, ids: unknown[]): Promise<Things> {
+  const things: Things = new Map()
+  // Its own comes first. When the browser that had it is signed out, nothing else has changed by then.
+  for (const id of new Set([lookKeyOf(context), ...ids.map((id) => `${id ?? ''}`)])) {
+    const { ownLook, ...settings } = await readSettings(context.db, context.userId, id)
+    const parts = Object.entries(settings).filter(([part]) => !id || lookParts.includes(part))
+    if (!id || ownLook) things.set(id, flat(Object.fromEntries(parts)))
+  }
+  return things
+}
+
 /** How all things of a kind are now. There are too many articles for that, so those are named. */
 async function look(
   context: Context,
@@ -106,7 +121,7 @@ async function look(
   const { db, userId } = context
   switch (kind) {
     case 'settings':
-      return new Map([['', flat(await registry['settings.get']?.run(context, {}))]])
+      return looks(context, ids)
     case 'rules': {
       const rules = (await registry['rules.list']?.run(context, {})) as Rule[]
       // A rule without a question has no field for it, and only an empty one takes it away.
@@ -198,8 +213,9 @@ export async function watch(
         differences(kind, old[index] as Things, now[index] as Things, fieldsIn[name]),
       )
       .filter(
-        ({ id, before, after }) =>
+        ({ kind, id, before, after }) =>
           !id ||
+          kind === 'settings' ||
           said.includes(JSON.stringify(id)) ||
           (place && !before && [id, after?.folderId].includes(place)),
       )
@@ -211,20 +227,19 @@ export async function watch(
   }
 }
 
-/** A device whose own look goes gets the one that the others have by now, and not the one from before. */
-const withoutLook = (fields: Fields, before?: Fields): Fields =>
-  before?.ownLook === false
-    ? Object.fromEntries(Object.entries(fields).filter(([field]) => !lookParts.includes(field)))
-    : fields
-
-type Step = [command: string, input: Fields]
+type Step = [command: string, input: Fields, look?: string]
 
 /** Brings back what was removed. */
 function returning({ kind, id, before = {} }: Change): Step {
   if (kind === 'rules') return ['rules.save', { id, ...nested(before) }]
   if (kind === 'feeds') return [before.aside ? 'feeds.setAside' : 'feeds.restore', { id }]
+  if (kind === 'settings') return ['settings.update', { ...before, ownLook: true }, id]
   return ['folders.restore', { id, feeds: before.feeds }]
 }
+
+/** Takes away what was made. */
+const removing = ({ kind, id }: Change): Step =>
+  kind === 'settings' ? ['settings.update', { ownLook: false }, id] : [`${kind}.remove`, { id }]
 
 function moving(id: string, folderId: unknown, folders: Things): Step {
   const name = `${folders.get(`${folderId}`)?.name ?? ''}`
@@ -236,11 +251,8 @@ function moving(id: string, folderId: unknown, folders: Things): Step {
 }
 
 /** Gives fields the values that they had. */
-function changing({ kind, id, before }: Change, fields: Fields, folders: Things): Step[] {
-  const { aside, folderId, read, bookmarkedAt, note, original, ...others } = withoutLook(
-    fields,
-    before,
-  )
+function changing({ kind, id }: Change, fields: Fields, folders: Things): Step[] {
+  const { aside, folderId, read, bookmarkedAt, note, original, ...others } = fields
   const steps: (Step | false)[] = [
     read !== undefined && ['articles.mark', { ids: [id], read: markOf(read)[0] === 1 }],
     bookmarkedAt !== undefined && [
@@ -254,10 +266,9 @@ function changing({ kind, id, before }: Change, fields: Fields, folders: Things)
     Object.keys(others).length > 0 &&
       (kind === 'order'
         ? ['folders.sort', others]
-        : [
-            kind === 'rules' ? 'rules.save' : `${kind}.update`,
-            { ...(id && { id }), ...nested(others) },
-          ]),
+        : kind === 'settings'
+          ? ['settings.update', nested(others), id]
+          : [kind === 'rules' ? 'rules.save' : `${kind}.update`, { id, ...nested(others) }]),
   ]
   return steps.filter((step) => step !== false)
 }
@@ -265,10 +276,12 @@ function changing({ kind, id, before }: Change, fields: Fields, folders: Things)
 /** Hundreds of articles or feeds that get the same need only one command. */
 const joined = (steps: Step[]): Step[] =>
   [
-    ...Map.groupBy(steps, ([name, { ids: _, ...rest }]) => JSON.stringify([name, rest])).values(),
+    ...Map.groupBy(steps, ([name, { ids: _, ...rest }, look]) =>
+      JSON.stringify([name, rest, look]),
+    ).values(),
   ].map((some): Step => {
-    const [[name, input]] = some as [Step]
-    return [name, input.ids ? { ...input, ids: some.flatMap(([, { ids }]) => ids) } : input]
+    const [[name, input, look]] = some as [Step]
+    return [name, input.ids ? { ...input, ids: some.flatMap(([, { ids }]) => ids) } : input, look]
   })
 
 /** Folders are there before the feeds that go back into them, and empty before they go themselves. */
@@ -290,7 +303,8 @@ export async function bringBack(
   changes: Change[],
   marked: Marked,
 ): Promise<Undone | undefined> {
-  const run = async (name: string, input: Fields) => registry[name]?.run(context, input)
+  const run = async (...[name, input, look]: Step) =>
+    registry[name]?.run(look === undefined ? context : { ...context, look }, input)
   let back = 0
   let left = 0
   const [only] = changes
@@ -365,18 +379,24 @@ async function inTurn(context: Context, registry: Registry, some: Change[], mark
       if (fields.read) marked.set(id, fields.read)
       continue
     }
-    // It is back or gone already, by hand.
-    const isDone = before ? is : !is
-    if (!before && is && (!isSame(is, after) || (await hasFeeds(context, id)))) {
+    if (is && (await isOther(context, change, is))) {
       counted.left++
       continue
     }
+    // It is back or gone already, by hand.
+    const isDone = before ? is : !is
     counted.back++
     if (isDone) continue
-    counted.steps.push(before ? returning(change) : [`${kind}.remove`, { id }])
+    counted.steps.push(before ? returning(change) : removing(change))
     if (before && kind === 'feeds') counted.returned.push(change)
   }
   return counted
+}
+
+/** Whether somebody has made something else of what the assistant made or removed. */
+async function isOther(context: Context, { kind, id, before, after }: Change, is: Fields) {
+  if (kind === 'settings') return !isSame(is, before ?? after)
+  return !before && (!isSame(is, after) || Boolean(await hasFeeds(context, id)))
 }
 
 /** A folder that the assistant made may hold something else by now. */

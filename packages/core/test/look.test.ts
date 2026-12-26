@@ -8,6 +8,13 @@ const lookOf = async (client: Pick<Client, 'call'>) => {
   return [theme, mode, textSize, justify, ownLook]
 }
 const usual = ['airship', 'system', 'medium', false, false]
+const pink = JSON.stringify({
+  flugpost: 1,
+  id: 'pink',
+  name: 'Pink',
+  version: '1',
+  theme: { base: 'station', light: { bg: '#ffccdd' } },
+})
 
 async function twoDevices() {
   const { files, disk } = sharedFiles()
@@ -87,15 +94,26 @@ test('a look that another version has stored does no harm', async () => {
 
 test('a theme that goes is also left where it is only the look of this device', async () => {
   const { client } = await setup({}, { kind: 'phone' })
-  const theme = { base: 'station', light: { bg: '#ffccdd' } }
-  const source = JSON.stringify({ flugpost: 1, id: 'pink', name: 'Pink', version: '1', theme })
-  await client.call('plugins.install', { source })
+  await client.call('plugins.install', { source: pink })
   await client.call('settings.update', { ownLook: true, theme: 'pink' })
   expect((await client.call('extras.list', {})).theme).toBe('pink')
   await client.call('plugins.remove', { id: 'pink' })
   expect(await lookOf(client)).toEqual(['station', ...usual.slice(1, 4), true])
   await client.call('settings.update', { ownLook: false })
   expect(await lookOf(client)).toEqual(usual)
+})
+
+test('a theme that goes here stays on the devices that show it', async () => {
+  const { laptop, phone, syncAll } = await twoDevices()
+  for (const { client } of [laptop, phone]) await client.call('plugins.install', { source: pink })
+  await laptop.client.call('settings.update', { theme: 'pink' })
+  await syncAll()
+  await phone.client.call('settings.update', { ownLook: true, theme: 'archive' })
+  await phone.client.call('plugins.enable', { id: 'pink', enabled: false })
+  await phone.client.call('plugins.remove', { id: 'pink' })
+  await syncAll()
+  expect((await lookOf(laptop.client))[0]).toBe('pink')
+  expect((await lookOf(phone.client))[0]).toBe('archive')
 })
 
 test('on a server, each browser can have a look of its own until it is signed out', async () => {

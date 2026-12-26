@@ -11,6 +11,8 @@ import { isNews, leaveOutSince, othersOf } from '../notices.ts'
 import { isUsable, type RuleSpec, readSpec, ruleSpec } from '../rules.ts'
 import {
   changeStatements,
+  lookKey,
+  lookKeyOf,
   readValue,
   saveValue,
   settingsHere,
@@ -119,11 +121,12 @@ function assertTellsNetwork({ host }: Context, { wifiOnly }: { wifiOnly?: boolea
 }
 
 /** The key of a script or an AI elsewhere opens a server too, but it has no screen. */
-async function assertHasScreen({ db, sessionId }: Context, { ownLook }: { ownLook?: boolean }) {
-  if (!ownLook || !sessionId) return
+async function assertHasScreen(context: Context, { ownLook }: { ownLook?: boolean }) {
+  const session = lookKeyOf(context).slice(lookKey.length + 1)
+  if (!ownLook || !session) return
   const isBrowser = "SELECT 1 AS yes FROM sessions WHERE id = ? AND kind = 'web'"
-  if (!(await first(db, isBrowser, [sessionId])))
-    throw new UserError('Only the app or the browser itself can get a look of its own.')
+  if (!(await first(context.db, isBrowser, [session])))
+    throw new UserError('Only the app or a browser that is signed in can have a look of its own.')
 }
 
 const updateSettings = command({

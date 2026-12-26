@@ -1,5 +1,5 @@
 import type { Settings } from '@flugpost/core'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { changeSettings, queries } from '../src/data.ts'
 import { choices } from '../src/settings.ts'
 
@@ -16,15 +16,19 @@ test('a theme that was just chosen is not taken back by an answer from before', 
   const first = choose('station')
   const second = choose('archive')
   expect(theme()).toBe('archive')
+  await vi.waitFor(() => expect(saves).toHaveLength(1))
   saves[0]?.(settings('station'))
   await first
   expect(theme()).toBe('archive')
+  // It is on its way only now, so it cannot arrive before the first one.
+  await vi.waitFor(() => expect(saves).toHaveLength(2))
   saves[1]?.(settings('archive'))
   expect(await second).toBe(true)
   expect(theme()).toBe('archive')
 
   const third = choose('airship')
   expect(theme()).toBe('airship')
+  await vi.waitFor(() => expect(saves).toHaveLength(3))
   saves[2]?.(false)
   expect(await third).toBe(false)
   expect(theme()).toBe('archive')

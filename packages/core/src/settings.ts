@@ -304,7 +304,8 @@ export const lookParts: readonly string[] = ['theme', 'mode', 'textSize', 'justi
 
 /** Never leaves the device. On a server, each browser is a device, with the id of its session behind this. */
 export const lookKey = 'device:look'
-const lookKeyOf = ({ sessionId }: Context) => (sessionId ? `${lookKey}:${sessionId}` : lookKey)
+export const lookKeyOf = ({ sessionId, look }: Context): string =>
+  look ?? (sessionId ? `${lookKey}:${sessionId}` : lookKey)
 
 /** The settings as they are on this device, which may have a look of its own. */
 export const settingsHere = (context: Context): Promise<Settings> =>

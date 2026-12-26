@@ -114,6 +114,9 @@ async function read<Name extends CommandName>(
   return [...unsaved].reduce(patchSettings, answer as Settings) as Output<Name>
 }
 
+/** Each waits for the one before. Otherwise a theme could overtake the switch that keeps it on this device. */
+let lastSave: Promise<unknown> = Promise.resolve()
+
 /** Shows a change of the settings until `save` is done, whatever the engine answers in between. */
 export async function changeSettings(
   patch: Input<'settings.update'>,
@@ -124,7 +127,9 @@ export async function changeSettings(
   const before = queries.getQueryData<Settings>(queryKey)
   unsaved.add(patch)
   if (before) show(patchSettings(before, patch))
-  const saved = await save()
+  const saving = lastSave.then(save)
+  lastSave = saving.catch(() => {})
+  const saved = await saving
   unsaved.delete(patch)
   const after = saved || before
   if (after) show([...unsaved].reduce(patchSettings, after))

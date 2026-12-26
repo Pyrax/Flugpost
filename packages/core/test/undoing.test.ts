@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest'
+import { createSession, readSession } from '../src/accounts.ts'
 import { type Client, describeCommands } from '../src/index.ts'
+import { readSettings } from '../src/settings.ts'
 import { fakeAi, rss, setup } from './setup.ts'
 
 const address = (name: string) => `https://${name.toLowerCase()}.example/feed`
@@ -76,26 +78,29 @@ async function withAssistant() {
   pass(1)
   const stepsOf = async (chatId: string) =>
     (await client.call('chat.get', { id: chatId })).messages.flatMap(({ steps }) => steps)
+  const changeIn = async (browser: Pick<Client, 'call'>, ...runs: Run[]) => {
+    replies.push(runs)
+    const { chatId } = await browser.call('chat.send', { text: 'Please' })
+    const { messages } = await browser.call('chat.get', { id: chatId })
+    const pending = messages.at(-1)?.pending ?? []
+    expect(pending).toHaveLength(runs.length)
+    await browser.call('chat.confirm', { chatId, callIds: pending.map(({ callId }) => callId) })
+    pass(1)
+    const steps = await stepsOf(chatId)
+    expect(steps.map(({ name, failed }) => [name, failed])).toEqual(
+      runs.map(([name]) => [name, undefined]),
+    )
+    const all = steps.map(({ undo = '' }) => undo)
+    return { chatId, steps, all, before: pending.map(({ before }) => before) }
+  }
   return {
     ...world,
     bodies: ai.bodies,
     ids: ids as Record<string, string> & Record<'Alpha' | 'Beta' | 'Gamma' | 'Work', string>,
     stepsOf,
     /** Lets the assistant change something and returns the steps that say so. */
-    async change(...runs: Run[]) {
-      replies.push(runs)
-      const { chatId } = await client.call('chat.send', { text: 'Please' })
-      const { messages } = await client.call('chat.get', { id: chatId })
-      const callIds = messages.at(-1)?.pending?.map(({ callId }) => callId) ?? []
-      expect(callIds).toHaveLength(runs.length)
-      await client.call('chat.confirm', { chatId, callIds })
-      pass(1)
-      const steps = await stepsOf(chatId)
-      expect(steps.map(({ name, failed }) => [name, failed])).toEqual(
-        runs.map(([name]) => [name, undefined]),
-      )
-      return { chatId, steps, all: steps.map(({ undo = '' }) => undo) }
-    },
+    change: (...runs: Run[]) => changeIn(client, ...runs),
+    changeIn,
   }
 }
 
@@ -205,31 +210,123 @@ test('an article that is gone by now holds up nothing', async () => {
   expect(articles.map(({ id }) => id)).toEqual([two])
 })
 
+/** The theme and the mode that all devices share, and those that are only here. */
+async function withLooks() {
+  const world = await withAssistant()
+  const { client, engine } = world
+  const lookIn = async (browser: Pick<Client, 'call'>) => {
+    const { theme, mode, ownLook } = await browser.call('settings.get', {})
+    return [theme, mode, ownLook]
+  }
+  return {
+    ...world,
+    lookIn,
+    here: () => lookIn(client),
+    async shared() {
+      const { theme, mode } = await readSettings(engine.system.db, 'local')
+      return [theme, mode]
+    },
+    undo: ({ chatId, all }: { chatId: string; all: string[] }, browser = client as Look) =>
+      browser.call('chat.undo', { chatId, steps: all }),
+    /** As it comes from another device. */
+    chooseThere: (theme: string) =>
+      engine.system.db.run(
+        `INSERT INTO settings (user_id, key, value, updated_at) VALUES ('local', 'theme', json_quote(?1), 5)
+          ON CONFLICT DO UPDATE SET value = json_quote(?1)`,
+        [theme],
+      ),
+  }
+}
+type Look = Pick<Client, 'call'>
+const again = 'changed again since then'
+
 test('undoes a look of its own without a trace on the other devices', async () => {
-  const { client, engine, change } = await withAssistant()
-  const { db } = engine.system
-  const undo = ({ chatId, all }: { chatId: string; all: string[] }) =>
-    client.call('chat.undo', { chatId, steps: all })
+  const { client, change, undo, here, shared, chooseThere } = await withLooks()
   const on = await change(['settings.update', { ownLook: true, theme: 'station', mode: 'dark' }])
-  // Another device chooses a theme in the meantime.
-  await db.run(
-    `INSERT INTO settings (user_id, key, value, updated_at) VALUES ('local', 'theme', '"nord"', 5)`,
-  )
+  await chooseThere('nord')
   expect(await undo(on)).toEqual({ isWhole: true })
-  expect(await client.call('settings.get', {})).toMatchObject({
-    ownLook: false,
-    theme: 'nord',
-    mode: 'system',
-  })
-  const shared = "SELECT key, value FROM settings WHERE key IN ('theme', 'mode')"
-  expect(await db.all(shared)).toEqual([{ key: 'theme', value: '"nord"' }])
+  expect(await here()).toEqual(['nord', 'system', false])
 
   await client.call('settings.update', { ownLook: true, theme: 'archive', textSize: 'huge' })
   const own = await client.call('settings.get', {})
   const off = await change(['settings.update', { ownLook: false }])
-  expect((await client.call('settings.get', {})).theme).toBe('nord')
+  expect(await here()).toEqual(['nord', 'system', false])
+  await chooseThere('archive')
   expect(await undo(off)).toEqual({ isWhole: true })
   expect(await client.call('settings.get', {})).toEqual(own)
+  expect(await shared()).toEqual(['archive', 'system'])
+
+  // What was chosen since then stays, and so does the switch that keeps it here.
+  await client.call('settings.update', { ownLook: false })
+  const next = await change(['settings.update', { ownLook: true, mode: 'dark' }])
+  await client.call('settings.update', { theme: 'station' })
+  await expect(undo(next)).rejects.toThrow(again)
+  expect(await here()).toEqual(['station', 'dark', true])
+})
+
+test('gives all devices their look back when one had shared its own', async () => {
+  const { client, change, undo, here, shared } = await withLooks()
+  await client.call('settings.update', { theme: 'nord' })
+  await client.call('settings.update', { ownLook: true, theme: 'station', mode: 'dark' })
+  const step = await change([
+    'settings.update',
+    { ownLook: false, theme: 'station', sounds: false },
+  ])
+  // Nothing changes on this device, but the others get another theme. So the question has to say that.
+  expect(step.before).toEqual([{ ownLook: true, theme: 'nord', sounds: true }])
+  expect(await shared()).toEqual(['station', 'system'])
+  expect(await undo(step)).toEqual({ isWhole: true })
+  expect(await shared()).toEqual(['nord', 'system'])
+  expect(await here()).toEqual(['station', 'dark', true])
+  expect(await client.call('settings.get', {})).toMatchObject({ sounds: true })
+})
+
+test('undoes a look where it was changed, also when the switch is another way by now', async () => {
+  const { client, change, undo, here, shared } = await withLooks()
+  const forAll = await change(['settings.update', { mode: 'dark' }])
+  await client.call('settings.update', { ownLook: true })
+  expect(await undo(forAll)).toEqual({ isWhole: true })
+  expect(await shared()).toEqual(['airship', 'system'])
+  expect(await here()).toEqual(['airship', 'dark', true])
+
+  const forThis = await change(['settings.update', { mode: 'light', sounds: false }])
+  await client.call('settings.update', { ownLook: false, mode: 'light' })
+  expect(await undo(forThis)).toEqual({ isWhole: false })
+  expect(await shared()).toEqual(['airship', 'light'])
+  expect(await client.call('settings.get', {})).toMatchObject({ sounds: true })
+})
+
+test('undoes the look of the browser that had it, also in another one', async () => {
+  const { engine, changeIn, undo, lookIn } = await withLooks()
+  const { system } = engine
+  await system.db.run("INSERT INTO users (id, name, created_at) VALUES ('local', 'Ada', 0)")
+  const signIn = async (): Promise<Look & { id: string }> => {
+    const token = await createSession(system, 'local', 'web', 'Browser')
+    const { id = '' } = (await readSession(system, token)) ?? {}
+    const who = { userId: 'local', role: 'owner', id } as const
+    return { id, call: (name, input) => engine.call(who, name, input) }
+  }
+  const [laptop, phone] = [await signIn(), await signIn()]
+  const looks = async () => [await lookIn(laptop), await lookIn(phone)]
+
+  const on = await changeIn(phone, ['settings.update', { ownLook: true, theme: 'station' }])
+  const dark = await changeIn(phone, ['settings.update', { mode: 'dark' }])
+  const forAll = await changeIn(laptop, ['settings.update', { theme: 'archive', mode: 'dark' }])
+  expect(await undo(dark, laptop)).toEqual({ isWhole: true })
+  expect(await looks()).toEqual([
+    ['archive', 'dark', false],
+    ['station', 'system', true],
+  ])
+  expect(await undo(forAll, phone)).toEqual({ isWhole: true })
+  expect(await undo(on, laptop)).toEqual({ isWhole: true })
+  expect(await looks()).toEqual(Array(2).fill(['airship', 'system', false]))
+
+  // A browser that is signed out has no look any more.
+  await phone.call('settings.update', { ownLook: true, theme: 'station' })
+  const off = await changeIn(phone, ['settings.update', { ownLook: false, mode: 'dark' }])
+  await system.db.run('DELETE FROM sessions WHERE id = ?', [phone.id])
+  await expect(undo(off, laptop)).rejects.toThrow('signed in')
+  expect(await lookIn(laptop)).toEqual(['airship', 'dark', false])
 })
 
 test('leaves what has changed again since then, and says so', async () => {

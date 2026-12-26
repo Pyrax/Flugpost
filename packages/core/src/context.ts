@@ -121,6 +121,8 @@ export interface Context extends System {
   role: Role
   /** The sign-in this call came with. Only servers have those. */
   sessionId?: string
+  /** Whose look the settings are about, when it is not the one of this device. Empty for the one that all share. */
+  look?: string
   /** Set while a command runs for an AI, a plugin or a script instead of the person, see mail/privacy.ts. */
   isForOthers?: boolean
   /** Tells open windows which data changed, so they can load it again. */

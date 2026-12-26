@@ -41,8 +41,9 @@ function needsOf(client: Client, { view, id, article }: Route, isReturn: boolean
         SettingsView.prepare(),
         prepareData(client, 'accounts.me'),
         id === 'ai' ? prepareData(client, 'ai.state') : undefined,
-        // It stands above the rest, which would move down when it comes later.
+        // These stand above the rest, which would move down when they come later.
         id === 'ai' ? prepareData(client, 'ai.device') : undefined,
+        !id || id === 'appearance' ? prepareData(client, 'sync.state') : undefined,
       ]
     case 'chat':
       return [ChatPage.prepare()]

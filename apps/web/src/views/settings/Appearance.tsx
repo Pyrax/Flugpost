@@ -224,7 +224,11 @@ function OwnLook() {
         label={t('Use this look only on this device')}
         hint={t('Your other devices keep their own brightness, text and theme.')}
         checked={settings?.ownLook ?? false}
-        onChange={(ownLook) => void set({ ownLook })}
+        onChange={(ownLook) => {
+          // One that still waits was meant for this device, and would now come to all of them.
+          if (!ownLook) wished.set(undefined)
+          void set({ ownLook })
+        }}
       />
     </Section>
   )

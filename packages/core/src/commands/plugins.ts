@@ -13,7 +13,7 @@ import {
   type Plugin,
   pluginsKey,
 } from '../plugins.ts'
-import { lookKey, readValue, saveValue } from '../settings.ts'
+import { lookKey, readValue, saveValue, settingsHere } from '../settings.ts'
 import { inTurn } from '../turns.ts'
 
 export type Registry = Record<string, Command>
@@ -50,9 +50,10 @@ const forget = ({ db, userId }: Context, id: string) =>
 async function leaveTheme(context: Context, plugins: Plugin[], id: string): Promise<void> {
   const base = plugins.find((plugin) => plugin.id === id)?.theme?.base
   if (!base) return
-  if ((await readValue(context.db, context.userId, 'theme')) === id)
+  // A device with a look of its own does not show the one that all share, and the others may still have the theme.
+  const isShown = context.host.kind === 'server' || !(await settingsHere(context)).ownLook
+  if (isShown && (await readValue(context.db, context.userId, 'theme')) === id)
     await saveValue(context, 'theme', base)
-  // Also where a device, or a browser of a server, has a look of its own.
   await context.db.run(
     `UPDATE settings SET value = json_set(value, '$.theme', ?) WHERE user_id = ? AND key LIKE '${lookKey}%'
       AND value ->> '$.theme' = ?`,

@@ -80,11 +80,22 @@ const aboutFolder: Partial<Record<Host['kind'], string>> = {
   browser: ' Only in Chrome or Edge on a computer, and after a restart it needs **Allow** again.',
 }
 
+const ownLook =
+  ', which sync unless **Use this look only on this device** (there once something syncs) is on'
+const syncOfLook: Record<Host['kind'], string> = {
+  server:
+    ', which sync unless **Use this look only on this device** is on (per browser, until sign-out)',
+  desktop: ownLook,
+  phone: ownLook,
+  browser: ownLook,
+  demo: '',
+}
+
 const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'appearance',
     'Appearance',
-    `sounds (**Test** plays each one), and light or dark, text size and the theme${kind === 'demo' ? '' : ', which sync unless **Use this look only on this device** is on'}. With pictures and a Home of their own: ${namesOf(builtIn.themes)}. **Without pictures, only colors**: ${namesOf(builtIn.colors)}.`,
+    `sounds (**Test** plays each one), and light or dark, text size and the theme${syncOfLook[kind]}. With pictures and a Home of their own: ${namesOf(builtIn.themes)}. **Without pictures, only colors**: ${namesOf(builtIn.colors)}.`,
   ],
   [
     'reading',
@@ -203,7 +214,7 @@ ${pagesOf(surroundings)
 
 On a wide screen, the bar at the top has Home, Feeds, Bookmarks and Summaries, and Feeds has the other lists, Discover and Statistics at the left. On a phone, the bar at the bottom has the same four, and a line at the top of Home switches between **Front page**, Unread, each folder, All articles and Alerts, and ends with **New folder**. The icons at the top right are the search, you (speech bubble) and the settings (gear). The clock above this chat opens **Earlier chats**. **Undo** beside a change of yours takes it back.
 Above a list are **Mark all as read** (when much is old, it asks whether to keep the newest days unread) and **Layout of the list** (what each entry shows, the order and, in a feed or folder, **Only unread**). **Check for new articles** is at the top right, and on a phone it is pulling the page down. A dot in lists and a line in **Latest** mark what is new since the last visit. Read ones are paler, with a check.
-An open article comes without the menus, comments and ads of its website, so nobody needs an ad blocker. A discussion, as on Hacker News, is linked below title and text. It has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article** (later **Look for a newer version**), **Save as Markdown file**, **Text size** and more. Below a title that AI changed are the original, **Show the changes** and, unless the text was changed too, its summary and **Use the original title**. Above a text by AI are **AI version** and **Original**, also for the title, and **Compare** (at the top **Compare with the original**), with the original at each paragraph. A tap on a picture enlarges it. On each device, a podcast goes on where it was left. **Sleep timer** is below it once it plays, and for **Read aloud** behind the speed. When a website changed an article later, **Edited** or **Edited since you read it** below the title leads to **Current**, **Older** and **Changes**. In lists, **Edited** marks those changed after they were read.
+An open article comes without the menus, comments and ads of its website. A discussion, as on Hacker News, is linked below title and text. It has **Bookmark**, **Ask**, **Rewrite with AI** (**Main points**, **Shorter**, **Simpler words** or in the language set under Settings, AI) and, behind the three dots, **Open the website**, **Read aloud**, **Mark as unread**, **Write a note**, **Send to**, **Mute a topic**, **Alert for a topic**, **Load the whole article** (later **Look for a newer version**), **Save as Markdown file**, **Text size** and more. Below a title that AI changed are the original, **Show the changes** and, unless the text was changed too, its summary and **Use the original title**. Above a text by AI are **AI version** and **Original**, also for the title, and **Compare** (at the top **Compare with the original**), with the original at each paragraph. A tap on a picture enlarges it. On each device, a podcast goes on where it was left. **Sleep timer** is below it once it plays, and for **Read aloud** behind the speed. When a website changed an article later, **Edited** or **Edited since you read it** below the title leads to **Current**, **Older** and **Changes**. In lists, **Edited** marks those changed after they were read.
 With a finger, swiping an article to the right marks it as read, to the left bookmarks it, unless changed under Settings, Reading, and holding it opens a menu. A mouse shows buttons for that, and drags a feed into another folder, a website onto the window, or the edge of a list.${surroundings.host.kind === 'desktop' ? ' The right button opens the same menu, and the middle one the website.' : ''} On a keyboard, ? shows all keys.
 
 Emails
