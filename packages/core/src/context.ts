@@ -17,6 +17,8 @@ export interface Host {
   files?: {
     read(folder: string, path: string): Promise<string | undefined>
     write(folder: string, path: string, content: string): Promise<void>
+    /** Only where devices can meet in a folder. */
+    remove?(folder: string, path: string): Promise<void>
     list(folder: string): Promise<string[]>
   }
   /**
