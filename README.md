@@ -21,7 +21,7 @@
 - **21 plugins** that take one tap, such as news about the software from your SBOM, or who owns the outlet of an article. [Writing one](docs/plugins.md) takes a small file.
 - **Sync** through Google Drive, Dropbox, OneDrive, Nextcloud, any other storage with WebDAV, a folder or your own server. Import and export with OPML.
 - **Statistics** for you alone: what each feed sends, how much of it you open, and which feeds you could drop.
-- **Five themes** in light and dark, with sounds that can be turned off.
+- **Six themes** in light and dark, with sounds that can be turned off.
 
 ## Get it
 

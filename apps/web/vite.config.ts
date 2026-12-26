@@ -9,7 +9,8 @@ const server = process.env.FLUGPOST_SERVER ?? 'http://localhost:4400'
 
 /**
  * Pictures and media of articles may come from anywhere, scripts only from here. The policy is part of the page,
- * so it holds on every server and in the desktop app, whose commands use the addresses that start with ipc.
+ * so it holds on every server and in the apps. There, commands use the addresses that start with ipc, and pictures that
+ * the app keeps on the device those that start with blob.
  */
 const policy = [
   "default-src 'self'",
@@ -18,7 +19,7 @@ const policy = [
   'img-src * data: blob:',
   'media-src * data: blob:',
   "font-src 'self' data:",
-  "connect-src 'self' ipc: http://ipc.localhost data:",
+  "connect-src 'self' ipc: http://ipc.localhost data: blob:",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'self'",

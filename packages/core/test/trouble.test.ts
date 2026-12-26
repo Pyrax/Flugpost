@@ -247,6 +247,8 @@ async function broken(places: (string | number)[], share = 1): Promise<string> {
 /** Newer versions of Node keep some of SQLite from its users. The app on a device does not. */
 function openNew(path: string): Db {
   const db = new DatabaseSync(path, { defensive: false } as object)
+  // No power goes in a test. Waiting for the disk after each step took longer than a test may on a busy computer.
+  db.exec('PRAGMA synchronous = OFF')
   const all = (sql: string, params: Value[] = []) => db.prepare(sql).all(...params)
   return {
     all: async <T>(sql: string, params?: Value[]) => all(sql, params) as T[],
