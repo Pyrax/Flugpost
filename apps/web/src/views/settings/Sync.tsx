@@ -46,7 +46,10 @@ export function SyncPlace() {
   }
   const missing = missingClouds(state)
   return (
-    <Section title={state.can.server ? undefined : t('Cloud storage')} about={aboutSync(state)}>
+    <Section
+      title={state.host === 'server' ? t('Cloud storage') : undefined}
+      about={aboutSync(state)}
+    >
       {state.kind ? (
         <div className="grid gap-4 py-3">
           <div>
@@ -106,7 +109,7 @@ export function SyncPlace() {
           </div>
           {missing && (
             <p className="text-muted text-sm">
-              {missing} <WebLink href={aboutMissing}>{t('Why?')}</WebLink>
+              {missing} <WebLink href={aboutMissing(state)}>{t('Why?')}</WebLink>
             </p>
           )}
         </div>

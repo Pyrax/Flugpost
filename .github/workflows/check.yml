@@ -38,13 +38,17 @@ jobs:
       - run: pnpm test
       - run: pnpm e2e
       - run: pnpm measure
-      # The demo that was just tested goes online, see docs/development.md#online-demo.
+      # The page that was just tested goes online, see docs/development.md#online-page.
       - id: pages
         if: github.ref == 'refs/heads/main'
         run: |
           source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type) || source=none
           echo "source=$source" >> "$GITHUB_OUTPUT"
         env: { GH_TOKEN: "${{ github.token }}" }
+      # Dropbox has to know the one that goes online.
+      - run: pnpm --filter @flugpost/web demo:build
+        if: steps.pages.outputs.source == 'workflow'
+        env: { DROPBOX_CLIENT_ID: "${{ secrets.DROPBOX_CLIENT_ID }}" }
       - uses: actions/upload-pages-artifact@v5
         if: steps.pages.outputs.source == 'workflow'
         with: { path: apps/web/dist-demo }

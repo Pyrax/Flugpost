@@ -29,11 +29,11 @@ const aboutPlaces: Partial<Record<PlaceKind | CloudKind, string>> = {
 }
 
 /** What to know before choosing a place. */
-export function aboutSync({ can }: SyncState): string {
+export function aboutSync({ can, host }: SyncState): string {
   const names = cloudKinds.filter((kind) => can[kind]).map((kind) => cloudNames[kind])
   return [
     t(
-      can.server
+      host !== 'server'
         ? 'Feeds, folders, alerts, filters, settings, bookmarks, notes, summaries and what you have read stay the same on all your devices. AI keys never leave this one.'
         : 'For devices that sync through a cloud and not with this server.',
     ),
@@ -45,29 +45,34 @@ export function aboutSync({ can }: SyncState): string {
 }
 
 /** Where someone can keep a copy that all their devices use. */
-export const syncPlaces = ({ can }: SyncState) =>
+export const syncPlaces = ({ can, host }: SyncState) =>
   [
     ...cloudKinds.filter((kind) => can[kind]),
     'webdav' as const,
     ...(can.folder ? ['folder' as const] : []),
     ...(can.server ? ['server' as const] : []),
-  ].map((kind) => ({ kind, name: placeNames[kind], about: aboutPlaces[kind] }))
+  ].map((kind) => ({
+    kind,
+    name: placeNames[kind],
+    about:
+      kind === 'webdav' && host === 'browser'
+        ? 'Only a storage that lets pages of others in, which most do not'
+        : aboutPlaces[kind],
+  }))
 
 /** Cloud storages that cannot be used here, because nobody registered this build or this server there. */
-export function missingClouds({ can }: SyncState): string {
+export function missingClouds({ can, host }: SyncState): string {
   const names = cloudKinds.filter((kind) => !can[kind]).map((kind) => cloudNames[kind])
   if (names.length === 0) return ''
-  return t(
-    can.server
-      ? 'Not in this version of Flugpost: {names}.'
-      : 'Not set up on this server: {names}.',
-    {
-      names: names.join(', '),
-    },
-  )
+  const list = { names: names.join(', ') }
+  if (host === 'server') return t('Not set up on this server: {names}.', list)
+  // Only programs can sign in to the others.
+  if (host === 'browser') return t('Only in the apps: {names}.', list)
+  return t('Not in this version of Flugpost: {names}.', list)
 }
 
-export const aboutMissing = 'https://github.com/Pyrax/Flugpost/blob/main/docs/sync.md#registration'
+export const aboutMissing = ({ host }: SyncState) =>
+  `https://github.com/Pyrax/Flugpost/blob/main/docs/${host === 'browser' ? 'browser.md#set-it-up' : 'sync.md#registration'}`
 
 /** A storage that speaks WebDAV. Whoever uses a known one does not have to look for its address. */
 interface Storage {

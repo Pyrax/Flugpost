@@ -5,7 +5,7 @@ You need Node 22.19 or newer and pnpm 12. Newer versions of pnpm 10 and of Corep
 ```sh
 npm install --global pnpm@12     # once
 pnpm install
-pnpm demo     # the web app with invented news, no server
+pnpm demo     # the web app without a server, with invented news or your own
 pnpm dev      # the web app with a real server
 ```
 
@@ -29,7 +29,7 @@ apps/server       Hono on Node or Cloudflare, serves the web app, the API and MC
 apps/desktop      Tauri around the web app, for Linux, Android and iPhones
 ```
 
-**One engine everywhere.** It is TypeScript without any dependency on a platform and works on SQLite. The server runs it, the apps for Linux and Android run it themselves, and the demo runs it in the browser. Each host only brings a database, a way to fetch and a few abilities such as writing files.
+**One engine everywhere.** It is TypeScript without any dependency on a platform and works on SQLite. The server runs it, the apps for Linux and Android run it themselves, and the page without a server runs it in the browser. Each host only brings a database, a way to fetch and a few abilities such as writing files.
 
 **The engine has a thread of its own.** Reading a hundred feeds keeps a processor busy for a while, and the app has to answer every tap in the meantime. So the apps run the engine in a worker ([`desktop-engine.ts`](../apps/web/src/client/desktop-engine.ts)), and [`apart.ts`](../packages/core/src/apart.ts) carries questions and answers between the two. Long work in the engine also calls [`breathe`](../packages/core/src/breathe.ts) between its steps, so that a question in between does not have to wait either.
 
@@ -50,19 +50,26 @@ apps/desktop      Tauri around the web app, for Linux, Android and iPhones
 The apps for Linux and phones bring Airship, Night market, Station and Archive along. The pictures of every other theme are downloaded once, when somebody chooses it, and are then on the device for good. Those are Globe, Altitude and Circuit. Their layouts, colors, sounds and fonts are in the apps, so a theme that only changes the colors needs no download. The web app downloads nothing in advance and gets all pictures from the server it comes from.
 
 - **A new theme** gets `onDemand: true` in [`packages/themes/src/index.ts`](../packages/themes/src/index.ts) and its pictures in [`on-demand.ts`](../packages/themes/src/on-demand.ts). Its screen asks for each of them with `usePicture`, because a picture may not be there yet, and names none in its CSS. A theme that draws everything itself has nothing to download and needs none of this.
-- **They are on GitHub Pages**, beside the [demo](#online-demo). The build of the demo writes them there, and the build of an app puts their addresses in their place, see [`pictures.ts`](../apps/web/pictures.ts). An app built from a branch finds a new picture only after the merge.
+- **They are on GitHub Pages**, beside the [page](#online-page). The build of the page writes them there, and the build of an app puts their addresses in their place, see [`pictures.ts`](../apps/web/pictures.ts). An app built from a branch finds a new picture only after the merge.
 - **An older app keeps working.** The name of a file has the first half of its SHA-256 in it. An app asks for exactly the pictures it was built with and takes nothing else in their place. So a picture never goes away: before you change one, move the old file with its name into a new folder beside it, such as `old/1`, and it keeps its address. The next time, that is `old/2`. [A test](../apps/web/test/pictures.test.ts) has a list of all names that were ever given, and each new one is added there.
 - **Nothing breaks without a connection.** A color stands behind the page until the pictures are here, and the app tries again as soon as it is online. Whoever chooses such a theme by hand stays with the one before until everything is downloaded.
 
 A copy of the project under another name changes the address in [`pictures.ts`](../apps/web/pictures.ts).
 
-## Online demo
+## Online page
 
-The [demo](https://pyrax.github.io/Flugpost/) is the web app with the engine and two weeks of [invented news](../apps/web/src/client/demo) in the browser. At the end of its [check](../.github/workflows/check.yml), every push to main that changes more than texts puts it on GitHub Pages. In a copy of the repository, "GitHub Actions" has to be chosen once as the source under Settings, Pages. Until then, nothing goes online there.
+The [page](https://pyrax.github.io/Flugpost/) is the web app with the engine in the browser. Visitors choose between the demo with two weeks of [invented news](../apps/web/src/client/demo) and [a Flugpost of their own](browser.md). At the end of its [check](../.github/workflows/check.yml), every push to main that changes more than texts puts it on GitHub Pages. In a copy of the repository, "GitHub Actions" has to be chosen once as the source under Settings, Pages. Until then, nothing goes online there. To let people sign in to Dropbox, add the secret `DROPBOX_CLIENT_ID`, see [Registration](sync.md#registration).
 
-What visitors change is kept in their own browser, as one file in IndexedDB, and can be reset under Settings, Demo. Between two visits, the time of this file stands still, so its news does not get old. When the invented news or its photos change, a kept demo begins anew and takes only its settings along. After any other change it goes on, and the engine brings an older file up to date like any other database.
+`?demo` in the address opens the demo at once, `?theme=station` starts it with another theme, and `?empty` shows the first start of the app. None of them changes what someone has chosen before.
 
-`?theme=station` in the address starts with another theme, and `?empty` shows the first start of the app.
+**The demo** keeps what visitors change in their own browser, as one file in IndexedDB, and Settings, Demo resets it. Between two visits, the time of this file stands still, so its news does not get old. When the invented news or its photos change, a kept demo begins anew and takes only its settings along. After any other change it goes on, and the engine brings an older file up to date like any other database.
+
+**A Flugpost of one's own** is in [`client/browser`](../apps/web/src/client/browser). It cannot ask for much: a web server that sends files, and no headers of its own.
+
+- **The database** lies in the private files of the browser ([`database.ts`](../apps/web/src/client/browser/database.ts)), and only one tab can have it open. That one answers for all others ([`tabs.ts`](../apps/web/src/client/browser/tabs.ts)). When it is closed, or nobody sees it any more on a phone, the next one in line takes over ([`line.ts`](../apps/web/src/client/browser/line.ts)). A tab that is asleep keeps the files, and no other one can take them away. Then the page asks for that tab.
+- **Websites** decide whether a page may read them ([`http.ts`](../apps/web/src/client/browser/http.ts)). A browser never says that this was the reason, so a second question that wants no answer finds out whether the website is there. The engine then knows a `ShutOutError`, and does not count it as a failure of the feed.
+- **News of closed websites** come from another device through the storage ([`newsfiles`](../packages/core/src/newsfiles)). All that the devices have to agree on is in the names of these files. Older versions stay in use for long, so change nothing about names and form, and only add.
+- **Without a connection**, the [service worker](../apps/web/public/sw.js) brings the files. The build writes the list of them, `files.json`.
 
 ## Linux app
 

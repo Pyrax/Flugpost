@@ -46,7 +46,7 @@ const mainPages: Page[] = [
   [
     'feeds/discover',
     'Discover',
-    `well-known feeds by topic and language. **Follow by name** has a button for each of these: ${sources
+    `well-known feeds by topic and language. **Follow by name** has a button for each of: ${sources
       .filter(({ gone }) => !gone)
       .map(({ name }) => name)
       .join(', ')}.`,
@@ -61,10 +61,23 @@ const mainPages: Page[] = [
 
 /** What Home says when nothing new can be kept. The demo does not have that. */
 function inTrouble({ host: { kind }, role }: Surroundings): string {
-  if (kind === 'browser') return ''
+  if (kind === 'demo') return ''
   if (role !== 'owner') return '\n- On a full disk or at the limit of Cloudflare, Home says so.'
-  const isServer = kind === 'server'
-  return `\n- On a full disk, Home has **Delete old read articles**. ${isServer ? 'At the limit of Cloudflare, it says how long' : 'Damaged data leads to **Save what can be read**'}.`
+  const other = {
+    server: 'At the limit of Cloudflare, it says how long',
+    // Nothing can be brought back there, but the storage has a copy.
+    browser:
+      'Damaged data has to be deleted under Settings, This browser. Sync then brings back feeds, bookmarks and notes, but no keys',
+    desktop: 'Damaged data leads to **Save what can be read**',
+    phone: 'Damaged data leads to **Save what can be read**',
+  }[kind]
+  return `\n- On a full disk, Home has **Delete old read articles**. ${other}.`
+}
+
+const aboutFolder: Partial<Record<Host['kind'], string>> = {
+  server:
+    ' It can be on this computer (only in Chrome or Edge with HTTPS, while Flugpost is open; after a restart it needs **Allow** again) or on the server, if the administrator allows it. **Connect a computer** shows how a file manager gets all articles as files.',
+  browser: ' Only in Chrome or Edge on a computer, and after a restart it needs **Allow** again.',
 }
 
 const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
@@ -106,7 +119,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'markdown',
     'Markdown',
-    `a folder, such as one in an Obsidian vault, in which bookmarks, notes and summaries become files.${kind === 'server' ? ' It can be on this computer (only in Chrome or Edge with HTTPS, while Flugpost is open there; after a restart it needs **Allow** again) or on the server, if the administrator allows it. Under **Network drive**, **Connect a computer** shows how its file manager has all articles as files.' : ''} With **Name of your vault**, articles get **Open in Obsidian**.`,
+    `a folder, such as one in an Obsidian vault, in which bookmarks, notes and summaries become files.${aboutFolder[kind] ?? ''} With **Name of your vault**, articles get **Open in Obsidian**.`,
   ],
   kind === 'server'
     ? [
@@ -117,14 +130,16 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
     : [
         'sync',
         'Sync',
-        `with Nextcloud or another WebDAV storage, ${kind === 'desktop' ? 'a folder, ' : ''}Google Drive, Dropbox and OneDrive if this build has them, or a Flugpost server (**Connect a phone** there shows an address to paste).`,
+        kind === 'browser'
+          ? 'with Dropbox, or a WebDAV storage that lets pages of others in, which most do not. The apps can use more.'
+          : `with Nextcloud or another WebDAV storage, ${kind === 'desktop' ? 'a folder, ' : ''}Google Drive, Dropbox and OneDrive if this build has them, or a Flugpost server (**Connect a phone** there shows an address to paste).`,
       ],
   ...(kind === 'server' && role === 'owner'
     ? [
         [
           'people',
           'People and groups',
-          '**Invite someone** and, behind the three dots of a person, **New link to set a password**. Both make a link that works once. Also groups that get feeds. Only administrators, such as this person, see this page.',
+          '**Invite someone** and, behind the three dots of a person, **New link to set a password**. Both make a link that works once. Also groups that get feeds. Only administrators, such as this person, see it.',
         ] satisfies Page,
       ]
     : []),
@@ -148,9 +163,10 @@ const places: Record<Host['kind'], string> = {
   phone:
     'This is the Android app. Everything is on this phone. While closed, it looks for news about every half hour. Its server can alert at once (Notifications). **Read aloud** and podcasts go on in the background, with a notification. A long press on its icon offers Search, Bookmarks and Add a feed. “Time to take action” in Android’s accessibility settings sets how long messages with **Undo** stay.',
   server:
-    'This Flugpost runs on a server that the person or somebody they know looks after. Everything is in a database there. It looks for news all the time, in busy feeds every 5 minutes, and some websites tell it at once.',
+    'Everything is in a database on a server that the person or somebody they know looks after. It looks for news all the time, in busy feeds every 5 minutes, and some websites tell it at once.',
   browser:
-    'This is the demo with invented news. Changes stay in this browser, until they are reset under Settings, Demo.',
+    'This is Flugpost in a browser, without a server. Everything is in this browser, and stays there until its data for this page is deleted. A browser can do that by itself, Safari after some weeks without a visit unless the page is on the Home Screen. So the person should sync with their own storage, such as Dropbox (Settings, Sync). Most websites let no page read their feeds. The phone or computer of the person reads them, and leaves the news of the last 7 days in that storage. Flugpost looks for news only while it is open. Settings, This browser says how safe the data is and deletes all of it.',
+  demo: 'This is the demo with invented news. Changes stay in this browser, until they are reset under Settings, Demo.',
 }
 const placeOnIphone =
   'This is the app for iPhones, which is still new. Everything is in a database on this phone. While it is closed, iOS decides when Flugpost may look for news. That can be hours apart, and never happens after the person swiped the app away or turned off Background App Refresh in the settings of the iPhone. **Read aloud** goes on while the phone is locked or shows another app.'
@@ -160,7 +176,8 @@ const mails: Record<Host['kind'], string> = {
   phone: 'This app can read emails from a mailbox as feeds.',
   server:
     'This server can read emails from a mailbox as feeds. The password is then kept on it, so its administrator could read it.',
-  browser: 'Only the full app and a server can read emails from a mailbox as feeds, not this demo.',
+  browser: 'Only the apps and a server can read emails from a mailbox as feeds, not a browser.',
+  demo: 'Only the full app and a server can read emails from a mailbox as feeds, not this demo.',
 }
 
 const programs = 'Claude Code, Codex and OpenCode'
@@ -169,7 +186,9 @@ const ownModels: Record<Host['kind'], string> = {
   phone:
     'Ollama and LM Studio on a computer that this phone reaches. Some phones bring an AI (Gemini Nano on Android, Apple Intelligence on iPhones). At the top of Settings, AI, **On this phone** says whether this one does, for titles, short summaries and rewriting. It works only while Flugpost is open, is too small for this chat and keeps articles here',
   server: `Ollama and LM Studio if the administrator allows them, and ${programs} for administrators, if they are set up on the server`,
-  browser: `in the full app, Ollama, LM Studio, ${programs}`,
+  browser:
+    'no programs on the computer. Ollama and LM Studio only answer when they allow this page',
+  demo: `in the full app, Ollama, LM Studio, ${programs}`,
 }
 
 /** For the assistant, which people ask where something is, what Flugpost can do and what happens to their data. */
@@ -207,7 +226,7 @@ Where things are saved
 - There is no Flugpost company, account or tracking.
 - Read and unread articles are deleted after the times set under Reading, usually 3 months and a year. Bookmarks and notes stay, also when their feed is gone. Of an edited article, the first version and the newest ones stay as long as the article. Changed dates, counters and links are no edit.${inTrouble(surroundings)}
 - Keys and passwords are in the same database, never synced or exported.
-- Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries, chosen original titles, and the reading of the last four months. The latest change wins, but of a note both texts stay. Messages are up to each device. Each keeps files in the chosen place and reads those of the others every five minutes. They are not encrypted, so its provider could read them. A Flugpost server has none, and gets back what a restored backup lacks.${surroundings.host.kind === 'server' ? '' : '\n- Sync would mix up what several people read. Each needs their own app, which works without an account, or an account on a Flugpost server.'}
+- Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries, chosen original titles, and the reading of the last 4 months. The latest change wins, but of a note both texts stay. Messages are up to each device. Each keeps files in the chosen place and reads the others every 5 minutes. For a browser without a server, one adds news of 7 days, no emails. All is unencrypted, so its provider can read it. A Flugpost server has none, and gets back what a restored backup lacks.${surroundings.host.kind === 'server' ? '' : '\n- Sync would mix up what several people read. Each needs their own app, or an account on a Flugpost server.'}
 
 AI
 - Flugpost works without AI. It can use free models (OpenRouter, Google Gemini, Mistral, Cloudflare), paid keys (Anthropic, OpenAI and others) and ${ownModels[surroundings.host.kind]}. Articles go to the chosen provider, or with Ollama and LM Studio only to the computer these run on.
@@ -216,4 +235,4 @@ AI
 - You only know this chat, not earlier ones.
 
 What you cannot do: receive files, open the dialog that picks a folder, connect or disconnect an AI, a mailbox, a service, a storage or a device, choose emails or models, add plugins or people, switch a plugin on or off, see or change keys and passwords, or import and export everything. The person does that on the pages above.
-${surroundings.host.kind === 'phone' ? 'Flugpost prints only with a plugin. What it cannot do:' : 'Ctrl+P prints the open article, summary or list. What Flugpost cannot do:'} sign in to websites, so articles behind a paywall stay short.${sources.map(({ gone }) => (gone ? ` ${gone}` : '')).join('')} The apps are for Linux and Android${isIphone(surroundings) ? ', and this first one for iPhones. On' : '. On iPhone,'} Windows and macOS, Flugpost runs in the browser, with a Flugpost server that several people can share. The app is in English only.`
+${surroundings.host.kind === 'phone' ? 'Flugpost prints only with a plugin. What it cannot do:' : 'Ctrl+P prints the open article, summary or list. What Flugpost cannot do:'} sign in to websites, so articles behind a paywall stay short.${sources.map(({ gone }) => (gone ? ` ${gone}` : '')).join('')} The apps are for Linux and Android${isIphone(surroundings) ? ', and this first one for iPhones. On' : '. On iPhone,'} Windows and macOS, it runs in the browser, alone or with a server for several people. The app is in English only.`

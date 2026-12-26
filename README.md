@@ -4,7 +4,7 @@
 
 **Your news by airmail.** An open-source feed reader for the browser, Linux and Android. It runs on your own device or on a server of your own, and uses AI only where you want it.
 
-**[Try the demo](https://pyrax.github.io/Flugpost/)** in your browser, without an account. Its news is invented, and what you change stays in your browser.
+**[Open it in your browser](https://pyrax.github.io/Flugpost/)**, without an account and without a server. Look around in the [demo](https://pyrax.github.io/Flugpost/?demo) with invented news, or read your own. All of it stays in your browser, and in [your own storage](docs/browser.md) if you want.
 
 > Version 0.1.0. Flugpost is built in public and changes every day. It is not in any app store yet.
 
@@ -29,12 +29,14 @@
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
 | Linux                   | [Build the app](docs/development.md#linux-app)                                                                                                                                             | nothing                   |
 | Android, 64-bit         | [Build the app](docs/development.md#android-app)                                                                                                                                           | nothing                   |
+| A browser               | [Open the page](https://pyrax.github.io/Flugpost/) and sync it with an app or a server of yours, see [the guide](docs/browser.md)                                                          | nothing                   |
 | Your own server         | `docker compose up -d`, see [Self-hosting](docs/self-hosting.md)                                                                                                                           | your server               |
 | Your Cloudflare account | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Pyrax/Flugpost), see [the guide](docs/cloudflare.md) | nothing for a small group |
 
 ## Read more
 
 - [Sync](docs/sync.md): the same on all your devices, through a storage you already have
+- [In the browser without a server](docs/browser.md): how it works, where the news come from and what it cannot do
 - [Self-hosting](docs/self-hosting.md): Docker, Tailscale, email, all settings
 - [Cloudflare](docs/cloudflare.md): Flugpost in your own account
 - [Connections](docs/connectors.md): what can come in and where things can go

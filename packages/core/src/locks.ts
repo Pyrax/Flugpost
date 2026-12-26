@@ -1,7 +1,7 @@
-import type { SharedFile } from './clouds/types.ts'
-import { inRound } from './connecting.ts'
+import type { SharedFile, SharedFolder } from './clouds/types.ts'
+import { inFolder } from './connecting.ts'
 import type { Context } from './context.ts'
-import { type FilePlace, openFolder } from './exchange.ts'
+import type { FilePlace } from './exchange.ts'
 import { hashId, newId } from './id.ts'
 import { deviceId, type Place, readStatus } from './places.ts'
 import { askServer, type ServerPlace } from './server.ts'
@@ -99,7 +99,6 @@ async function lockAtServer(context: Context, place: ServerPlace): Promise<Lock 
 /** Older versions of Flugpost read every .json file in the folder that begins like their own, so it is none. */
 const fileName = 'flugpost.lock'
 
-type Folder = Awaited<ReturnType<typeof openFolder>>
 type Seen = Pick<Look, 'mark' | 'since'>
 
 /**
@@ -108,35 +107,37 @@ type Seen = Pick<Look, 'mark' | 'since'>
  */
 async function lockInFolder(
   context: Context,
-  { id, kind }: FilePlace,
+  place: FilePlace,
   known: Seen = {},
 ): Promise<Lock | Seen> {
   const { now } = context
   const device = await deviceId(context)
   // Each text is another one, so that others see that the device is still there.
   const say = (isFree: boolean) => JSON.stringify({ by: device, isFree, beat: newId(now()) })
-  const inFolder = <Result>(run: (folder: Folder) => Promise<Result>) =>
-    inRound(context, id, async (place) => run(await openFolder(context, place as FilePlace)))
 
   let file: SharedFile | undefined
-  const answer = await inFolder(async (folder): Promise<Seen | 'sure' | 'maybe'> => {
-    const found = await readLock(folder)
-    file = found.file
-    return heldBy(device, found.text, known, now()) ?? claim(folder, say(false), found)
-  })
+  const answer = await inFolder(
+    context,
+    place,
+    async (folder): Promise<Seen | 'sure' | 'maybe'> => {
+      const found = await readLock(folder)
+      file = found.file
+      return heldBy(device, found.text, known, now()) ?? claim(folder, say(false), found)
+    },
+  )
   if (typeof answer !== 'string') return answer ?? {}
   if (answer === 'maybe') {
     // Another device may have found it free at the same moment. Then the last one to write has it. In a folder, another
     // program first has to carry the file to the other computer.
-    await new Promise((done) => setTimeout(done, kind === 'folder' ? 15_000 : 3000))
-    const last = await inFolder((folder) => readLock(folder, file))
+    await new Promise((done) => setTimeout(done, place.kind === 'folder' ? 15_000 : 3000))
+    const last = await inFolder(context, place, (folder) => readLock(folder, file))
     file = last?.file
     // Some storages still show an older text for a while. This one is good as long as it is from no other device.
     if (parsed(last?.text).by !== device) return {}
   }
   const write = async (isFree: boolean) => {
     const asked = now()
-    const isWritten = await inFolder(async (folder) => {
+    const isWritten = await inFolder(context, place, async (folder) => {
       // It waits for a round of sync, and after a long one, another device may have the lock.
       if (now() - asked >= pause) return false
       await folder.write(fileName, say(isFree), file)
@@ -153,7 +154,7 @@ interface Found {
 }
 
 /** Google Drive lets two files have the same name. Then all devices take the same one. */
-async function readLock(folder: Folder, known?: SharedFile): Promise<Found> {
+async function readLock(folder: SharedFolder, known?: SharedFile): Promise<Found> {
   const [first] = (known ? [known] : await folder.list())
     .filter(({ name }) => name === fileName)
     .sort((a, b) => (a.id < b.id ? -1 : 1))
@@ -188,7 +189,7 @@ function heldBy(
 
 /** Not every storage can say that no other device wrote at the same moment. Nothing is known when one was faster. */
 async function claim(
-  folder: Folder,
+  folder: SharedFolder,
   mine: string,
   { file, text }: Found,
 ): Promise<'sure' | 'maybe' | Seen> {

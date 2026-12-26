@@ -2,9 +2,12 @@ import type { Notice } from '@flugpost/core'
 import { storageTrouble } from '@flugpost/core/db'
 import { type ComponentType, useSyncExternalStore } from 'react'
 
-/** What the surroundings can do: a browser tab, the window of the desktop app, or the app on a phone. */
+/**
+ * What the surroundings can do: a page of a server (web), a page that needs none (browser), the window of the desktop
+ * app, or the app on a phone.
+ */
 export interface Platform {
-  kind: 'web' | 'desktop' | 'phone' | 'demo'
+  kind: 'web' | 'browser' | 'desktop' | 'phone' | 'demo'
   /** Lets the person choose a folder on this device. */
   pickFolder?(title: string): Promise<string | undefined>
   /** What a folder is called, where its address is nothing to read. */
