@@ -553,6 +553,61 @@ test('going back in time in Archive moves nothing on the page', async ({ page })
   }
 })
 
+test('the photo begins behind the buttons of an article, and nothing stops below them', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/?theme=airship#/home')
+  await page
+    .getByRole('link', { name: /Night trains return/ })
+    .first()
+    .click()
+  const reader = page.locator('.reader')
+  const bar = page.locator('.article > .reader-tools')
+  await expect(page.locator('.reader-title')).toBeVisible()
+  const { y: top = 0, height = 0 } = (await bar.boundingBox()) ?? {}
+  expect((await page.locator('.airship-hero').boundingBox())?.y).toBe(top)
+  // Whoever goes on with the Tab key sees where they are, also when that was scrolled behind the buttons.
+  const outlet = reader.getByRole('link', { name: 'Hafenpost' })
+  await outlet.evaluate((link) => {
+    const box = link.closest('.reader')
+    box?.scrollBy(0, link.getBoundingClientRect().top - box.getBoundingClientRect().top - 9)
+  })
+  const { x: left = 0, y = 0 } = (await outlet.boundingBox()) ?? {}
+  expect(y).toBeLessThan(top + height / 2)
+  // Nobody sees the link there, so a click must not open it.
+  const address = page.url()
+  await page.mouse.click(left + 9, y + 9)
+  expect(page.url()).toBe(address)
+  await outlet.focus()
+  await expect
+    .poll(async () => (await outlet.boundingBox())?.y)
+    .toBeGreaterThanOrEqual(top + height)
+  // The bar lets the mouse through to the photo, but not where its buttons are.
+  await reader.evaluate((box) => box.scrollTo(0, 0))
+  await bar.getByRole('button', { name: 'More' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Open the website' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await bar.getByRole('button', { name: 'Back' }).click()
+  await expect(page.locator('.reader')).toHaveCount(0)
+})
+
+test('an article whose photo is lost begins below its buttons', async ({ page }) => {
+  await page.route(/\/train-[^/]+\.webp$/, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '' }),
+  )
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/?theme=night-market#/home')
+  await page
+    .getByRole('link', { name: /Night trains return/ })
+    .first()
+    .click()
+  await expect(page.locator('.hero-cut .photo')).toHaveCount(0)
+  const { y = 0, height = 0 } = (await page.locator('.article > .reader-tools').boundingBox()) ?? {}
+  const title = await page.locator('.reader-title').boundingBox()
+  expect(title?.y).toBeGreaterThanOrEqual(y + height)
+})
+
 test.describe('with a finger', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 915 } })
 

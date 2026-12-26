@@ -8,5 +8,6 @@ export interface ThemeModule {
   /** Lies behind everything. It knows the view, so it can step back while someone reads. */
   Scene: ComponentType<{ view: Route['view']; reading: boolean }>
   Home: ComponentType<{ home: HomeModel }>
+  /** With the class "hero-wide" it begins behind the buttons of a wide window, see reader-bar.css. */
   Hero: Hero
 }

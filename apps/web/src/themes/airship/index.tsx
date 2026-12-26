@@ -137,7 +137,7 @@ function Home({ home }: { home: HomeModel }) {
 }
 
 const Hero: ThemeModule['Hero'] = ({ article }) => (
-  <div className="airship-hero">
+  <div className="airship-hero hero-wide">
     <Scene />
     <Airship photo={article.imageUrl} className="airship-near" />
   </div>

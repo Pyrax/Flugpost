@@ -300,6 +300,48 @@
     inset: 0;
     --deep: 7vh;
   }
+  /* In a wide window the city begins behind the buttons, see reader-bar.css, and ends in the haze above the text. */
+  @media (min-width: 820.02px) and (min-height: 500.02px) {
+    .airship-hero {
+      height: calc(clamp(210px, 46vh, 470px) + var(--tools));
+    }
+    .airship-hero > .scene {
+      mask-image: linear-gradient(to top, transparent, #000 6rem);
+    }
+    .airship-near {
+      inset: var(--tools) 0 0.75rem;
+    }
+    .airship-hero > .scene::after {
+      background: url("@flugpost/themes/pictures/airship/grain.webp");
+    }
+    /* The sky above goes on in the article, and nothing ends at an edge between the two. */
+    .app[data-kind="article"] > .scene {
+      &::after {
+        background: url("@flugpost/themes/pictures/airship/grain.webp");
+      }
+      > picture:not(:first-child) {
+        visibility: hidden;
+      }
+    }
+    .article:has(> .reader) {
+      --mist-above: 0%;
+      --mist-from: 1rem;
+      timeline-scope: --article;
+      background: none;
+      > .reader {
+        background: var(--panel);
+        mask-image: linear-gradient(to bottom, transparent, #000 2rem);
+      }
+      /* In front of the sky a thin mist is enough. It is as thick as elsewhere once the board gets there. */
+      @supports (animation-timeline: --article) {
+        &:has(.airship-hero) > .reader-tools::before {
+          animation: thicken linear both;
+          animation-timeline: --article;
+          animation-range: 0px 6rem;
+        }
+      }
+    }
+  }
   /* The board and what holds it, 640 to 330 pixels, fill the whole room. */
   .airship-near > .ship {
     --unit: max(100cqw / 640, 100cqh / 330);
@@ -440,6 +482,12 @@
   from {
     opacity: 0;
     transform: translateX(45%);
+  }
+}
+
+@keyframes thicken {
+  from {
+    opacity: 0.2;
   }
 }
 

@@ -23,7 +23,7 @@ import {
   switchTo,
   useRoute,
 } from './router.ts'
-import { pageBox, rowsInSight } from './scroll.ts'
+import { coveredIn, pageBox, rowsInSight } from './scroll.ts'
 import { drawn, say } from './wait.ts'
 
 /** Whether a field takes this key itself. A switch only takes those that change it. */
@@ -192,7 +192,7 @@ function turnPage(event: KeyboardEvent, openNext: () => void): void {
   if (!box?.checkVisibility()) return
   if ((event.target as HTMLElement).closest('button, a, summary')) return
   event.preventDefault()
-  const page = box.clientHeight * 0.85
+  const page = (box.clientHeight - coveredIn(box)) * 0.85
   const isEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4
   const more = box.querySelector<HTMLButtonElement>('[data-whole]')
   if (event.shiftKey) box.scrollBy({ top: -page, behavior: smooth() })

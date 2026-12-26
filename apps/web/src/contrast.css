@@ -5,6 +5,10 @@
   .scene::after {
     display: none;
   }
+  /* Without the mist, which is a picture as well, the buttons of an article need a ground, see reader-bar.css. */
+  .article:has(> .reader) > .reader-tools {
+    background: Canvas;
+  }
   /* A sign keeps a color of its own there, such as the yellow of Night Market on white. */
   svg {
     color: inherit;
