@@ -46,7 +46,7 @@ const mainPages: Page[] = [
   [
     'feeds/discover',
     'Discover',
-    `well-known feeds by topic and language. **Follow by name** has a button for each of these: ${sources
+    `well-known feeds by topic and language. **Follow by name** has a button for each of: ${sources
       .filter(({ gone }) => !gone)
       .map(({ name }) => name)
       .join(', ')}.`,
@@ -139,7 +139,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
         [
           'people',
           'People and groups',
-          '**Invite someone** and, behind the three dots of a person, **New link to set a password**. Both make a link that works once. Also groups that get feeds. Only administrators, such as this person, see this page.',
+          '**Invite someone** and, behind the three dots of a person, **New link to set a password**. Both make a link that works once. Also groups that get feeds. Only administrators, such as this person, see it.',
         ] satisfies Page,
       ]
     : []),
@@ -163,7 +163,7 @@ const places: Record<Host['kind'], string> = {
   phone:
     'This is the Android app. Everything is on this phone. While closed, it looks for news about every half hour. Its server can alert at once (Notifications). **Read aloud** and podcasts go on in the background, with a notification. A long press on its icon offers Search, Bookmarks and Add a feed. “Time to take action” in Android’s accessibility settings sets how long messages with **Undo** stay.',
   server:
-    'This Flugpost runs on a server that the person or somebody they know looks after. Everything is in a database there. It looks for news all the time, in busy feeds every 5 minutes, and some websites tell it at once.',
+    'Everything is in a database on a server that the person or somebody they know looks after. It looks for news all the time, in busy feeds every 5 minutes, and some websites tell it at once.',
   browser:
     'This is Flugpost in a browser, without a server. Everything is in this browser, and stays there until its data for this page is deleted. A browser can do that by itself, Safari after some weeks without a visit unless the page is on the Home Screen. So the person should sync with their own storage, such as Dropbox (Settings, Sync). Most websites let no page read their feeds. The phone or computer of the person reads them, and leaves the news of the last 7 days in that storage. Flugpost looks for news only while it is open. Settings, This browser says how safe the data is and deletes all of it.',
   demo: 'This is the demo with invented news. Changes stay in this browser, until they are reset under Settings, Demo.',
@@ -226,7 +226,7 @@ Where things are saved
 - There is no Flugpost company, account or tracking.
 - Read and unread articles are deleted after the times set under Reading, usually 3 months and a year. Bookmarks and notes stay, also when their feed is gone. Of an edited article, the first version and the newest ones stay as long as the article. Changed dates, counters and links are no edit.${inTrouble(surroundings)}
 - Keys and passwords are in the same database, never synced or exported.
-- Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries, chosen original titles, and the reading of the last four months. The latest change wins, but of a note both texts stay. Messages are up to each device. Each keeps files in the chosen place and reads the others every 5 minutes. For a browser without a server, one adds news of 7 days, no emails. All is unencrypted, so its provider can read it. A Flugpost server has none, and gets back what a restored backup lacks.${surroundings.host.kind === 'server' ? '' : '\n- Sync would mix up what several people read. Each needs their own app, or an account on a Flugpost server.'}
+- Sync makes all devices of one person the same: feeds, settings, bookmarks, notes, summaries, chosen original titles, and the reading of the last 4 months. The latest change wins, but of a note both texts stay. Messages are up to each device. Each keeps files in the chosen place and reads the others every 5 minutes. For a browser without a server, one adds news of 7 days, no emails. All is unencrypted, so its provider can read it. A Flugpost server has none, and gets back what a restored backup lacks.${surroundings.host.kind === 'server' ? '' : '\n- Sync would mix up what several people read. Each needs their own app, or an account on a Flugpost server.'}
 
 AI
 - Flugpost works without AI. It can use free models (OpenRouter, Google Gemini, Mistral, Cloudflare), paid keys (Anthropic, OpenAI and others) and ${ownModels[surroundings.host.kind]}. Articles go to the chosen provider, or with Ollama and LM Studio only to the computer these run on.
@@ -235,4 +235,4 @@ AI
 - You only know this chat, not earlier ones.
 
 What you cannot do: receive files, open the dialog that picks a folder, connect or disconnect an AI, a mailbox, a service, a storage or a device, choose emails or models, add plugins or people, switch a plugin on or off, see or change keys and passwords, or import and export everything. The person does that on the pages above.
-${surroundings.host.kind === 'phone' ? 'Flugpost prints only with a plugin. What it cannot do:' : 'Ctrl+P prints the open article, summary or list. What Flugpost cannot do:'} sign in to websites, so articles behind a paywall stay short.${sources.map(({ gone }) => (gone ? ` ${gone}` : '')).join('')} The apps are for Linux and Android${isIphone(surroundings) ? ', and this first one for iPhones. On' : '. On iPhone,'} Windows and macOS, Flugpost runs in the browser, alone or with a server that several people can share. The app is in English only.`
+${surroundings.host.kind === 'phone' ? 'Flugpost prints only with a plugin. What it cannot do:' : 'Ctrl+P prints the open article, summary or list. What Flugpost cannot do:'} sign in to websites, so articles behind a paywall stay short.${sources.map(({ gone }) => (gone ? ` ${gone}` : '')).join('')} The apps are for Linux and Android${isIphone(surroundings) ? ', and this first one for iPhones. On' : '. On iPhone,'} Windows and macOS, it runs in the browser, alone or with a server for several people. The app is in English only.`
