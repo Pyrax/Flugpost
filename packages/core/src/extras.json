@@ -31,6 +31,12 @@
       "name": "Altitude",
       "about": "The view from a window seat: clouds by day, the Milky Way by night.",
       "onDemand": true
+    },
+    {
+      "id": "circuit",
+      "name": "Circuit",
+      "about": "A circuit board. Light runs from the chip with the top story to the others.",
+      "onDemand": true
     }
   ],
   "colors": [

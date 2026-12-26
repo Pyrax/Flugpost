@@ -10,6 +10,7 @@ const loaders: Record<ThemeId, () => Promise<{ theme: ThemeModule }>> = {
   archive: () => import('./archive/index.tsx'),
   globe: () => import('./globe/index.tsx'),
   altitude: () => import('./altitude/index.tsx'),
+  circuit: () => import('./circuit/index.tsx'),
 }
 
 const loading = new Map<ThemeId, Promise<ThemeModule>>()
