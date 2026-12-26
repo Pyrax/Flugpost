@@ -7,7 +7,7 @@ import { WipeButton } from './Wipe.tsx'
 
 const limits = [
   'News and alerts only come while this page is open.',
-  'Most websites let no page in a browser read them. An app on your phone or computer can, and leaves the news of the last 7 days in your storage for this page.',
+  'Most websites let no page in a browser read them. An app on your phone or computer can. It leaves the news of the last 7 days and the newest articles of every feed in your storage for this page.',
   'Mailboxes and AI programs on this computer are only for the apps.',
 ]
 
@@ -24,7 +24,7 @@ export const BrowserNote = ({ page }: { page: string }) =>
   page === 'sync' && (
     <p className="my-2 max-w-[62ch] text-[0.9375rem] leading-relaxed">
       {t(
-        'Choose the storage that Flugpost on your phone or computer uses. Your feeds and bookmarks then come from there, and the news of the last 7 days once you have opened Flugpost there again. An app that you built yourself has to be registered with Dropbox like this page.',
+        'Choose the storage that Flugpost on your phone or computer uses. Your feeds and bookmarks then come from there, and the articles once you have opened Flugpost there again. An app that you built yourself has to be registered with Dropbox like this page.',
       )}{' '}
       <WebLink href={help}>{t('How this works')}</WebLink>
     </p>

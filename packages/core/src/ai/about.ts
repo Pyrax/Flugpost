@@ -176,7 +176,7 @@ const places: Record<Host['kind'], string> = {
   server:
     'Everything is in a database on a server that the person or somebody they know looks after. It looks for news all the time, in busy feeds every 5 minutes, and some websites tell it at once.',
   browser:
-    'This is Flugpost in a browser, without a server. Everything is in this browser, and stays there until its data for this page is deleted. A browser can do that by itself, Safari after some weeks without a visit unless the page is on the Home Screen. So the person should sync with their own storage, such as Dropbox (Settings, Sync). Most websites let no page read their feeds. The phone or computer of the person reads them, and leaves the news of the last 7 days in that storage. Flugpost looks for news only while it is open. Settings, This browser says how safe the data is and deletes all of it.',
+    'This is Flugpost in a browser, without a server. Everything is in this browser, and stays there until its data for this page is deleted. A browser can do that by itself, Safari after some weeks without a visit unless the page is on the Home Screen. So the person should sync with their own storage, such as Dropbox (Settings, Sync). Most websites let no page read their feeds. The phone or computer of the person reads them while Flugpost is open there, and leaves the news of the last 7 days and the newest articles of every feed in that storage. Flugpost looks for news only while it is open. Settings, This browser says how safe the data is and deletes all of it.',
   demo: 'This is the demo with invented news. Changes stay in this browser, until they are reset under Settings, Demo.',
 }
 const placeOnIphone =

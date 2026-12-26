@@ -461,7 +461,8 @@ const refresh = command({
           WHERE f.id = ?`,
         [userId, id],
       )
-      return wait(feed ? refreshFeed(context, feed) : Promise.resolve(0))
+      const visit = feed ? refreshFeed(context, feed) : Promise.resolve(0)
+      return wait(visit.then(async (added) => added + (await share())))
     }
     // Feeds checked in the last two minutes are left alone, so pressing the button twice does no harm. One that failed
     // is tried at once, because someone may just have repaired it. A website that asked us to slow down gets its rest.
