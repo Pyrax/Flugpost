@@ -9,3 +9,5 @@ export const AiText = part(() => import('../reading/Content.tsx').then((m) => m.
 export const PluginPage = part(() => import('../plugins/host.tsx').then((m) => m.PluginPage))
 export const ChatPanel = part(() => import('../views/Chat.tsx').then((m) => m.ChatPanel))
 export const ChatPage = part(() => import('../views/Chat.tsx').then((m) => m.ChatPage))
+/** What stands beside the lists on a wide screen. A phone never needs it. */
+export const TreePane = part(() => import('../reading/TreePane.tsx').then((m) => m.TreePane))
