@@ -1,11 +1,12 @@
 import { useData, useRun } from '@flugpost/app/data'
 import { t } from '@flugpost/app/language'
 import { choices, useSettings } from '@flugpost/app/settings'
+import { store } from '@flugpost/app/store'
 import { toast } from '@flugpost/app/toast'
 import { type Mode, paletteBase, palettes, type ThemeId, themeOf, themes } from '@flugpost/themes'
 import { thumbs } from '@flugpost/themes/thumbs'
 import { Check, Volume2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect } from 'react'
 import { useNarrow } from '../../app/platform.ts'
 import { preview } from '../../app/sound.ts'
 import { colorsOf, look, mode } from '../../app/theme.ts'
@@ -15,33 +16,34 @@ import { cameFrom, OfferButton, useLook } from './looking.tsx'
 import { Section } from './parts.tsx'
 import './appearance.css'
 
+/** The theme that waits for its pictures, also while another page is open. The last choice counts. */
+const wished = store<string | undefined>(undefined)
+
 /** Chooses a theme. One whose pictures are not here yet comes together with them, or not at all. */
 function useChoice() {
   const { settings, set } = useSettings()
   const missing = bare.use()
-  const [loading, setLoading] = useState<string>()
-  const wish = useRef<string>(undefined)
+  const loading = wished.use()
   useEffect(() => {
     // Only this tells whether they are here.
     for (const { id, onDemand } of themes) if (onDemand) void openPictures(id)
   }, [])
   const choose = async (id: string, name: string, base?: ThemeId) => {
-    wish.current = id
+    wished.set(undefined)
     if (base && missing.has(base)) {
-      setLoading(id)
+      wished.set(id)
       const isHere = await getPictures(base).then(
         () => true,
         () => false,
       )
-      if (wish.current !== id) return
-      setLoading(undefined)
+      if (wished.get() !== id) return
+      wished.set(undefined)
       if (!isHere)
         return toast(
           t('{name} could not be downloaded. Check your connection and try it again.', { name }),
           { tone: 'error', of: 'settings.update' },
         )
     }
-    setLoading(undefined)
     await set({ theme: id })
   }
   /** What someone should know about a theme without its pictures. */
@@ -52,12 +54,12 @@ function useChoice() {
       ? t('Its pictures are downloaded as soon as there is a connection.')
       : t('Its pictures are downloaded when you choose it.')
   }
-  return { settings, choose, noteOn }
+  return { chosenId: loading ?? settings?.theme, settings, choose, noteOn }
 }
 
 /** Small pictures of the themes. Used here and when someone starts. */
 export function ThemePicker() {
-  const { settings, choose, noteOn } = useChoice()
+  const { chosenId, settings, choose, noteOn } = useChoice()
   const { data: plugins } = useData('plugins.list')
   const now: Mode = mode.use()
   const size = useNarrow() ? 'phone' : 'wide'
@@ -108,7 +110,7 @@ export function ThemePicker() {
     <fieldset className="grid grid-cols-2 gap-3 py-3 min-[560px]:max-[820px]:grid-cols-3 min-[821px]:grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] min-[821px]:gap-4">
       <legend className="sr-only">{t('Theme')}</legend>
       {options.map(({ id, name, about, theme, colors }) => {
-        const chosen = settings.theme === id
+        const chosen = chosenId === id
         const note = noteOn(id, theme.id)
         return (
           <div key={id} className="relative">
@@ -126,14 +128,12 @@ export function ThemePicker() {
               <span className="theme-name">
                 {name} {chosen && <Check aria-hidden className="size-4 text-accent" />}
               </span>
-              <span className="theme-about">
-                {about}
-                {note && (
-                  <span role="status" className="mt-1 block">
-                    {note}
-                  </span>
-                )}
-              </span>
+              <span className="theme-about">{about}</span>
+              {note && (
+                <span role="status" className="theme-note">
+                  {note}
+                </span>
+              )}
             </label>
             <IconButton
               label={t('Hear {name}', { name })}
@@ -148,7 +148,7 @@ export function ThemePicker() {
       <h3 className="col-span-full mt-2 font-semibold">{t('Without pictures, only colors')}</h3>
       <div className="palettes col-span-full">
         {plain.map(({ id, name, about, colors }) => {
-          const chosen = settings.theme === id
+          const chosen = chosenId === id
           return (
             <label key={id} className={cx('palette', chosen && 'palette-chosen')} title={about}>
               <input

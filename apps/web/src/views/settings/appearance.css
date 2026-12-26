@@ -36,12 +36,16 @@
     padding: 0.75rem 1rem 0;
     font-weight: 600;
   }
-  .theme-about {
+  .theme-about,
+  .theme-note {
     display: block;
     padding: 0.125rem 3rem 0.875rem 1rem;
     color: var(--muted);
     font-size: 0.875rem;
     line-height: 1.375;
+  }
+  .theme-note {
+    margin-top: -0.625rem;
   }
   .theme-sound {
     inset-inline-end: 0.375rem;
@@ -102,6 +106,15 @@
     }
     .theme-about {
       display: none;
+    }
+    /* On the picture, because the row with the name has no room for it. */
+    .theme-note {
+      position: absolute;
+      inset-inline: 1px;
+      bottom: calc(2.75rem + 1px);
+      margin: 0;
+      padding: 0.375rem 0.75rem;
+      background: var(--panel);
     }
     /* In the middle of the row with the name. */
     .theme-sound {
