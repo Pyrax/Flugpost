@@ -1,26 +1,67 @@
 import { expect, test } from 'vitest'
-import { homeOf, placeOf } from '../src/themes/globe/places.ts'
+import { homeOf } from '../src/themes/globe/names.ts'
+import { placeOf } from '../src/themes/globe/places.ts'
 import { project, sunAt, turnedTo } from '../src/themes/globe/sphere.ts'
 import { turning } from '../src/themes/globe/turning.ts'
 
-test.each([
+const found: [title: string, lang: string, name: string | undefined][] = [
   ['Night trains return to Vienna', 'en', 'Vienna'],
   ['New York counts its rats', 'en', 'New York'],
+  ['NEW YORK MAYOR SWORN IN', 'en', 'New York'],
   ['IRAN: talks begin again', 'en', 'Iran'],
   ['What the White House wants', 'en', 'Washington'],
   ['German railways are late', 'en', 'Germany'],
+  ['North Korean hackers steal crypto', 'en', 'North Korea'],
+  ['New Jersey elects a governor', 'en', 'New Jersey'],
+  ['British Columbia burns', 'en', 'British Columbia'],
   ['Côte d’Ivoire wins the cup', 'en', 'Côte d’Ivoire'],
   ['Berlins Brücken bröckeln', 'de', 'Berlin'],
+  ['Kölner Dom wird teurer', 'de', 'Köln'],
   ['Regen in Köln', 'de', 'Köln'],
+  ['Teheran droht mit Vergeltung', 'de', 'Teheran'],
+  ['Papst Leo in Rom gewählt', 'de', 'Rom'],
+  ['In den Niederlanden stürzt die Regierung', 'de', 'Niederlanden'],
+  ['Sachsen-Anhalt wählt', 'de', 'Sachsen-Anhalt'],
   ['US-Senator tritt zurück', 'de', 'US'],
+  ['Auf Island bricht ein Vulkan aus', 'de', 'Island'],
   ['Le Royaume-Uni vote', 'fr', 'Royaume-Uni'],
-  ['東京で地震', 'ja', '東京'],
-  ['Turkeys are cheaper this year', 'en', 'Turkey'],
+  ['Trafic coupé à Nice', 'fr', 'Nice'],
+  ['Granada estrena tren', 'es', 'Granada'],
+  ['México responde a EEUU', 'es', 'México'],
+  ['Stati Uniti, stop al governo', 'it', 'Stati Uniti'],
+  ['Porto Rico sem luz', 'pt', 'Porto Rico'],
+  ['東京都知事が会見', 'ja', '東京'],
+  ['タイで洪水', 'ja', 'タイ'],
+  // The language as some feeds write it, or not at all.
+  ['Talks in Kenya', 'en_us', 'Kenya'],
+  ['Talks in Kenya', 'x', 'Kenya'],
+  // These are somebody or something else.
   ['Join us in the garden', 'en', undefined],
+  ['Turkeys are cheaper this year', 'en', undefined],
   ['Michael Jordan plays again', 'en', undefined],
+  ['Paris Hilton cooks', 'en', undefined],
+  ['A new Rom-Com for the winter', 'en', undefined],
+  ['Love Island: Das sind die Neuen', 'de', undefined],
+  ['Maurice Ravel au piano', 'fr', undefined],
+  ['新しいタイトル', 'ja', undefined],
   ['Apple shows a phone', 'en', undefined],
-])('finds the place in “%s”', (title, lang, name) => {
+]
+test.each(found)('finds the place in “%s”', (title, lang, name) => {
   expect(placeOf(title, '', lang)?.name).toBe(name)
+})
+
+test('knows the usual names of places in the languages that it reads most', () => {
+  const missed = Object.entries({
+    en: 'Dubai, UAE, Vatican, Ivory Coast, Czech Republic, Puerto Rico, Belgian, Afghan, Ohio, Quebec, Gaza, Scotland',
+    de: 'Dubai, Kongo, Bosnien, Vatikan, St. Petersburg, Türkei, USA, Bayern, Hessen, Hannover, Nahost, Großbritannien, Schweiz, Ostsee, Cherson, Bachmut',
+    fr: 'États-Unis, Allemagne, Lille, Moyen-Orient, Pékin, Londres, Corse, Tchéquie, Algérie, Cisjordanie',
+    es: 'EE.UU., Alemania, Londres, Cataluña, Pekín, Oriente Medio, Valencia, Málaga, Venezuela',
+    it: 'Germania, Svizzera, Roma, Firenze, Medio Oriente, Sicilia, Regno Unito',
+    nl: 'Duitsland, Brussel, Den Haag, Utrecht, Frankrijk',
+    pt: 'Alemanha, Japão, Madri, Nova York, Amsterdã, França',
+    ja: '米国, ガザ, キーウ, 中国, 大阪, ロシア, 中東',
+  }).flatMap(([lang, names]) => names.split(', ').filter((name) => !placeOf(name, '', lang)))
+  expect(missed).toEqual([])
 })
 
 test('looks below the title only when that names no place', () => {
@@ -31,6 +72,8 @@ test('looks below the title only when that names no place', () => {
 test('knows the city of a time zone, and does without one', () => {
   expect(homeOf('Europe/Berlin')).toMatchObject({ name: 'Berlin' })
   expect(homeOf('America/New_York')).toMatchObject({ name: 'New York' })
+  expect(homeOf('Asia/Dubai')).toMatchObject({ lat: 25.2 })
+  expect(homeOf('Europe/Sofia')).toMatchObject({ lat: 42.7 })
   expect(homeOf('Etc/UTC')).toBeUndefined()
 })
 

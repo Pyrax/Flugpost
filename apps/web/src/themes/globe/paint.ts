@@ -8,11 +8,13 @@ import {
   spaceColors,
 } from './shaders.ts'
 import { distance, matrixOf, type Spot, vectorOf } from './sphere.ts'
+import type { Order, Pixels } from './unpack.ts'
 
 /** How far the picture goes beyond the globe, in its radii. The routes and the air need this room. */
 export const margin = 1.19
 
-export type Maps = { chart: string } | { day: string; lights: string }
+/** What the ground looks like, how steep it is, and the lights of the cities. */
+export type Maps = Record<'ground' | 'relief' | 'lights', string>
 
 /** A route from a place to the person, and how far it is on its way. */
 export interface Way {
@@ -101,20 +103,27 @@ function setUp(gl: WebGL2RenderingContext) {
   return { ...tools, square, ribbon }
 }
 
-/** The larger the picture, the more memory it needs. A phone shows no more than this of it. */
-const sizeFor = (side: number) => (side > 1300 ? 3072 : 2048)
+/** How wide the maps are. A phone shows no more than 2048 of them, and more would only take its memory. */
+const widths: Record<keyof Maps, number> = { ground: 3072, relief: 2048, lights: 3072 }
+const widthOf = (map: keyof Maps, side: number) => Math.min(widths[map], side > 1300 ? 3072 : 2048)
 
 async function load(address: string, width: number): Promise<TexImageSource> {
+  const worker = new Worker(new URL('./unpack.ts', import.meta.url), { type: 'module' })
+  const map = await new Promise<Pixels | undefined>((done) => {
+    worker.onmessage = ({ data }: MessageEvent<Pixels | undefined>) => done(data)
+    worker.onerror = () => done(undefined)
+    const order: Order = { address: new URL(address, location.href).href, width }
+    worker.postMessage(order)
+  })
+  worker.terminate()
+  if (map) return new ImageData(map.data, map.width)
   const image = new Image()
   image.src = address
   await image.decode()
-  // Unpacks it beside the page, which would otherwise stand still for that long.
-  return createImageBitmap(image, {
-    resizeWidth: width,
-    resizeHeight: width / 2,
-    resizeQuality: 'high',
-  }).catch(() => image)
+  return image
 }
+
+const pause = () => new Promise((done) => setTimeout(done, 40))
 
 /** Draws the globe on a canvas. There is none where the browser or the graphics chip cannot do that. */
 export function painter(canvas: HTMLCanvasElement) {
@@ -125,20 +134,18 @@ export function painter(canvas: HTMLCanvasElement) {
   const sheets = new Map<string, WebGLTexture>()
   let wanted: string[] = []
 
-  const sheet = async (address: string) => {
-    if (sheets.has(address)) return
-    const source = await load(address, sizeFor(canvas.width))
-    if (gl.isContextLost() || !wanted.includes(address) || sheets.has(address)) return
+  const put = (map: string, address: string, source: TexImageSource) => {
     const texture = gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D, texture)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source)
+    // Only the ground has colors.
+    const [inside, format] = map === 'ground' ? [gl.RGBA8, gl.RGBA] : [gl.R8, gl.RED]
+    gl.texImage2D(gl.TEXTURE_2D, 0, inside, format, gl.UNSIGNED_BYTE, source)
     gl.generateMipmap(gl.TEXTURE_2D)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
     // Towards the edge, one looks at the map from the side.
     if (sharp) gl.texParameteri(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 4)
     sheets.set(address, texture)
-    if ('close' in source) source.close()
   }
 
   const use = ({ program, at }: Tool, { middle }: Picture) => {
@@ -161,7 +168,8 @@ export function painter(canvas: HTMLCanvasElement) {
       gl.bindTexture(gl.TEXTURE_2D, sheets.get(address) ?? null)
     }
     gl.uniform1i(at.chart ?? at.day ?? null, 0)
-    gl.uniform1i(at.lights ?? null, 1)
+    gl.uniform1i(at.relief ?? null, 1)
+    gl.uniform1i(at.lights ?? null, 2)
     gl.bindVertexArray(tools.square)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
   }
@@ -215,7 +223,19 @@ export function painter(canvas: HTMLCanvasElement) {
           gl.deleteTexture(texture)
           sheets.delete(address)
         }
-      await Promise.all(wanted.map(sheet))
+      const missing = (Object.entries(maps ?? {}) as [keyof Maps, string][]).filter(
+        ([, address]) => !sheets.has(address),
+      )
+      const sources = await Promise.all(
+        missing.map(([map, address]) => load(address, widthOf(map, canvas.width))),
+      )
+      for (const [index, [map, address]] of missing.entries()) {
+        const source = sources[index]
+        if (!source || gl.isContextLost()) return
+        if (wanted.includes(address) && !sheets.has(address)) put(map, address, source)
+        // Each one takes the chip a moment, and in between the globe can turn on.
+        await pause()
+      }
     },
     /** A phone takes the memory of the chip away from an app that nobody sees. */
     restore(): void {

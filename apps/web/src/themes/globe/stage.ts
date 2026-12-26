@@ -155,10 +155,13 @@ export function createStage(start: Spot) {
     },
     paint(next: Colors, nextMaps: Maps | undefined): void {
       colors = next
-      const isSame = JSON.stringify(maps) === JSON.stringify(nextMaps)
-      maps = nextMaps
-      // Without a connection, the lines of the globe have to do.
-      if (!isSame) void showMaps().catch(() => {})
+      if (JSON.stringify(maps) !== JSON.stringify(nextMaps)) {
+        maps = nextMaps
+        // Without a connection, the lines of the globe have to do until the next visit.
+        showMaps().catch(() => {
+          if (maps === nextMaps) maps = undefined
+        })
+      }
       draw()
       run.start()
     },

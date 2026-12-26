@@ -1,12 +1,12 @@
 import type { ArticleRow } from '@flugpost/core'
 import { type Mode, themeOf } from '@flugpost/themes'
 import { globe } from '@flugpost/themes/on-demand'
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useInsertionEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type Look, look, mode } from '../../app/theme.ts'
 import { usePicture } from '../pictures.ts'
 import { listenToHand } from './hand.ts'
+import type { Place } from './names.ts'
 import { type Maps, margin } from './paint.ts'
-import type { Place } from './places.ts'
 import { type Spot, turnedTo } from './sphere.ts'
 import { type Colors, createStage, type Pin, type Stage } from './stage.ts'
 
@@ -28,12 +28,10 @@ const isSame = (a: Spot, b: Spot) => a.lat === b.lat && a.lon === b.lon
 function useMaps(): Maps | undefined {
   const isDark = mode.use() === 'dark'
   const hasPicture = look.use().colors?.picture ?? true
-  const chart = usePicture(globe.chart)
-  const day = usePicture(globe.day)
+  const ground = usePicture(isDark ? globe.day : globe.chart)
+  const relief = usePicture(globe.relief)
   const lights = usePicture(globe.lights)
-  if (!hasPicture) return undefined
-  if (isDark) return day && lights ? { day, lights } : undefined
-  return chart ? { chart } : undefined
+  return hasPicture && ground && relief && lights ? { ground, relief, lights } : undefined
 }
 
 /** A color as red, green and blue between nothing and 1. A plugin may write it in any way that CSS knows. */
@@ -81,9 +79,14 @@ function follow(box: HTMLElement, { canvas }: Stage) {
       half = canvas.clientWidth / 2
       // A story without a photo has no card.
       const card = box.querySelector<HTMLElement>('.globe-card')
+      const below = box.parentElement?.querySelector<HTMLElement>('.wires')
       edge = undefined
-      if (!card) return
-      const [left, top] = [card.offsetLeft, card.offsetTop]
+      if (!card || !below) return
+      const end = box.offsetTop + card.offsetTop + card.offsetHeight
+      // In a low window, the stories below come up to it, and then it makes way.
+      const up = Math.max(0, end + 12 - below.offsetTop)
+      card.style.translate = `0 ${-up}px`
+      const [left, top] = [card.offsetLeft, card.offsetTop - up]
       edge = { left, top, right: left + card.offsetWidth, bottom: top + card.offsetHeight }
     },
     move(pin: Pin | undefined) {
@@ -168,14 +171,20 @@ export function Globe({
       stopListening()
       sizes.disconnect()
       mine.end()
-      // Behind an article, Home only hides. With another theme, it is gone.
-      setTimeout(() => {
-        if (mine.canvas.isConnected || stage !== mine) return
-        mine.leave()
-        stage = undefined
-      }, 1000)
     }
   }, [])
+
+  // Behind an article, Home only hides, and then React keeps this kind of effect. With another theme, it is gone.
+  useInsertionEffect(
+    () => () => {
+      setTimeout(() => {
+        if (!stage || stage.canvas.isConnected) return
+        stage.leave()
+        stage = undefined
+      }, 1000)
+    },
+    [],
+  )
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the maps are another object each time
   useLayoutEffect(() => {
@@ -202,6 +211,6 @@ export function Globe({
 
 /** Where nothing can draw a ball, the map slides behind a round window. It shows half of the earth. */
 const flat = (maps: Maps | undefined, { lon }: { lon: number } = { lon: 0 }) => ({
-  backgroundImage: maps && `url("${'chart' in maps ? maps.chart : maps.day}")`,
+  backgroundImage: maps && `url("${maps.ground}")`,
   backgroundPositionX: `${((lon + 90) / 180) * 100}%`,
 })

@@ -142,6 +142,11 @@
       display: none !important;
     }
   }
+  /* The globe is not on paper, and neither is the room that it takes above the first story on a narrow screen. */
+  [data-theme="globe"] .deck {
+    min-height: 0 !important;
+    padding-top: 0 !important;
+  }
   /* The Linux app prints Home as it is in a wide window, where the sky of Altitude is as high as the window. */
   .sky {
     height: auto !important;

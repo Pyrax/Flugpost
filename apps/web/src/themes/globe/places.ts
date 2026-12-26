@@ -1,109 +1,108 @@
-import { cities, countries, regions } from './gazetteer.ts'
-import type { Spot } from './sphere.ts'
+import {
+  isLoud,
+  isTight,
+  keyOf,
+  keyOfWord,
+  type Name,
+  type Names,
+  namesIn,
+  type Place,
+  word,
+} from './names.ts'
 
-/** A place on the earth, with its name in the language of the headline. */
-export interface Place extends Spot {
-  name: string
+/** Languages in which Berlins is what belongs to Berlin. */
+const genitive = /^(de|nl|sv|da|no|nb|nn)$/
+
+/** A US-Senator comes from the US, and a New York-Reise goes there. */
+const piecesOf = (text: string) => {
+  const last = text.slice(0, text.lastIndexOf('-'))
+  return text.includes(' ') ? [last] : [...new Set([last, ...text.split('-')])]
 }
 
-/** Accents differ from one language to the next, and capitals tell Turkey from turkey. */
-const plain = (text: string) =>
-  text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .normalize('NFC')
+const shown = ({ place, isTown, isForm }: Name, text: string): Name => ({
+  isTown,
+  isForm,
+  place: place && !isForm && !isLoud(text) ? { ...place, name: text } : place,
+})
 
-/** Countries whose name is mostly somebody or something else in English. */
-const unclear = new Set(['Chad', 'Georgia', 'Guinea', 'Jordan'])
-
-/** Some outlets write in capitals. Short words stay as they are, because US is a country and us is not. */
-const inSmall = (word: string) =>
-  word.length > 3 && word === word.toUpperCase() ? word[0] + word.slice(1).toLowerCase() : word
-
-/** The words of a text. What stands behind an apostrophe is one of its own, in Europe’s as in Côte d’Ivoire. */
-const wordsOf = (text: string) =>
-  plain(text)
-    .match(/[\p{L}\p{N}.-]*[\p{L}\p{N}]/gu)
-    ?.map(inSmall) ?? []
-const keyOf = (name: string) => wordsOf(name).join(' ')
-
-/** Each line has all names of a place, the first one for the screen, and then where it is. */
-const read = (list: string): [names: string[], place: Place][] =>
-  list
-    .trim()
-    .split('\n')
-    .map((line) => {
-      const [all = '', lat, lon] = line.split(':')
-      const names = all.split('|')
-      return [names, { name: names[0] ?? '', lat: Number(lat), lon: Number(lon) }]
-    })
-
-/** Every name of a place, with the English one and as it is written in its own language. */
-type Names = Map<string, { place: Place; as: string }>
-let towns: Names | undefined
-const lands = new Map<string, Names>()
-
-const mapOf = (list: string): Names =>
-  new Map(read(list).flatMap(([names, place]) => names.map((as) => [keyOf(as), { place, as }])))
-
-/** The browser knows the names of all countries in every language. */
-function landsIn(language: string): Names {
-  const known = lands.get(language)
-  if (known) return known
-  const found: Names = new Map()
-  for (const style of ['long', 'short'] as const) {
-    const names = new Intl.DisplayNames([language, 'en'], { type: 'region', style })
-    for (const entry of countries.trim().split(/\s+/)) {
-      const [code = '', lat, lon] = entry.split(':')
-      const name = names.of(code) ?? code
-      if (language !== 'en' || !unclear.has(name))
-        found.set(keyOf(name), { place: { name, lat: Number(lat), lon: Number(lon) }, as: name })
-    }
+/** What a part of a headline names, if it names anything. */
+function nameOf({ all }: Names, key: string, text: string, hasGenitive: boolean): Name | undefined {
+  const whole = all.get(key)
+  if (whole) return shown(whole, text)
+  const owner = hasGenitive && key.endsWith('s') && all.get(key.slice(0, -1))
+  if (owner) return shown(owner, text.slice(0, -1))
+  if (key.lastIndexOf('-') <= key.lastIndexOf(' ')) return undefined
+  for (const piece of piecesOf(text)) {
+    const known = all.get(keyOf(piece))
+    if (known) return shown(known, piece)
   }
-  for (const [name, place] of mapOf(regions)) found.set(name, place)
-  lands.set(language, found)
-  return found
-}
-
-/** Japanese has no spaces between its words. */
-const isWithoutSpaces = (text: string) => /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u.test(text)
-
-/** Berlins is what belongs to Berlin, and a US-Senator comes from the US. */
-const partOf = (names: Names, key: string) =>
-  [key.replace(/s$/, ''), ...key.split('-')].map((part) => names.get(part)).find(Boolean)
-
-/** The first of these names in a text. A name has up to four words, and longer ones win: New York is not York. */
-function firstOf(names: Names, text: string) {
-  if (isWithoutSpaces(text)) {
-    const known = [...names].find(([, { as }]) => isWithoutSpaces(as) && text.includes(as))
-    return known?.[1]
-  }
-  const words = wordsOf(text)
-  for (let at = 0; at < words.length; at++)
-    for (let count = 4; count > 0; count--) {
-      const key = words.slice(at, at + count).join(' ')
-      const found = names.get(key) ?? partOf(names, key)
-      if (found) return found
-    }
   return undefined
+}
+
+/** All names in a text. They have up to four words, and longer ones win: New York is not York. */
+function* wordsIn(names: Names, text: string, hasGenitive: boolean): Generator<Name> {
+  const words = [...text.matchAll(word)].map((found) => ({
+    from: found.index,
+    to: found.index + found[0].length,
+    key: keyOfWord(found[0]),
+    // No name begins with a small letter, and most words of a text do.
+    canBegin: !/^\p{Ll}/u.test(found[0]),
+  }))
+  for (let at = 0; at < words.length; at++) {
+    const from = words[at]
+    if (!from?.canBegin) continue
+    for (let count = 4; count > 0; count--) {
+      const to = words[at + count - 1]
+      if (!to) continue
+      const key = words
+        .slice(at, at + count)
+        .map((it) => it.key)
+        .join(' ')
+      const name = nameOf(names, key, text.slice(from.from, to.to), hasGenitive)
+      if (!name) continue
+      yield name
+      at += count - 1
+      break
+    }
+  }
+}
+
+const isKatakana = (text = '') => /^[\p{sc=Katakana}ー]+$/u.test(text)
+
+/** The same without spaces. A word in Katakana goes on as long as they do, so that a タイトル is not from Thailand. */
+function* signsIn({ all, tight }: Names, text: string): Generator<Name> {
+  for (let at = 0; at < text.length; at++) {
+    const name = tight.get(text[at] ?? '')?.find((name) => {
+      if (!text.startsWith(name, at)) return false
+      const isPart = isKatakana(text[at - 1]) || isKatakana(text[at + name.length])
+      return !(isPart && isKatakana(name))
+    })
+    const known = name && all.get(keyOf(name))
+    if (!known) continue
+    yield known
+    at += name.length - 1
+  }
 }
 
 /** The place that a text is about: a city that it names, or else a country or another part of the world. */
 function placeIn(text: string, language: string): Place | undefined {
-  towns ??= mapOf(cities)
-  const found = firstOf(towns, text) ?? firstOf(landsIn(language), text)
-  // An English headline may also name the people of a country, or a house such as the Pentagon.
-  return found && language !== 'en' ? { ...found.place, name: found.as } : found?.place
+  const names = namesIn(language)
+  let land: Place | undefined
+  const found = isTight(text)
+    ? signsIn(names, text)
+    : wordsIn(names, text.normalize('NFC'), genitive.test(language))
+  for (const { place, isTown } of found) {
+    if (place && isTown) return place
+    land ??= place
+  }
+  return land
 }
 
-/** Where a story happens, as far as its title says that, or else the first words below it. */
+/**
+ * Where a story happens, as far as its title says that, or else the first words below it. `lang` is as a feed writes it,
+ * and some write en_US or nothing that makes sense.
+ */
 export function placeOf(title: string, below: string, lang: string | undefined): Place | undefined {
-  const language = lang?.split('-')[0] || 'en'
+  const language = /^[a-z]{2,3}(?![a-z])/i.exec(lang ?? '')?.[0].toLowerCase() ?? 'en'
   return placeIn(title, language) ?? placeIn(below.slice(0, 200), language)
-}
-
-/** The city that the time zone of this device is named after. Nobody is asked where they are. */
-export function homeOf(zone = Intl.DateTimeFormat().resolvedOptions().timeZone): Place | undefined {
-  towns ??= mapOf(cities)
-  return towns.get(zone.split('/').at(-1)?.replaceAll('_', ' ') ?? '')?.place
 }

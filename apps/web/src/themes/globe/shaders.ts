@@ -23,6 +23,7 @@ in vec2 at;
 out vec4 color;
 uniform float pixel, here;
 uniform vec3 sun, bare;
+uniform sampler2D relief, lights;
 
 struct Hit { vec3 near; vec3 place; vec2 map; vec2 dx; vec2 dy; float inside; };
 
@@ -54,63 +55,118 @@ float net(Hit hit) {
   line.x *= 1.0 - smoothstep(0.93, 0.985, abs(hit.place.y));
   return max(line.x, line.y) * smoothstep(0.08, 0.5, hit.near.z);
 }
+
+/** Where the ground looks to. The upper half of the map says how steep it is to the east, the lower one to the north. */
+vec3 slope(Hit hit, float strong) {
+  vec2 halves = vec2(1.0, 0.5);
+  vec2 spot = vec2(hit.map.x, clamp(hit.map.y * 0.5, 0.002, 0.498));
+  float toEast = textureGrad(relief, spot, hit.dx * halves, hit.dy * halves).r;
+  float toNorth = textureGrad(relief, spot + vec2(0.0, 0.5), hit.dx * halves, hit.dy * halves).r;
+  vec2 steep = (vec2(toEast, toNorth) - 0.502) * 2.0 * strong * here;
+  // Seen from the side, the mountains would only flicker.
+  steep *= smoothstep(0.0, 0.45, hit.near.z);
+  vec3 east = normalize(vec3(hit.place.z, 0.0, -hit.place.x) + 1e-5);
+  return normalize(hit.near - turn * (east * steep.x + cross(hit.place, east) * steep.y));
+}
+
+/** Light adds up only in linear colors. The square is close enough to what a screen does. */
+vec3 linear(vec3 seen) { return seen * seen; }
+/** Bright parts get closer to white and never reach it. A little noise hides the steps between dark colors. */
+vec4 finish(vec3 light, float alpha) {
+  float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  return vec4(sqrt(light) + noise / 255.0 * alpha, alpha);
+}
 `
 
-/** A relief map by day. The night lies on it as a shadow. */
+/** A globe on a desk, under a large window at the upper left. The night lies on it, with the lights of the cities. */
 export const chartColors = `${ground}
 uniform sampler2D chart;
 void main() {
   Hit hit = meet();
-  vec3 land = textureGrad(chart, hit.map, hit.dx, hit.dy).rgb;
-  vec3 ink = mix(bare, land, here);
-  ink = mix(ink, vec3(1.0), net(hit) * mix(0.55, 0.26, here));
-  float day = smoothstep(-0.12, 0.12, dot(hit.place, sun));
-  ink *= mix(vec3(0.60, 0.68, 0.82), vec3(1.0), day);
-  // A lamp from the upper left makes it a ball.
-  float lamp = dot(hit.near, normalize(vec3(-0.45, 0.6, 0.66)));
-  ink *= mix(vec3(0.66, 0.72, 0.80), vec3(1.05), smoothstep(-0.35, 0.85, lamp));
-  float edge = 1.0 - hit.near.z;
-  ink = mix(ink, vec3(0.90, 0.95, 0.98), 0.62 * pow(edge, 2.6));
-  float beside = max(0.0, length(at) - 1.0);
-  float air = 0.5 * exp(-beside * 26.0) * (1.0 - hit.inside);
-  color = vec4(ink * hit.inside + vec3(1.0) * air, hit.inside + air);
+  vec3 map = mix(bare, textureGrad(chart, hit.map, hit.dx, hit.dy).rgb, here);
+  float isSea = smoothstep(0.05, 0.13, map.b - map.r) * here;
+  vec3 ink = linear(mix(map, vec3(1.0), net(hit) * mix(0.55, 0.3, here)));
+  vec3 up = slope(hit, 0.85);
+
+  vec3 toLamp = normalize(vec3(-0.66, 0.74, 0.50));
+  float lamp = max(0.0, (dot(up, toLamp) + 0.25) / 1.25);
+  // What comes from all sides is blue from above and warmer from the desk, and less of it gets to the edge.
+  vec3 room = mix(vec3(0.44, 0.42, 0.43), vec3(0.46, 0.56, 0.70), up.y * 0.5 + 0.5);
+  room *= mix(0.55, 1.0, smoothstep(0.0, 0.7, hit.near.z));
+  vec3 light = vec3(1.0, 0.96, 0.89) * lamp * 0.93 + room * 0.66;
+
+  float high = dot(hit.place, sun);
+  float day = smoothstep(-0.20, 0.16, high);
+  light *= mix(vec3(0.27, 0.35, 0.56), vec3(1.0), day);
+  ink *= light;
+  float city = textureGrad(lights, hit.map, hit.dx, hit.dy).r * here;
+  ink += vec3(1.0, 0.72, 0.36) * city * city * 0.9 * (1.0 - smoothstep(-0.12, 0.0, high));
+
+  // The varnish shows the window, most of all on the smooth sea.
+  float shine = max(0.0, dot(mix(up, hit.near, isSea), normalize(toLamp + vec3(0.0, 0.0, 1.0))));
+  float gloss = pow(shine, 160.0) * 0.16 + pow(shine, 24.0) * 0.06;
+  ink += vec3(1.0, 0.98, 0.94) * gloss * mix(0.35, 1.0, isSea) * mix(0.4, 1.0, day);
+  float edge = pow(1.0 - hit.near.z, 3.5);
+  ink = mix(ink, vec3(0.62, 0.74, 0.86) * (0.45 + 0.75 * smoothstep(-0.6, 0.8, dot(hit.near, toLamp))), edge * 0.42);
+
+  // It throws a soft shadow to the lower right.
+  float shadow = smoothstep(0.12, -0.05, length(at - vec2(0.04, -0.055)) - 1.0);
+  shadow *= 0.34 * smoothstep(-0.75, 0.35, dot(normalize(at + 1e-4), vec2(0.6, -0.8)));
+  shadow *= 1.0 - hit.inside;
+  color = finish(ink, 1.0) * hit.inside + vec4(vec3(0.20, 0.27, 0.38), 1.0) * shadow;
 }`
 
-/** The earth from far above. Where it is night, one sees the lights of the cities. */
+/** The earth from far above, in the light of the sun. Where it is night, one sees the lights of the cities. */
 export const spaceColors = `${ground}
-uniform sampler2D day, lights;
+uniform sampler2D day;
 void main() {
   Hit hit = meet();
-  vec3 land = mix(bare, textureGrad(day, hit.map, hit.dx, hit.dy).rgb, here);
-  float light = textureGrad(lights, hit.map, hit.dx, hit.dy).r * here;
-  float high = dot(hit.place, sun);
-  float isDay = smoothstep(-0.10, 0.22, high);
+  vec3 seen = mix(bare, textureGrad(day, hit.map, hit.dx, hit.dy).rgb, here);
+  float isSea = smoothstep(0.0, 0.06, seen.b - max(seen.r, seen.g) * 1.25) * here;
+  vec3 ground = linear(seen);
+  vec3 up = normalize(mix(slope(hit, 1.0), hit.near, isSea));
   vec3 toEye = vec3(0.0, 0.0, 1.0);
   vec3 toSun = turn * sun;
+  float high = dot(hit.place, sun);
 
-  float isSea = smoothstep(0.0, 0.06, land.b - max(land.r, land.g) * 1.25);
-  vec3 lit = pow(land, vec3(0.82)) * (0.2 + 1.05 * max(high, 0.0));
-  float glint = pow(max(dot(reflect(-toSun, hit.near), toEye), 0.0), 26.0);
-  lit += vec3(1.0, 0.86, 0.66) * glint * isSea * 0.4;
-  // The sun is red where it goes down.
-  lit = mix(lit, lit * vec3(1.5, 0.82, 0.55), smoothstep(0.24, 0.0, high) * 0.7);
+  // Low sun is red, and it makes the shadows of the mountains long.
+  vec3 sunny = mix(vec3(1.0, 0.42, 0.18), vec3(1.0, 0.95, 0.88), smoothstep(0.0, 0.30, high));
+  float falls = max(0.0, dot(up, toSun)) * smoothstep(-0.03, 0.08, high);
+  float isDay = smoothstep(-0.14, 0.30, high);
+  vec3 ink = ground * (sunny * falls * 3.1 + vec3(0.22, 0.38, 0.70) * isDay * 0.32);
+  // The sea mirrors the sun, and at the edge the sky.
+  float mirror = max(0.0, dot(hit.near, normalize(toSun + toEye)));
+  float glint = pow(mirror, 500.0) * 0.16 + pow(mirror, 48.0) * 0.10;
+  ink += sunny * vec3(1.0, 0.82, 0.58) * glint * isSea * smoothstep(0.04, 0.4, high);
+  ink += vec3(0.05, 0.14, 0.34) * pow(1.0 - hit.near.z, 3.0) * isSea * isDay;
 
-  float moon = 0.35 + 0.65 * max(0.0, dot(hit.near, normalize(vec3(-0.5, 0.55, 0.67))));
-  vec3 dark = (pow(land, vec3(0.9)) * vec3(0.15, 0.21, 0.34) + vec3(0.004, 0.011, 0.026)) * moon;
-  vec3 lamps = mix(vec3(1.0, 0.56, 0.2), vec3(1.0, 0.88, 0.66), light) * pow(light, 1.15) * 1.35;
-  vec3 ink = mix(dark + lamps, lit, isDay);
-  ink += vec3(0.45, 0.62, 0.85) * net(hit) * mix(0.22, 0.05, here);
+  // The night has the moon and the lamps of the cities, with some light in the air around them.
+  float moon = 0.3 + 0.9 * max(0.0, dot(up, normalize(vec3(-0.5, 0.6, 0.62))));
+  vec3 dark = (ground * vec3(0.045, 0.075, 0.16) + vec3(0.0004, 0.0016, 0.0048)) * moon;
+  float city = textureGrad(lights, hit.map, hit.dx, hit.dy).r * here;
+  float glow = textureGrad(lights, hit.map, hit.dx * 9.0, hit.dy * 9.0).r * here;
+  dark += vec3(1.0, 0.70, 0.36) * city * city * 1.5 + vec3(1.0, 0.44, 0.13) * (glow * glow * 0.5 + city * 0.05);
+  ink += dark * (1.0 - smoothstep(-0.10, 0.10, high));
+  ink += vec3(0.16, 0.30, 0.62) * net(hit) * mix(0.10, 0.012, here);
 
-  // The air is blue at the edge, and brightest where the sun shines through it.
-  float edge = 1.0 - max(hit.near.z - 1.0 / far, 0.0);
-  float shine = smoothstep(-0.35, 0.5, dot(normalize(vec3(at, 0.0) + 1e-4), toSun));
-  vec3 sky = mix(vec3(0.10, 0.24, 0.52), vec3(0.36, 0.66, 1.0), shine);
-  ink = mix(ink, sky, pow(edge, 5.0) * (0.42 + 0.5 * shine));
+  // The more air one looks through, the bluer it is. Where the sun goes down, it glows.
+  float air = 1.0 - exp(-0.034 / (max(0.0, hit.near.z - 1.0 / far) + 0.045));
+  float dusk = smoothstep(-0.22, 0.02, high) * (1.0 - smoothstep(0.02, 0.32, high));
+  vec3 sky = mix(vec3(0.13, 0.33, 0.86), vec3(0.42, 0.68, 1.0), air) * isDay + vec3(0.85, 0.34, 0.14) * dusk * 0.25;
+  ink = ink * (1.0 - air * 0.75) + sky * air * 0.85 + vec3(0.006, 0.016, 0.04) * air;
+
+  // Around the globe it thins out quickly, and shines only on the side of the sun.
   float beside = max(0.0, length(at) - 1.0);
-  float air = (exp(-beside * 34.0) * 0.55 + exp(-beside * 11.0) * 0.2) * (0.35 + 0.75 * shine);
-  air *= 1.0 - smoothstep(0.7, 1.0, beside / (size - 1.0));
-  vec3 around = sky * air * (1.0 - hit.inside);
-  color = vec4(ink * hit.inside + around, hit.inside + (1.0 - hit.inside) * air * 0.6);
+  float side = dot(normalize(vec3(at, 0.0) + 1e-4), toSun);
+  float shines = smoothstep(-0.30, 0.55, side);
+  vec3 halo = vec3(0.30, 0.58, 1.0) * exp(-beside * 110.0) * 0.62 + vec3(0.05, 0.19, 0.66) * exp(-beside * 34.0) * 0.26;
+  halo *= shines + 0.035;
+  halo += vec3(0.9, 0.34, 0.12) * exp(-beside * 80.0) * 0.12 * smoothstep(-0.35, -0.05, side) * (1.0 - smoothstep(-0.05, 0.3, side));
+  halo *= 1.0 - smoothstep(0.6, 1.0, beside / (size - 1.0));
+  vec4 ball = finish(1.0 - exp(-ink * 1.25), 1.0) * hit.inside;
+  vec4 around = vec4(sqrt(1.0 - exp(-halo * 1.25)), 0.0) * (1.0 - hit.inside);
+  around.a = around.b * 0.5;
+  color = ball + around;
 }`
 
 /** Brings a point near the ground to the screen, and tells whether the globe is in front of it. */

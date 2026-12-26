@@ -7,6 +7,11 @@ function pace() {
   let share = 1
   let first = 0
   let isLimited = false
+  /** How many times in a row it was fast enough, or too slow. */
+  let good = 0
+  let bad = 0
+  /** After so many good times it tries more again, and after a failure it waits longer. */
+  let patience = 10
   return {
     /** How much of the full sharpness it can have. */
     share: () => share,
@@ -15,9 +20,22 @@ function pace() {
     note(milliseconds: number): boolean {
       times.push(milliseconds)
       if (times.length < 24) return false
-      const usual = times.sort((a, b) => a - b)[12] ?? 0
+      // Nearly all pictures have to come in time, because one late picture in ten already looks like a stutter.
+      const usual = times.sort((a, b) => a - b)[20] ?? 0
       times = []
-      if (usual < 27 || isLimited) return false
+      if (usual < 21) {
+        bad = 0
+        isLimited = false
+        if (share === 1 || ++good < patience) return false
+        good = 0
+        patience *= 2
+        share = Math.min(1, share / 0.72)
+        return true
+      }
+      good = 0
+      // Once may be the page, which is busy with something else.
+      if (isLimited || ++bad < 2) return false
+      bad = 0
       if (share === 1) first = usual
       // A phone that saves its battery shows only 30 pictures in a second, and fewer dots change nothing about that.
       isLimited = share < 0.55 && usual > first * 0.9 && usual < 40

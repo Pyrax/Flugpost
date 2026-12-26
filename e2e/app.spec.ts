@@ -546,6 +546,18 @@ test('the globe names the place of the story that someone points at, and keeps i
   await expect(page.getByRole('heading', { level: 1, name: /Night trains return/ })).toBeVisible()
 })
 
+for (const theme of ['altitude', 'globe', 'night-market', 'airship', 'station', 'archive'])
+  test(`Home fits a phone in ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`/?theme=${theme}#/home`)
+    const row = page.locator('.latest .row').first()
+    await expect(row).toBeVisible()
+    // Nothing goes sideways, and the list has the whole width.
+    const home = page.locator('.home')
+    expect(await home.evaluate((it) => it.scrollWidth - it.clientWidth)).toBe(0)
+    expect((await row.boundingBox())?.width).toBeGreaterThan(340)
+  })
+
 test('going back in time in Archive moves nothing on the page', async ({ page }) => {
   await page.goto('/?theme=archive#/home')
   const bar = page.getByRole('slider', { name: 'Go back in time' })

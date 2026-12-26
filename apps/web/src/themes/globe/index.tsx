@@ -13,7 +13,8 @@ import { Photo } from '../../ui/index.tsx'
 import { Hold, Story, storyPath, useBeginning } from '../parts.tsx'
 import type { ThemeModule } from '../types.ts'
 import { Globe, type Stop } from './Globe.tsx'
-import { homeOf, type Place, placeOf } from './places.ts'
+import { homeOf, type Place } from './names.ts'
+import { placeOf } from './places.ts'
 
 const Scene = () => (
   <div className="scene" aria-hidden="true">
@@ -29,9 +30,13 @@ const most = 14
 const known = new Map<string, Place | undefined>()
 /** Where a story happens. It takes a moment to find out, so it is done once for each title. */
 function whereIs(article: ArticleRow): Place | undefined {
-  const { title, excerpt } = article
+  const { title, excerpt, lang } = article
   const key = `${title}\n${excerpt}`
-  if (!known.has(key)) known.set(key, placeOf(title ?? '', excerpt ?? '', langOf(article, 'title')))
+  if (known.has(key)) return known.get(key)
+  const guess = langOf(article, 'title')
+  const place = placeOf(title, excerpt, guess)
+  // The guess knows four languages and takes Italian for Spanish, but the feed says what it is.
+  known.set(key, place ?? (lang && lang !== guess ? placeOf(title, excerpt, lang) : undefined))
   return known.get(key)
 }
 
