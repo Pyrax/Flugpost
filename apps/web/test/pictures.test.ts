@@ -66,7 +66,8 @@ test('knows the pictures of each theme that the apps download', async () => {
 
 /**
  * An app that is out asks for the pictures that it was built with, for as long as someone uses it. So names are only
- * added here. If you change a picture, move the one before into a folder "old" beside it, and it keeps its address.
+ * added here. If you change a picture, move the one before with its name into a folder such as "old/1" beside it, and it
+ * keeps its address.
  */
 const names = [
   'altitude/day-437940e6ee1dcaf1024ce184a09a440f.avif',
@@ -110,6 +111,24 @@ test('themes that only change the colors need no picture', async () => {
   for (const { colors } of looks) expect(colors?.picture).toBe(false)
   // Their colors are made for this layout.
   expect(new Set(looks.map(({ theme }) => theme))).toEqual(new Set([paletteBase]))
+})
+
+test('shows Altitude from the first moment to those who began with it', async () => {
+  const values = new Map([['flugpost:started', 'yes']])
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value),
+  })
+  const themeNow = async () => {
+    vi.resetModules()
+    return (await import('../src/app/theme.ts')).look.get().theme
+  }
+  expect(await themeNow()).toBe('altitude')
+  // Somebody who is new sees Airship also the next time.
+  values.clear()
+  expect(await themeNow()).toBe('airship')
+  values.set('flugpost:started', 'yes')
+  expect(await themeNow()).toBe('airship')
 })
 
 test('downloads the pictures of a theme once, and has them when it starts without a connection', async () => {

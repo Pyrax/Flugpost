@@ -1,4 +1,5 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test'
+import { published } from '../apps/web/pictures.ts'
 
 /** Every flow also fails when a page logs an error. */
 const test = base.extend<{ page: Page }>({
@@ -481,6 +482,13 @@ test('photos that got lost in a tunnel come back on their own, also on the board
   await page.unroute(photos)
   await expect(story.locator('img')).toBeVisible({ timeout: 12_000 })
   await expect.poll(isPainted).toBe(true)
+})
+
+test('the website has the pictures that the apps download', async ({ request }) => {
+  for (const name of published.values()) {
+    const answer = await request.get(`/themes/${name}`)
+    expect(answer.headers()['content-type']).toBe(`image/${name.split('.').at(-1)}`)
+  }
 })
 
 for (const theme of ['Altitude', 'Night market', 'Airship', 'Station', 'Archive'])

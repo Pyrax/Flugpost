@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
+import builtIn from '../src/extras.json' with { type: 'json' }
 import { manifestSchema } from '../src/plugins.ts'
 import { setup, start } from './setup.ts'
 
@@ -493,5 +494,7 @@ test('lists for an AI what every plugin is for and which ones are installed, but
   const downloads = (themes: object[]) =>
     themes.filter((theme) => 'pictures' in theme && theme.pictures)
   expect(downloads(extras.themes)).toEqual([])
-  expect(downloads(onPhone.themes)).toMatchObject([{ id: 'altitude' }])
+  const left = builtIn.themes.filter((theme) => theme.onDemand)
+  expect(downloads(onPhone.themes)).toMatchObject(left.map(({ id }) => ({ id })))
+  expect(left.length).toBeGreaterThan(0)
 })

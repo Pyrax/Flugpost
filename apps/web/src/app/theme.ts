@@ -12,11 +12,25 @@ export interface Look {
   colors?: { picture: boolean; light: object; dark: object }
 }
 
+/** Until Airship was the first theme, a browser did not remember the look of someone who never changed it. */
+function firstTheme(): ThemeId {
+  try {
+    // Set by the first start, by signing in to a server, and by an app that has shown Home.
+    const signs = ['started', 'person', 'front']
+    const isUsed = signs.some((key) => localStorage.getItem(`flugpost:${key}`))
+    return isUsed ? 'altitude' : 'airship'
+  } catch {
+    return 'airship'
+  }
+}
+
 /** Remembered in the browser, so the right theme is there before the settings have arrived. */
 export const look = store<Look>(
-  { theme: 'airship', mode: 'system', textSize: 'medium', justify: false },
+  { theme: firstTheme(), mode: 'system', textSize: 'medium', justify: false },
   'look',
 )
+// Now it remembers every look from the start.
+look.set((now) => ({ ...now }))
 
 const prefersDark = matchMedia('(prefers-color-scheme: dark)')
 export const mode = store<Mode>('light')

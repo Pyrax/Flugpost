@@ -17,7 +17,7 @@ const Scene = () => {
   const near = usePicture(isNight ? altitude.mountains : altitude.clouds)
   // A message is a piece of it, see style.css.
   useLayoutEffect(() => {
-    document.documentElement.style.setProperty('--sky-photo', `url("${sky}")`)
+    document.documentElement.style.setProperty('--sky-photo', sky ? `url("${sky}")` : 'none')
   }, [sky])
   return (
     <div className="scene" aria-hidden="true">

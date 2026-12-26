@@ -75,7 +75,7 @@ const settingsPages = ({ host: { kind }, role }: Surroundings): Page[] => [
   [
     'appearance',
     'Appearance',
-    `light or dark, text size, sounds and the theme. These arrange Home in their own way around a picture: ${namesOf(builtIn.themes)}. **Without pictures, only colors** has these with a plain color: ${namesOf(builtIn.colors)}.`,
+    `light or dark, text size, sounds and the theme. With a picture and a layout of Home of their own: ${namesOf(builtIn.themes)}. **Without pictures, only colors**: ${namesOf(builtIn.colors)}.`,
   ],
   [
     'reading',
