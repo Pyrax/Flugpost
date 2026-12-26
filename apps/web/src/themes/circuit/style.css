@@ -368,6 +368,7 @@
    * below them lies the slot itself.
    */
   .card-slot {
+    width: 100%;
     max-width: 62rem;
     margin: 0.3rem auto 0;
     padding-inline: clamp(20px, 4vw, 48px);
