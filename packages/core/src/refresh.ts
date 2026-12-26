@@ -1,6 +1,7 @@
 import { sideBySide } from './breathe.ts'
 import type { System } from './context.ts'
 import { type Db, first, type Statement, storageTrouble } from './db.ts'
+import { isChallenge, noRobots } from './feed/challenge.ts'
 import { explain, noAnswer, noWebsite, statusText, tooFast } from './feed/health.ts'
 import { type Hub, hubOf } from './feed/hub.ts'
 import { takePage } from './feed/kept.ts'
@@ -395,7 +396,10 @@ async function askWebsite(
   if (!response.ok) throw new Error(sourceOf(feed.url)?.gone ?? statusText(response.status))
   // Links are relative to where the file really is. The mark of a page does not survive a redirect.
   const address = isPage(feed.url) ? response.url.replace(/#.*/, '') + pageMark : response.url
-  const parsed = await readInTurn(system, () => readCalmly(response.text, address, now()))
+  const reading = readInTurn(system, () => readCalmly(response.text, address, now()))
+  const parsed = await reading.catch((error) => {
+    throw isChallenge(response) ? new Error(noRobots) : error
+  })
   // Of a page that is read for its links, only its name tells whether it is another one.
   const isRenamed = isPage(feed.url) && parsed.title !== feed.title
   if (isRenamed && (await isHeldUp(system, feed.fetch_url))) throw new Error(noAnswer)
