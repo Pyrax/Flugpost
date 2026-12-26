@@ -1,7 +1,7 @@
 import { isKept } from '../aside.ts'
 import { isSameName } from '../commands/folders.ts'
 import type { Rule } from '../commands/personal.ts'
-import type { Context } from '../context.ts'
+import { type Context, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { type Fields, fieldsOf, isRecord } from '../fields.ts'
 import { lookKeyOf, lookParts, readSettings } from '../settings.ts'
@@ -102,7 +102,6 @@ const inFields = (rows: { id: string; options?: string }[]): Things =>
  */
 async function looks(context: Context, ids: unknown[]): Promise<Things> {
   const things: Things = new Map()
-  // Its own comes first. When the browser that had it is signed out, nothing else has changed by then.
   for (const id of new Set([lookKeyOf(context), ...ids.map((id) => `${id ?? ''}`)])) {
     const { ownLook, ...settings } = await readSettings(context.db, context.userId, id)
     const parts = Object.entries(settings).filter(([part]) => !id || lookParts.includes(part))
@@ -322,7 +321,15 @@ export async function bringBack(
       const counted = await inTurn(context, registry, some, marked)
       back += counted.back
       left += counted.left
-      for (const step of joined(counted.steps)) await run(...step)
+      for (const step of joined(counted.steps))
+        try {
+          await run(...step)
+        } catch (error) {
+          // A browser that is signed out has no look any more. What all devices share goes back without it.
+          if (!step[2] || !(error instanceof UserError) || back === 1) throw error
+          back--
+          left++
+        }
       for (const step of await missing(context, registry, counted.returned)) await run(...step)
     }
   if (back === 0) return undefined

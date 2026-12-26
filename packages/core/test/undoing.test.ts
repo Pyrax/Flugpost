@@ -325,8 +325,8 @@ test('undoes the look of the browser that had it, also in another one', async ()
   await phone.call('settings.update', { ownLook: true, theme: 'station' })
   const off = await changeIn(phone, ['settings.update', { ownLook: false, mode: 'dark' }])
   await system.db.run('DELETE FROM sessions WHERE id = ?', [phone.id])
-  await expect(undo(off, laptop)).rejects.toThrow('signed in')
-  expect(await lookIn(laptop)).toEqual(['airship', 'dark', false])
+  expect(await undo(off, laptop)).toEqual({ isWhole: false })
+  expect(await lookIn(laptop)).toEqual(['airship', 'system', false])
 })
 
 test('leaves what has changed again since then, and says so', async () => {

@@ -174,7 +174,11 @@ test('opens without a connection', async ({ page, world, context }) => {
     const files: string[] = await (await fetch('./files.json')).json()
     const found = await Promise.all(files.map((file) => caches.match(file, { ignoreVary: true })))
     // Instead of a file that does not exist, this server sends the page. GitHub sends an error, and nothing is kept.
-    return found.every((file) => file && !file.headers.get('content-type')?.includes('html'))
+    const isHere = found.every(
+      (file) => file && !file.headers.get('content-type')?.includes('html'),
+    )
+    // The page itself comes last.
+    return isHere && Boolean(await caches.match('./', { ignoreVary: true }))
   }
   await expect.poll(() => page.evaluate(isKept), { timeout: 12_000 }).toBe(true)
   await context.setOffline(true)

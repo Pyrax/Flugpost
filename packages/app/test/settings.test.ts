@@ -1,5 +1,5 @@
 import type { Settings } from '@flugpost/core'
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 import { changeSettings, queries } from '../src/data.ts'
 import { choices } from '../src/settings.ts'
 
@@ -16,22 +16,36 @@ test('a theme that was just chosen is not taken back by an answer from before', 
   const first = choose('station')
   const second = choose('archive')
   expect(theme()).toBe('archive')
-  await vi.waitFor(() => expect(saves).toHaveLength(1))
   saves[0]?.(settings('station'))
   await first
   expect(theme()).toBe('archive')
-  // It is on its way only now, so it cannot arrive before the first one.
-  await vi.waitFor(() => expect(saves).toHaveLength(2))
   saves[1]?.(settings('archive'))
   expect(await second).toBe(true)
   expect(theme()).toBe('archive')
 
   const third = choose('airship')
   expect(theme()).toBe('airship')
-  await vi.waitFor(() => expect(saves).toHaveLength(3))
   saves[2]?.(false)
   expect(await third).toBe(false)
   expect(theme()).toBe('archive')
+})
+
+test('a theme that is chosen right after the switch takes it along', async () => {
+  const sent: object[] = []
+  const saves: ((saved: Settings | false) => void)[] = []
+  const change = (patch: Parameters<typeof changeSettings>[0]) =>
+    changeSettings(patch, (change) => {
+      sent.push(change)
+      return new Promise((done) => saves.push(done))
+    })
+  const all = [change({ ownLook: true }), change({ theme: 'station' }), change({ ownLook: false })]
+  // None of them waits. One without an answer would hold up the others, and a page that closes would lose them.
+  expect(sent).toEqual([{ ownLook: true }, { ownLook: true, theme: 'station' }, { ownLook: false }])
+  for (const done of saves) done(false)
+  await Promise.all(all)
+  void change({ theme: 'archive' })
+  expect(sent.at(-1)).toEqual({ theme: 'archive' })
+  saves.at(-1)?.(false)
 })
 
 test('a number that the assistant has set is among the choices', () => {
