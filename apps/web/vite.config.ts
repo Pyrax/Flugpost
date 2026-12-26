@@ -83,15 +83,19 @@ const page = (): Plugin => ({
       })),
     }),
   },
-  generateBundle(_, bundle) {
-    const files = Object.values(bundle)
-    // Whoever reads their own news never needs the invented ones.
-    const isDemo = (names: string[]) => names.some((name) => name.includes('/client/demo/'))
-    const needed = files.filter((file) =>
-      file.type === 'chunk' ? !isDemo(file.moduleIds) : /\.(css|wasm|js)$/.test(file.fileName),
-    )
-    const source = JSON.stringify(needed.map(({ fileName }) => `./${fileName}`))
-    this.emitFile({ type: 'asset', fileName: 'files.json', source })
+  generateBundle: {
+    // Vite first takes out the scripts that only stood for a stylesheet.
+    order: 'post',
+    handler(_, bundle) {
+      const files = Object.values(bundle)
+      // Whoever reads their own news never needs the invented ones.
+      const isDemo = (names: string[]) => names.some((name) => name.includes('/client/demo/'))
+      const needed = files.filter((file) =>
+        file.type === 'chunk' ? !isDemo(file.moduleIds) : /\.(css|wasm|js)$/.test(file.fileName),
+      )
+      const source = JSON.stringify(needed.map(({ fileName }) => `./${fileName}`))
+      this.emitFile({ type: 'asset', fileName: 'files.json', source })
+    },
   },
 })
 
