@@ -342,6 +342,12 @@ export const migrations: string[][] = [
     `CREATE TRIGGER mail_pictures_gone AFTER DELETE ON articles WHEN old.id LIKE 'mail-%' BEGIN
       DELETE FROM mail_pictures WHERE article_id = old.id; END`,
   ],
+  // Everybody began with Altitude until Airship took its place. Whoever never chose keeps what they know. The time says
+  // that nobody chose it, so what another device brings wins.
+  [
+    `INSERT INTO settings (user_id, key, value, updated_at) SELECT DISTINCT user_id, 'theme', '"altitude"', 0 FROM settings
+      WHERE true ON CONFLICT DO NOTHING`,
+  ],
 ]
 
 async function versionOf(db: Db): Promise<number> {

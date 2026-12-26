@@ -9,6 +9,9 @@ interface Palette {
   dark: Partial<Colors>
 }
 
+/** The theme that all of them are made from. */
+export const paletteBase = 'altitude'
+
 export const palettes: Palette[] = [
   {
     id: 'high-contrast',

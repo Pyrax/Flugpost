@@ -96,7 +96,7 @@ test('knows the themes and plugins that come with the app', async () => {
   })
   const ids = Object.values(JSON.parse(read(`${folder}/index.json`)) as Record<string, string[]>)
   const extras = {
-    themes: themes.map(about),
+    themes: themes.map((theme) => ({ ...about(theme), onDemand: theme.onDemand })),
     colors: palettes.map(about),
     plugins: ids
       .flat()

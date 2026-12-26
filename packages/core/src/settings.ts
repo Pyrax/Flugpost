@@ -43,8 +43,8 @@ export const timeZoneSchema = z
 const settingsSchema = z.object({
   theme: z
     .string()
-    .default('altitude')
-    .describe('Theme: the id of one in extras.list, such as altitude, nord or that of a plugin'),
+    .default('airship')
+    .describe('Theme: the id of one in extras.list, such as airship, nord or that of a plugin'),
   mode: z.enum(['system', 'light', 'dark']).default('system').describe('Light or dark appearance'),
   sounds: z.boolean().default(true).describe('Play the sounds of the theme'),
   volume: z.number().min(0).max(1).default(0.5),
