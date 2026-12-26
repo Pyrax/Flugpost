@@ -487,4 +487,11 @@ test('lists for an AI what every plugin is for and which ones are installed, but
   ])
   expect(extras.themes.at(-1)).toMatchObject({ id: 'dusk', name: 'Dusk' })
   expect(JSON.stringify(extras)).not.toMatch(/top-secret|flugpost\.on/)
+  // Only the apps leave pictures out, and an AI should say so before someone without a connection chooses the theme.
+  const phone = await setup({}, { kind: 'phone' })
+  const onPhone = await phone.client.call('extras.list', {})
+  const downloads = (themes: object[]) =>
+    themes.filter((theme) => 'pictures' in theme && theme.pictures)
+  expect(downloads(extras.themes)).toEqual([])
+  expect(downloads(onPhone.themes)).toMatchObject([{ id: 'altitude' }])
 })

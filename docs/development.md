@@ -45,6 +45,17 @@ apps/desktop      Tauri around the web app, for Linux, Android and iPhones
 
 **Backgrounds of the themes are there twice.** AVIF takes half the space of WebP for the same look, and all common browsers show it. The WebKit of Ubuntu does not, and the Linux app runs in it, so only this app gets them as WebP. [`vite.config.ts`](../apps/web/vite.config.ts) chooses, and a test fails when one of the two is missing. In GNOME Web on Ubuntu, which has the same WebKit, the web app is without these pictures.
 
+## Themes on demand
+
+The apps for Linux and phones bring Airship, Night market, Station and Archive along. The pictures of every other theme are downloaded once, when somebody chooses it, and are then on the device for good. So far that is only Altitude. Its layout, colors, sounds and font are in the apps, so a theme that only changes its colors needs no download. The web app downloads nothing in advance and gets all pictures from the server it comes from.
+
+- **A new theme** gets `onDemand: true` in [`packages/themes/src/index.ts`](../packages/themes/src/index.ts) and its pictures in [`on-demand.ts`](../packages/themes/src/on-demand.ts). Its screen asks for each of them with `usePicture`, because a picture may not be there yet, and names none in its CSS.
+- **They are on GitHub Pages**, beside the [demo](#online-demo). The build of the demo writes them there, and the build of an app puts their addresses in their place, see [`pictures.ts`](../apps/web/pictures.ts). An app built from a branch finds a new picture only after the merge.
+- **An older app keeps working.** The name of a file has the first half of its SHA-256 in it. An app asks for exactly the pictures it was built with and takes nothing else in their place. So a picture never goes away: before you change one, move the old file into a folder `old` beside it. A test knows all names that were ever given.
+- **Nothing breaks without a connection.** A color stands behind the page until the pictures are here, and the app tries again as soon as it is online. Whoever chooses such a theme by hand stays with the one before until everything is downloaded.
+
+A copy of the project under another name changes the address in [`pictures.ts`](../apps/web/pictures.ts).
+
 ## Online demo
 
 The [demo](https://pyrax.github.io/Flugpost/) is the web app with the engine and two weeks of [invented news](../apps/web/src/client/demo) in the browser. At the end of its [check](../.github/workflows/check.yml), every push to main that changes more than texts puts it on GitHub Pages. In a copy of the repository, "GitHub Actions" has to be chosen once as the source under Settings, Pages. Until then, nothing goes online there.

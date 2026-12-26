@@ -1,23 +1,28 @@
 import '@fontsource-variable/figtree'
 import './style.css'
 import { type HomeModel, places } from '@flugpost/app/home'
-import day from '@flugpost/themes/pictures/altitude/day.avif'
-import clouds from '@flugpost/themes/pictures/altitude/day-near.avif'
-import night from '@flugpost/themes/pictures/altitude/night.avif'
-import mountains from '@flugpost/themes/pictures/altitude/night-near.avif'
+import { altitude } from '@flugpost/themes/on-demand'
+import { useLayoutEffect } from 'react'
 import { mode } from '../../app/theme.ts'
 import { HomeTools } from '../../reading/Filters.tsx'
 import { PlainHero } from '../../reading/open.tsx'
 import { Briefing, Latest, Sections, Story, SummaryTeaser } from '../parts.tsx'
+import { usePicture } from '../pictures.ts'
 import type { ThemeModule } from '../types.ts'
 
 /** The sky, and in front of it the clouds or the mountains out of the same photo. */
 const Scene = () => {
-  const [sky, near] = mode.use() === 'dark' ? [night, mountains] : [day, clouds]
+  const isNight = mode.use() === 'dark'
+  const sky = usePicture(isNight ? altitude.night : altitude.day)
+  const near = usePicture(isNight ? altitude.mountains : altitude.clouds)
+  // A message is a piece of it, see style.css.
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty('--sky-photo', `url("${sky}")`)
+  }, [sky])
   return (
     <div className="scene" aria-hidden="true">
-      <img className="deep sky-far" src={sky} alt="" />
-      <img className="deep sky-near" src={near} alt="" loading="lazy" />
+      {sky && <img className="deep sky-far" src={sky} alt="" />}
+      {near && <img className="deep sky-near" src={near} alt="" loading="lazy" />}
     </div>
   )
 }

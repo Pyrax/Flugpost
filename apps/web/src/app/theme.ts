@@ -1,6 +1,7 @@
 import { store } from '@flugpost/app/store'
 import type { Plugin, Settings } from '@flugpost/core'
-import { type Mode, paletteOf, type ThemeId, themeOf } from '@flugpost/themes'
+import { type Mode, paletteBase, paletteOf, type ThemeId, themeOf } from '@flugpost/themes'
+import { bare } from '../themes/pictures.ts'
 
 export interface Look {
   theme: ThemeId
@@ -13,7 +14,7 @@ export interface Look {
 
 /** Remembered in the browser, so the right theme is there before the settings have arrived. */
 export const look = store<Look>(
-  { theme: 'altitude', mode: 'system', textSize: 'medium', justify: false },
+  { theme: 'airship', mode: 'system', textSize: 'medium', justify: false },
   'look',
 )
 
@@ -24,7 +25,7 @@ export function lookOf(settings: Settings, plugins: Plugin[]): Look {
   const plugin = plugins.find(({ id, enabled }) => id === settings.theme && enabled)?.theme
   const palette = paletteOf(settings.theme)
   return {
-    theme: plugin?.base ?? themeOf(settings.theme).id,
+    theme: plugin?.base ?? (palette ? paletteBase : themeOf(settings.theme).id),
     mode: settings.mode,
     textSize: settings.textSize,
     justify: settings.justify,
@@ -46,7 +47,7 @@ export function applyLook(next: Look): void {
   root.dataset.mode = now
   root.dataset.text = next.textSize
   root.dataset.justify = String(next.justify)
-  root.dataset.picture = String(next.colors?.picture ?? true)
+  root.dataset.picture = String((next.colors?.picture ?? true) && !bare.get().has(theme.id))
   root.style.colorScheme = now
   for (const [name, value] of Object.entries({ ...theme[now], ...next.colors?.[now] }))
     root.style.setProperty(cssName(name), value)

@@ -62,6 +62,11 @@ android {
             )
         }
     }
+    // The app itself is one large file, which Android can only read in place while it is not compressed. For a download
+    // of half the size, Android unpacks it once, when it installs the app.
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
