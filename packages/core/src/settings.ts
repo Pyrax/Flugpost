@@ -102,9 +102,11 @@ const settingsSchema = z.object({
     .min(0)
     .max(1440)
     .refine((minutes) => minutes === 0 || minutes >= 15, 'Use 0 or at least 15 minutes.')
+    // The same for a JSON Schema.
+    .meta({ not: { minimum: 1, maximum: 14 } })
     .default(0)
     .describe(
-      'Shortest time between two visits to a feed. 0 lets Flugpost decide: each feed is checked when it usually has news, on a server up to every 5 minutes, in an app up to every 30',
+      'Shortest time between two visits to a feed. At least 15, or 0 to let Flugpost decide: each feed is checked when it usually has news, on a server up to every 5 minutes, in an app up to every 30',
     ),
   wifiOnly: z
     .boolean()
@@ -268,7 +270,7 @@ export const settingRows = (settings: Record<string, unknown>): [key: string, va
     .filter(([, value]) => value !== undefined)
 
 /** A map, because a file from elsewhere may name "constructor", which every object has. */
-const rowSchemas = new Map<string, z.ZodType>(
+export const rowSchemas = new Map<string, z.ZodType>(
   Object.entries(settingsSchema.shape).flatMap(([key, schema]): [string, z.ZodType][] =>
     schema instanceof z.ZodPrefault
       ? Object.entries(schema.unwrap().shape).map(([name, one]) => [`${key}.${name}`, one])

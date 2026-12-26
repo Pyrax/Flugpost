@@ -1,0 +1,2058 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://pyrax.github.io/Flugpost/schemas/export.schema.json",
+  "title": "Flugpost export",
+  "description": "What “Export everything” saves and “Import” takes. Times are in milliseconds since 1970. Of two entries for the same thing, the later one counts, but an import also brings back what was removed since then. Fields that Flugpost does not know have no effect.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "flugpost"
+    },
+    "version": {
+      "type": "number",
+      "const": 1,
+      "description": "Version of this format"
+    },
+    "savedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 8640000000000000,
+      "description": "When the file was written, in milliseconds since 1970 as all times"
+    },
+    "folders": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "number",
+            "description": "The smallest one comes first"
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "notify": {
+                "description": "False leaves this feed or folder out of notifications",
+                "type": "boolean"
+              },
+              "ai": {
+                "description": "What AI does here. Leave a value out to use the general setting.",
+                "type": "object",
+                "properties": {
+                  "titles": {
+                    "description": "Rewrite titles never, only when they are clickbait, or always",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "never",
+                          "clickbait",
+                          "always"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "summaries": {
+                    "description": "Write a short summary for each article",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "language": {
+                    "description": "Rewrite titles and summaries from other languages into this one, such as English. Empty for never.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "articles": {
+                    "description": "Translate whole articles into this language as soon as they are opened",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "instructions": {
+                    "description": "Extra wishes for the AI, in plain words",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "home": {
+                "description": "True gives this folder a section of its own on the front page",
+                "type": "boolean"
+              }
+            }
+          },
+          "nameChangedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000
+          },
+          "positionChangedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000
+          },
+          "optionsChangedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000
+          },
+          "deletedChangedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "description": "When it was made, changed or deleted last. Another place among the folders does not count"
+          },
+          "updatedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "description": "The latest of these times. It also counts for each of them that is left out"
+          },
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "position",
+          "options",
+          "updatedAt",
+          "deleted"
+        ]
+      }
+    },
+    "feeds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Address of the feed as browsers write it, such as with a slash after the host. There is only one entry for each.",
+            "pattern": "^https?://[^\\s/?#]+([/?#]|$)"
+          },
+          "movedTo": {
+            "description": "Where the website has sent it for good, as long as that works",
+            "type": "string"
+          },
+          "siteUrl": {
+            "description": "The website it belongs to",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feedTitle": {
+            "type": "string",
+            "description": "What the feed calls itself"
+          },
+          "folderId": {
+            "description": "Id of its folder",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "What the person calls it, when that is another name",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "notify": {
+                "description": "False leaves this feed or folder out of notifications",
+                "type": "boolean"
+              },
+              "ai": {
+                "description": "What AI does here. Leave a value out to use the general setting.",
+                "type": "object",
+                "properties": {
+                  "titles": {
+                    "description": "Rewrite titles never, only when they are clickbait, or always",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "never",
+                          "clickbait",
+                          "always"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "summaries": {
+                    "description": "Write a short summary for each article",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "language": {
+                    "description": "Rewrite titles and summaries from other languages into this one, such as English. Empty for never.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "articles": {
+                    "description": "Translate whole articles into this language as soon as they are opened",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "instructions": {
+                    "description": "Extra wishes for the AI, in plain words",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "fullText": {
+                "description": "Load full articles from the website when they are opened",
+                "type": "boolean"
+              },
+              "keep": {
+                "description": "True when the person wants to keep a feed that they hardly open. Ends the advice.",
+                "type": "boolean"
+              },
+              "outside": {
+                "description": "True lets AI, plugins and connected services have the emails of this feed",
+                "type": "boolean"
+              },
+              "pictures": {
+                "description": "True loads the pictures in emails without asking",
+                "type": "boolean"
+              },
+              "aside": {
+                "description": "True for a feed that rests until the person brings it back",
+                "type": "boolean"
+              }
+            }
+          },
+          "folderChangedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000
+          },
+          "titleChangedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000
+          },
+          "optionsChangedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "description": "The later one of the next two. It also counts for each of them that is left out"
+          },
+          "chosenAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "description": "When someone last chose an option"
+          },
+          "asideChangedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "description": "When the feed was last set aside or brought back"
+          },
+          "addedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "description": "When it was followed. Articles from more than a week before that count as read, except for the newest five."
+          },
+          "removedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "description": "When it was removed before that, if other devices may have missed it"
+          },
+          "updatedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "description": "When it was followed, changed, removed, set aside or brought back last. It also counts for each time that is left out."
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "True when it was removed, and also as long as it is set aside"
+          }
+        },
+        "required": [
+          "url",
+          "feedTitle",
+          "folderId",
+          "title",
+          "options",
+          "addedAt",
+          "updatedAt",
+          "deleted"
+        ]
+      }
+    },
+    "settings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Name of the setting, with its group before a dot, such as ai.titles"
+          },
+          "value": {},
+          "updatedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "updatedAt"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "theme"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": "airship",
+                  "description": "Theme: the id of one in extras.list, such as airship, nord or that of a plugin",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "mode"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": "system",
+                  "description": "Light or dark appearance",
+                  "type": "string",
+                  "enum": [
+                    "system",
+                    "light",
+                    "dark"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "sounds"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": true,
+                  "description": "Play the sounds of the theme",
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "volume"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": 0.5,
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "textSize"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": "medium",
+                  "type": "string",
+                  "enum": [
+                    "small",
+                    "medium",
+                    "large",
+                    "huge"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "justify"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": false,
+                  "description": "Set titles and texts of articles in lines of equal length",
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "list.title"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": true,
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "list.summary"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": true,
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "list.date"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": true,
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "list.image"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "list.minutes"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": true,
+                  "description": "Estimated reading time",
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "list.lines"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": 2,
+                  "description": "Longest summary in lines",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 6
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "order"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": "newest",
+                  "type": "string",
+                  "enum": [
+                    "newest",
+                    "oldest"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "mergeStories"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": true,
+                  "description": "Show the same story from several outlets as one row",
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "readOnScroll"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": false,
+                  "description": "Mark articles as read when they scroll past",
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "openOriginal"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": false,
+                  "description": "Open articles on their website instead of the reader",
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "wholeArticles"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": true,
+                  "description": "When a feed sends only a teaser, load the whole article below it right away. Without it, a button loads it on demand",
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "pictures"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": "wifi",
+                  "description": "When pictures inside articles load, to save mobile data: always, only on Wi-Fi, or never, which leaves only the text. The title picture always loads, and any other with a tap",
+                  "type": "string",
+                  "enum": [
+                    "always",
+                    "wifi",
+                    "never"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "previews"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": true,
+                  "description": "Look up missing pictures and teasers on the website of an article",
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "refreshMinutes"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": 0,
+                  "description": "Shortest time between two visits to a feed. At least 15, or 0 to let Flugpost decide: each feed is checked when it usually has news, on a server up to every 5 minutes, in an app up to every 30",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1440,
+                  "not": {
+                    "minimum": 1,
+                    "maximum": 14
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "keepDays"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": 90,
+                  "description": "Days to keep read articles. 0 keeps everything",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3650
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "keepUnreadDays"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": 365,
+                  "description": "Days to keep unread articles, at least as long as read ones. 0 keeps them all",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3650
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "notifications.enabled"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "notifications.detail"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": "titles",
+                  "description": "What a notification contains",
+                  "type": "string",
+                  "enum": [
+                    "count",
+                    "titles",
+                    "summaries"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "notifications.everyMinutes"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": 240,
+                  "description": "Shortest time between two notifications",
+                  "type": "integer",
+                  "minimum": 15,
+                  "maximum": 10080
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "notifications.quietFrom"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": "22:00",
+                  "type": "string",
+                  "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "notifications.quietTo"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": "07:00",
+                  "type": "string",
+                  "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "notifications.quiet"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": true,
+                  "description": "Hold notifications during quiet hours",
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "notifications.alertsAnytime"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": false,
+                  "description": "Alerts come even during quiet hours",
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "notifications.channels"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": [
+                    "app"
+                  ],
+                  "description": "app: while Flugpost is open. push: browser push. Other services are connections of their own.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "app",
+                      "push"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "ai.titles"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": "clickbait",
+                  "type": "string",
+                  "enum": [
+                    "never",
+                    "clickbait",
+                    "always"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "ai.summaries"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "ai.language"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": "",
+                  "type": "string",
+                  "maxLength": 40
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "ai.articles"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "ai.instructions"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": "",
+                  "type": "string",
+                  "maxLength": 2000
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "ai.briefing"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": true,
+                  "description": "Write a short briefing on Home about what is new since the last visit",
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "ai.monthlyTokens"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": 3000000,
+                  "description": "AI stops for the month after this many tokens. 0 means no limit.",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "digests.daily"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": true,
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "digests.weekly"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "digests.monthly"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "digests.at"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": "07:00",
+                  "type": "string",
+                  "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "digests.topics"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": [],
+                  "description": "A daily summary for each of these topics",
+                  "maxItems": 12,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "\\S"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "digests.notify"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": true,
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "digests.home"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": true,
+                  "description": "The front page shows the beginning of the newest one by an AI",
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "markdown.vault"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": "",
+                  "description": "Name of the Obsidian vault for \"Open in Obsidian\"",
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "markdown.tags"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": [
+                    "flugpost"
+                  ],
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "pattern": "\\S"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "markdown.fullText"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": true,
+                  "description": "Save the whole article, not only its summary",
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "markdown.summaries"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": true,
+                  "description": "Save summaries too",
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "const": "shareLinks"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "default": [],
+                  "description": "Own links in the menu of an article, such as https://example.org/save?u={url}&t={title}",
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "\\S"
+                      },
+                      "url": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "pattern": "^https?:\\/\\/\\S*\\{(url|title|text)\\}"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "url"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "mute",
+              "alert",
+              "save"
+            ],
+            "description": "mute hides articles, alert tells about them, save bookmarks them"
+          },
+          "name": {
+            "type": "string"
+          },
+          "spec": {
+            "type": "object",
+            "properties": {
+              "terms": {
+                "default": [],
+                "description": "Words or phrases to look for. Whole words only, and a word also finds its plural. Wrap in slashes for a regular expression without look-around and back-references, such as /CVE-\\d+/.",
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "pattern": "\\S"
+                }
+              },
+              "match": {
+                "default": "any",
+                "type": "string",
+                "enum": [
+                  "any",
+                  "all"
+                ]
+              },
+              "fields": {
+                "default": [
+                  "title",
+                  "text"
+                ],
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "title",
+                    "text",
+                    "author",
+                    "tags"
+                  ]
+                }
+              },
+              "feeds": {
+                "default": [],
+                "description": "Ids of feeds. Flugpost makes them from the address, see feedId in packages/core/src/feed/parse.ts. Empty means every feed.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "folders": {
+                "default": [],
+                "description": "Folder ids. Empty means every folder.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "maxPerDay": {
+                "default": 3,
+                "description": "Alerts only. More matches are only listed under Alerts.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "question": {
+                "description": "Alerts only. A question an AI must answer with yes before the alert is sent. Empty for none.",
+                "type": "string",
+                "maxLength": 500
+              }
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000
+          },
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "spec",
+          "enabled",
+          "updatedAt",
+          "deleted"
+        ]
+      },
+      "description": "Alerts and filters"
+    },
+    "marks": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": [
+          {
+            "type": "string",
+            "description": "Id of the article, see the id of a bookmark"
+          },
+          {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 0
+              },
+              {
+                "type": "number",
+                "const": 1
+              }
+            ],
+            "description": "1 when it was read"
+          },
+          {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8640000000000000,
+                "description": "When it was bookmarked"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8640000000000000,
+                "description": "When it was opened"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "description": "How many seconds it was read"
+          },
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "description": "When it was last marked as read or unread, or first opened if nobody had done that. 0 when nobody did either."
+          },
+          {
+            "description": "The note, as Markdown",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "description": "When the bookmark was set or removed"
+          },
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "description": "When the note changed"
+          }
+        ],
+        "additionalItems": false,
+        "minItems": 7,
+        "maxItems": 9
+      },
+      "description": "What the person did with an article. Without an entry here, a bookmark does not show"
+    },
+    "notes": {
+      "description": "Which texts a note has replaced. Without it, Flugpost may keep both texts where there is a note already.",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": [
+          {
+            "type": "string",
+            "description": "Id of the article, see the id of a bookmark"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "until": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8640000000000000,
+                "description": "Every text of the note from before then was replaced"
+              },
+              "seen": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The names of texts after it that were replaced"
+              },
+              "parts": {
+                "description": "Texts that were written without knowing of each other, each with its time",
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 8640000000000000
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "additionalItems": false,
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              }
+            },
+            "required": [
+              "until",
+              "seen"
+            ]
+          }
+        ],
+        "additionalItems": false,
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
+    "bookmarks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Flugpost makes it from the address of the feed and the guid, see articleId in packages/core/src/feed/parse.ts. With any other one, the article is there twice once the feed brings it."
+          },
+          "feedUrl": {
+            "type": "string",
+            "description": "Address of the feed. It needs an entry in feeds, which can be a deleted one"
+          },
+          "guid": {
+            "type": "string",
+            "description": "What the feed calls the article"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discussion": {
+            "description": "Where people discuss it",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The first sentences, without formatting"
+          },
+          "content": {
+            "type": "string",
+            "description": "The article as HTML"
+          },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "words": {
+            "type": "number",
+            "description": "How many words it has"
+          },
+          "publishedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000
+          },
+          "ai": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "excerpt": {
+                "description": "The short summary",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reason": {
+                "description": "Why the AI wrote another title",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "model": {
+                "type": "string"
+              },
+              "prompt": {
+                "type": "string",
+                "description": "What the AI was asked for title and summary"
+              },
+              "content": {
+                "description": "The whole text as Markdown, once someone asked for it",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "contentModel": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "contentPrompt": {
+                "description": "What the AI was asked for the whole text",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "contentIsStart": {
+                "description": "It covers what the feed sent, and the website may have more",
+                "type": "boolean"
+              },
+              "createdAt": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8640000000000000,
+                "description": "When it was written"
+              }
+            },
+            "required": [
+              "title",
+              "excerpt",
+              "reason",
+              "model",
+              "prompt",
+              "content",
+              "contentModel",
+              "contentPrompt",
+              "createdAt"
+            ],
+            "description": "What an AI wrote about an article"
+          }
+        },
+        "required": [
+          "id",
+          "feedUrl",
+          "guid",
+          "url",
+          "title",
+          "excerpt",
+          "content",
+          "author",
+          "imageUrl",
+          "words",
+          "publishedAt"
+        ]
+      },
+      "description": "The articles that were bookmarked or have a note"
+    },
+    "versions": {
+      "description": "Texts that articles had before and after an edit",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Id of the article, see the id of a bookmark"
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "description": "Since when the text is known"
+          },
+          "backAt": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8640000000000000,
+                "description": "When it came back after another text had taken its place"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string",
+            "description": "What the feed sent, as HTML"
+          },
+          "whole": {
+            "description": "The whole article as HTML, where it was loaded from the website",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "backAt",
+          "title",
+          "content",
+          "whole"
+        ]
+      }
+    },
+    "readTexts": {
+      "description": "For articles with versions: since when the text is known that was read last",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": [
+          {
+            "type": "string",
+            "description": "Id of the article, see the id of a bookmark"
+          },
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000
+          }
+        ],
+        "additionalItems": false,
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
+    "originals": {
+      "description": "For which articles someone wants the original title or the one by an AI",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": [
+          {
+            "type": "string",
+            "description": "Id of the article, see the id of a bookmark"
+          },
+          {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 0
+              },
+              {
+                "type": "number",
+                "const": 1
+              }
+            ],
+            "description": "1 when the original title is wanted"
+          },
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "description": "When that was chosen"
+          }
+        ],
+        "additionalItems": false,
+        "minItems": 3,
+        "maxItems": 3
+      }
+    },
+    "aiTexts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "excerpt": {
+            "description": "The short summary",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "Why the AI wrote another title",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What the AI was asked for title and summary"
+          },
+          "content": {
+            "description": "The whole text as Markdown, once someone asked for it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contentModel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contentPrompt": {
+            "description": "What the AI was asked for the whole text",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contentIsStart": {
+            "description": "It covers what the feed sent, and the website may have more",
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000,
+            "description": "When it was written"
+          },
+          "id": {
+            "type": "string",
+            "description": "Id of the article, see the id of a bookmark"
+          }
+        },
+        "required": [
+          "title",
+          "excerpt",
+          "reason",
+          "model",
+          "prompt",
+          "content",
+          "contentModel",
+          "contentPrompt",
+          "createdAt",
+          "id"
+        ]
+      },
+      "description": "What an AI wrote lately"
+    },
+    "summaries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "visit",
+              "day",
+              "week",
+              "month",
+              "topic"
+            ]
+          },
+          "topic": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string",
+            "description": "Markdown. [1] points to the first source"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Id of the article, see the id of a bookmark"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "outlet": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "outlet",
+                "url"
+              ]
+            }
+          },
+          "model": {
+            "description": "null for a list of titles that no AI wrote",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prompt": {
+            "description": "What the AI was asked",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "articles": {
+            "type": "number",
+            "description": "How many articles it covers"
+          },
+          "startsAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000
+          },
+          "endsAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000
+          },
+          "createdAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000000
+          },
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "topic",
+          "title",
+          "content",
+          "sources",
+          "model",
+          "prompt",
+          "articles",
+          "startsAt",
+          "endsAt",
+          "createdAt",
+          "deleted"
+        ]
+      }
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "savedAt",
+    "folders",
+    "feeds",
+    "settings",
+    "rules",
+    "marks",
+    "bookmarks",
+    "aiTexts",
+    "summaries"
+  ]
+}

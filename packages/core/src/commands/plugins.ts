@@ -19,7 +19,7 @@ import { inTurn } from '../turns.ts'
 export type Registry = Record<string, Command>
 
 /** Plugins run in a closed frame and reach the app only through commands. These are the ones they may ask for. */
-const mayUse = (name: string, { access, effect }: Command) =>
+export const mayUse = (name: string, { access, effect }: Command) =>
   !access &&
   effect !== 'danger' &&
   name !== 'settings.update' &&

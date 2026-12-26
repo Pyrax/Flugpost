@@ -2,7 +2,15 @@ import { complete } from '../address.ts'
 import { UserError } from '../context.ts'
 import { bearer, detailOf, request } from './request.ts'
 import { asMarkdown, linkOf } from './texts.ts'
-import { inGroup, key, type Listed, type Values, webhook } from './types.ts'
+import { inGroup, key, type Listed, type OutgoingItem, type Values, webhook } from './types.ts'
+
+/** What arrives at a webhook. `schemas/webhook.schema.json` tells others about each field. */
+export const payloadOf = ({ file, markdown, publishedAt, ...item }: OutgoingItem) => ({
+  ...item,
+  markdown: file?.content ?? markdown,
+  publishedAt: publishedAt ? new Date(publishedAt).toISOString() : undefined,
+  path: file?.path,
+})
 
 /** Sends everything as JSON with its Markdown. What happens then is up to the program at that address. */
 const hook = ({
@@ -25,16 +33,11 @@ const hook = ({
     { id: 'secret', label: keyLabel, secret: true, optional: true },
   ],
   updates: true,
-  async send(context, { url = '', secret }, { file, markdown, publishedAt, ...item }) {
+  async send(context, { url = '', secret }, item) {
     // Some services insist on the slash at the end.
     await request(context, complete(url), {
       headers: secret ? authorize(secret.replace(/^bearer\s+/i, '')) : {},
-      json: {
-        ...item,
-        markdown: file?.content ?? markdown,
-        publishedAt: publishedAt ? new Date(publishedAt).toISOString() : undefined,
-        path: file?.path,
-      },
+      json: payloadOf(item),
     })
   },
 })

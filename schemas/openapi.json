@@ -1,0 +1,5359 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Flugpost",
+    "summary": "The HTTP API of a Flugpost server",
+    "description": "Everything the app does with feeds, articles, summaries and settings. Each command is one address. See https://github.com/Pyrax/Flugpost/blob/main/docs/markdown.md#http-api",
+    "version": "1",
+    "license": {
+      "name": "MIT",
+      "url": "https://github.com/Pyrax/Flugpost/blob/main/LICENSE"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://{host}",
+      "variables": {
+        "host": {
+          "default": "news.example.org",
+          "description": "Where your server is"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "key": []
+    }
+  ],
+  "paths": {
+    "/api/call/articles.list": {
+      "post": {
+        "operationId": "articles_list",
+        "tags": [
+          "articles"
+        ],
+        "summary": "List articles, newest first. Bookmarks begin with what was saved last. Returns titles and excerpts, not full texts.",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "view": {
+                    "default": "all",
+                    "type": "string",
+                    "enum": [
+                      "all",
+                      "unread",
+                      "bookmarks",
+                      "alerts"
+                    ]
+                  },
+                  "feedId": {
+                    "type": "string"
+                  },
+                  "folderId": {
+                    "type": "string"
+                  },
+                  "query": {
+                    "description": "Search in titles, texts, names of outlets and own notes. Every word must appear. \"a phrase\", -without, one OR other, title:word, site:heise, author:, tag:, lang:de, folder:, is:unread, is:bookmarked, has:note, after:2026-12-01, before:, also after:yesterday or after:week.",
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "ids": {
+                    "description": "Only these articles",
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "order": {
+                    "description": "Leave out for the one of the settings",
+                    "type": "string",
+                    "enum": [
+                      "newest",
+                      "oldest"
+                    ]
+                  },
+                  "limit": {
+                    "default": 50,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                  },
+                  "cursor": {
+                    "description": "The cursor of the previous page",
+                    "type": "string"
+                  },
+                  "since": {
+                    "description": "Only articles published after this time in milliseconds",
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "until": {
+                    "description": "Only articles published up to this time in milliseconds",
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "arrivedSince": {
+                    "description": "Only articles that arrived here after this time in milliseconds",
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "savedSince": {
+                    "description": "Only articles with a bookmark or a note from after this time in milliseconds",
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/articles.top": {
+      "post": {
+        "operationId": "articles_top",
+        "tags": [
+          "articles"
+        ],
+        "summary": "The stories of the last two days that matter most: new ones that many outlets report on come first",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "limit": {
+                    "default": 12,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/articles.get": {
+      "post": {
+        "operationId": "articles_get",
+        "tags": [
+          "articles"
+        ],
+        "summary": "Read one article with its full text",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/articles.countUnread": {
+      "post": {
+        "operationId": "articles_countUnread",
+        "tags": [
+          "articles"
+        ],
+        "summary": "Count the unread articles of a list, and how many of them were published in the last days. It tells what would stay after marking older ones as read.",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "view": {
+                    "default": "all",
+                    "type": "string",
+                    "enum": [
+                      "all",
+                      "unread",
+                      "bookmarks",
+                      "alerts"
+                    ]
+                  },
+                  "feedId": {
+                    "type": "string"
+                  },
+                  "folderId": {
+                    "type": "string"
+                  },
+                  "query": {
+                    "description": "Search in titles, texts, names of outlets and own notes. Every word must appear. \"a phrase\", -without, one OR other, title:word, site:heise, author:, tag:, lang:de, folder:, is:unread, is:bookmarked, has:note, after:2026-12-01, before:, also after:yesterday or after:week.",
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "before": {
+                    "description": "Only articles fetched up to this time",
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "days": {
+                    "default": [
+                      1,
+                      3,
+                      7
+                    ],
+                    "maxItems": 8,
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 365
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/articles.markAllRead": {
+      "post": {
+        "operationId": "articles_markAllRead",
+        "tags": [
+          "articles"
+        ],
+        "summary": "Mark every article in a list as read, or only the older ones. Returns the time as at. To undo all of it, send only this time as undo.",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "view": {
+                    "default": "all",
+                    "type": "string",
+                    "enum": [
+                      "all",
+                      "unread",
+                      "bookmarks",
+                      "alerts"
+                    ]
+                  },
+                  "feedId": {
+                    "type": "string"
+                  },
+                  "folderId": {
+                    "type": "string"
+                  },
+                  "query": {
+                    "description": "Search in titles, texts, names of outlets and own notes. Every word must appear. \"a phrase\", -without, one OR other, title:word, site:heise, author:, tag:, lang:de, folder:, is:unread, is:bookmarked, has:note, after:2026-12-01, before:, also after:yesterday or after:week.",
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "before": {
+                    "description": "Only articles fetched up to this time",
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "olderThan": {
+                    "description": "Only articles published more than this many days ago",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365
+                  },
+                  "undo": {
+                    "description": "The at of an earlier call. What it marked as read becomes unread again",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/articles.mark": {
+      "post": {
+        "operationId": "articles_mark",
+        "tags": [
+          "articles"
+        ],
+        "summary": "Mark articles as read or unread, or add and remove bookmarks. Removing a single one returns since when it was there, so that it can be undone.",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "read": {
+                    "type": "boolean"
+                  },
+                  "bookmarked": {
+                    "type": "boolean"
+                  },
+                  "bookmarkedAt": {
+                    "description": "Since when, in milliseconds, for a bookmark that comes back to its old place",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "ids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/articles.loadFull": {
+      "post": {
+        "operationId": "articles_loadFull",
+        "tags": [
+          "articles"
+        ],
+        "summary": "Load the full text of an article from its website, for feeds that only send a teaser. \"again\" also does that when it is here already, to see whether the website has edited it.",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "again": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/articles.versions": {
+      "post": {
+        "operationId": "articles_versions",
+        "tags": [
+          "articles"
+        ],
+        "summary": "All versions of an article that its website has edited, the newest first, with the time each one was first seen. Only those that were fetched here or on a synced device. \"knownAt\" is the time of the one that the person had read last before the newest one.",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/feeds.list": {
+      "post": {
+        "operationId": "feeds_list",
+        "tags": [
+          "feeds"
+        ],
+        "summary": "List all feeds and folders with their unread counts, and how many alerts are new",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/feeds.find": {
+      "post": {
+        "operationId": "feeds_find",
+        "tags": [
+          "feeds"
+        ],
+        "summary": "Find the feeds behind a web address, a short form such as @name@mastodon.social, or the name of a well-known outlet",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "url"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/feeds.add": {
+      "post": {
+        "operationId": "feeds_add",
+        "tags": [
+          "feeds"
+        ],
+        "summary": "Subscribe to a feed. Accepts the address of a feed or of a website that has one.",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "folderId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "folder": {
+                    "description": "Or the name of a folder. A new one is made. A feed that is in the list stays.",
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "url"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/feeds.update": {
+      "post": {
+        "operationId": "feeds_update",
+        "tags": [
+          "feeds"
+        ],
+        "summary": "Rename a feed, move it to a folder or change its options, such as the instructions for the AI",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "description": "Empty restores the title of the publisher",
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "folderId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "options": {
+                    "description": "Set a value to null to remove it",
+                    "type": "object",
+                    "properties": {
+                      "notify": {
+                        "description": "False leaves this feed or folder out of notifications",
+                        "type": "boolean"
+                      },
+                      "ai": {
+                        "description": "What AI does here. Leave a value out to use the general setting.",
+                        "type": "object",
+                        "properties": {
+                          "titles": {
+                            "description": "Rewrite titles never, only when they are clickbait, or always",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "never",
+                                  "clickbait",
+                                  "always"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "summaries": {
+                            "description": "Write a short summary for each article",
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "language": {
+                            "description": "Rewrite titles and summaries from other languages into this one, such as English. Empty for never.",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 40
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "articles": {
+                            "description": "Translate whole articles into this language as soon as they are opened",
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "instructions": {
+                            "description": "Extra wishes for the AI, in plain words",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 2000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "fullText": {
+                        "description": "Load full articles from the website when they are opened",
+                        "type": "boolean"
+                      },
+                      "keep": {
+                        "description": "True when the person wants to keep a feed that they hardly open. Ends the advice.",
+                        "type": "boolean"
+                      },
+                      "outside": {
+                        "description": "True lets AI, plugins and connected services have the emails of this feed",
+                        "type": "boolean"
+                      },
+                      "pictures": {
+                        "description": "True loads the pictures in emails without asking",
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/feeds.move": {
+      "post": {
+        "operationId": "feeds_move",
+        "tags": [
+          "feeds"
+        ],
+        "summary": "Move any number of feeds to a folder by its name. A new name makes a new folder, an empty one takes the feeds out of theirs.",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "minItems": 1,
+                    "maxItems": 1000,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "folder": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "Its name, new or not. Empty for no folder."
+                  }
+                },
+                "required": [
+                  "ids",
+                  "folder"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/feeds.remove": {
+      "post": {
+        "operationId": "feeds_remove",
+        "tags": [
+          "feeds"
+        ],
+        "summary": "Unsubscribe from a feed. Bookmarks and notes from it are kept.",
+        "description": "Deletes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/feeds.replace": {
+      "post": {
+        "operationId": "feeds_replace",
+        "tags": [
+          "feeds"
+        ],
+        "summary": "Replace a feed by the one at another address, for one that has moved. Name, folder, options and what was read stay.",
+        "description": "Deletes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "id",
+                  "url"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/feeds.setAside": {
+      "post": {
+        "operationId": "feeds_setAside",
+        "tags": [
+          "feeds"
+        ],
+        "summary": "Set a feed aside that no longer works. It is not visited or listed until it is brought back with feeds.restore, and keeps its articles, folder and options.",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/feeds.trace": {
+      "post": {
+        "operationId": "feeds_trace",
+        "tags": [
+          "feeds"
+        ],
+        "summary": "Look where a feed that no longer works is now: tries its address again, then looks at its website",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/feeds.restore": {
+      "post": {
+        "operationId": "feeds_restore",
+        "tags": [
+          "feeds"
+        ],
+        "summary": "Bring back a feed that was set aside, or undo unsubscribing from it",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/feeds.refresh": {
+      "post": {
+        "operationId": "feeds_refresh",
+        "tags": [
+          "feeds"
+        ],
+        "summary": "Check feeds for new articles now",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "One feed. Leave out to check all feeds.",
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/feeds.import": {
+      "post": {
+        "operationId": "feeds_import",
+        "tags": [
+          "feeds"
+        ],
+        "summary": "Import feeds and folders from an OPML file, the format every feed reader can export",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "opml": {
+                    "type": "string",
+                    "maxLength": 5000000
+                  }
+                },
+                "required": [
+                  "opml"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/feeds.export": {
+      "post": {
+        "operationId": "feeds_export",
+        "tags": [
+          "feeds"
+        ],
+        "summary": "Export all feeds and folders as OPML",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/folders.add": {
+      "post": {
+        "operationId": "folders_add",
+        "tags": [
+          "folders"
+        ],
+        "summary": "Create an empty folder for feeds",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/folders.update": {
+      "post": {
+        "operationId": "folders_update",
+        "tags": [
+          "folders"
+        ],
+        "summary": "Rename a folder or change its options, such as the instructions for the AI",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "options": {
+                    "type": "object",
+                    "properties": {
+                      "notify": {
+                        "description": "False leaves this feed or folder out of notifications",
+                        "type": "boolean"
+                      },
+                      "ai": {
+                        "description": "What AI does here. Leave a value out to use the general setting.",
+                        "type": "object",
+                        "properties": {
+                          "titles": {
+                            "description": "Rewrite titles never, only when they are clickbait, or always",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "never",
+                                  "clickbait",
+                                  "always"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "summaries": {
+                            "description": "Write a short summary for each article",
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "language": {
+                            "description": "Rewrite titles and summaries from other languages into this one, such as English. Empty for never.",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 40
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "articles": {
+                            "description": "Translate whole articles into this language as soon as they are opened",
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "instructions": {
+                            "description": "Extra wishes for the AI, in plain words",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 2000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "home": {
+                        "description": "True gives this folder a section of its own on the front page",
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/folders.sort": {
+      "post": {
+        "operationId": "folders_sort",
+        "tags": [
+          "folders"
+        ],
+        "summary": "Change the order of the folders",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "ids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/folders.remove": {
+      "post": {
+        "operationId": "folders_remove",
+        "tags": [
+          "folders"
+        ],
+        "summary": "Delete a folder. Its feeds are kept, and their ids are the answer.",
+        "description": "Deletes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/folders.restore": {
+      "post": {
+        "operationId": "folders_restore",
+        "tags": [
+          "folders"
+        ],
+        "summary": "Bring back a folder that was deleted, with its options and these feeds",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "feeds": {
+                    "default": [],
+                    "maxItems": 5000,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/packages.find": {
+      "post": {
+        "operationId": "packages_find",
+        "tags": [
+          "packages"
+        ],
+        "summary": "List the packages a program is made of, from an SBOM (CycloneDX or SPDX as JSON), package.json, composer.json, requirements.txt, pyproject.toml, Cargo.toml, go.mod, Gemfile or .csproj",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 20000000
+                  }
+                },
+                "required": [
+                  "text"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/packages.follow": {
+      "post": {
+        "operationId": "packages_follow",
+        "tags": [
+          "packages"
+        ],
+        "summary": "Subscribe to the new versions of packages, in a folder of their own",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "packages": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "npm",
+                            "pypi",
+                            "crates",
+                            "packagist",
+                            "rubygems",
+                            "nuget",
+                            "github"
+                          ]
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "name"
+                      ]
+                    }
+                  },
+                  "folder": {
+                    "default": "Releases",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "packages"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/home.get": {
+      "post": {
+        "operationId": "home_get",
+        "tags": [
+          "home"
+        ],
+        "summary": "Overview: unread count, and what is new since the last visit",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "description": "Answer for this time instead of now",
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/home.visit": {
+      "post": {
+        "operationId": "home_visit",
+        "tags": [
+          "home"
+        ],
+        "summary": "Record that the app is being used. After a longer break, a new visit starts.",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/articles.sections": {
+      "post": {
+        "operationId": "articles_sections",
+        "tags": [
+          "articles"
+        ],
+        "summary": "The first unread articles of each folder that has a section of its own on the front page",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "limit": {
+                    "default": 8,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/settings.get": {
+      "post": {
+        "operationId": "settings_get",
+        "tags": [
+          "settings"
+        ],
+        "summary": "Read all settings",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/settings.update": {
+      "post": {
+        "operationId": "settings_update",
+        "tags": [
+          "settings"
+        ],
+        "summary": "Change one or more settings. Leave out what should stay the same.",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "theme": {
+                    "type": "string",
+                    "description": "Theme: the id of one in extras.list, such as airship, nord or that of a plugin"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "system",
+                      "light",
+                      "dark"
+                    ],
+                    "description": "Light or dark appearance"
+                  },
+                  "sounds": {
+                    "type": "boolean",
+                    "description": "Play the sounds of the theme"
+                  },
+                  "volume": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "textSize": {
+                    "type": "string",
+                    "enum": [
+                      "small",
+                      "medium",
+                      "large",
+                      "huge"
+                    ]
+                  },
+                  "justify": {
+                    "type": "boolean",
+                    "description": "Set titles and texts of articles in lines of equal length"
+                  },
+                  "ownLook": {
+                    "type": "boolean",
+                    "description": "Only for this device or browser: theme, mode, textSize and justify are its own. Changing them then changes no other device. Off brings back the look that the others share"
+                  },
+                  "list": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "boolean"
+                      },
+                      "summary": {
+                        "type": "boolean"
+                      },
+                      "date": {
+                        "type": "boolean"
+                      },
+                      "image": {
+                        "type": "boolean"
+                      },
+                      "minutes": {
+                        "type": "boolean",
+                        "description": "Estimated reading time"
+                      },
+                      "lines": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 6,
+                        "description": "Longest summary in lines"
+                      }
+                    },
+                    "description": "What each row in an article list shows"
+                  },
+                  "order": {
+                    "type": "string",
+                    "enum": [
+                      "newest",
+                      "oldest"
+                    ]
+                  },
+                  "mergeStories": {
+                    "type": "boolean",
+                    "description": "Show the same story from several outlets as one row"
+                  },
+                  "readOnScroll": {
+                    "type": "boolean",
+                    "description": "Mark articles as read when they scroll past"
+                  },
+                  "openOriginal": {
+                    "type": "boolean",
+                    "description": "Open articles on their website instead of the reader"
+                  },
+                  "wholeArticles": {
+                    "type": "boolean",
+                    "description": "When a feed sends only a teaser, load the whole article below it right away. Without it, a button loads it on demand"
+                  },
+                  "pictures": {
+                    "type": "string",
+                    "enum": [
+                      "always",
+                      "wifi",
+                      "never"
+                    ],
+                    "description": "When pictures inside articles load, to save mobile data: always, only on Wi-Fi, or never, which leaves only the text. The title picture always loads, and any other with a tap"
+                  },
+                  "previews": {
+                    "type": "boolean",
+                    "description": "Look up missing pictures and teasers on the website of an article"
+                  },
+                  "refreshMinutes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440,
+                    "not": {
+                      "minimum": 1,
+                      "maximum": 14
+                    },
+                    "description": "Shortest time between two visits to a feed. At least 15, or 0 to let Flugpost decide: each feed is checked when it usually has news, on a server up to every 5 minutes, in an app up to every 30"
+                  },
+                  "wifiOnly": {
+                    "type": "boolean",
+                    "description": "Only in the app on a phone, and only for this phone: load news only on Wi-Fi. On mobile data they come when the person asks for them, while syncing and the AI go on"
+                  },
+                  "keepDays": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3650,
+                    "description": "Days to keep read articles. 0 keeps everything"
+                  },
+                  "keepUnreadDays": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3650,
+                    "description": "Days to keep unread articles, at least as long as read ones. 0 keeps them all"
+                  },
+                  "notifications": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "detail": {
+                        "type": "string",
+                        "enum": [
+                          "count",
+                          "titles",
+                          "summaries"
+                        ],
+                        "description": "What a notification contains"
+                      },
+                      "everyMinutes": {
+                        "type": "integer",
+                        "minimum": 15,
+                        "maximum": 10080,
+                        "description": "Shortest time between two notifications"
+                      },
+                      "quietFrom": {
+                        "type": "string",
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                      },
+                      "quietTo": {
+                        "type": "string",
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                      },
+                      "quiet": {
+                        "type": "boolean",
+                        "description": "Hold notifications during quiet hours"
+                      },
+                      "alertsAnytime": {
+                        "type": "boolean",
+                        "description": "Alerts come even during quiet hours"
+                      },
+                      "channels": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "app",
+                            "push"
+                          ]
+                        },
+                        "description": "app: while Flugpost is open. push: browser push. Other services are connections of their own."
+                      }
+                    }
+                  },
+                  "ai": {
+                    "type": "object",
+                    "properties": {
+                      "titles": {
+                        "type": "string",
+                        "enum": [
+                          "never",
+                          "clickbait",
+                          "always"
+                        ]
+                      },
+                      "summaries": {
+                        "type": "boolean"
+                      },
+                      "language": {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      "articles": {
+                        "type": "boolean"
+                      },
+                      "instructions": {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      "briefing": {
+                        "type": "boolean",
+                        "description": "Write a short briefing on Home about what is new since the last visit"
+                      },
+                      "monthlyTokens": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991,
+                        "description": "AI stops for the month after this many tokens. 0 means no limit."
+                      }
+                    }
+                  },
+                  "digests": {
+                    "type": "object",
+                    "properties": {
+                      "daily": {
+                        "type": "boolean"
+                      },
+                      "weekly": {
+                        "type": "boolean"
+                      },
+                      "monthly": {
+                        "type": "boolean"
+                      },
+                      "at": {
+                        "type": "string",
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                      },
+                      "topics": {
+                        "maxItems": 12,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "description": "A daily summary for each of these topics"
+                      },
+                      "notify": {
+                        "type": "boolean"
+                      },
+                      "home": {
+                        "type": "boolean",
+                        "description": "The front page shows the beginning of the newest one by an AI"
+                      }
+                    },
+                    "description": "Summaries written on a schedule"
+                  },
+                  "markdown": {
+                    "type": "object",
+                    "properties": {
+                      "folder": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "description": "Folder for Markdown files, such as a folder in an Obsidian vault"
+                      },
+                      "vault": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "Name of the Obsidian vault for \"Open in Obsidian\""
+                      },
+                      "tags": {
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60
+                        }
+                      },
+                      "fullText": {
+                        "type": "boolean",
+                        "description": "Save the whole article, not only its summary"
+                      },
+                      "summaries": {
+                        "type": "boolean",
+                        "description": "Save summaries too"
+                      }
+                    },
+                    "description": "Bookmarks, notes and summaries as Markdown files"
+                  },
+                  "shareLinks": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        },
+                        "url": {
+                          "type": "string",
+                          "maxLength": 500,
+                          "pattern": "^https?:\\/\\/\\S*\\{(url|title|text)\\}"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "url"
+                      ]
+                    },
+                    "description": "Own links in the menu of an article, such as https://example.org/save?u={url}&t={title}"
+                  },
+                  "timeZone": {
+                    "type": "string",
+                    "description": "IANA time zone, used for quiet hours and summaries"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/rules.list": {
+      "post": {
+        "operationId": "rules_list",
+        "tags": [
+          "rules"
+        ],
+        "summary": "List the rules that mute, bookmark or alert",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/rules.save": {
+      "post": {
+        "operationId": "rules_save",
+        "tags": [
+          "rules"
+        ],
+        "summary": "Create or change a rule for matching articles: mute hides them, save bookmarks them, alert notifies you about them. The spec holds words or phrases without quotation marks, such as {\"terms\": [\"solar power\"]}. For a change, send only what changes.",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Leave out to create a rule, which needs a kind and a name",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "mute",
+                      "alert",
+                      "save"
+                    ]
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "spec": {
+                    "type": "object",
+                    "properties": {
+                      "terms": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "description": "Words or phrases to look for. Whole words only, and a word also finds its plural. Wrap in slashes for a regular expression without look-around and back-references, such as /CVE-\\d+/."
+                      },
+                      "match": {
+                        "type": "string",
+                        "enum": [
+                          "any",
+                          "all"
+                        ]
+                      },
+                      "fields": {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "title",
+                            "text",
+                            "author",
+                            "tags"
+                          ]
+                        }
+                      },
+                      "feeds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Feed ids. Empty means every feed."
+                      },
+                      "folders": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Folder ids. Empty means every folder."
+                      },
+                      "maxPerDay": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100,
+                        "description": "Alerts only. More matches are only listed under Alerts."
+                      },
+                      "question": {
+                        "description": "Alerts only. A question an AI must answer with yes before the alert is sent. Empty for none.",
+                        "type": "string",
+                        "maxLength": 500
+                      }
+                    }
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/rules.remove": {
+      "post": {
+        "operationId": "rules_remove",
+        "tags": [
+          "rules"
+        ],
+        "summary": "Delete a rule",
+        "description": "Deletes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/rules.try": {
+      "post": {
+        "operationId": "rules_try",
+        "tags": [
+          "rules"
+        ],
+        "summary": "Tell which articles of the last week a rule would have found, without saving it",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "spec": {
+                    "type": "object",
+                    "properties": {
+                      "terms": {
+                        "default": [],
+                        "description": "Words or phrases to look for. Whole words only, and a word also finds its plural. Wrap in slashes for a regular expression without look-around and back-references, such as /CVE-\\d+/.",
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "match": {
+                        "default": "any",
+                        "type": "string",
+                        "enum": [
+                          "any",
+                          "all"
+                        ]
+                      },
+                      "fields": {
+                        "default": [
+                          "title",
+                          "text"
+                        ],
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "title",
+                            "text",
+                            "author",
+                            "tags"
+                          ]
+                        }
+                      },
+                      "feeds": {
+                        "default": [],
+                        "description": "Feed ids. Empty means every feed.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "folders": {
+                        "default": [],
+                        "description": "Folder ids. Empty means every folder.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "maxPerDay": {
+                        "default": 3,
+                        "description": "Alerts only. More matches are only listed under Alerts.",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100
+                      },
+                      "question": {
+                        "description": "Alerts only. A question an AI must answer with yes before the alert is sent. Empty for none.",
+                        "type": "string",
+                        "maxLength": 500
+                      }
+                    }
+                  },
+                  "kind": {
+                    "description": "With mute, only what the rule would really hide",
+                    "type": "string",
+                    "enum": [
+                      "mute",
+                      "alert",
+                      "save"
+                    ]
+                  }
+                },
+                "required": [
+                  "spec"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/notices.list": {
+      "post": {
+        "operationId": "notices_list",
+        "tags": [
+          "notices"
+        ],
+        "summary": "List recent notifications and alerts, including alerts held back by their daily limit",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "default": "any",
+                    "type": "string",
+                    "enum": [
+                      "new",
+                      "any"
+                    ]
+                  },
+                  "limit": {
+                    "default": 30,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/notices.see": {
+      "post": {
+        "operationId": "notices_see",
+        "tags": [
+          "notices"
+        ],
+        "summary": "Mark notifications as seen",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "before": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "articleId": {
+                    "description": "Only what is about this article",
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/stats.reading": {
+      "post": {
+        "operationId": "stats_reading",
+        "tags": [
+          "stats"
+        ],
+        "summary": "Your own reading statistics for each feed: how much arrived since you added it, how much of it you opened, feeds that fill your lists although you hardly open them (drop), and small ones you mostly open (favor)",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "days": {
+                    "default": 90,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/articles.track": {
+      "post": {
+        "operationId": "articles_track",
+        "tags": [
+          "articles"
+        ],
+        "summary": "Remember that an article was opened and how long it was read. Used only for your own statistics.",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "seconds": {
+                    "default": 0,
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 3600
+                  },
+                  "textAt": {
+                    "description": "The one of the text that was read, where that may be an older one by now",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 8640000000000000
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/articles.note": {
+      "post": {
+        "operationId": "articles_note",
+        "tags": [
+          "articles"
+        ],
+        "summary": "Write a note on an article, as Markdown. Notes are saved with the article. An empty text removes the note. Returns the note as it is now.",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 200000,
+                    "description": "At most 20,000 characters"
+                  },
+                  "before": {
+                    "description": "The note that the text was written on. When it is another one by now, both stay.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "text"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/markdown.get": {
+      "post": {
+        "operationId": "markdown_get",
+        "tags": [
+          "markdown"
+        ],
+        "summary": "Get an article or a summary as a Markdown file with title, source, author, date and tags at the top. When AI has rewritten the text of an article, \"version\" chooses between both, with the title that belongs to it.",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "articleId": {
+                    "type": "string"
+                  },
+                  "summaryId": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string",
+                    "enum": [
+                      "ai",
+                      "original"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/markdown.changes": {
+      "post": {
+        "operationId": "markdown_changes",
+        "tags": [
+          "markdown"
+        ],
+        "summary": "Get every bookmark, note and summary saved after a point in time as Markdown files, for a script or another app",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "since": {
+                    "default": 0,
+                    "description": "Milliseconds. Pass the \"until\" of the last answer to continue.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "limit": {
+                    "default": 50,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/markdown.state": {
+      "post": {
+        "operationId": "markdown_state",
+        "tags": [
+          "markdown"
+        ],
+        "summary": "Tell whether saving to the folder works",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/connections.list": {
+      "post": {
+        "operationId": "connections_list",
+        "tags": [
+          "connections"
+        ],
+        "summary": "List the connected services that receive articles, summaries and alerts",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/connections.catalog": {
+      "post": {
+        "operationId": "connections_catalog",
+        "tags": [
+          "connections"
+        ],
+        "summary": "List the services that can be connected, with what each one needs",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/connections.send": {
+      "post": {
+        "operationId": "connections_send",
+        "tags": [
+          "connections"
+        ],
+        "summary": "Send one article or summary to a connected service",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "The connection"
+                  },
+                  "articleId": {
+                    "type": "string"
+                  },
+                  "summaryId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/summaries.list": {
+      "post": {
+        "operationId": "summaries_list",
+        "tags": [
+          "summaries"
+        ],
+        "summary": "List the summaries written so far, newest first",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "day",
+                      "week",
+                      "month",
+                      "topic"
+                    ]
+                  },
+                  "limit": {
+                    "default": 40,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/summaries.get": {
+      "post": {
+        "operationId": "summaries_get",
+        "tags": [
+          "summaries"
+        ],
+        "summary": "Read one summary",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/summaries.create": {
+      "post": {
+        "operationId": "summaries_create",
+        "tags": [
+          "summaries"
+        ],
+        "summary": "Write a summary of the last day, week or month, or of a topic within the last day, week or month",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "period": {
+                    "default": "day",
+                    "type": "string",
+                    "enum": [
+                      "day",
+                      "week",
+                      "month"
+                    ]
+                  },
+                  "topic": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/summaries.remove": {
+      "post": {
+        "operationId": "summaries_remove",
+        "tags": [
+          "summaries"
+        ],
+        "summary": "Delete a summary",
+        "description": "Deletes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/summaries.mark": {
+      "post": {
+        "operationId": "summaries_mark",
+        "tags": [
+          "summaries"
+        ],
+        "summary": "Record that someone opened a summary",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/summaries.teaser": {
+      "post": {
+        "operationId": "summaries_teaser",
+        "tags": [
+          "summaries"
+        ],
+        "summary": "The beginning of the newest summary by an AI, and whether it was read",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/summaries.visit": {
+      "post": {
+        "operationId": "summaries_visit",
+        "tags": [
+          "summaries"
+        ],
+        "summary": "The short briefing on what is new since the last visit. Needs an AI. Written once for each visit, by the first call after it, which uses tokens.",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/discover.browse": {
+      "post": {
+        "operationId": "discover_browse",
+        "tags": [
+          "discover"
+        ],
+        "summary": "Browse well-known feeds by topic and language. A query searches every language, and the chosen one comes first.",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "topic": {
+                    "type": "string",
+                    "enum": [
+                      "World",
+                      "Business",
+                      "Science",
+                      "Technology",
+                      "Culture",
+                      "Sport",
+                      "Cooking",
+                      "Health",
+                      "Travel",
+                      "Family",
+                      "Gardening",
+                      "Do it yourself",
+                      "Photography",
+                      "Games",
+                      "Trains",
+                      "Climate",
+                      "Space",
+                      "Design",
+                      "AI",
+                      "Development",
+                      "Security",
+                      "Threat intelligence"
+                    ]
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "de",
+                      "fr",
+                      "es"
+                    ]
+                  },
+                  "query": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/discover.sources": {
+      "post": {
+        "operationId": "discover_sources",
+        "tags": [
+          "discover"
+        ],
+        "summary": "List the services that can be followed by a name instead of an address, such as YouTube, Bluesky, GitHub, podcasts or a Google News search",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/discover.find": {
+      "post": {
+        "operationId": "discover_find",
+        "tags": [
+          "discover"
+        ],
+        "summary": "Find feeds at one of the services, from a name, a link or search words. Subscribe to one with feeds.add.",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "google-news",
+                      "bing-news",
+                      "substack",
+                      "medium",
+                      "wordpress",
+                      "tumblr",
+                      "wikipedia",
+                      "openrss",
+                      "rsshub",
+                      "youtube",
+                      "podcast",
+                      "vimeo",
+                      "soundcloud",
+                      "reddit",
+                      "mastodon",
+                      "telegram",
+                      "bluesky",
+                      "lemmy",
+                      "hacker-news",
+                      "google-trends",
+                      "lobsters",
+                      "discourse",
+                      "github",
+                      "gitlab",
+                      "codeberg",
+                      "npm",
+                      "pypi",
+                      "crates",
+                      "packagist",
+                      "rubygems",
+                      "nuget",
+                      "status-page",
+                      "stack-overflow",
+                      "dev-to",
+                      "cve",
+                      "mailing-lists",
+                      "arxiv",
+                      "biorxiv",
+                      "steam",
+                      "letterboxd",
+                      "flickr",
+                      "shares"
+                    ]
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "language": {
+                    "default": "en",
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "de",
+                      "fr",
+                      "es"
+                    ]
+                  }
+                },
+                "required": [
+                  "source",
+                  "text"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/ai.state": {
+      "post": {
+        "operationId": "ai_state",
+        "tags": [
+          "ai"
+        ],
+        "summary": "Which AI services are connected, which models are used for what, and how much was used this month",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/articles.rewrite": {
+      "post": {
+        "operationId": "articles_rewrite",
+        "tags": [
+          "articles"
+        ],
+        "summary": "Rewrite a whole article with AI: in another language, shorter, simpler or as main points. The original is kept.",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "style": {
+                    "default": "shorten",
+                    "type": "string",
+                    "enum": [
+                      "translate",
+                      "shorten",
+                      "simplify",
+                      "points"
+                    ]
+                  },
+                  "language": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "wishes": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/articles.showOriginal": {
+      "post": {
+        "operationId": "articles_showOriginal",
+        "tags": [
+          "articles"
+        ],
+        "summary": "Show the original title and summary of an article instead of the AI version, or the other way round",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "original": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "original"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/sync.state": {
+      "post": {
+        "operationId": "sync_state",
+        "tags": [
+          "sync"
+        ],
+        "summary": "Where this device syncs and when it last did. Without a \"kind\", no place is chosen yet. A Flugpost server needs none, because other devices sync with it.",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/sync.now": {
+      "post": {
+        "operationId": "sync_now",
+        "tags": [
+          "sync"
+        ],
+        "summary": "Sync this device now. Without a \"kind\" in the answer, no place to sync is chosen yet, so nothing happened.",
+        "description": "Changes something.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "isAsked": {
+                    "default": true,
+                    "description": "Whether a person waits for it. Then it also tries again what has just failed.",
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/call/extras.list": {
+      "post": {
+        "operationId": "extras_list",
+        "tags": [
+          "extras"
+        ],
+        "summary": "List all themes and plugins: what each one is for, where it shows up, which are installed and which theme is on",
+        "description": "Changes nothing that the person chose or wrote.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, or null when there is nothing to say",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "It did not work, often because something about the input is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing or no longer works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "key": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Create one under Settings, Devices and account"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "In words for a person"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+    }
+  }
+}

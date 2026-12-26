@@ -1,0 +1,98 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://pyrax.github.io/Flugpost/schemas/webhook.schema.json",
+  "title": "Flugpost webhook",
+  "description": "What Flugpost sends to a webhook, n8n, Zapier, Make and Power Automate for each article, summary or message. Later versions can add fields.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Of the article or summary, and the same when it is sent again, for example with a new note. An alert or message has an id of its own, also when its article comes later as a bookmark."
+    },
+    "delivery": {
+      "type": "string",
+      "description": "Stays the same for every try to send the same thing. What comes with one that was received already can be left out."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "article",
+        "summary",
+        "alert",
+        "news"
+      ],
+      "description": "article: a bookmark, a note or what the person sent. alert: an article that an alert was looking for. news: a message about new articles. The test when a connection is made is an alert whose id begins with test-."
+    },
+    "title": {
+      "type": "string"
+    },
+    "url": {
+      "description": "Address of the article. null where there is none",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "text": {
+      "type": "string",
+      "description": "A short text without formatting, which can be empty. For an alert, the first line names the alert and the feed. For news, it can list titles."
+    },
+    "markdown": {
+      "type": "string",
+      "description": "Everything there is. With a path, it is a whole file, for articles and summaries with properties at the top."
+    },
+    "path": {
+      "description": "Where a file with this Markdown belongs",
+      "type": "string"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "note": {
+      "description": "What the person wrote about it",
+      "type": "string"
+    },
+    "outlet": {
+      "description": "Name of the feed",
+      "type": "string"
+    },
+    "author": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "image": {
+      "description": "Address of the title picture",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "publishedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "ai": {
+      "description": "Says what an AI wrote here",
+      "type": "string"
+    },
+    "originalTitle": {
+      "description": "The title of the website, when title is by an AI",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "delivery",
+    "kind",
+    "title",
+    "url",
+    "text",
+    "markdown",
+    "tags"
+  ]
+}
