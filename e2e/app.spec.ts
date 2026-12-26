@@ -604,7 +604,85 @@ test('the website has the pictures that the apps download', async ({ request }) 
   }
 })
 
-for (const theme of ['Altitude', 'Globe', 'Night market', 'Airship', 'Station', 'Archive'])
+test('light runs over the board of Circuit, and rests when nobody touches it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.clock.install()
+  await page.goto('/?theme=circuit#/home')
+  const deck = page.locator('.deck')
+  await expect(deck.locator('.story-card')).toHaveCount(4)
+  const isLit = () =>
+    deck
+      .locator('canvas')
+      .evaluateAll((sides: HTMLCanvasElement[]) =>
+        sides.some((side) =>
+          side.getContext('2d')?.getImageData(0, 0, side.width, side.height).data.some(Boolean),
+        ),
+      )
+  await expect.poll(isLit).toBe(true)
+  await page.clock.fastForward(70_000)
+  await expect(deck).toHaveAttribute('data-resting', 'true')
+  await expect.poll(isLit).toBe(false)
+  await page.mouse.move(300, 300)
+  await expect(deck).toHaveAttribute('data-resting', 'false')
+  await expect.poll(isLit).toBe(true)
+})
+
+test('light rests longer after each round over all lines of Circuit, until the page loads anew', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.clock.install()
+  await page.goto('/?theme=circuit#/home')
+  const deck = page.locator('.deck')
+  const seconds = async (count: number) => {
+    // Someone is there all the time.
+    await page.mouse.move(300 + count, 300)
+    await page.clock.runFor(count * 1000)
+  }
+  const isResting = (is: boolean) => expect(deck).toHaveAttribute('data-resting', String(is))
+  await expect(deck.locator('.line-pad')).toHaveCount(1)
+  const lines = (await deck.locator('.line-pad').getAttribute('d'))?.match(/M/g)?.length ?? 0
+  const round = async () => {
+    await isResting(false)
+    for (let line = 1; line < lines; line++) await seconds(2.4)
+    await isResting(false)
+    await seconds(3)
+    await isResting(true)
+  }
+  await seconds(0.5)
+  await round()
+  await seconds(8)
+  await isResting(true)
+  await seconds(2)
+  await round()
+
+  // The way to an article and back does not end a break.
+  await deck.locator('.story-card').first().click()
+  await page.clock.runFor(1000)
+  await expect(page.locator('.article')).toBeVisible()
+  await page.goBack()
+  await page.clock.runFor(1000)
+  await seconds(8)
+  await isResting(true)
+  await seconds(10)
+  await isResting(false)
+
+  await page.reload()
+  await seconds(0.5)
+  await round()
+  await seconds(10)
+  await isResting(false)
+})
+
+for (const theme of [
+  'Altitude',
+  'Globe',
+  'Night market',
+  'Airship',
+  'Station',
+  'Archive',
+  'Circuit',
+])
   test(`${theme} opens in light and dark, and its articles scroll`, async ({ page }) => {
     await page.goto('/#/settings/appearance')
     await page.getByText(theme, { exact: true }).click()
@@ -659,7 +737,15 @@ test('the globe names the place of the story that someone points at, and keeps i
   await expect(page.getByRole('heading', { level: 1, name: /Night trains return/ })).toBeVisible()
 })
 
-for (const theme of ['altitude', 'globe', 'night-market', 'airship', 'station', 'archive'])
+for (const theme of [
+  'altitude',
+  'globe',
+  'night-market',
+  'airship',
+  'station',
+  'archive',
+  'circuit',
+])
   test(`Home fits a phone in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/?theme=${theme}#/home`)

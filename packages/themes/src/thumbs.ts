@@ -10,6 +10,10 @@ import archiveDark from '../pictures/thumbs/archive-dark.webp'
 import archiveDarkPhone from '../pictures/thumbs/archive-dark-phone.webp'
 import archiveLight from '../pictures/thumbs/archive-light.webp'
 import archiveLightPhone from '../pictures/thumbs/archive-light-phone.webp'
+import circuitDark from '../pictures/thumbs/circuit-dark.webp'
+import circuitDarkPhone from '../pictures/thumbs/circuit-dark-phone.webp'
+import circuitLight from '../pictures/thumbs/circuit-light.webp'
+import circuitLightPhone from '../pictures/thumbs/circuit-light-phone.webp'
 import globeDark from '../pictures/thumbs/globe-dark.webp'
 import globeDarkPhone from '../pictures/thumbs/globe-dark-phone.webp'
 import globeLight from '../pictures/thumbs/globe-light.webp'
@@ -51,6 +55,10 @@ export const thumbs: Record<ThemeId, Record<Mode, Thumb>> = {
   archive: {
     light: { wide: archiveLight, phone: archiveLightPhone },
     dark: { wide: archiveDark, phone: archiveDarkPhone },
+  },
+  circuit: {
+    light: { wide: circuitLight, phone: circuitLightPhone },
+    dark: { wide: circuitDark, phone: circuitDarkPhone },
   },
   globe: {
     light: { wide: globeLight, phone: globeLightPhone },

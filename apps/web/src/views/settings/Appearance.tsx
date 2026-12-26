@@ -4,6 +4,7 @@ import { choices, useSettings } from '@flugpost/app/settings'
 import { store } from '@flugpost/app/store'
 import { toast } from '@flugpost/app/toast'
 import { type Mode, paletteBase, palettes, type ThemeId, themeOf, themes } from '@flugpost/themes'
+import type { SoundName } from '@flugpost/themes/sounds'
 import { thumbs } from '@flugpost/themes/thumbs'
 import { Check, Volume2 } from 'lucide-react'
 import { useEffect } from 'react'
@@ -201,6 +202,17 @@ function OtherThemes() {
   )
 }
 
+/** All of them can be heard. The two that arrive by themselves come first. */
+const soundNames = (): Record<SoundName, string> => ({
+  news: t('Notification'),
+  alert: t('Alert'),
+  error: t('Error'),
+  save: t('Saved'),
+  done: t('Done'),
+  open: t('Open article'),
+  move: t('Change page'),
+})
+
 export function Appearance() {
   const { settings, set } = useSettings()
   if (!settings) return null
@@ -263,8 +275,12 @@ export function Appearance() {
             <div className="setting">
               <span className="font-semibold text-[0.9375rem]">{t('Test')}</span>
               <fieldset aria-label={t('Test')} className="flex flex-wrap gap-2">
-                {choices.sound().map(([name, label]) => (
-                  <Button key={name} small onClick={() => preview(look.get().theme, name)}>
+                {Object.entries(soundNames()).map(([name, label]) => (
+                  <Button
+                    key={name}
+                    small
+                    onClick={() => preview(look.get().theme, name as SoundName)}
+                  >
                     {label}
                   </Button>
                 ))}
