@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { type Context, command, UserError } from '../context.ts'
 import builtIn from '../extras.json' with { type: 'json' }
 import type { Manifest, Plugin } from '../plugins.ts'
-import { readSettings } from '../settings.ts'
+import { settingsHere } from '../settings.ts'
 import { installedPlugins, ours, type Registry } from './plugins.ts'
 
 /** What someone wants to know of a plugin before they add it. */
@@ -56,7 +56,7 @@ export const extraCommandsOf = (registry: () => Registry) => ({
     input: z.object({}),
     async run(context) {
       const [{ theme }, plugins] = await Promise.all([
-        readSettings(context.db, context.userId),
+        settingsHere(context),
         installedPlugins(context, registry()),
       ])
       const isApp = context.host.kind === 'desktop' || context.host.kind === 'phone'

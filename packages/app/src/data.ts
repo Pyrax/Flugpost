@@ -114,17 +114,21 @@ async function read<Name extends CommandName>(
   return [...unsaved].reduce(patchSettings, answer as Settings) as Output<Name>
 }
 
-/** Shows a change of the settings until `save` is done, whatever the engine answers in between. */
+/**
+ * Shows a change of the settings until `save` is done, whatever the engine answers in between. It gets the change with
+ * the switch for a look of its own, when that is still on its way: a theme could overtake it, and change all devices.
+ */
 export async function changeSettings(
   patch: Input<'settings.update'>,
-  save: () => Promise<Settings | false>,
+  save: (patch: Input<'settings.update'>) => Promise<Settings | false>,
 ): Promise<boolean> {
   const queryKey = ['settings.get', {}]
   const show = (settings: Settings) => queries.setQueryData(queryKey, settings)
   const before = queries.getQueryData<Settings>(queryKey)
+  const { ownLook } = [...unsaved].findLast((one) => one.ownLook !== undefined) ?? {}
   unsaved.add(patch)
   if (before) show(patchSettings(before, patch))
-  const saved = await save()
+  const saved = await save(ownLook === undefined ? patch : { ownLook, ...patch })
   unsaved.delete(patch)
   const after = saved || before
   if (after) show([...unsaved].reduce(patchSettings, after))

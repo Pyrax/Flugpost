@@ -27,6 +27,15 @@ async function finish(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Start reading' }).click()
 }
 
+/** From the first screen on. */
+async function connect(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Connect your storage' }).click()
+  await page.getByRole('button', { name: 'Dropbox' }).click()
+  await page.getByLabel('Code from the page').fill('code')
+  await page.getByRole('button', { name: 'Connect' }).click()
+  await expect(page.getByText(/Last synced/)).toBeVisible()
+}
+
 /** All that the page has in this browser. */
 const kept = (page: Page) =>
   page.evaluate(async () => {
@@ -106,11 +115,7 @@ test('reads through a Dropbox what a phone has left there', async ({ page, world
   expect(await bookmarks()).toEqual(['A window shuts'])
 
   await start(page)
-  await page.getByRole('button', { name: 'Connect your storage' }).click()
-  await page.getByRole('button', { name: 'Dropbox' }).click()
-  await page.getByLabel('Code from the page').fill('code')
-  await page.getByRole('button', { name: 'Connect' }).click()
-  await expect(page.getByText(/Last synced/)).toBeVisible()
+  await connect(page)
   await expect(page.getByRole('link', { name: 'Feeds 1' })).toBeVisible()
   // This page cannot read the website, and says so until the phone has been there.
   await page.goto('/#/feeds')
@@ -131,6 +136,34 @@ test('reads through a Dropbox what a phone has left there', async ({ page, world
   await expect.poll(bookmarks).toEqual(['A door shuts', 'A window shuts'])
 })
 
+test('looks different here than on the phone, for whoever wants that', async ({ page, world }) => {
+  const { client } = await world.openPhone()
+  await client.call('settings.update', { theme: 'station' })
+  await client.call('sync.now', {})
+  const there = async () => {
+    await client.call('sync.now', {})
+    const { theme, sounds } = await client.call('settings.get', {})
+    return { theme, sounds }
+  }
+  const theme = page.locator('html')
+  const isOwn = page.getByRole('switch', { name: 'Use this look only on this device' })
+  await start(page)
+  await connect(page)
+  await page.goto('/#/settings/appearance')
+  await expect(theme).toHaveAttribute('data-theme', 'station')
+  await isOwn.click()
+  await page.locator('label', { hasText: 'Archive' }).first().click()
+  await expect(theme).toHaveAttribute('data-theme', 'archive')
+  // The phone hears of this one, so it would also know of the theme.
+  await page.getByRole('switch', { name: 'Play the sounds of the theme' }).click()
+  await page.goto('/#/settings/sync')
+  await page.getByRole('button', { name: 'Sync now' }).click()
+  await expect.poll(there).toEqual({ theme: 'station', sounds: false })
+  await page.goto('/#/settings/appearance')
+  await isOwn.click()
+  await expect(theme).toHaveAttribute('data-theme', 'station')
+})
+
 test('opens without a connection', async ({ page, world, context }) => {
   world.websites.set(open, { isOpen: true, body: rss('Open', [['A bridge opens', 'At last.']]) })
   await start(page)
@@ -141,7 +174,11 @@ test('opens without a connection', async ({ page, world, context }) => {
     const files: string[] = await (await fetch('./files.json')).json()
     const found = await Promise.all(files.map((file) => caches.match(file, { ignoreVary: true })))
     // Instead of a file that does not exist, this server sends the page. GitHub sends an error, and nothing is kept.
-    return found.every((file) => file && !file.headers.get('content-type')?.includes('html'))
+    const isHere = found.every(
+      (file) => file && !file.headers.get('content-type')?.includes('html'),
+    )
+    // The page itself comes last.
+    return isHere && Boolean(await caches.match('./', { ignoreVary: true }))
   }
   await expect.poll(() => page.evaluate(isKept), { timeout: 12_000 }).toBe(true)
   await context.setOffline(true)

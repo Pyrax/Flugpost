@@ -229,6 +229,8 @@ export const isPrivate = (key: string) =>
   key === 'timeZone' ||
   // Each phone has a contract of its own.
   key === 'wifiOnly' ||
+  // Whoever has a look of their own on one device wants another one elsewhere.
+  key === 'ownLook' ||
   // A folder of this device.
   key === 'markdown.folder' ||
   key === pluginsKey

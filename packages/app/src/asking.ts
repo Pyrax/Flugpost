@@ -192,6 +192,7 @@ const fieldNames: Record<string, string> = {
   olderThan: 'Older than',
   mode: 'Brightness',
   justify: 'Justified text',
+  ownLook: 'Use this look only on this device',
   mergeStories: 'Group the same story',
   readOnScroll: 'Mark as read while scrolling',
   openOriginal: 'Open articles on their website',
