@@ -10,7 +10,7 @@ import type { Stop } from './stop.ts'
 
 /** What a device or server can do beyond the database and the network. Everything here is optional. */
 export interface Host {
-  kind: 'desktop' | 'phone' | 'server' | 'browser'
+  kind: 'desktop' | 'phone' | 'server' | 'browser' | 'demo'
   /** For AI services, which stream their answers. The person chose these addresses, so they may be on their own network. */
   fetch: (url: string, init?: RequestInit) => Promise<Response>
   /** Reads and writes files below a folder the person chose. Paths use "/" and never leave that folder. */

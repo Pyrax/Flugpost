@@ -1,7 +1,8 @@
 import { syncNow } from './connecting.ts'
 import { type Context, UserError } from './context.ts'
 import { first } from './db.ts'
-import { type FeedRow, refreshFeed } from './refresh.ts'
+import { refreshFeed } from './refresh.ts'
+import type { FeedRow } from './visits.ts'
 
 const later = (what: string) =>
   new UserError(`${what} has not arrived on this phone yet. Try it again in a moment.`, 404)

@@ -55,57 +55,42 @@ const letters = (): Plugin => ({
       : undefined,
 })
 
-const demoText =
-  'Try Flugpost, an open-source feed reader, with invented news. No account, nothing to install.'
-const demoTags = {
-  'og:title': 'Flugpost, the demo',
-  'og:description': demoText,
+const pageText =
+  'Flugpost is an open-source feed reader in your browser. No account and no server. Look around with invented news, or read your own.'
+const pageTags = {
+  'og:title': 'Flugpost, your news by airmail',
+  'og:description': pageText,
   'og:type': 'website',
   'og:image': 'https://raw.githubusercontent.com/Pyrax/Flugpost/main/docs/pictures/themes.webp',
 }
 
-/** The demo as a website of its own: it says what it is, is no app to install, and loads all it needs at once. */
-const demo = (): Plugin => ({
-  name: 'demo',
+/**
+ * The page without a server as a website of its own. It says what it is, and names all files of the app, so that a
+ * browser can keep them for opening it without a connection. Pictures come when someone looks at them.
+ */
+const page = (): Plugin => ({
+  name: 'page',
   apply: (_, { mode }) => mode === 'demo',
   transformIndexHtml: {
     order: 'post',
-    handler: (html, { bundle = {} }) => {
-      const files = Object.values(bundle)
-      const start = files.find(
-        (file) => file.type === 'chunk' && /demo\/index\.ts$/.test(file.facadeModuleId ?? ''),
-      )
-      const early = start?.type === 'chunk' ? [start.fileName, ...start.imports] : []
-      const engine = files.find(({ fileName }) => fileName.endsWith('.wasm'))?.fileName
-      return {
-        html: html
-          .replace(/\s*<link rel="manifest"[^>]*>/, '')
-          .replace(/(<meta name="description" content=")[^"]*/, `$1${demoText}`),
-        tags: [
-          ...Object.entries(demoTags).map(([property, content]) => ({
-            tag: 'meta',
-            attrs: { property, content },
-            injectTo: 'head' as const,
-          })),
-          ...early
-            .filter((file) => !html.includes(file))
-            .map((file) => ({
-              tag: 'link',
-              attrs: { rel: 'modulepreload', crossorigin: true, href: `./${file}` },
-              injectTo: 'head' as const,
-            })),
-          ...(engine
-            ? [
-                {
-                  tag: 'link',
-                  attrs: { rel: 'preload', as: 'fetch', crossorigin: true, href: `./${engine}` },
-                  injectTo: 'head' as const,
-                },
-              ]
-            : []),
-        ],
-      }
-    },
+    handler: (html) => ({
+      html: html.replace(/(<meta name="description" content=")[^"]*/, `$1${pageText}`),
+      tags: Object.entries(pageTags).map(([property, content]) => ({
+        tag: 'meta',
+        attrs: { property, content },
+        injectTo: 'head' as const,
+      })),
+    }),
+  },
+  generateBundle(_, bundle) {
+    const files = Object.values(bundle)
+    // Whoever reads their own news never needs the invented ones.
+    const isDemo = (names: string[]) => names.some((name) => name.includes('/client/demo/'))
+    const needed = files.filter((file) =>
+      file.type === 'chunk' ? !isDemo(file.moduleIds) : /\.(css|wasm|js)$/.test(file.fileName),
+    )
+    const source = JSON.stringify(needed.map(({ fileName }) => `./${fileName}`))
+    this.emitFile({ type: 'asset', fileName: 'files.json', source })
   },
 })
 
@@ -118,20 +103,32 @@ const pictures =
     ? [{ find: /(\/pictures\/.+)\.avif$/, replacement: '$1.webp' }]
     : []
 
-/** Only the apps for Linux and Android get them. The web app is public, and its server has registrations of its own. */
-const clouds = process.env.TAURI_ENV_PLATFORM ? registrationsFrom(process.env) : {}
+/**
+ * The apps for Linux and Android get them all. A page can keep no secret and is only known to Dropbox, which needs none.
+ * The web app of a server gets nothing, because the server has registrations of its own.
+ */
+const cloudsFor = (mode: string) =>
+  mode === 'demo'
+    ? registrationsFrom({ DROPBOX_CLIENT_ID: process.env.DROPBOX_CLIENT_ID })
+    : process.env.TAURI_ENV_PLATFORM
+      ? registrationsFrom(process.env)
+      : {}
 /** Only the app asks for it. The files of the web app keep their names as long as nothing in them changes. */
 const build = process.env.TAURI_ENV_PLATFORM ? Date.now().toString(36) : ''
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: './',
-  define: { __CLOUDS__: JSON.stringify(clouds), __BUILD__: JSON.stringify(build) },
+  define: {
+    __CLOUDS__: JSON.stringify(cloudsFor(mode)),
+    __BUILD__: JSON.stringify(build),
+    __BUILT__: Date.now(),
+  },
   plugins: [
     react(),
     tailwind(),
     contentPolicy(),
     letters(),
-    demo(),
+    page(),
     publish(),
     ...(process.env.TAURI_ENV_PLATFORM ? [leaveOut()] : []),
   ],
@@ -161,4 +158,4 @@ export default defineConfig({
       ],
     },
   },
-})
+}))

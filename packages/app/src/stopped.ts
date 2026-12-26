@@ -2,7 +2,7 @@ import type { Stop } from '@flugpost/core/stop'
 import { clock, t } from './language.ts'
 
 /** Why nothing new comes, what still works, and when it goes on or who can help. */
-export function stopText({ kind, until = 0 }: Stop, isServer: boolean): string {
+export function stopText({ kind, until = 0 }: Stop, isServer: boolean, isBrowser = false): string {
   if (kind === 'limit')
     return t(
       'Your server has reached the limit that Cloudflare has for a day. You can read what is here, and new articles come again at {time}.',
@@ -12,12 +12,16 @@ export function stopText({ kind, until = 0 }: Stop, isServer: boolean): string {
     return t(
       isServer
         ? 'Some of the data on your server is damaged. The person who looks after it can bring back a backup.'
-        : 'Some of your data on this device is damaged. Flugpost can save the rest.',
+        : isBrowser
+          ? 'Some of your data in this browser is damaged. Delete it and begin anew. If you sync, it comes back from your storage.'
+          : 'Some of your data on this device is damaged. Flugpost can save the rest.',
     )
   return t(
     isServer
       ? 'The disk of your server is full. You can read what is here, but nothing new is kept until there is room again.'
-      : 'This device is full. You can read what is here, but nothing new is kept until you free some space.',
+      : isBrowser
+        ? 'The browser gives Flugpost no more room. You can read what is here, but nothing new is kept until you free some space.'
+        : 'This device is full. You can read what is here, but nothing new is kept until you free some space.',
   )
 }
 

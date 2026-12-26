@@ -21,7 +21,7 @@ export function Stopped({ stop }: { stop: Stop }) {
   const [dialog, confirm] = useConfirm()
   const { rescue, kind } = platform()
   const isServer = kind === 'web'
-  const text = stopText(stop, isServer)
+  const text = stopText(stop, isServer, kind === 'browser')
   useEffect(() => {
     if (said !== text) say(text)
     said = text

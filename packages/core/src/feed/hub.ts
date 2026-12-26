@@ -1,3 +1,4 @@
+import type { Statement } from '../db.ts'
 import { isAtHome } from '../http.ts'
 
 /**
@@ -47,3 +48,23 @@ export function hubOf(address: string, link: string | null, links?: HubLinks): H
   // A hub on the internet could not read a feed at home, and need not know its address.
   return isAtHome(topic) ? undefined : { url, topic }
 }
+
+interface Follower {
+  id: string
+  hub: string | null
+  hub_topic: string | null
+}
+
+export const hasHub = (feed: Follower, hub: Hub | undefined) =>
+  feed.hub === (hub?.url ?? null) && feed.hub_topic === (hub?.topic ?? null)
+
+/** What another hub promised is worth nothing here. */
+export const hubStatements = (feed: Follower, hub: Hub | undefined): Statement[] =>
+  hasHub(feed, hub)
+    ? []
+    : [
+        {
+          sql: 'UPDATE feeds SET hub = ?, hub_topic = ?, hub_tries = 0, hub_until = NULL WHERE id = ?',
+          params: [hub?.url ?? null, hub?.topic ?? null, feed.id],
+        },
+      ]

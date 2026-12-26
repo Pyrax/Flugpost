@@ -12,7 +12,7 @@ import { fakeAi, rss, setup } from './setup.ts'
 const root = join(import.meta.dirname, '../../..')
 const read = (path: string) => readFileSync(join(root, path), 'utf8')
 
-const kinds = ['desktop', 'phone', 'server', 'browser'] as const
+const kinds = ['desktop', 'phone', 'server', 'browser', 'demo'] as const
 const everywhere = kinds.flatMap((kind) =>
   (['owner', 'member'] as const).map((role) => ({ host: { kind }, role })),
 )

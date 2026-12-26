@@ -1,14 +1,14 @@
 import { sideBySide } from './breathe.ts'
 import type { System } from './context.ts'
-import { type Db, first, type Statement, storageTrouble } from './db.ts'
+import { type Db, first, storageTrouble } from './db.ts'
 import { explain, noAnswer, noWebsite, statusText, tooFast } from './feed/health.ts'
-import { type Hub, hubOf } from './feed/hub.ts'
+import { type Hub, hasHub, hubOf, hubStatements } from './feed/hub.ts'
 import { takePage } from './feed/kept.ts'
 import { isPage, pageMark, readCalmly } from './feed/page.ts'
 import { type ParsedFeed, readWith } from './feed/parse.ts'
-import { findIcon } from './feed/previews.ts'
 import { sourceOf } from './feed/sources.ts'
-import { type HttpResponse, isAtHome, isOpenRss, mayOpen, userAgent, wantsFeed } from './http.ts'
+import { isAtHome, isOpenRss, ShutOutError, userAgent, wantsFeed } from './http.ts'
+import { saveIcon } from './icons.ts'
 import { hashId } from './id.ts'
 import { openPost, type Post } from './mail/post.ts'
 import { isMail } from './mail/privacy.ts'
@@ -16,35 +16,20 @@ import { visitMail } from './mail/visit.ts'
 import { NoServer } from './mail/wire.ts'
 import { cutOff, isHeldUp, noteAnswer } from './online.ts'
 import { longestKeep } from './prune.ts'
-import { forgetOldNames, oldRead, type Reader, readersOf } from './readers.ts'
-import { askedToWait, cachedFor, type Hearing, habit, isTold, pauseAfter } from './rhythm.ts'
-import { failureStatement, isCutOff, judge, parallel, type Silence } from './silence.ts'
-import { compareArticles, type Found, type Round, storeArticles } from './storing.ts'
+import { forgetOldNames, oldRead, readersOf } from './readers.ts'
+import { askedToWait, habit } from './rhythm.ts'
+import {
+  failureStatement,
+  isCutOff,
+  judge,
+  noteShutOut,
+  parallel,
+  type Silence,
+} from './silence.ts'
+import { compareArticles, type Round, storeArticles } from './storing.ts'
 import { inTurn, storeInTurn } from './turns.ts'
+import { type Answer, type FeedRow, visitStatement } from './visits.ts'
 import { untilWifiEnds, waitsForWifi } from './wifi.ts'
-
-export interface FeedRow extends Hearing {
-  id: string
-  url: string
-  fetch_url: string
-  site_url: string | null
-  title: string
-  icon_url: string | null
-  etag: string | null
-  last_modified: string | null
-  print: string | null
-  listed: string | null
-  ttl: number | null
-  fetched_at: number | null
-  last_article_at: number | null
-  failures: number
-  error: string | null
-  mail: string | null
-  hub: string | null
-  hub_topic: string | null
-  hub_asked_at: number | null
-  hub_tries: number
-}
 
 const minute = 60_000
 const hour = 60 * minute
@@ -329,6 +314,11 @@ async function visitWebsite(
     // The website did nothing wrong. The feed stays due, and the whole round fails, see `withPauses` in engine.ts.
     if (storageTrouble(error)) throw error
     if (!isInUse(system.db, desk)) return 0
+    if (error instanceof ShutOutError) {
+      noteOnline(system, desk)
+      await noteShutOut(system, feed, error)
+      return 0
+    }
     const isSilent = feed.mail ? error instanceof NoServer : !answer.isThere && !isAtHome(feed.url)
     const isOver = async () =>
       (await host.wasAway?.(answer.begin)) || (desk.askers === 0 && (await waitsForWifi(system)))
@@ -368,9 +358,7 @@ async function askWebsite(
     answer.isThere = isThere
     answer.isOther = !isThere
     if (!isThere || isAtHome(feed.url)) return
-    noteAnswer(db)
-    desk.isOnline = true
-    desk.silence = 0
+    noteOnline(system, desk)
   }
   if (await isVisited(system, desk, feed)) return 0
   // Many websites send the same file again instead of saying that nothing is new. What is taken from it also depends on
@@ -419,6 +407,12 @@ async function letRest(db: Db, desk: Desk, website: string, until: number): Prom
   )
 }
 
+function noteOnline({ db }: System, desk: Desk): void {
+  noteAnswer(db)
+  desk.isOnline = true
+  desk.silence = 0
+}
+
 /** Without a `rest`, the website gave no answer, and whether that counts is seen later. */
 async function noteFailure(
   { db, now, emit }: System,
@@ -445,9 +439,6 @@ async function noteFailure(
   ])
   emit({ type: 'changed', topics: ['feeds'] })
 }
-
-/** What a visit leaves behind besides the articles. */
-type Answer = Pick<HttpResponse, 'status' | 'movedTo' | 'headers'>
 
 /** A mailbox knows nothing of all this, but how far it was read is the same as the mark of a file. */
 async function takeMail(system: System, desk: Desk, id: string): Promise<number> {
@@ -509,16 +500,37 @@ async function take(
   return added
 }
 
-async function saveIcon(system: System, feed: FeedRow, { siteUrl, logoUrl }: ParsedFeed) {
-  // Without an icon, the next visit looks for it again.
-  if (await waitsForWifi(system)) return
-  const { db, http, emit } = system
-  const isOpen = siteUrl && mayOpen(siteUrl, feed.url)
-  const icon = isOpen ? await findIcon(http, siteUrl, logoUrl) : logoUrl
-  if (!icon) return
-  await db.run('UPDATE feeds SET icon_url = ? WHERE id = ? AND icon_url IS NULL', [icon, feed.id])
-  emit({ type: 'changed', topics: ['feeds'] })
-}
+/**
+ * Takes what another device has read, see newsfiles/take.ts. Its website is visited first when nobody has done that yet,
+ * because a first visit knows best which articles are old. Also returns the addresses of the feeds that are here.
+ */
+export const takeFeeds = (
+  system: System,
+  feeds: Map<string, ParsedFeed>,
+): Promise<{ added: number; addresses: Map<string, string> }> =>
+  atDesk(system, async (desk) => {
+    const { db, now } = system
+    const addresses = new Map<string, string>()
+    let added = 0
+    for (const [id, parsed] of feeds) {
+      const known = await rowOf(db, id)
+      if (known && !known.fetched_at && known.next_fetch_at <= now())
+        await visitOf(system, desk, known)()
+      for (let other = desk.visits.get(id); other; other = desk.visits.get(id)) await other()
+      const feed = await rowOf(db, id)
+      if (!feed) continue
+      addresses.set(id, feed.url)
+      const work = take(system, desk, feed, { status: 200, headers: new Headers() }, parsed)
+      desk.visits.set(id, () => work.catch(() => 0))
+      added += await work.finally(() => desk.visits.delete(id))
+      // A website that lets no page in is still asked only once a day.
+      await db.run('UPDATE feeds SET next_fetch_at = max(next_fetch_at, ?) WHERE id = ?', [
+        feed.next_fetch_at,
+        id,
+      ])
+    }
+    return { added, addresses }
+  })
 
 /** When the newest articles of a feed came. */
 const timesOf = async (db: Db, id: string): Promise<number[]> =>
@@ -528,20 +540,6 @@ const timesOf = async (db: Db, id: string): Promise<number[]> =>
       [id],
     )
   ).map(({ time }) => time)
-
-const hasHub = (feed: FeedRow, hub: Hub | undefined) =>
-  feed.hub === (hub?.url ?? null) && feed.hub_topic === (hub?.topic ?? null)
-
-/** What another hub promised is worth nothing here. */
-const hubStatements = (feed: FeedRow, hub: Hub | undefined): Statement[] =>
-  hasHub(feed, hub)
-    ? []
-    : [
-        {
-          sql: 'UPDATE feeds SET hub = ?, hub_topic = ?, hub_tries = 0, hub_until = NULL WHERE id = ?',
-          params: [hub?.url ?? null, hub?.topic ?? null, feed.id],
-        },
-      ]
 
 /** Asks the hub in time before its promise ends. One that does not answer is asked less and less often. */
 function followHub({ host, now }: System, desk: Desk, feed: FeedRow, found?: Hub): void {
@@ -559,69 +557,4 @@ function followHub({ host, now }: System, desk: Desk, feed: FeedRow, found?: Hub
   if (!isNew && hub_until && hub_until > time + 2 * day && hub_until < time + 11 * day) return
   desk.asked++
   desk.later.push(() => host.askHub?.(feed.id, hub).catch(() => {}) ?? Promise.resolve())
-}
-
-interface Visit {
-  readers: Reader[]
-  times: number[]
-  parsed?: ParsedFeed
-  found?: Found
-}
-
-function visitStatement(
-  { host, now }: System,
-  feed: FeedRow,
-  { status, headers, movedTo }: Answer,
-  { readers, times, parsed, found }: Visit,
-): Statement {
-  const time = now()
-  const { ttl } = parsed ?? feed
-  const etag = headers.get('etag')
-  const modified = headers.get('last-modified')
-  const { fresh = [], changed = [] } = found ?? {}
-  // Hubs differ in whether they tell about corrections too.
-  const hasNews = fresh.length > 0 || (isTold(feed, time) && changed.some(({ isEdit }) => isEdit))
-  const foundAt = hasNews ? time : feed.found_at
-  const pause = pauseAfter({
-    times,
-    now: time,
-    // The reader who wants this feed most often decides.
-    wish: Math.min(1440, ...readers.map(({ minutes }) => Number(minutes) || 0)),
-    isServer: host.kind === 'server',
-    isMail: Boolean(feed.mail),
-    // Some send the whole file each time although they give it a mark. That shows when it brings nothing new.
-    isLight: status === 304 || (fresh.length > 0 && Boolean(etag ?? modified)),
-    // A day is often only what the program of the website has set, and "nothing new" costs a website next to nothing.
-    rest: Math.max(Math.min(ttl ?? 0, status === 304 ? 60 : 1440), cachedFor(headers)),
-    hearing: { ...feed, found_at: foundAt },
-  })
-  return {
-    // What the hub tells during the visit may be too new for it.
-    sql: `UPDATE feeds SET failures = 0, error = NULL, rest_until = NULL, first_at = iif(fetched_at IS NULL, ?, first_at), fetched_at = ?, next_fetch_at = iif(told_at IS NOT ?, ?, ?),
-      found_at = ?, etag = ?, last_modified = ?, print = ?, listed = ?, ttl = ?,
-      last_article_at = ?, fetch_url = ?, title = ?, site_url = ?, description = coalesce(?, description),
-      icon_url = coalesce(icon_url, ?), lang = coalesce(?, lang) WHERE id = ?`,
-    params: [
-      time,
-      time,
-      feed.told_at,
-      time + minute,
-      time + pause,
-      foundAt,
-      etag ?? feed.etag,
-      modified ?? feed.last_modified,
-      // The new address may change what links in the file mean.
-      movedTo ? readWith : feed.print,
-      feed.listed,
-      ttl ?? null,
-      feed.last_article_at,
-      movedTo ?? feed.fetch_url,
-      parsed?.title ?? feed.title,
-      parsed?.siteUrl ?? feed.site_url,
-      parsed?.description ?? null,
-      parsed?.iconUrl ?? null,
-      parsed?.lang ?? null,
-      feed.id,
-    ],
-  }
 }

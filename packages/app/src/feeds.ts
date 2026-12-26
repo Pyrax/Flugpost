@@ -33,11 +33,13 @@ export function useFollow(open?: (id: string) => void) {
   return {
     /** The address of the feed that is being added right now. */
     busy,
-    async follow(feed: { url: string; title: string }) {
+    async follow(feed: Pick<FeedCandidate, 'url' | 'title' | 'isClosed'>) {
       setBusy(feed.url)
       const { url, title: name } = feed
       let problem = t('{name} could not be added right now. Try again later.', { name })
-      const result = await client.call('feeds.add', { url, title: name }).catch((error) => {
+      // The title of one that cannot be read here is only a guess, and its own comes later.
+      const title = feed.isClosed ? undefined : name
+      const result = await client.call('feeds.add', { url, title }).catch((error) => {
         // Nobody typed an address here, so the engine's advice about it would not help. Only a demo knows better.
         if (error.status === 501) problem = messageOf(error)
       })

@@ -1,5 +1,7 @@
 // Keeps the app itself for opening without a connection, and shows push notifications.
 const cacheName = 'flugpost-app'
+// A file is the same for whoever asks, also when the server names headers that could make a difference.
+const anyone = { ignoreVary: true }
 
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
@@ -15,7 +17,7 @@ self.addEventListener('fetch', (event) => {
 
 async function fromCache(request) {
   const cache = await caches.open(cacheName)
-  return (await cache.match(request)) ?? keep(cache, request)
+  return (await cache.match(request, anyone)) ?? keep(cache, request)
 }
 
 async function fromNetwork(request) {
@@ -23,9 +25,9 @@ async function fromNetwork(request) {
   try {
     const response = await keep(cache, request)
     // While the server starts again, whatever stands in front of it answers with a page of its own.
-    return (response.status >= 500 && (await cache.match(request))) || response
+    return (response.status >= 500 && (await cache.match(request, anyone))) || response
   } catch (error) {
-    const old = await cache.match(request)
+    const old = await cache.match(request, anyone)
     if (old) return old
     throw error
   }
@@ -41,7 +43,7 @@ async function keep(cache, request) {
 
 /** Another page means another version of the app, which has other scripts and styles. Most pictures and fonts stay. */
 async function forgetOld(cache, request, response) {
-  const old = await cache.match(request)
+  const old = await cache.match(request, anyone)
   if (!old || (await old.text()) === (await response.text())) return
   for (const file of await cache.keys()) if (file.url.includes('/assets/')) await cache.delete(file)
 }

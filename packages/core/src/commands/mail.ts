@@ -22,7 +22,8 @@ import { atFirst, lookBack, looksAt, stillFits } from '../mail/visit.ts'
 import { folderName } from '../mail/words.ts'
 import { removals } from '../prune.ts'
 import { isReachable } from '../readers.ts'
-import { changeFeed, type FeedRow } from '../refresh.ts'
+import { changeFeed } from '../refresh.ts'
+import type { FeedRow } from '../visits.ts'
 
 /** All of this is for the person alone: no AI, plugin or script can connect a mailbox or look into one. */
 

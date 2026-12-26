@@ -1,6 +1,6 @@
 # Sync
 
-Your devices stay the same without a server of ours. Choose a place that all of them reach, under Settings, Sync, and choose the same one on every device. In the browser on your own server, it is under Settings, Devices and account.
+Your devices stay the same without a server of ours. Choose a place that all of them reach, under Settings, Sync, and choose the same one on every device. In the browser on your own server, it is under Settings, Devices and account. Flugpost also runs [in a browser without a server](browser.md), and syncs like any other device there.
 
 | Place                                    | Good to know                                                                                                                                                       |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -24,6 +24,8 @@ Every device keeps files of its own and reads those of the others. So no device 
 `flugpost-….json` holds everything but the bookmarks and often has one or two megabytes. It is written again once a day, when anything in it is different. `flugpost-…new.json` holds what changed since, and usually has a few kilobytes. `flugpost-…b202612.json` holds the bookmarks and the articles with a note that appeared in December 2026, with their whole text and what an AI wrote about them. When that month is more than four months ago, it also holds its summaries. There is one for each month, and it is only written again when one of them comes or goes, a device loads its whole text, or an AI writes about it. All have the same form, and you can open them in any editor.
 
 `flugpost.lock` is only there when more than one device has an AI, and says whose turn it is, see below. There is nothing about you in it, only the invented name of a device.
+
+`flugpost-….reader` and `flugpost-….news` are only there when you use Flugpost [in a browser without a server](browser.md#where-the-news-come-from). The first is empty, and its name says when that was last. The others hold the articles that came in the last seven days, because the browser may not read most websites itself. One app or server at a time leaves them there, and another one takes over when it says nothing for three hours. They are packed, and are often some megabytes together, at most 60 files. Two weeks after you last used the browser, all of them are deleted. Emails are never in them. Older versions of Flugpost leave no news.
 
 When a storage refuses the large file or one of a month, for example because it is full, the device tries again after 10 minutes, then after 20 and so on, at most a day later. What is new still goes there every five minutes. **Sync now** tries at once.
 

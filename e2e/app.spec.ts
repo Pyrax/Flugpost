@@ -1011,10 +1011,13 @@ test.describe('with a finger', () => {
     await story.scrollIntoViewIfNeeded()
     const place = () => story.evaluate((it) => Math.round(it.getBoundingClientRect().top))
     const before = await place()
+    // A box keeps whole pixels, and the story may lie between two of them.
+    const isBack = () =>
+      expect.poll(async () => Math.abs((await place()) - before)).toBeLessThanOrEqual(1)
     await tab('Feeds').tap()
     await feeds.evaluate((box) => box.scrollTo(0, 200))
     await tab('Home').tap()
-    await expect.poll(place).toBe(before)
+    await isBack()
 
     // An open article is a place, too.
     await story.tap()
@@ -1038,7 +1041,7 @@ test.describe('with a finger', () => {
     await expect(page.getByRole('complementary', { name: 'Assistant' })).toBeHidden()
     await expect(reader).toBeVisible()
     await tab('Home').tap()
-    await expect.poll(place).toBe(before)
+    await isBack()
     await tab('Home').tap()
     await depth(home).toBe(0)
   })

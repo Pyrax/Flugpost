@@ -1,4 +1,4 @@
-import { isAtHome } from '../http.ts'
+import { isAtHome, ShutOutError } from '../http.ts'
 import { sourceOf } from './sources.ts'
 
 const day = 86_400_000
@@ -8,6 +8,8 @@ const noFeed = 'This feed no longer exists at its address.'
 /** Also what every website looks like to someone who is offline. */
 export const noWebsite = 'The website could not be found.'
 export const noAnswer = 'The website could not be reached.'
+export const shutOut =
+  'This website lets no page in a browser read it. Its articles come from your phone or computer, once these sync with the same storage.'
 export const tooFast = 'The website asked us to slow down.'
 
 /** Why a feed did not load, from the status of the answer. */
@@ -23,6 +25,7 @@ export const statusText = (status: number) =>
           : `The website answered with error ${status}.`
 
 export function explain(error: unknown): string {
+  if (error instanceof ShutOutError) return shutOut
   const { cause } = Object(error) as { cause?: { code?: string } }
   const message = [error instanceof Error ? error.message : String(error), cause?.code]
     .filter(Boolean)
