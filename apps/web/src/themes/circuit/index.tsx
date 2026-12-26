@@ -14,6 +14,11 @@ import type { ThemeModule } from '../types.ts'
 import { lightUp } from './light.ts'
 import { type Box, type Line, linesOn, type Point, stubsOf } from './lines.ts'
 
+/** Without a connection, the web app may lack a picture. */
+const hide = ({ currentTarget }: { currentTarget: HTMLElement }) => {
+  currentTarget.hidden = true
+}
+
 const Scene = () => {
   const isDark = mode.use() === 'dark'
   const wide = usePicture(isDark ? circuit.boardDark : circuit.boardLight)
@@ -23,16 +28,11 @@ const Scene = () => {
       {wide && (
         <picture>
           <source media="(max-width: 820px) and (orientation: portrait)" srcSet={narrow} />
-          <img className="deep" src={wide} alt="" />
+          <img key={wide} className="deep" src={wide} alt="" onError={hide} />
         </picture>
       )}
     </div>
   )
-}
-
-/** Without a connection, the web app may lack a picture. */
-const hide = ({ currentTarget }: { currentTarget: HTMLElement }) => {
-  currentTarget.hidden = true
 }
 
 /**
