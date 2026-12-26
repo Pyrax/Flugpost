@@ -132,7 +132,7 @@ jobs:
           for f in *.png; do ffmpeg -v error -i "$f" -vf scale=540:-1 -q:v 3 "${f%.png}.jpg" && rm "$f"; done
           # A film as one picture: ten frames for every second, from left to right.
           for f in *.mp4; do ffmpeg -v error -i "$f" -vf "fps=10,scale=150:-1,tile=16x12" -frames:v 1 "${f%.mp4}-frames.jpg"; done
-          tail -c 200000 logcat.txt > l.txt && mv l.txt logcat.txt
+          gzip -k logcat.txt; tail -c 200000 logcat.txt > l.txt && mv l.txt logcat.txt
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: "${{ matrix.script }}-${{ matrix.api }}", path: /tmp/out }

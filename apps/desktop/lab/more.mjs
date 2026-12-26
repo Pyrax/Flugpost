@@ -172,7 +172,10 @@ await step('a long press on the icon offers places', async () => {
   if (!icon) {
     log('the launcher does not show the icon')
     shell(`am start -n ${main}`)
-    return sleep(2500)
+    await sleep(2500)
+    log('process before and after', before, shell(`pidof ${app}`))
+    log('the page answers', await ask(() => document.visibilityState).catch(String))
+    return connect()
   }
   const [left, top, right, bottom] = icon.box
   const middle = `${(left + right) / 2} ${(top + bottom) / 2}`
@@ -424,12 +427,23 @@ await step('another app opens a list of feeds with this one', async () => {
   // The dot in the middle of the name is one that the patterns of Android stumble over.
   shell(`cp "${file.trim()}" /sdcard/Download/my.feeds.opml`)
   await go('#/bookmarks')
-  shell(
-    'am start -a android.intent.action.VIEW -t vnd.android.document/root -d content://com.android.externalstorage.documents/root/primary',
-  )
-  await sleep(3000)
-  await snap('m14-files')
-  await press(/^Download\|/)
+  // Now and then, Android does not tell its test tools what this app of its own shows.
+  for (let attempt = 1; ; attempt++) {
+    shell(
+      'am start -a android.intent.action.VIEW -t vnd.android.document/root -d content://com.android.externalstorage.documents/root/primary',
+    )
+    await sleep(3000)
+    await snap('m14-files')
+    const isPressed = await press(/^Download\|/, 4).then(
+      () => true,
+      () => false,
+    )
+    if (isPressed) break
+    log('AGAIN, the files of Android', spots(/./).length)
+    check(attempt < 4, 'Android does not show its folders')
+    back()
+    await sleep(1500)
+  }
   await sleep(1500)
   await press(/^my\.feeds/)
   await sleep(3000)

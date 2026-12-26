@@ -109,6 +109,8 @@ export const ask = async (run, ...args) => {
     // Some things, such as the whole screen, are only for pages that someone touches.
     userGesture: true,
   })
+  if (exceptionDetails === 'no answer')
+    log('NO ANSWER from', shell(`pidof ${app}`), 'over a connection that is', socket.readyState)
   if (exceptionDetails)
     throw new Error(`in the page: ${JSON.stringify(exceptionDetails).slice(0, 400)}`)
   return result.value
