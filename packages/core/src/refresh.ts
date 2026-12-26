@@ -16,6 +16,7 @@ import { isMail } from './mail/privacy.ts'
 import { visitMail } from './mail/visit.ts'
 import { NoServer } from './mail/wire.ts'
 import { cutOff, isHeldUp, noteAnswer } from './online.ts'
+import type { KnownPast } from './past.ts'
 import { longestKeep } from './prune.ts'
 import { forgetOldNames, oldRead, type Reader, readersOf } from './readers.ts'
 import { askedToWait, habit } from './rhythm.ts'
@@ -501,8 +502,7 @@ async function take(
 export interface Elsewhere {
   parsed: ParsedFeed
   readAt: number
-  /** These are the newest articles of the feed, however old they are, and not what is new since the last time. */
-  isStart: boolean
+  past?: KnownPast
 }
 
 /**
@@ -537,10 +537,10 @@ async function takeOver(
   system: System,
   desk: Desk,
   feed: FeedRow,
-  { parsed, readAt, isStart }: Elsewhere,
+  { parsed, readAt, past }: Elsewhere,
 ): Promise<number> {
   const { db } = system
-  const target = { ...feed, isStart }
+  const target = { ...feed, past }
   const [found, readers] = await Promise.all([
     compareArticles(system, target, parsed, desk.round),
     readersOf(db, feed.id),
@@ -557,7 +557,7 @@ async function takeOver(
       }
   const { stored } = await storeInTurn(db, () =>
     storeArticles(system, target, wanted, desk.round, [
-      ...firstStatements(system, feed, parsed, readers),
+      ...firstStatements(system, target, parsed, readers),
       takenStatement(system, feed, { parsed, readAt, isLater, hasNews: found.fresh.length > 0 }),
     ]),
   )
@@ -567,11 +567,12 @@ async function takeOver(
 /** Of what a first visit brings, most counts as read. */
 function firstStatements(
   { now }: System,
-  { id, url, fetched_at }: FeedRow,
+  { id, url, fetched_at, past }: FeedRow & { past?: KnownPast },
   { title, articles }: ParsedFeed,
   readers: Reader[],
 ): Statement[] {
   if (fetched_at) return []
+  if (past) return forgetOldNames(readers, id, title)
   const isDated = !isPage(url) && articles.some(({ publishedAt }) => publishedAt)
   // Without dates, only the top of the list counts as new. Pages have them at best for some articles.
   return [oldRead(now(), id, undefined, isDated ? 7 : 0), ...forgetOldNames(readers, id, title)]

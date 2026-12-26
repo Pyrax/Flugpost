@@ -22,7 +22,7 @@ import { keepPictures } from './mail/pictures.ts'
 import { isMail, isNoMail } from './mail/privacy.ts'
 import { noteCorrections } from './measures.ts'
 import { movingNotes } from './notes.ts'
-import { pastOf } from './past.ts'
+import { type KnownPast, pastOf } from './past.ts'
 import { longestKeep } from './prune.ts'
 import { isAlone, oldRead, unlessMarked } from './readers.ts'
 import { ruleStatements, rulesFor } from './rulings.ts'
@@ -46,8 +46,7 @@ interface Target {
   listed: string | null
   /** Another version of the app has read the file the last time. */
   isParserNew?: boolean
-  /** These are the newest articles that another device has of it, so it may lack some of them, see newsfiles/start.ts. */
-  isStart?: boolean
+  past?: KnownPast
 }
 
 type Incoming = ParsedArticle & { id: string; publishedAt: number }
@@ -286,7 +285,7 @@ async function compare(db: Db, feed: Target, incoming: Incoming[], now: number, 
     for (const old of await recognize(db, feed, incoming, strange)) known.set(old.id, old)
   }
   // A file may still have what was removed here.
-  const isAgain = feed.fetched_at && !isMail(feed.id) && !feed.isStart
+  const isAgain = feed.fetched_at && !isMail(feed.id) && !feed.past
   if (isAgain) round.keepDays ??= longestKeep(db)
   const listed = new Set<string>(JSON.parse(feed.listed ?? '[]'))
   const cutoff = round.keepDays && isAgain ? now - (await round.keepDays) * day : 0

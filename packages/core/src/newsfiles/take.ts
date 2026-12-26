@@ -52,10 +52,7 @@ export async function takeNews(
         other.from <= one.from &&
         other.to >= one.to,
     )
-  // The first file with a feed decides which of its articles are old and count as read. For a new browser, the news have
-  // more of them. One that was closed for weeks has to see first what came since then.
-  const lists = fedAt ? [starts, pieces] : [pieces, starts]
-  const inOrder = lists.flatMap((list) => list.toSorted((a, b) => a.to - b.to))
+  const inOrder = [pieces, starts].flatMap((list) => list.toSorted((a, b) => a.to - b.to))
   const there = new Set(inOrder.map(({ file }) => file.name))
   const known = Object.fromEntries(Object.entries(seen).filter(([name]) => there.has(name)))
   // The feeds may come from the other device after their articles, because they are in other files.
@@ -161,7 +158,9 @@ async function store(
     if (list.length === 0) return []
     const feed = { title, siteUrl: safeUrl(site), iconUrl: safeUrl(icon) }
     const parsed = { ...feed, lang: list[0]?.lang ?? undefined, articles: list.map(toParsed) }
-    return [[id, { parsed, readAt, isStart }]]
+    const isTold = list.every(({ read }) => read !== undefined)
+    const old = new Set(list.flatMap(({ guid, read }) => (read ? [guid] : [])))
+    return [[id, { parsed, readAt, past: isTold ? { old, isStart } : undefined }]]
   })
   const { added, addresses } = await takeFeeds(context, new Map(read))
   const statements: Statement[] = articles.flatMap(({ feed, guid, whole }) => {
@@ -183,15 +182,14 @@ async function store(
           ]),
     ]
   })
-  // What went wrong there is worth more than that this page may not look. A feed that has no articles in a start has none
-  // at all, so nobody has to wait for them.
-  for (const { id, icon, error, readAt } of feeds) {
+  // What went wrong there is worth more than that this page may not look, unless the page has read it since. A start may
+  // be older than the news. Nobody has to wait for the articles of a feed that has none.
+  for (const { id, icon, error, readAt, isEmpty } of feeds) {
     const time = Math.min(readAt, now())
     statements.push({
-      // Unless this page has read it since.
-      sql: `UPDATE feeds SET error = iif(ifnull(fetched_at, 0) <= ?, ?, error), icon_url = ifnull(icon_url, ?),
-        fetched_at = iif(${isStart ? 'ifnull(fetched_at, 0)' : 'fetched_at'} < ?, ?, fetched_at) WHERE id = ?`,
-      params: [time, error, safeUrl(icon) ?? null, time, time, id],
+      sql: `UPDATE feeds SET error = ${isStart ? 'nullif(error, ?)' : 'iif(ifnull(fetched_at, 0) <= ?, ?, error)'},
+        icon_url = ifnull(icon_url, ?), fetched_at = iif(${isEmpty ? 'ifnull(fetched_at, 0)' : 'fetched_at'} < ?, ?, fetched_at) WHERE id = ?`,
+      params: [...(isStart ? [notSent] : [time, error]), safeUrl(icon) ?? null, time, time, id],
     })
   }
   await runAll(db, statements)

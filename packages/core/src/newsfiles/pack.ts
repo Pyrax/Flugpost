@@ -17,6 +17,8 @@ const article = z.object({
   lang: z.string().nullable(),
   tags: z.array(z.string()),
   at: time,
+  /** Whether it counts as read there. The first version did not say so. */
+  read: z.number().optional(),
 })
 const feed = z.object({
   id: z.string(),
@@ -27,6 +29,8 @@ const feed = z.object({
   error: z.string().nullable(),
   /** When the other device read it last. */
   readAt: time,
+  /** Whether it has no articles there either. The first version did not say so. */
+  isEmpty: z.number().optional(),
 })
 const news = z.object({
   /** All that the person follows, so that a feed without news is known to be in order. */

@@ -43,8 +43,9 @@ type Span = [from: number, to: number]
 export async function leaveNews(context: Context, place: FilePlace): Promise<void> {
   const now = context.now()
   const state = await readNews(context)
-  const { readerAt, hasPieces, at, fullAt } = state
-  if (!wantsNews(now, readerAt) && !hasPieces && !isForgotten(now, readerAt)) return
+  const { readerAt, hasPieces, hasStarts, at, fullAt } = state
+  const isLeft = hasPieces || hasStarts || isForgotten(now, readerAt)
+  if (!wantsNews(now, readerAt) && !isLeft) return
   const isWatched = isWithin(now, readerAt, hour)
   if (isWithin(now, at, isWatched ? 4 * minute : 55 * minute)) return
   // A try costs as much as a success, and only the person can make room.
@@ -61,9 +62,9 @@ export async function leaveNews(context: Context, place: FilePlace): Promise<voi
   if (!flags.some((flag) => wantsNews(now, flag.at)))
     return remove([...pieces, ...starts, ...flags.filter((flag) => isForgotten(now, flag.at))])
   const next = await plan(context, now, pieces, isWatched)
-  if (!next) return
-  const { spans, replaced } = next
   const feeds = await readFeeds(context)
+  if (!next) return helpOut(context, place, starts, feeds, leaseOf(isWatched))
+  const { spans, replaced } = next
   // The new ones may need the room.
   await remove([...pieces, ...starts].filter((piece) => isOld(piece, now)))
   for (const [name, [from, to]] of spans) {
@@ -82,6 +83,8 @@ export async function leaveNews(context: Context, place: FilePlace): Promise<voi
     coveredIn: place.id,
     told: printOf(feeds),
     hasPieces: true,
+    // Those were in another storage.
+    ...(state.coveredIn !== place.id && { startAt: undefined, noRoomAt: undefined }),
   })
   const rest = pieces.filter((piece) => piece !== replaced && !isOld(piece, now))
   const most = Math.max(0, rest.length + spans.size - mostPieces)
@@ -101,43 +104,106 @@ async function leaveStart(
   feeds: News['feeds'],
 ): Promise<void> {
   const now = context.now()
-  const last = starts.find((one) => isWithin(now, one.to, newsDays * day) && isWhole(one, starts))
-  if (last) return noteNews(context, { startAt: last.to })
-  // A few parts are of no use, and may have filled the storage.
+  const { startAt, started, noRoomAt } = await readNews(context)
+  if (isWithin(now, noRoomAt, day)) return
+  const last = lastStart(starts, now)
+  if (last && last.to !== startAt)
+    return noteNews(context, { startAt: last.to, started: undefined })
+  if (last && !(await lacksOne(context, feeds, started, last.to))) return
+
+  const isDone = (one: Start) => isWhole(one, starts)
+  // A few parts are of no use.
   await removeAll(
     context,
     place,
-    starts.filter((one) => !isWhole(one, starts)),
+    starts.filter((one) => !isDone(one)),
   )
   const device = await deviceId(context)
   const parts = await divide(context, feeds)
-  for (const [index, part] of parts.entries()) {
-    const articles = await readArticles(
+  try {
+    for (const [index, part] of parts.entries()) {
+      const articles = await readArticles(
+        context,
+        'FROM articles a WHERE a.n IN (SELECT value FROM json_each(?))',
+        [JSON.stringify(part.articles)],
+      )
+      const name = startName(device, now, index + 1, parts.length)
+      const text = await pack({ feeds: part.feeds, articles })
+      if (!(await put(context, place, name, text))) return
+    }
+  } catch (error) {
+    if (!(error instanceof FullError)) throw error
+    // What is new is worth more than this. So it gets the room back, and goes on as before.
+    await noteNews(context, { noRoomAt: now })
+    const { starts } = readNames((await inFolder(context, place, (folder) => folder.list())) ?? [])
+    return removeAll(
       context,
-      'FROM articles a WHERE a.n IN (SELECT value FROM json_each(?))',
-      [JSON.stringify(part.articles)],
+      place,
+      starts.filter((one) => one.device === device && one.to === now),
     )
-    const name = startName(device, now, index + 1, parts.length)
-    if (!(await write(context, place, name, await pack({ feeds: part.feeds, articles })))) return
   }
-  await noteNews(context, { startAt: now })
-  await removeAll(
-    context,
-    place,
-    starts.filter((one) => isWhole(one, starts)),
+  await noteNews(context, {
+    startAt: now,
+    started: feeds.map(({ id }) => id),
+    missedAt: undefined,
+    hasStarts: true,
+  })
+  await removeAll(context, place, starts.filter(isDone))
+}
+
+/** The newest one that still counts. */
+const lastStart = (starts: Start[], now: number): Start | undefined =>
+  starts
+    .filter((one) => isWithin(now, one.to, newsDays * day) && isWhole(one, starts))
+    .toSorted((a, b) => b.to - a.to)[0]
+
+/**
+ * Whether a feed is neither in the last start nor in the news since then. Someone may have followed it again, or on a
+ * server, somebody else had it before. Then its articles are here already.
+ */
+async function lacksOne(
+  { db }: Context,
+  feeds: News['feeds'],
+  started: string[] | undefined,
+  startAt: number,
+): Promise<boolean> {
+  const known = new Set(started)
+  const others = feeds.filter(({ id, isEmpty }) => !isEmpty && !known.has(id))
+  if (!started || others.length === 0) return false
+  const rows = await db.all(
+    'SELECT 1 FROM feeds WHERE id IN (SELECT value FROM json_each(?)) AND ifnull(found_at, 0) <= ? LIMIT 1',
+    [JSON.stringify(others.map(({ id }) => id)), startAt],
   )
+  return rows.length > 0
+}
+
+/** The device that leaves the news may have the first version, which leaves no start. Then this one does it after a while. */
+async function helpOut(
+  context: Context,
+  place: FilePlace,
+  starts: Start[],
+  feeds: News['feeds'],
+  patience: number,
+): Promise<void> {
+  const now = context.now()
+  const { missedAt } = await readNews(context)
+  if (lastStart(starts, now))
+    return missedAt === undefined ? undefined : noteNews(context, { missedAt: undefined })
+  if (!isWithin(now, missedAt, day)) return noteNews(context, { missedAt: now })
+  if (!isWithin(now, missedAt, patience)) await leaveStart(context, place, starts, feeds)
 }
 
 /** Once in a day there is something also without news, so that the browser knows that this device is still there. */
 async function isQuiet(
   context: Context,
   { id }: FilePlace,
-  { hasPieces, covered = 0, coveredIn, told, startAt }: Awaited<ReturnType<typeof readNews>>,
+  state: Awaited<ReturnType<typeof readNews>>,
   isWatched: boolean,
 ): Promise<boolean> {
   const now = context.now()
+  const { hasPieces, covered = 0, coveredIn, told, startAt, noRoomAt } = state
   if (!hasPieces || coveredIn !== id || !isWithin(now, covered, day)) return false
-  if (!isWithin(now, startAt, newsDays * day)) return false
+  if (!isWithin(now, startAt, newsDays * day) && !isWithin(now, noRoomAt, day)) return false
   if (await hasNewsSince(context, covered)) return false
   // Whether a feed is in order is no news, but whoever is in front of a browser sees it.
   return !isWatched || told === printOf(await readFeeds(context))
@@ -146,17 +212,22 @@ async function isQuiet(
 const printOf = (feeds: News['feeds']) =>
   hashId(JSON.stringify(feeds.map(({ id, error }) => [id, error])))
 
-async function write(
+/** Undefined when the person has chosen another storage. */
+const put = (
   context: Context,
   place: FilePlace,
   name: string,
   text: string,
-): Promise<boolean | undefined> {
+): Promise<boolean | undefined> =>
+  inFolder(context, place, async (folder) => {
+    await folder.write(name, text)
+    return true
+  })
+
+async function write(...file: Parameters<typeof put>): Promise<boolean | undefined> {
+  const [context] = file
   try {
-    return await inFolder(context, place, async (folder) => {
-      await folder.write(name, text)
-      return true
-    })
+    return await put(...file)
   } catch (error) {
     if (error instanceof FullError) await noteNews(context, { fullAt: context.now() })
     throw error
@@ -179,6 +250,9 @@ async function removeAll(
     await inFolder(context, place, (folder) => folder.remove(file).catch(() => {}))
 }
 
+/** After so long, another device is taken for gone. It may only be asleep, but someone is waiting. */
+const leaseOf = (isWatched: boolean) => (isWatched ? 15 * minute : 3 * hour)
+
 /**
  * The files to write, by their names, or nothing while another device leaves the news. A small file of this device is
  * written anew with what came since, and all others stay as they are.
@@ -190,8 +264,7 @@ async function plan(
   isWatched: boolean,
 ): Promise<{ spans: Map<string, Span>; replaced?: Piece } | undefined> {
   const device = await deviceId(context)
-  // After so long, the other one is taken for gone. It may only be asleep, but someone is waiting.
-  const lease = isWatched ? 15 * minute : 3 * hour
+  const lease = leaseOf(isWatched)
   // A file from a clock that is ahead by more would be the last one for ever.
   const past = pieces.filter(({ to }) => to <= now + lease).toSorted((a, b) => a.to - b.to)
   const last = past.at(-1)
@@ -228,13 +301,13 @@ async function split(context: Context, from: number, to: number): Promise<Span[]
 /**
  * SQL for what came after a point in time, from the feeds that brought something since. It takes the person and that
  * point three times. A feed that is new here brings articles that are older than the others, and only the newest of
- * those count. It begins with what has arrived, or a server on Cloudflare would read all articles of many weeks again
- * and again, and use up its day.
+ * those count. It begins with what has arrived, and looks for the newest of feeds that the person follows only, or a
+ * server on Cloudflare would read all articles of many weeks again and again, and use up its day.
  */
 const recent = `FROM articles a INDEXED BY articles_by_arrival CROSS JOIN feeds f ON f.id = a.feed_id
     CROSS JOIN subscriptions s ON s.feed_id = f.id
   WHERE s.user_id = ? AND s.deleted = 0 AND ${isNoMail('f.id')} AND f.found_at > ?
-    AND (a.published_at > ? - ${90 * day} OR a.n IN (${newestOf('a.feed_id')})) AND a.fetched_at > ?`
+    AND (a.published_at > ? - ${90 * day} OR a.n IN (${newestOf('s.feed_id')})) AND a.fetched_at > ?`
 
 const since = ({ userId }: Context, from: number) => [userId, from, from, from]
 
@@ -251,15 +324,16 @@ const sizesSince = (context: Context, from: number) =>
 
 /** `which` is SQL for the articles, and what else it needs. */
 async function readArticles(
-  { db }: Context,
+  { db, userId }: Context,
   which: string,
   params: Value[],
 ): Promise<News['articles']> {
   const rows = await db.all<Omit<News['articles'][number], 'tags'> & { tags: string }>(
     `SELECT a.feed_id AS feed, a.guid, a.url, a.discussion, a.title, a.excerpt, a.content,
       CASE WHEN a.full_outdated = 0 THEN a.full_content END AS whole, a.author, a.image_url AS image,
-      a.image_small AS small, a.lang, a.tags, a.published_at AS at ${which} ORDER BY a.n`,
-    params,
+      a.image_small AS small, a.lang, a.tags, a.published_at AS at, EXISTS (SELECT 1 FROM marks m
+        WHERE m.user_id = ? AND m.article_id = a.id AND m.read = 1) AS read ${which} ORDER BY a.n`,
+    [userId, ...params],
   )
   return rows.map((row) => ({ ...row, tags: JSON.parse(row.tags) }))
 }
@@ -268,7 +342,7 @@ async function readArticles(
 const readFeeds = ({ db, userId }: Context): Promise<News['feeds']> =>
   db.all(
     `SELECT f.id, f.title, f.site_url AS site, f.icon_url AS icon, f.error,
-        f.fetched_at AS readAt FROM feeds f
+        f.fetched_at AS readAt, f.article_count = 0 AS isEmpty FROM feeds f
       JOIN subscriptions s ON s.feed_id = f.id WHERE s.user_id = ? AND s.deleted = 0 AND ${isNoMail('f.id')}
       AND f.fetched_at IS NOT NULL`,
     [userId],

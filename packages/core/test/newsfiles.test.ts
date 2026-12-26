@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { forUser } from '../src/context.ts'
 import { type Host, ShutOutError } from '../src/index.ts'
 import { shareNews } from '../src/newsfiles/index.ts'
-import { type Piece, readNames } from '../src/newsfiles/names.ts'
+import { flagName, type Piece, pieceName, readNames } from '../src/newsfiles/names.ts'
 import { pack, unpack } from '../src/newsfiles/pack.ts'
 import { createDropbox } from './services.ts'
 import { type Item, rss, setup } from './setup.ts'
@@ -422,10 +422,6 @@ test('a browser gets the newest articles of every feed, however old they are', a
   expect(await titles(browser, { feedId: feeds.Before?.id })).toEqual(['Last month'])
   // Nobody waits for articles that a feed does not have.
   expect(Object.values(feeds).every(({ error, fetchedAt }) => !error && fetchedAt)).toBe(true)
-  // The same count as new on both.
-  const unread = async (device: Device) =>
-    Object.entries(await feedsOf(device)).map(([title, { unread }]) => [title, unread])
-  expect(await unread(browser)).toEqual(await unread(phone))
 
   // One that is new on the phone does not have to wait for the next week.
   Object.assign(phone.pages, {
@@ -458,36 +454,95 @@ test('says when the version on the phone is too old to send the articles of a qu
   expect(await titles(browser)).toContain('Last year')
 })
 
-test('what a feed had before is no news for a browser that has some of it', async () => {
-  const { dropbox, phone, browser, pages } = await pairWithNews()
-  // As if the phone had left no start until now, and this browser had only the last days.
-  for (const name of startsIn(dropbox)) dropbox.files.delete(name)
-  pages[closed] = rss('Closed', [
-    { title: 'Three', age: -1 },
-    { title: 'One' },
-    { title: 'Last month', age: 24 * 30 },
-    { title: 'Last year', age: 24 * 300 },
-  ])
-  await phone.engine.system.db.run('UPDATE feeds SET found_at = NULL, fetched_at = NULL')
-  await phone.engine.system.db.run('DELETE FROM articles')
-  await browser.client.call('rules.save', {
-    kind: 'alert',
-    name: 'All',
-    spec: { terms: ['last', 'three'] },
-  })
-  for (const device of [phone, browser]) device.pass(8 * 24 * 60)
-  await phone.client.call('feeds.refresh', {})
-  await phone.engine.system.db.run('UPDATE feeds SET found_at = NULL')
+/** How many articles are unread in each feed, by its name. */
+const unread = async (device: Device) =>
+  Object.fromEntries(
+    Object.entries(await feedsOf(device)).map(([title, { unread }]) => [title, unread]),
+  )
+const rings = ({ engine }: Device) =>
+  engine.system.db.all("SELECT title, status FROM notices WHERE kind = 'alert'")
+/** One article in so many days. */
+const everyDays = (days: number, count: number, first = 0) =>
+  Array.from({ length: count }, (_, index) => ({
+    title: `Day ${first + index * days}`,
+    age: 24 * (first + index * days) + 1,
+  }))
+const alert = {
+  kind: 'alert',
+  name: 'Days',
+  spec: { terms: ['day'] },
+} as const
+
+test('the same articles are unread in a browser as on the phone, whoever was there first', async () => {
+  const pages: Record<string, string> = {}
+  const { dropbox, phone, browser, live } = await pair(pages)
+  await browser.client.call('rules.save', alert)
+  await connect(browser, dropbox)
+  await live(3, browser)
+  await connect(phone, dropbox)
+  // The browser reads the files before it knows the feeds.
+  for (const name of ['a', 'b']) {
+    pages[`${quiet}${name}`] = rss(name, everyDays(1, 40))
+    await phone.client.call('feeds.add', { url: `${quiet}${name}` })
+  }
   await share(phone)
-  expect(startsIn(dropbox)).toHaveLength(1)
   await share(browser)
-  const { articles } = await browser.client.call('articles.list', {})
-  expect(articles.map(({ title, read }) => [title, read])).toEqual([
-    ['Three', false],
-    ['One', false],
-    ['Last month', true],
-    ['Last year', true],
-  ])
+  await live(20, phone, browser)
+  expect(Object.keys(await unread(browser))).toHaveLength(2)
+  expect(await unread(browser)).toEqual(await unread(phone))
+  expect(await rings(browser)).toEqual([])
+
+  // One more feed comes, and a new start before the browser looks again.
+  pages[`${quiet}c`] = rss('c', everyDays(1, 40))
+  await phone.client.call('feeds.add', { url: `${quiet}c` })
+  for (const device of [phone, browser]) device.pass(8 * 24 * 60)
+  await live(12, phone)
+  await live(12, phone, browser)
+  expect(Object.keys(await unread(browser))).toHaveLength(3)
+  expect(await unread(browser)).toEqual(await unread(phone))
+  expect(await rings(browser)).toEqual([])
+})
+
+test('what was not read for weeks is unread in a new browser too, and in one that comes back', async () => {
+  const pages: Record<string, string> = {}
+  /** The website has only its last two articles. */
+  const publish = (day: number) => {
+    for (const [url, name] of [
+      [closed, 'Closed'],
+      [open, 'Open'],
+    ] as const)
+      pages[url] = rss(name, everyDays(3, 2, -day))
+  }
+  const { dropbox, phone, browser, live } = await pair(pages)
+  publish(0)
+  for (const url of [closed, open]) await phone.client.call('feeds.add', { url })
+  await connect(phone, dropbox)
+  await connect(browser, dropbox)
+  await browser.client.call('rules.save', alert)
+  await live(12, phone, browser)
+  for (let day = 3; day <= 21; day += 3) {
+    for (const device of [phone, browser]) device.pass(3 * 24 * 60)
+    publish(day)
+    await phone.client.call('feeds.refresh', {})
+    await live(6, phone)
+  }
+  await browser.client.call('feeds.refresh', {})
+  await live(12, phone, browser)
+  expect(await unread(phone)).toEqual({ Closed: 9, Open: 9 })
+  expect(await unread(browser)).toEqual({ Closed: 9, Open: 9 })
+  const old = (await rings(browser)).filter(({ title }: any) => /Day -?(0|3|6|9|12)$/.test(title))
+  expect(old).toEqual([])
+
+  const other = await setup(pages, { kind: 'browser', clouds }, dropbox.http)
+  other.pass(21 * 24 * 60 + 90)
+  delete pages[closed]
+  delete pages[open]
+  await connect(other, dropbox)
+  for (let minute = 0; minute < 12; minute++) {
+    other.pass(1)
+    await other.engine.tick()
+  }
+  expect(await unread(other)).toEqual({ Closed: 9, Open: 9 })
 })
 
 test('the newest articles of all feeds are written once a week, and never only in part', async () => {
@@ -526,6 +581,177 @@ test('the newest articles of all feeds are written once a week, and never only i
     expect.arrayContaining(['a', 'b', 'c', 'd', 'e'].map((name) => `${name} 0`)),
   )
 }, 20_000)
+
+test('a feed that someone follows again gets into the storage, and an empty one is no riddle', async () => {
+  const { dropbox, phone, browser, live, pages } = await pairWithNews()
+  const [first] = startsIn(dropbox)
+  pages[quiet] = rss('Empty', [])
+  await phone.client.call('feeds.add', { url: quiet })
+  await live(14, phone, browser)
+  expect((await feedsOf(browser)).Empty).toMatchObject({ error: null })
+  expect((await feedsOf(browser)).Empty?.fetchedAt).toBeTruthy()
+  expect(startsIn(dropbox)).toEqual([first])
+
+  // Its articles came to this device when somebody else read them, so none of them is new here.
+  const { db } = phone.engine.system
+  pages[`${quiet}2`] = rss('Known', [{ title: 'Known for long', age: 24 * 30 }])
+  await phone.client.call('feeds.add', { url: `${quiet}2` })
+  await db.run("UPDATE feeds SET found_at = 1 WHERE title = 'Known'")
+  await live(14, phone, browser)
+  expect(startsIn(dropbox)).toHaveLength(1)
+  expect(startsIn(dropbox)).not.toEqual([first])
+  expect(await titles(browser)).toContain('Known for long')
+})
+
+test('a start does not bring back what was wrong with a feed when it was made', async () => {
+  const pages: Record<string, string> = {
+    [closed]: rss('Works', [{ title: 'Old', age: 24 * 30 }]),
+    [quiet]: rss('Breaks', [{ title: 'Older', age: 24 * 40 }]),
+    [`${quiet}2`]: rss('Busy', [{ title: 'One' }]),
+  }
+  const { dropbox, phone, browser, live } = await pair(pages)
+  for (const url of Object.keys(pages)) await phone.client.call('feeds.add', { url })
+  const works = pages[closed] as string
+  delete pages[closed]
+  phone.pass(5)
+  await phone.client.call('feeds.refresh', {})
+  await connect(phone, dropbox)
+  // Some other browser wants the files.
+  dropbox.files.set(flagName('other', phone.engine.system.now()), {
+    id: 'flag',
+    text: 'news, please',
+    version: 1,
+  })
+  await live(12, phone)
+  expect(startsIn(dropbox)).toHaveLength(1)
+  for (const device of [phone, browser]) device.pass(3 * 24 * 60)
+  pages[closed] = works
+  delete pages[quiet]
+  pages[`${quiet}2`] = rss('Busy', [{ title: 'Two' }, { title: 'One' }])
+  await phone.client.call('feeds.refresh', {})
+  dropbox.files.set(flagName('other', phone.engine.system.now()), {
+    id: 'flag',
+    text: 'news, please',
+    version: 1,
+  })
+  await live(12, phone)
+  expect(startsIn(dropbox)).toHaveLength(1)
+  await connect(browser, dropbox)
+  await live(3, browser)
+  const errorsOf = async (device: Device) =>
+    Object.entries(await feedsOf(device)).map(([title, { error }]) => [title, error])
+  expect(Object.fromEntries(await errorsOf(phone))).toMatchObject({
+    Works: null,
+    Breaks: 'The website cannot find this feed.',
+  })
+  expect(await errorsOf(browser)).toEqual(await errorsOf(phone))
+  expect(await titles(browser)).toEqual(['Old', 'Older', 'One', 'Two'])
+})
+
+test('a storage without room for the newest articles of all feeds still gets the news', async () => {
+  const { dropbox, phone, browser, live, pages, publish } = await pairWithNews()
+  const items = (name: string) =>
+    Array.from({ length: 9 }, (_, index) => ({
+      title: `${name} ${index}`,
+      text: long(6000),
+      age: 24 * 30,
+    }))
+  for (const name of ['a', 'b', 'c']) {
+    pages[`${quiet}${name}`] = rss(name, items(name))
+    await phone.client.call('feeds.add', { url: `${quiet}${name}` })
+  }
+  for (const device of [phone, browser]) device.pass(9 * 24 * 60)
+  await live(3, browser)
+  const answer = dropbox.http
+  const size = () => [...dropbox.files.values()].reduce((sum, { text }) => sum + text.length, 0)
+  dropbox.http = (url, options) => {
+    if (!url.endsWith('/2/files/upload') || size() + (options?.body?.length ?? 0) < 700_000)
+      return answer(url, options)
+    const text = '{"error_summary": "path/insufficient_space/"}'
+    return Promise.resolve({ ok: false, status: 409, url, text, headers: new Headers() })
+  }
+  let uploads = 0
+  const { log } = dropbox
+  for (const title of ['Two', 'Three', 'Four']) {
+    await publish('Two', title)
+    await live(6, phone, browser)
+    expect(startsIn(dropbox)).toEqual([])
+    expect(await titles(browser)).toContain(title)
+    uploads = log.filter((line) => line.endsWith('/upload')).length
+  }
+  // It is not tried again before the next day.
+  expect(uploads).toBeLessThan(60)
+  dropbox.http = answer
+  for (const device of [phone, browser]) device.pass(25 * 60)
+  await live(12, phone, browser)
+  expect(startsIn(dropbox).length).toBeGreaterThan(1)
+}, 20_000)
+
+test('helps out when the device that leaves the news has the first version', async () => {
+  const { dropbox, phone, browser, live } = await pair({
+    [quiet]: rss('Quiet', [{ title: 'Last month', age: 24 * 30 }]),
+  })
+  await phone.client.call('feeds.add', { url: quiet })
+  await phone.engine.system.db.run('UPDATE feeds SET found_at = NULL')
+  for (const device of [phone, browser]) await connect(device, dropbox)
+  const text = await pack({ feeds: [], articles: [] })
+  let last = ''
+  for (let round = 0; round < 8; round++) {
+    const now = phone.engine.system.now()
+    dropbox.files.delete(last)
+    last = pieceName('old', now - 60_000, now)
+    dropbox.files.set(last, { id: `old${round}`, text, version: 1 })
+    await live(4, phone, browser)
+  }
+  expect(startsIn(dropbox)).toHaveLength(1)
+  expect(await titles(browser)).toEqual(['Last month'])
+})
+
+test('nothing stays in the storage when an older version has cleaned up first', async () => {
+  const { dropbox, phone, browser, live } = await pairWithNews()
+  expect(startsIn(dropbox)).toHaveLength(1)
+  for (const device of [phone, browser]) device.pass(15 * 24 * 60)
+  for (const name of [...dropbox.files.keys()])
+    if (/\.(news|reader)$/.test(name)) dropbox.files.delete(name)
+  await live(70, phone)
+  expect(startsIn(dropbox)).toEqual([])
+})
+
+test('a new storage gets its own start, also when the first try breaks off', async () => {
+  let dropbox = createDropbox()
+  let isBroken = false
+  const hasNews = () => [...dropbox.files.keys()].some((name) => name.endsWith('.news'))
+  const pages = { [closed]: rss('Closed', [{ title: 'One' }]) }
+  const phone = await setup(pages, { kind: 'phone', clouds }, (url, options) =>
+    isBroken && hasNews() && url.endsWith('/upload')
+      ? Promise.reject(new TypeError('fetch failed'))
+      : dropbox.http(url, options),
+  )
+  const live = async (minutes: number) => {
+    for (let minute = 0; minute < minutes; minute++) {
+      phone.pass(1)
+      await phone.engine.tick()
+    }
+  }
+  const begin = async () => {
+    await connect(phone, dropbox)
+    const name = flagName('other', phone.engine.system.now())
+    dropbox.files.set(name, { id: 'flag', text: 'news, please', version: 1 })
+    await live(12)
+  }
+  await phone.client.call('feeds.add', { url: closed })
+  await begin()
+  expect(startsIn(dropbox)).toHaveLength(1)
+
+  dropbox = createDropbox()
+  isBroken = true
+  await begin()
+  expect(hasNews()).toBe(true)
+  expect(startsIn(dropbox)).toEqual([])
+  isBroken = false
+  await live(20)
+  expect(startsIn(dropbox)).toHaveLength(1)
+})
 
 test('whoever tries a closed feed again gets what is in the storage', async () => {
   const { dropbox, phone, browser } = await pair({ [closed]: rss('Closed', [{ title: 'One' }]) })

@@ -99,12 +99,17 @@ interface State {
   /** When a browser was open last, and whether there are news in the storage. */
   readerAt?: number
   hasPieces?: boolean
+  hasStarts?: boolean
   /** Until when all that came here is in the storage, which storage that is, and what was in the last file, see leave.ts. */
   covered?: number
   coveredIn?: string
   told?: string
-  /** When the last files with the newest articles of every feed were made. */
+  /** When the last start was made, and of which feeds, as long as it is from this device. */
   startAt?: number
+  started?: string[]
+  /** When this device noticed that there is none, and when there was no room for one. */
+  missedAt?: number
+  noRoomAt?: number
   /** When there was no room in the storage. */
   fullAt?: number
   /** Whether the last look into the storage found something. Then more may be on its way. */
@@ -127,12 +132,16 @@ export const noteNews = (context: Context, change: State): Promise<void> =>
 /** Every round of syncing sees the names, so that whoever has no browser never asks its storage for more. */
 export async function noteNames(context: Context, files: SharedFile[]): Promise<void> {
   if (context.host.kind === 'browser') return
-  const { flags, pieces } = readNames(files)
-  const state = await readNews(context)
+  const { flags, pieces, starts } = readNames(files)
+  const before = await readNews(context)
   const readerAt = Math.max(0, ...flags.map(({ at }) => at))
-  const hasPieces = pieces.length > 0
-  if (readerAt !== (state.readerAt ?? 0) || hasPieces !== (state.hasPieces ?? false))
-    await noteNews(context, { readerAt, hasPieces })
+  const [hasPieces, hasStarts] = [pieces.length > 0, starts.length > 0]
+  if (
+    readerAt !== (before.readerAt ?? 0) ||
+    hasPieces !== (before.hasPieces ?? false) ||
+    hasStarts !== (before.hasStarts ?? false)
+  )
+    await noteNews(context, { readerAt, hasPieces, hasStarts })
 }
 
 /** SQL for whether another device has read a feed for this one lately. It takes the time now and the id of the feed. */
