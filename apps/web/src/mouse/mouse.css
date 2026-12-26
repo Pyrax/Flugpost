@@ -87,6 +87,10 @@
 :is(.list .row, .tree .tree-row, .reader-body .photo):focus-visible {
   outline-offset: -2px;
 }
+/* A wide photo fades at its edges, see reader-bar.css. Its frame is where all of it can be seen. */
+:is(.photo.hero-wide, .hero-wide > .photo):focus-visible {
+  outline-offset: calc(-1 * var(--tools, 0px) - 2px);
+}
 /* The day at the top of a list lies above its rows. */
 .list .row {
   scroll-margin-block: 2.5rem 1rem;

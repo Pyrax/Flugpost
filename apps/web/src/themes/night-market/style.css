@@ -189,6 +189,41 @@
     max-height: min(54vh, 32rem);
     aspect-ratio: 16 / 8;
   }
+  /* In a wide window the photo fills the upper end of the panel, see reader-bar.css. So the corner of that one is cut. */
+  @media screen and (min-width: 820.02px) and (min-height: 500.02px) {
+    /* An article without its list has the same room around it as every other page. */
+    .main > .article {
+      margin: 0 var(--gutter) var(--gutter);
+      height: calc(100% - var(--gutter));
+    }
+    .hero-cut {
+      --c: 0px;
+      width: 100%;
+      margin: 0;
+    }
+    .reader {
+      margin: var(--b);
+    }
+    .reader-tools::before {
+      top: var(--b);
+      inset-inline: var(--b);
+    }
+    .reader,
+    .reader-tools::before {
+      --c: calc(var(--cut) - 0.6 * var(--b));
+      clip-path: polygon(
+        0 0,
+        calc(100% - var(--c)) 0,
+        100% var(--c),
+        100% 100%,
+        var(--c) 100%,
+        0 calc(100% - var(--c))
+      );
+    }
+    .hero-cut .photo {
+      max-height: calc(min(54vh, 32rem) + var(--tools));
+    }
+  }
   .row .photo,
   .button {
     border-radius: 0;

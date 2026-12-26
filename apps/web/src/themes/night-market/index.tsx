@@ -61,7 +61,7 @@ function Home({ home }: { home: HomeModel }) {
 }
 
 const Hero: ThemeModule['Hero'] = ({ article }) => (
-  <div className="hero-cut">
+  <div className="hero-cut hero-wide">
     <Photo src={article.imageUrl} eager />
   </div>
 )
