@@ -5,7 +5,7 @@ import { useKeep, useStatistics, useWatch } from '@flugpost/app/statistics'
 import type { ReactNode } from 'react'
 import { askToNotify } from '../app/notify.ts'
 import { pathOf } from '../app/router.ts'
-import { FeedIcon } from '../reading/Tree.tsx'
+import { FeedIcon } from '../reading/FeedIcon.tsx'
 import { Button, Empty } from '../ui/index.tsx'
 import { Waiting } from '../ui/Waiting.tsx'
 

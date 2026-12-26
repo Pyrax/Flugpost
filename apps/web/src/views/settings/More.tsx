@@ -20,7 +20,7 @@ import {
   WebLink,
 } from '../../ui/index.tsx'
 import { Waiting } from '../../ui/Waiting.tsx'
-import { useOpmlFiles } from '../Feeds.tsx'
+import { useOpmlFiles } from '../FeedsMenu.tsx'
 import { Permission } from './Notifications.tsx'
 import { Section, TimeField } from './parts.tsx'
 

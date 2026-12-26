@@ -7,6 +7,7 @@ import { ruleAbout } from '@flugpost/app/rule-about'
 import { useRules } from '@flugpost/app/rules'
 import { swipes } from '@flugpost/app/swipes'
 import { Suspense } from 'react'
+import { hidesRead } from '../app/beside.ts'
 import { LeftFeed } from '../app/parts.tsx'
 import { isTouch } from '../app/platform.ts'
 import { isIncoming, navigate, pathOf, type Route } from '../app/router.ts'
@@ -164,7 +165,16 @@ const NothingFound = ({ search }: { search: string }) => (
 const GoneFolder = () => (
   <Empty
     title={t('This folder is gone')}
-    action={<Button onClick={() => navigate({ view: 'feeds' })}>{t('Show all feeds')}</Button>}
+    action={
+      <Button
+        onClick={() => {
+          hidesRead.set(false)
+          navigate({ view: 'feeds' })
+        }}
+      >
+        {t('Show all feeds')}
+      </Button>
+    }
   />
 )
 

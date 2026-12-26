@@ -394,12 +394,6 @@ body:has(.chat-panel, [data-view="chat"]) .toasts {
 }
 
 /* These name two classes, because the general rules in controls.css and frame.css come later. */
-@media (max-width: 1180px) {
-  .icon-button.tree-toggle {
-    display: none;
-  }
-}
-
 @media (max-width: 820px) {
   .settings-first {
     background: none !important;

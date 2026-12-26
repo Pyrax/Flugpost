@@ -51,7 +51,9 @@ export const coveredIn = (box: Element) =>
 
 /** What a text or a page consists of. One that holds others comes before them. */
 const piecesOf = (box: HTMLElement) => [
-  ...box.querySelectorAll('.prose > *, details[open] li, .page :is(h2, .feed-row, tr), .row'),
+  ...box.querySelectorAll(
+    '.prose > *, details[open] li, :is(.page, .feeds-body) :is(h2, .feed-row, tr), .row',
+  ),
 ]
 /** Where someone is reading. */
 const eyesIn = (box: HTMLElement) => topOf(box) + box.clientHeight / 3

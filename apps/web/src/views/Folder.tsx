@@ -6,7 +6,16 @@ import { problemWith } from '@flugpost/app/languages'
 import { useMarkAll } from '@flugpost/app/lists'
 import { toast } from '@flugpost/app/toast'
 import type { AiChoices, Feed, Folder } from '@flugpost/core'
-import { CheckCheck, Ellipsis, House, Pencil, Trash2 } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpToLine,
+  CheckCheck,
+  Ellipsis,
+  House,
+  Pencil,
+  Trash2,
+} from 'lucide-react'
 import { useState } from 'react'
 import { leadTo, leavePage } from '../app/router.ts'
 import { Choices } from '../ui/Choices.tsx'
@@ -81,14 +90,39 @@ export function AiOptions({
   )
 }
 
-/** What can be done with a folder. `more` comes before the last entry. */
-export function FolderMenu({
-  folder: { id, name, options, unread },
-  more = [],
-}: {
-  folder: Folder
-  more?: MenuEntry[]
-}) {
+/** What changes the place of a folder among the others. */
+function useMoves({ id, name }: Folder): MenuEntry[] {
+  const run = useRun()
+  const ids = useData('feeds.list').data?.folders.map((folder) => folder.id) ?? []
+  const at = ids.indexOf(id)
+  const move = (to: number) =>
+    run('folders.sort', { ids: ids.toSpliced(at, 1).toSpliced(to, 0, id) })
+  const lift = async () => {
+    // It leaves the screen with that, so somebody should read where it is.
+    if ((await move(0)) !== false) toast(t('{name} is at the top now', { name }))
+  }
+  return [
+    // From the second place, moving up does the same.
+    at > 1 && { label: t('Move to the top'), icon: <ArrowUpToLine />, run: () => void lift() },
+    {
+      label: t('Move up'),
+      icon: <ArrowUp />,
+      disabled: at === 0,
+      run: () => void move(at - 1),
+    },
+    {
+      label: t('Move down'),
+      icon: <ArrowDown />,
+      disabled: at === ids.length - 1,
+      run: () => void move(at + 1),
+    },
+  ]
+}
+
+/** What can be done with a folder. Its place can be changed where someone sees the others. */
+export function FolderMenu({ folder, canMove }: { folder: Folder; canMove?: boolean }) {
+  const { id, name, options, unread } = folder
+  const moves = useMoves(folder)
   const run = useRun()
   const { data } = useData('feeds.list')
   const markAll = useMarkAll()
@@ -140,7 +174,7 @@ export function FolderMenu({
           checked: options.home ?? false,
           run: () => void show(),
         },
-        ...more,
+        ...(canMove ? moves : []),
         'line',
         {
           label: t('Delete the folder'),
@@ -154,11 +188,11 @@ export function FolderMenu({
 }
 
 /** The same menu on the page of a folder. */
-export function FolderTools({ id }: { id: string }) {
+export function FolderTools({ id, canMove }: { id: string; canMove?: boolean }) {
   const { data } = useData('feeds.list')
   const folder = data?.folders.find((folder) => folder.id === id)
   if (!folder) return null
-  return <FolderMenu folder={folder} />
+  return <FolderMenu folder={folder} canMove={canMove} />
 }
 
 /** Makes a folder or changes one, wherever someone asked for it. */
