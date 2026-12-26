@@ -1,7 +1,4 @@
-import { type Recipe, type SoundName, sounds } from './sounds.ts'
-
 export { paletteBase, paletteOf, palettes } from './palettes.ts'
-export type { Recipe, SoundName } from './sounds.ts'
 
 export type ThemeId = 'airship' | 'night-market' | 'station' | 'archive' | 'globe' | 'altitude'
 export type Mode = 'light' | 'dark'
@@ -40,7 +37,6 @@ interface Theme {
   onDemand?: true
   light: Colors
   dark: Colors
-  sounds: Record<SoundName, Recipe>
 }
 
 /** The first one is what everybody begins with, also `theme` in the settings of the engine. */
@@ -85,7 +81,6 @@ export const themes: Theme[] = [
       onSceneAccent: '#FFB57E',
       scrim: '#0B151B',
     },
-    sounds: sounds.airship,
   },
   {
     id: 'night-market',
@@ -127,7 +122,6 @@ export const themes: Theme[] = [
       onSceneAccent: '#FF5C86',
       scrim: '#07060C',
     },
-    sounds: sounds['night-market'],
   },
   {
     id: 'station',
@@ -169,7 +163,6 @@ export const themes: Theme[] = [
       onSceneAccent: '#FF8E59',
       scrim: '#0A0D10',
     },
-    sounds: sounds.station,
   },
   {
     id: 'archive',
@@ -211,7 +204,6 @@ export const themes: Theme[] = [
       onSceneAccent: '#FF9C5C',
       scrim: '#05090B',
     },
-    sounds: sounds.archive,
   },
   {
     id: 'globe',
@@ -254,7 +246,6 @@ export const themes: Theme[] = [
       onSceneAccent: '#F79BD3',
       scrim: '#04070E',
     },
-    sounds: sounds.globe,
   },
   {
     id: 'altitude',
@@ -297,7 +288,6 @@ export const themes: Theme[] = [
       onSceneAccent: '#FFFFFF',
       scrim: '#0A1018',
     },
-    sounds: sounds.altitude,
   },
 ]
 
