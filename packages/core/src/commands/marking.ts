@@ -29,6 +29,7 @@ const mark = command({
       bookmarkedAt: z
         .number()
         .int()
+        .min(0)
         .optional()
         .describe('Since when, in milliseconds, for a bookmark that comes back to its old place'),
     })

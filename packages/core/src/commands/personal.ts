@@ -19,7 +19,7 @@ import {
   settingsPatch,
   withoutDefaults,
 } from '../settings.ts'
-import { checkSnapshot, takeSnapshot } from '../snapshot.ts'
+import { checkSnapshot, schemaSite, takeSnapshot } from '../snapshot.ts'
 import { inTurn } from '../turns.ts'
 import { sinceOf, type Visit, visitGap, visitKey } from '../visit.ts'
 import { forgetTrouble } from './ai.ts'
@@ -321,7 +321,11 @@ const exportData = command({
   effect: 'read',
   access: 'person',
   input: z.object({}),
-  run: ({ db, userId, now }) => takeSnapshot(db, userId, now(), { days: 3650 }),
+  run: async ({ db, userId, now }) => ({
+    // First, where someone who opens the file sees it.
+    $schema: `${schemaSite}export.schema.json`,
+    ...(await takeSnapshot(db, userId, now(), { days: 3650 })),
+  }),
 })
 
 const countKept = async ({ db, userId }: Context) =>

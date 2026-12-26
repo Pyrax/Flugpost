@@ -97,7 +97,7 @@ curl https://news.example.org/api/call/articles.list \
   -d '{ "view": "unread", "limit": 10 }'
 ```
 
-Useful commands: `articles.list`, `articles.get`, `articles.mark`, `articles.note`, `feeds.add`, `summaries.create`, `markdown.get`, `markdown.changes`. The full list with all inputs is in [`packages/core/src/commands`](../packages/core/src/commands). The ones with `access` need a person who is signed in.
+Useful commands: `articles.list`, `articles.get`, `articles.mark`, `articles.note`, `feeds.add`, `summaries.create`, `markdown.get`, `markdown.changes`. The full list with all inputs is in [`openapi.json`](schemas.md#ask-the-http-api), which many tools can read.
 
 ### A script that fetches files
 

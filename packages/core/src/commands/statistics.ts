@@ -166,6 +166,8 @@ const track = command({
     textAt: z
       .number()
       .int()
+      .min(0)
+      .max(8.64e15)
       .optional()
       .describe('The one of the text that was read, where that may be an older one by now'),
   }),

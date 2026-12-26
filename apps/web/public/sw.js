@@ -12,7 +12,8 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || !url.href.startsWith(registration.scope)) return
   // Whatever needs a key is no file of the app, but for example someone's storage at the same address.
   if (request.headers.has('authorization')) return
-  if (/\/(api|mcp|dav)(\/|$)/.test(url.pathname) || url.pathname.endsWith('/plugin.html')) return
+  if (/\/(api|mcp|dav|schemas)(\/|$)/.test(url.pathname) || url.pathname.endsWith('/plugin.html'))
+    return
   // Files in assets/ have their content in their name and never change. The rest is asked for again.
   event.respondWith(url.pathname.includes('/assets/') ? fromCache(request) : fromNetwork(event))
 })

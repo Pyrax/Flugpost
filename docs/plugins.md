@@ -52,6 +52,7 @@ A plugin has a manifest and a script next to it.
 
 ```json
 {
+  "$schema": "https://pyrax.github.io/Flugpost/schemas/plugin.schema.json",
   "flugpost": 1,
   "id": "read-later",
   "name": "Read later",
@@ -78,6 +79,8 @@ flugpost.on('articleAction', async ({ article }) => {
 ```
 
 ### The manifest
+
+With the line `$schema`, an [editor](schemas.md#in-an-editor) explains and checks all of it while you type. The app does not need that line.
 
 | Field                  | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -129,6 +132,7 @@ A theme takes the layout of a built-in one and changes its colors. It needs no c
 
 ```json
 {
+  "$schema": "https://pyrax.github.io/Flugpost/schemas/plugin.schema.json",
   "flugpost": 1,
   "id": "harbor",
   "name": "Harbor",
@@ -142,4 +146,4 @@ A theme takes the layout of a built-in one and changes its colors. It needs no c
 }
 ```
 
-`base` is `airship`, `night-market`, `station`, `archive`, `globe`, `altitude`, `circuit` or `data-center`. `picture: false` puts the color `scrim` in the place of the picture. The apps [download the pictures](development.md#themes-on-demand) of `globe`, `altitude`, `circuit` and `data-center` when somebody chooses a theme that shows them. All names are in [packages/themes/src/index.ts](../packages/themes/src/index.ts).
+`base` is `airship`, `night-market`, `station`, `archive`, `globe`, `altitude`, `circuit` or `data-center`. `picture: false` leaves the picture out. The color `scrim` takes its place, except in `station`, `archive` and `night-market`. The apps [download the pictures](development.md#themes-on-demand) of `globe`, `altitude`, `circuit` and `data-center` when somebody chooses a theme that shows them. All names are in [packages/themes/src/index.ts](../packages/themes/src/index.ts).

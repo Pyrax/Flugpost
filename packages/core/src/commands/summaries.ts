@@ -94,7 +94,7 @@ const running = new Map<string, Promise<Summary | undefined>>()
 
 const visit = command({
   summary:
-    'The short briefing on what is new since the last visit. Needs an AI. Written once for each visit.',
+    'The short briefing on what is new since the last visit. Needs an AI. Written once for each visit, by the first call after it, which uses tokens.',
   effect: 'read',
   input: z.object({}),
   async run(context): Promise<Summary | null> {

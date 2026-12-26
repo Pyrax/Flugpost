@@ -219,9 +219,10 @@ export async function takeNotes(
   now: number,
 ): Promise<void> {
   const pasts = new Map(notes)
-  const sent = marks.flatMap(([id, , , , , updatedAt, text, , time]): [string, Note][] => {
-    // Backups from the first days have one time for all of it.
-    const at = time ?? (text === null ? 0 : updatedAt)
+  const sent = marks.flatMap(([id, , savedAt, , , updatedAt, text, , time]): [string, Note][] => {
+    // Backups from the first days have one time for all of it. A file that someone wrote may have none for the note.
+    const known = time ?? (text === null ? 0 : updatedAt)
+    const at = known || (text ? updatedAt || savedAt || 1 : 0)
     return at > 0 ? [[id, { text: text ?? '', at, past: pasts.get(id) ?? null }]] : []
   })
   // Again, until nothing is left of what someone wrote here in the same moment.

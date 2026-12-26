@@ -43,6 +43,7 @@
 - [Markdown and other programs](docs/markdown.md): Obsidian, webhooks, the HTTP API and MCP
 - [AI](docs/ai.md): what can be connected, what it costs and what leaves your device
 - [Plugins and themes](docs/plugins.md)
+- [JSON Schemas](docs/schemas.md) for exports, plugins, webhooks and the HTTP API
 - [Privacy](docs/privacy.md)
 - [Development](docs/development.md), [size and complexity](docs/quality.md) and [releasing](docs/releasing.md)
 
