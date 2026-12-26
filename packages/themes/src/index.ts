@@ -1,6 +1,7 @@
 export { paletteBase, paletteOf, palettes } from './palettes.ts'
 
-export type ThemeId = 'airship' | 'night-market' | 'station' | 'archive' | 'globe' | 'altitude'
+export type ThemeId =
+  'airship' | 'night-market' | 'station' | 'archive' | 'globe' | 'altitude' | 'circuit'
 export type Mode = 'light' | 'dark'
 
 /** The colors every screen is built from. */
@@ -287,6 +288,48 @@ export const themes: Theme[] = [
       onSceneMuted: '#C2CEDD',
       onSceneAccent: '#FFFFFF',
       scrim: '#0A1018',
+    },
+  },
+  {
+    id: 'circuit',
+    name: 'Circuit',
+    about: 'A circuit board. Light runs from the chip with the top story to the others.',
+    onDemand: true,
+    light: {
+      bg: '#EDF2ED',
+      panel: '#FAFCF9',
+      raised: '#EDF2ED',
+      ink: '#0F1F18',
+      muted: '#4A5E54',
+      line: '#D3DDD5',
+      accent: '#0A6647',
+      onAccent: '#FFFFFF',
+      ai: '#0A5C78',
+      alert: '#AE3517',
+      alertFill: '#FCE4DA',
+      onAlertFill: '#85270D',
+      onScene: '#FFFFFF',
+      onSceneMuted: '#D2E9DD',
+      onSceneAccent: '#FFE2A0',
+      scrim: '#122D24',
+    },
+    dark: {
+      bg: '#08110E',
+      panel: '#0E1A16',
+      raised: '#182821',
+      ink: '#ECF3ED',
+      muted: '#9FB3A8',
+      line: '#22362D',
+      accent: '#E6B85E',
+      onAccent: '#1B1303',
+      ai: '#7FD6E2',
+      alert: '#FF957F',
+      alertFill: '#43190F',
+      onAlertFill: '#FFD4C8',
+      onScene: '#F1F6F1',
+      onSceneMuted: '#B8C8BE',
+      onSceneAccent: '#F3C973',
+      scrim: '#060E0B',
     },
   },
 ]
