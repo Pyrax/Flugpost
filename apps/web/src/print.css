@@ -95,6 +95,10 @@
   .exhibit-floor,
   .lines,
   .chip,
+  .card-slot::after,
+  .card-slot > div::after,
+  .story-card::before,
+  .story-card::after,
   .airship-hero :is(.scene, .ship > img, .ship-glow, .ship-name),
   .fresh,
   .reader-text > div:has(> iframe),
@@ -123,6 +127,10 @@
   .reader-body > :has(+ .reader-text) {
     margin: 0 0 1.5rem !important;
     padding: 0 !important;
+  }
+  .card-slot > div {
+    padding: 0 !important;
+    background: none !important;
   }
   /* Only the photo stays of the airship. Chrome would also leave the first page empty for it. */
   .airship-hero,

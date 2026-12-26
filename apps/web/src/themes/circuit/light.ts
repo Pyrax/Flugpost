@@ -58,6 +58,7 @@ export function pieceOf({ points, marks, length }: Way, from: number, to: number
 interface Strip {
   canvas: HTMLCanvasElement
   context: CanvasRenderingContext2D
+  color: string
   halo: HTMLCanvasElement
   left: number
   top: number
@@ -97,10 +98,11 @@ function haloOf(color: string, scale: number): HTMLCanvasElement {
 }
 
 function draw(strip: Strip, now: number, scale: number): void {
-  const { context, canvas, halo, left, top, runs } = strip
+  const { context, canvas, color, halo, left, top, runs } = strip
   context.setTransform(1, 0, 0, 1, 0, 0)
   context.clearRect(0, 0, canvas.width, canvas.height)
   context.setTransform(scale, 0, 0, scale, -left * scale, -top * scale)
+  context.strokeStyle = color
   context.lineWidth = 2
   context.lineCap = 'round'
   context.lineJoin = 'round'
@@ -139,9 +141,7 @@ interface Board {
 function stripsOf({ canvases, lines }: Board, scale: number): Strip[] {
   const width = canvases[0]?.parentElement?.offsetWidth ?? 0
   return canvases.flatMap((canvas, side) => {
-    const own = lines.filter(
-      ({ points: [first] }) => Number((first?.[0] ?? 0) > width / 2) === side,
-    )
+    const own = lines.filter(({ points }) => Number((points.at(-1)?.[0] ?? 0) > width / 2) === side)
     const points = own.flatMap(({ points }) => points)
     const context = canvas.getContext('2d')
     canvas.hidden = points.length === 0
@@ -159,10 +159,9 @@ function stripsOf({ canvases, lines }: Board, scale: number): Strip[] {
       height: `${bottom - top}px`,
     })
     const { color } = getComputedStyle(canvas)
-    context.strokeStyle = color
     const ways = own.map((line) => ({ way: wayOf(line), goal: line.goal }))
     const halo = haloOf(color, scale)
-    return [{ canvas, context, halo, left, top, ways, runs: [], isEmpty: true }]
+    return [{ canvas, context, color, halo, left, top, ways, runs: [], isEmpty: true }]
   })
 }
 
@@ -172,7 +171,10 @@ export function lightUp(board: Board): () => void {
   const scale = Math.min(2, devicePixelRatio)
   const strips = stripsOf(board, scale)
   const goals = [...new Set(board.lines.map(({ goal }) => goal))].sort((a, b) => a - b)
-  if (strips.length === 0 || goals.length === 0) return () => {}
+  if (strips.length === 0) {
+    board.onRest(true)
+    return () => {}
+  }
   let frame = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   let touchedAt = performance.now()
@@ -239,12 +241,20 @@ export function lightUp(board: Board): () => void {
     isSeen = Boolean(entries.at(-1)?.isIntersecting)
     if (isSeen) touch()
   })
-  for (const { canvas } of strips) observer.observe(canvas.parentElement as Element)
+  // When the graphics card starts anew, the browser empties every canvas.
+  const paintAgain = () => {
+    for (const strip of strips) strip.halo = haloOf(strip.color, scale)
+  }
+  for (const { canvas } of strips) {
+    observer.observe(canvas.parentElement as Element)
+    canvas.addEventListener('contextrestored', paintAgain)
+  }
   // Someone may be on the way back from an article, and its photo has to land first.
   timer = setTimeout(next, 700)
   board.onRest(false)
   return () => {
     observer.disconnect()
+    for (const { canvas } of strips) canvas.removeEventListener('contextrestored', paintAgain)
     clearTimeout(timer)
     cancelAnimationFrame(frame)
     for (const event of events) removeEventListener(event, touch, { capture: true })

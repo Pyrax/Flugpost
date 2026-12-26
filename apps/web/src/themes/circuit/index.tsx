@@ -202,13 +202,12 @@ function Home({ home }: { home: HomeModel }) {
   )
 }
 
-const Hero: ThemeModule['Hero'] = ({ article }) =>
-  article.imageUrl && (
-    <div className="card-slot">
-      <div>
-        <Photo src={article.imageUrl} eager />
-      </div>
+const Hero: ThemeModule['Hero'] = ({ article }) => (
+  <div className="card-slot">
+    <div>
+      <Photo src={article.imageUrl} eager />
     </div>
-  )
+  </div>
+)
 
 export const theme: ThemeModule = { Scene, Home, Hero }

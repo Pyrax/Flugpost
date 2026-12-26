@@ -54,6 +54,28 @@ const boards = {
       boxOf(213, 806, 169, 215),
     ],
   },
+  'a phone on its side': {
+    width: 800,
+    chip: boxOf(48, 32, 335, 248),
+    text: boxOf(427, 53, 325, 205),
+    stories: [
+      boxOf(48, 313, 345, 295),
+      boxOf(407, 313, 345, 295),
+      boxOf(48, 622, 345, 295),
+      boxOf(407, 622, 345, 295),
+    ],
+  },
+  'a tablet': {
+    width: 768,
+    chip: boxOf(28, 31, 712, 527),
+    text: boxOf(52, 596, 664, 152),
+    stories: [
+      boxOf(48, 771, 329, 286),
+      boxOf(391, 771, 329, 286),
+      boxOf(48, 1071, 329, 286),
+      boxOf(391, 1071, 329, 286),
+    ],
+  },
   'a phone with large letters': {
     ...phone,
     stories: [0, 1, 2, 3].map((at) => boxOf(30, 560 + at * 330, 353, 316)),

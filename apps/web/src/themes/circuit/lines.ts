@@ -156,7 +156,9 @@ export function linesOn(width: number, box: Box, stories: Box[]): Line[] {
   }
   const right = all.filter((story) => story.box.left >= box.right)
   const left = all.filter((story) => story.box.right <= box.left)
-  if (right.length + left.length > 0)
+  // On a phone on its side, the second column begins beside the chip as well, but all of them are below it.
+  const highest = Math.min(...all.map((story) => story.box.top))
+  if (right.length + left.length > 0 && highest < box.bottom)
     return [...(right.length > 0 ? toTheSide(box, right) : []), ...over(0, toTheSide, left)]
   const first = Math.min(...all.map((story) => story.box.left))
   const last = Math.max(...all.map((story) => story.box.right))
