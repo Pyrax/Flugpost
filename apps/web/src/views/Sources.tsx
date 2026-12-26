@@ -69,11 +69,14 @@ export function Sources({ query, language }: { query: string; language: Language
 }
 
 /** Whoever types “youtube” where an address belongs finds the way to a channel below it. */
-export function ServicesFor({ text, open }: { text: string; open?: (id: string) => void }) {
+export function ServicesFor({
+  text,
+  ...where
+}: Pick<Where, 'open' | 'onAdded'> & { text: string }) {
   const name = text.trim().toLowerCase()
   const sources = useSources().filter((source) => source.name.toLowerCase().includes(name))
   // The first screen has no window for it yet.
-  const hasMail = Boolean(open) && isAboutMail(text)
+  const hasMail = Boolean(where.open) && isAboutMail(text)
   if (name.length < 3 || (sources.length === 0 && !hasMail)) return null
   return (
     <div ref={jumpTo} className="grid gap-2">
@@ -83,7 +86,7 @@ export function ServicesFor({ text, open }: { text: string; open?: (id: string) 
         hasMail={hasMail}
         address={isMailAddress(text) ? text.trim() : undefined}
         language={languageFrom(navigator.languages)}
-        open={open}
+        {...where}
       />
     </div>
   )
@@ -104,7 +107,15 @@ export function NewsAbout({ finder, ...where }: Where & { finder: ReturnType<typ
       </Button>
       {isOpen && (
         <Dialog title={source.name} open onClose={() => setOpen(false)}>
-          <SourceForm source={source} start={name} {...where} onDone={() => finder.setText('')} />
+          <SourceForm
+            source={source}
+            start={name}
+            {...where}
+            onDone={() => {
+              finder.setText('')
+              where.onAdded?.()
+            }}
+          />
         </Dialog>
       )}
     </>
@@ -115,6 +126,7 @@ interface Where {
   language: Language
   /** Where a new feed can be opened. */
   open?: (id: string) => void
+  onAdded?: () => void
 }
 
 /** One button for each service. It asks what to follow there. A mailbox has a window of its own. */
@@ -151,7 +163,14 @@ function Services({
       ))}
       {chosen && (
         <Dialog title={chosen.name} open onClose={close}>
-          <SourceForm source={chosen} {...where} onDone={close} />
+          <SourceForm
+            source={chosen}
+            {...where}
+            onDone={() => {
+              close()
+              where.onAdded?.()
+            }}
+          />
         </Dialog>
       )}
     </div>
@@ -164,7 +183,7 @@ function SourceForm({
   open,
   start,
   onDone,
-}: Where & { source: Source; start?: string; onDone: () => void }) {
+}: Omit<Where, 'onAdded'> & { source: Source; start?: string; onDone: () => void }) {
   const finder = useSource(source, language, open, start)
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">

@@ -9,6 +9,7 @@ import { articlesOf, idsAtOnce, privateFeed, withCopies } from './copies.ts'
 import { chunk, type Db, runAll, type Statement } from './db.ts'
 import { waysOf, withHost } from './feed/discussion.ts'
 import { feedId } from './feed/parse.ts'
+import { joinFolders } from './folders.ts'
 import { mayOpen } from './http.ts'
 import { realId } from './id.ts'
 import { rulesToTake } from './mail/rules.ts'
@@ -98,6 +99,16 @@ const originalsIn = (snapshot: Snapshot, news: Snapshot, texts: SentText[]) =>
         ({ id, content, createdAt }): NonNullable<Snapshot['originals']> =>
           content ? [[id, 0, createdAt]] : [],
       )
+
+/**
+ * SQL for whether an entry of the snapshot is the later one. Two devices can change the same thing at the same time,
+ * also when their clocks differ: each change is a little later than the one before, and that one may have come from a
+ * device whose clock is ahead. Then all devices have to take the same one, and `isGreater` says which. It becomes
+ * the later one, so that open windows and older versions of Flugpost take it as well.
+ */
+const isLater = (table: string, isGreater: string, time = 'updated_at', since = 0) =>
+  `(excluded.${time} > ${table}.${time}
+    OR (excluded.${time} = ${table}.${time} AND ${table}.${time} > ${since} AND ${isGreater}))`
 
 /** SQL for whether an entry of the snapshot beats the one that is here. */
 const isNewer = (table: string, restores: boolean, time = 'updated_at') =>
@@ -275,10 +286,13 @@ const channelsKey = 'notifications.channels'
 const withApp = (channels: unknown[]) => ['app', ...channels.filter((name) => name !== 'app')]
 
 function settingStatements(userId: string, settings: Snapshot['settings']) {
+  const shared = (value: string) =>
+    `iif(settings.key = '${channelsKey}', replace(replace(${value}, '"app",', ''), '"app"', ''), ${value})`
   const sql = `INSERT INTO settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE
     SET value = iif(settings.key = '${channelsKey}' AND settings.value NOT LIKE '%"app"%',
       json_remove(excluded.value, '$[0]'), excluded.value),
-    updated_at = excluded.updated_at WHERE excluded.updated_at > settings.updated_at`
+    updated_at = max(excluded.updated_at, settings.updated_at + 1)
+    WHERE ${isLater('settings', `${shared('excluded.value')} > ${shared('settings.value')}`)}`
   return settings.flatMap(({ key: name, value: whole, updatedAt }) =>
     // Files of the first versions hold a whole group in one entry.
     settingRows({ [name]: whole })
@@ -291,10 +305,14 @@ function settingStatements(userId: string, settings: Snapshot['settings']) {
 }
 
 function ruleStatements(userId: string, rules: Snapshot['rules'], restores: boolean) {
+  // An older version leaves out what it does not know, so the longer one of two rules has all of it.
+  const parts = (table: string) =>
+    `(${table}.deleted, length(${table}.spec), ${table}.spec, ${table}.enabled, ${table}.kind, ${table}.name)`
+  const isGreater = `${parts('excluded')} > ${parts('rules')}`
   const sql = `INSERT INTO rules (id, user_id, kind, name, spec, enabled, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (user_id, id) DO UPDATE SET kind = excluded.kind, name = excluded.name, spec = excluded.spec,
     enabled = excluded.enabled, updated_at = max(excluded.updated_at, rules.updated_at + 1), deleted = excluded.deleted
-    WHERE ${isNewer('rules', restores)}`
+    WHERE ${isNewer('rules', restores)} OR ${isLater('rules', isGreater)}`
   return rules.flatMap(({ id, kind, name, spec, enabled, updatedAt, deleted }) => {
     const { success, data } = ruleSpec.safeParse(spec)
     if (!success) return []
@@ -323,7 +341,10 @@ function markStatements(
   const isBack = restores
     ? '(marks.bookmarked_at IS NULL AND excluded.bookmarked_at IS NOT NULL)'
     : '0'
-  const winsBookmark = `(excluded.bookmark_changed_at > marks.bookmark_changed_at OR ${isBack})`
+  // A mark without a time is one that nobody made, and a rule gives its bookmarks the time 1.
+  const winsRead = isLater('marks', 'excluded.read > marks.read')
+  const isSaved = 'ifnull(excluded.bookmarked_at, 0) > ifnull(marks.bookmarked_at, 0)'
+  const winsBookmark = `(${isLater('marks', isSaved, 'bookmark_changed_at', 1)} OR ${isBack})`
   const bookmark = `CASE WHEN ${winsBookmark} THEN excluded.bookmarked_at ELSE marks.bookmarked_at END`
   // Someone who read it on a device that knew of no edit read the text of that time. Marking it as read is no reading.
   // The other device may have learned only later that there is another text than the one that was read there.
@@ -335,16 +356,16 @@ function markStatements(
   const sql = `INSERT INTO marks (user_id, article_id, read, bookmarked_at, opened_at, seconds, updated_at,
     bookmark_changed_at, saved_at, text_at) SELECT ?, ${Array.from({ length: 9 }, (_, index) => `value ->> ${index}`)}
     FROM json_each(?) WHERE true ON CONFLICT (user_id, article_id) DO UPDATE SET
-    read = CASE WHEN excluded.updated_at > marks.updated_at THEN excluded.read ELSE marks.read END,
+    read = CASE WHEN ${winsRead} THEN excluded.read ELSE marks.read END,
     bookmarked_at = ${bookmark},
     opened_at = coalesce(marks.opened_at, excluded.opened_at), seconds = max(marks.seconds, excluded.seconds),
     ${rememberKnown}, text_at = ${readText},
     saved_at = CASE WHEN marks.bookmarked_at IS ${bookmark} THEN marks.saved_at
       WHEN ${bookmark} IS NULL AND marks.note IS NULL THEN NULL ELSE ? END,
     muted = CASE WHEN ${bookmark} IS NULL AND marks.note IS NULL THEN marks.muted ELSE 0 END,
-    updated_at = max(excluded.updated_at, marks.updated_at),
-    bookmark_changed_at = max(excluded.bookmark_changed_at, marks.bookmark_changed_at + ${isBack})
-    WHERE excluded.updated_at > marks.updated_at OR ${isTextNews} OR ${winsBookmark}
+    updated_at = max(excluded.updated_at, marks.updated_at + ${winsRead}),
+    bookmark_changed_at = max(excluded.bookmark_changed_at, marks.bookmark_changed_at + ${winsBookmark})
+    WHERE ${winsRead} OR ${isTextNews} OR ${winsBookmark}
     OR excluded.seconds > marks.seconds OR (excluded.opened_at IS NOT NULL AND marks.opened_at IS NULL)`
   const rows = all.map(
     ([
@@ -603,64 +624,6 @@ const summaryStatements = (
     ],
   })),
 ]
-
-/**
- * Two devices that began with the same feeds have the same folders under different ids. The oldest one of each name
- * takes the feeds and rules of the others, also of one that is gone already and that a late change still names. Every
- * device comes to the same result on its own. A feed or rule only gets a little later by that, so that a change from
- * another device that is still on its way wins.
- */
-async function joinFolders(db: Db, userId: string, now: number): Promise<void> {
-  // This device may have given a folder a new name while another one, that did not know of it, joined the folder with
-  // its own. The name then counts for what is left.
-  await db.run(
-    `UPDATE folders SET name = gone.name, name_changed_at = gone.time, updated_at = max(folders.updated_at, gone.time)
-      FROM (SELECT name, max(name_changed_at) AS time, options ->> '$.joined' AS joined FROM folders
-        WHERE user_id = ? AND deleted = 1 AND joined IS NOT NULL GROUP BY joined) gone
-      WHERE folders.user_id = ? AND folders.id = gone.joined AND folders.deleted = 0 AND gone.time > folders.name_changed_at`,
-    [userId, userId],
-  )
-  const folders = await db.all<{ id: string; name: string; options: string; deleted: number }>(
-    `SELECT id, name, json_remove(options, '$.joined') AS options, deleted FROM folders f WHERE user_id = ? AND (deleted = 0
-      OR EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = f.user_id AND s.folder_id = f.id)
-      OR EXISTS (SELECT 1 FROM rules r WHERE r.user_id = f.user_id AND instr(r.spec, json_quote(f.id)) > 0))
-      ORDER BY deleted, id`,
-    [userId],
-  )
-  for (const [keep, ...others] of Map.groupBy(folders, ({ name }) =>
-    name.trim().toLowerCase(),
-  ).values()) {
-    if (!keep || keep.deleted) continue
-    for (const { id, options, deleted } of others) {
-      const [from, to] = [JSON.stringify(id), JSON.stringify(keep.id)]
-      await db.batch([
-        {
-          sql: 'UPDATE subscriptions SET folder_id = ?, folder_changed_at = folder_changed_at + 1 WHERE user_id = ? AND folder_id = ?',
-          params: [keep.id, userId, id],
-        },
-        {
-          sql: `UPDATE rules SET spec = replace(spec, ?, ?), updated_at = updated_at + 1
-            WHERE user_id = ? AND instr(spec, ?) > 0`,
-          params: [from, to, userId, from],
-        },
-        ...(deleted
-          ? []
-          : [
-              {
-                sql: `UPDATE folders SET options = ?, options_changed_at = ?, updated_at = ?
-                  WHERE user_id = ? AND id = ? AND options = '{}' AND ? <> '{}'`,
-                params: [options, now, now, userId, keep.id, options],
-              },
-              {
-                sql: `UPDATE folders SET deleted = 1, updated_at = ?, options = json_set(options, '$.joined', ?), options_changed_at = ?
-                  WHERE user_id = ? AND id = ?`,
-                params: [now, keep.id, now, userId, id],
-              },
-            ]),
-      ])
-    }
-  }
-}
 
 /**
  * Changes whenever something changes that the snapshot has a say in, or when a bookmarked article arrives after its

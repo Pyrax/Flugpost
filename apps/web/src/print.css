@@ -87,7 +87,7 @@
   .list-edge,
   .pointed,
   .filters,
-  .tree,
+  :is(.tree, .tree-shade),
   .reader-blank,
   :is(.reading, .split):has(.reader-text, .settings-body) > .list,
   .pane::before,

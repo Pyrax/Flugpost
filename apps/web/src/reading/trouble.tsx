@@ -5,11 +5,20 @@ import { newerLabel, refreshing, useRefresh } from '@flugpost/app/lists'
 import { useWaitsForWifi } from '@flugpost/app/pictures'
 import { ArrowUp, RefreshCw } from 'lucide-react'
 import { type CSSProperties, Suspense, useEffect } from 'react'
+import { feedWindow } from '../app/beside.ts'
 import { FindFeed } from '../app/parts.tsx'
-import { leadTo, navigate, readRoute, useRoute } from '../app/router.ts'
+import { isSingle } from '../app/platform.ts'
+import { leadTo, readRoute, uncover, useRoute } from '../app/router.ts'
 import { isAtTop } from '../app/scroll.ts'
 import { say } from '../app/wait.ts'
 import { Button, cx, Empty, IconButton, Spinner } from '../ui/index.tsx'
+
+/** Leads to what is wrong with each feed. A window says it where the feeds have no page of their own. */
+function showBroken() {
+  if (isSingle()) return leadTo({ view: 'feeds' })
+  uncover()
+  feedWindow.set('broken')
+}
 
 /**
  * Checks the feeds of the page that someone looks at. It takes in what came as long as they wait at its top. Whoever has
@@ -17,7 +26,6 @@ import { Button, cx, Empty, IconButton, Spinner } from '../ui/index.tsx'
  */
 export function useRefreshHere() {
   const client = useClient()
-  const showBroken = () => leadTo({ view: 'feeds' })
   const takeIn = async () => {
     if (!isAtTop()) return
     if (readRoute().view === 'home') return renewHome(client).catch(() => {})
@@ -121,7 +129,7 @@ export function Broken({ broken }: { broken: { id: string; title: string; error:
               <FindFeed id={first.id} />
             </Suspense>
           ) : (
-            <Button onClick={() => navigate({ view: 'feeds' })}>{t('Show your feeds')}</Button>
+            <Button onClick={showBroken}>{t('Show your feeds')}</Button>
           )}
         </>
       }

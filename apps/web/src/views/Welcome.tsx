@@ -17,7 +17,9 @@ import { useShell } from '../app/shell.ts'
 import { play } from '../app/sound.ts'
 import type { ThemeModule } from '../themes/types.ts'
 import { Button, cx, Segments } from '../ui/index.tsx'
-import { AddFeed, useOpmlFiles } from './Feeds.tsx'
+import { AddFeed } from './AddFeed.tsx'
+import { useOpmlFiles } from './FeedsMenu.tsx'
+import { OpenedFile } from './Opened.tsx'
 import { Amount } from './Sources.tsx'
 import { ThemePicker } from './settings/Appearance.tsx'
 import { takeFocus } from './settings/parts.tsx'
@@ -226,6 +228,7 @@ function ChooseFeeds({
       <div className="grid gap-3 border-line border-t pt-5">
         <h2 className="head text-xl">{t('Or add a website you already know')}</h2>
         <AddFeed stay />
+        <OpenedFile />
         {others.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             <span className="w-full">{t('You follow:')}</span>

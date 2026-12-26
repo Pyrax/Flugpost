@@ -4,7 +4,7 @@ import type { CloudKind } from '../src/clouds/types.ts'
 import type { HttpResponse } from '../src/http.ts'
 import type { Host } from '../src/index.ts'
 import { createClouds, createWebdav, type Service } from './services.ts'
-import { fakeAi, rss, setup } from './setup.ts'
+import { fakeAi, rss, setup, sharedFiles } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
 const first = ['One', 'Two']
@@ -51,7 +51,7 @@ const service = { provider: 'custom', baseUrl: 'https://ai.example/v1', key: 'k'
 /** Devices of one person that meet in one place. The AI of each calls every article "New" and its title. */
 async function world(kind: Place) {
   const isServer = kind === 'a server' || kind === 'an older server'
-  const disk = new Map<string, string>()
+  const { disk, files } = sharedFiles()
   const storage: Service | undefined =
     isServer || kind === 'a folder'
       ? undefined
@@ -109,11 +109,6 @@ async function world(kind: Place) {
       minutes: 0,
       /** What happens elsewhere while the website of the feed takes its time. */
       meanwhile: undefined as (() => Promise<unknown>) | undefined,
-    }
-    const files: Host['files'] = {
-      read: async (folder, path) => disk.get(`${folder}/${path}`),
-      write: async (folder, path, content) => void disk.set(`${folder}/${path}`, content),
-      list: async () => [...disk.keys()].map((path) => path.split('/')[1] as string),
     }
     const one = await setup(
       { [feed]: page(first) },

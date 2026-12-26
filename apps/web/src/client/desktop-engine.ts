@@ -81,6 +81,7 @@ const computer: Pick<Host, 'kind' | 'files' | 'runProgram'> = {
     read: async (folder, path) =>
       (await invoke<string | null>('file_read', { folder, path })) ?? undefined,
     write: (folder, path, content) => invoke('file_write', { folder, path, content }),
+    remove: (folder, path) => invoke('file_remove', { folder, path }),
     list: (folder) => invoke('file_list', { folder }),
   },
   runProgram: (program, args, input) =>

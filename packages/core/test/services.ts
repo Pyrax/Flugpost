@@ -195,6 +195,10 @@ export function createGoogle(): Service {
       uploads.set(address, typeof name === 'string' ? name : (name.name as string))
       return { headers: { Location: address } }
     }
+    if (byId && method === 'DELETE') {
+      self.files.delete(byId[0])
+      return { status: 204 }
+    }
     return byId && searchParams.get('alt') === 'media'
       ? { text: byId[1].text }
       : { status: 404, json: { error: { message: 'File not found' } } }
@@ -247,6 +251,13 @@ export function createDropbox(): Service & { code: string; open(url: string): vo
           has_more: entries.length > at + 1,
         },
       }
+    }
+    if (url.endsWith('/2/files/delete_v2')) {
+      const { path } = JSON.parse(body) as { path: string }
+      const [name] = [...self.files].find(([, { id }]) => path === `id:${id}`) ?? []
+      if (!name) return { status: 409, json: { error_summary: 'path_lookup/not_found/' } }
+      self.files.delete(name)
+      return { json: {} }
     }
     if (!/^application\/octet-stream$/.test(headers['Content-Type'] ?? ''))
       return { status: 400, text: 'Bad HTTP "Content-Type" header' }
@@ -341,6 +352,8 @@ export function createMicrosoft(): Service {
             ],
           },
         }
+      const [, gone] = /^\/v1\.0\/me\/drive\/special\/approot:\/([^/:]+)$/.exec(pathname) ?? []
+      if (gone && method === 'DELETE') return { status: self.files.delete(gone) ? 204 : 404 }
       const name = /^\/v1\.0\/me\/drive\/special\/approot:\/([^/:]+):\/content$/.exec(pathname)?.[1]
       if (!name) return { status: 400, json: { error: { code: 'invalidRequest' } } }
       if (method === 'PUT') {
@@ -398,6 +411,7 @@ export function createWebdav(prefix = 'd'): Service {
       save(self.files, name, body)
       return { status: 201 }
     }
+    if (method === 'DELETE') return { status: self.files.delete(name) ? 204 : 404 }
     return found ? { text: found.text } : { status: 404 }
   })
 }
