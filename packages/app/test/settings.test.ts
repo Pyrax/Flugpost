@@ -1,5 +1,5 @@
 import type { Settings } from '@flugpost/core'
-import { themes } from '@flugpost/themes'
+import { sounds } from '@flugpost/themes/sounds'
 import { expect, test } from 'vitest'
 import { changeSettings, queries } from '../src/data.ts'
 import { choices } from '../src/settings.ts'
@@ -40,5 +40,5 @@ test('a number that the assistant has set is among the choices', () => {
 
 test('every sound of a theme can be heard in the settings', () => {
   const heard = choices.sound().map(([name]) => name)
-  for (const { sounds } of themes) expect(heard.toSorted()).toEqual(Object.keys(sounds).sort())
+  for (const own of Object.values(sounds)) expect(heard.toSorted()).toEqual(Object.keys(own).sort())
 })

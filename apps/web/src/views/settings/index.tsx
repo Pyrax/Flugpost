@@ -25,7 +25,7 @@ type Page = [id: string, title: string, Body: ComponentType]
 const hints: Record<string, string> = {
   Sync: 'The same feeds on all your devices',
   Connections: 'Notion, Todoist, Telegram and others',
-  'Markdown and Obsidian': 'Bookmarks and notes as files',
+  Markdown: 'Bookmarks and notes as files',
   Plugins: 'Extras to add',
   Demo: 'What the full app does, and how to reset the demo',
 }
@@ -62,7 +62,7 @@ export function SettingsView({ id }: { id?: string }) {
       : []),
     ['data', 'Import and export', Data],
     ['connections', 'Connections', Connections],
-    ['markdown', 'Markdown and Obsidian', MarkdownSettings],
+    ['markdown', 'Markdown', MarkdownSettings],
     ['plugins', 'Plugins', Plugins],
     ['about', 'About', About],
     ...(own ? [own] : []),

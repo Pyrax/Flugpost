@@ -1,5 +1,5 @@
 import type { Input, Settings } from '@flugpost/core'
-import type { SoundName } from '@flugpost/themes'
+import type { SoundName } from '@flugpost/themes/sounds'
 import { changeSettings, useData, useRun } from './data.ts'
 import { number, plural, t } from './language.ts'
 
