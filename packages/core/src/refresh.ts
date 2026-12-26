@@ -386,7 +386,7 @@ async function askWebsite(
   const address = isPage(feed.url) ? response.url.replace(/#.*/, '') + pageMark : response.url
   const reading = readInTurn(system, () => readCalmly(response.text, address, now()))
   const parsed = await reading.catch((error) => {
-    throw isChallenge(response) ? new Error(noRobots) : error
+    throw isChallenge(response) ? new Error(noRobots()) : error
   })
   // Of a page that is read for its links, only its name tells whether it is another one.
   const isRenamed = isPage(feed.url) && parsed.title !== feed.title

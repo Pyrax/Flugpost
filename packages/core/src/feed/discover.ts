@@ -1,9 +1,10 @@
 import { Parser } from 'htmlparser2'
 import { safeUrl } from '../content/nodes.ts'
 import { UserError } from '../context.ts'
-import { type Http, isAtHome, ShutOutError, wantsFeed } from '../http.ts'
+import { type Http, type HttpResponse, isAtHome, ShutOutError, wantsFeed } from '../http.ts'
 import { articlesPerDay } from './amount.ts'
 import { catalog } from './catalog.ts'
+import { isChallenge, KeptOutError } from './challenge.ts'
 import { closedFeed, closedFeeds } from './closed.ts'
 import { everyday } from './everyday.ts'
 import { keep, keptFeed } from './kept.ts'
@@ -84,7 +85,7 @@ async function feedsBehind(url: string, http: Http): Promise<FeedCandidate[]> {
         .map((feed) => feed.url)
   const page = await http(url, { headers: wantsFeed(url) }).catch((error) => {
     if (known.length === 0 && !source) throw error
-    return { ok: false, text: '', url }
+    return { ok: false, text: '', url, headers: new Headers() }
   })
   const direct = page.ok ? attempt(page.text, page.url) : undefined
   if (direct && 'status' in page) {
@@ -104,7 +105,7 @@ async function feedsBehind(url: string, http: Http): Promise<FeedCandidate[]> {
   const usual = service ? [] : guesses.map((path) => new URL(path, page.url).href)
   const more = known.length > 0 ? known : usual
   const urls = links.length > 0 ? links : more
-  const { feeds, refused, problem } = await visit(urls, http, urls !== usual)
+  const { feeds, refused, keptOut, problem } = await visit(urls, http, urls !== usual)
   if (feeds.length > 0) return feeds
   // Its feeds are known, so without an answer the network is to blame, not the website.
   if (problem && urls === known) throw problem
@@ -112,11 +113,31 @@ async function feedsBehind(url: string, http: Http): Promise<FeedCandidate[]> {
   if (links.length > 0 && refused) throw new UserError(refusal(links[0] ?? url, refused))
   if ('status' in page && page.status >= 400 && page.status !== 404)
     throw new UserError(refusal(url, page.status))
-  if (!page.ok || service) return []
+  return page.ok ? withoutFeed(page, url, Boolean(service), keptOut) : []
+}
+
+type Page = Pick<HttpResponse, 'ok' | 'text' | 'url' | 'headers'>
+
+/** What is there without a feed: the page itself, when it is a list of articles, but not the one of a service. */
+function withoutFeed(
+  page: Page,
+  url: string,
+  isService: boolean,
+  keptOut?: string,
+): FeedCandidate[] {
+  const list = isService ? undefined : listOn(page, url)
+  if (list) return [list]
+  // A website that keeps robots out may well have a feed.
+  const closed = isChallenge(page) ? url : keptOut
+  if (closed) throw new KeptOutError(hostOf(closed))
+  return []
+}
+
+function listOn(page: Page, url: string): FeedCandidate | undefined {
   try {
-    return [{ ...describe(url + pageMark, parsePage(page.text, page.url)), isPage: true }]
+    return { ...describe(url + pageMark, parsePage(page.text, page.url)), isPage: true }
   } catch {
-    return []
+    return undefined
   }
 }
 
@@ -124,15 +145,16 @@ const refusal = (url: string, status: number) =>
   `${hostOf(url)} does not let Flugpost in right now (error ${status}). Some websites only answer to browsers, or refuse servers in data centers.`
 
 /**
- * Reads several addresses at once. When one of them was refused, the answer has the number of the error. `areFeeds` says
- * that they are no guesses.
+ * Reads several addresses at once. When one of them was refused, the answer has the number of the error. `keptOut` is
+ * one where a check for robots came, as if nothing was wrong. `areFeeds` says that they are no guesses.
  */
 async function visit(
   urls: string[],
   http: Http,
   areFeeds = true,
-): Promise<{ feeds: FeedCandidate[]; refused?: number; problem?: unknown }> {
+): Promise<{ feeds: FeedCandidate[]; refused?: number; keptOut?: string; problem?: unknown }> {
   let refused: number | undefined
+  let keptOut: string | undefined
   let problem: unknown
   const found = await Promise.all(
     urls.slice(0, 8).map(async (candidate) => {
@@ -140,6 +162,7 @@ async function visit(
         const response = await http(candidate, { headers: wantsFeed(candidate) })
         if (!response.ok && response.status !== 404) refused = response.status
         const feed = response.ok ? attempt(response.text, response.url) : undefined
+        if (response.ok && !feed && isChallenge(response)) keptOut = candidate
         return feed && keep(http, candidate, response, describe(candidate, feed))
       } catch (error) {
         problem = error
@@ -156,7 +179,7 @@ async function visit(
       : JSON.stringify([feed.title, feed.articles, feed.latest?.map(({ title }) => title)])
     if (!unique.has(key)) unique.set(key, feed)
   }
-  return { feeds: [...unique.values()], refused, problem }
+  return { feeds: [...unique.values()], refused, keptOut, problem }
 }
 
 /** Some pages do not link to their feed but name it, such as a channel on YouTube. */
