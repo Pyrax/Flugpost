@@ -2,15 +2,21 @@ import type { Line, Point } from './lines.ts'
 
 /*
  * Light that runs along the lines of the board: a weak one every few seconds, so that it does not disturb anybody who
- * looks at a photo. Only the narrow strips with the lines are drawn anew, and only while something runs there. After a minute in which nobody touches the page it ends, like the airship that comes to rest.
+ * looks at a photo. Once it was on every line there is a break, and a longer one after each round. After a minute in
+ * which nobody touches the page it ends, like the airship that comes to rest. Only the narrow strips with the lines are
+ * drawn anew, and only while something runs there.
  */
 
 /** Pixels for each second, and how long the tail of a light is. */
 const speed = 250
 const tail = 72
-/** Milliseconds from one story to the next, and how long all of it goes on. */
+/** Milliseconds from one light to the next, and how long all of it goes on without a touch. */
 const pause = 2400
 const patience = 60_000
+/** Seconds without any light after each round over all lines. The last break comes again and again. */
+const breaks = [10, 20, 40, 90]
+/** Only loading the page begins anew. Whoever comes back from an article finds the board as it would be without that. */
+const round = { turn: 0, breaks: 0, until: 0 }
 
 /** How far it is from the start of a line to each of its points. */
 interface Way {
@@ -128,8 +134,6 @@ interface Board {
   /** One canvas for the lines on each side. */
   canvases: HTMLCanvasElement[]
   lines: Line[]
-  /** Whether nobody has read a story yet. Light runs there more often. */
-  isUnread: (goal: number) => boolean
   /** Someone sees how the light arrives at a story. */
   onArrival: (goal: number) => void
   /** Whether the board rests. */
@@ -164,12 +168,18 @@ function stripsOf({ canvases, lines }: Board, scale: number): Strip[] {
   })
 }
 
+/** Each line once. The stories take turns, so all of them have had one light before the first gets its second. */
+export function inTurns<T extends { goal: number }>(ways: T[]): T[] {
+  const place = (way: T) => ways.filter(({ goal }) => goal === way.goal).indexOf(way)
+  return ways.toSorted((one, other) => place(one) - place(other) || one.goal - other.goal)
+}
+
 /** Lets light run over the board until the answer is called. */
 export function lightUp(board: Board): () => void {
   // Finer than this, nobody sees a difference in something that moves so fast.
   const scale = Math.min(2, devicePixelRatio)
   const strips = stripsOf(board, scale)
-  const goals = [...new Set(board.lines.map(({ goal }) => goal))].sort((a, b) => a - b)
+  const order = inTurns(strips.flatMap((strip) => strip.ways.map((way) => ({ ...way, strip }))))
   if (strips.length === 0) {
     board.onRest(true)
     return () => {}
@@ -177,7 +187,6 @@ export function lightUp(board: Board): () => void {
   let frame = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   let touchedAt = performance.now()
-  let turn = 0
   let isSeen = true
   const canRun = () => isSeen && !document.hidden
 
@@ -200,33 +209,26 @@ export function lightUp(board: Board): () => void {
     if (!isLeaving && strips.some(({ isEmpty }) => !isEmpty)) frame = requestAnimationFrame(show)
   }
 
-  /** Another line of that story each time. */
-  const send = (goal: number) => {
-    for (const { ways, runs } of strips) {
-      const own = ways.filter((way) => way.goal === goal)
-      const way = own[Math.floor(turn / goals.length) % own.length]
-      if (way) runs.push({ ...way, start: performance.now(), hasArrived: false })
-    }
-    frame ||= requestAnimationFrame(show)
-  }
   const next = () => {
     timer = undefined
-    if (performance.now() - touchedAt > patience || !canRun()) {
-      board.onRest(true)
-      return
+    const now = performance.now()
+    if (round.turn >= order.length) {
+      const seconds = breaks[Math.min(round.breaks, breaks.length - 1)] ?? 0
+      Object.assign(round, { turn: 0, breaks: round.breaks + 1, until: now + seconds * 1000 })
     }
-    // The stories take turns. One that was read is left out every second time.
-    const goal = goals[turn % goals.length] as number
-    const isRead = !board.isUnread(goal)
-    if (!isRead || Math.floor(turn / goals.length) % 2 === 0) send(goal)
-    turn++
+    const isBreak = now < round.until
+    const isOver = now - touchedAt > patience || !canRun()
+    board.onRest(isBreak || isOver)
+    if (isBreak) timer = setTimeout(next, round.until - now)
+    if (isBreak || isOver) return
+    const { strip, way, goal } = order[round.turn++] as (typeof order)[number]
+    strip.runs.push({ way, goal, start: now, hasArrived: false })
+    frame ||= requestAnimationFrame(show)
     timer = setTimeout(next, pause)
   }
   const touch = () => {
     touchedAt = performance.now()
-    if (timer || !canRun()) return
-    board.onRest(false)
-    next()
+    if (!timer && canRun()) next()
   }
   const events = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'scroll'] as const
   for (const event of events) addEventListener(event, touch, { capture: true, passive: true })
@@ -245,8 +247,9 @@ export function lightUp(board: Board): () => void {
     canvas.addEventListener('contextrestored', paintAgain)
   }
   // Someone may be on the way back from an article, and its photo has to land first.
-  timer = setTimeout(next, 700)
-  board.onRest(false)
+  const wait = round.until - performance.now()
+  timer = setTimeout(next, Math.max(700, wait))
+  board.onRest(wait > 0)
   return () => {
     observer.disconnect()
     for (const { canvas } of strips) canvas.removeEventListener('contextrestored', paintAgain)

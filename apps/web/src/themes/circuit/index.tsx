@@ -112,7 +112,7 @@ function drawingOf(deck: HTMLElement): Drawing | undefined {
 }
 
 /** What lies between the stories: the lines on the board, and the light that runs along them. */
-function Lines({ unread, onRest }: { unread: number[]; onRest: (isResting: boolean) => void }) {
+function Lines({ onRest }: { onRest: (isResting: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const [drawing, setDrawing] = useState<Drawing>()
   useLayoutEffect(() => {
@@ -128,8 +128,6 @@ function Lines({ unread, onRest }: { unread: number[]; onRest: (isResting: boole
     for (const part of [deck, ...deck.children]) observer.observe(part)
     return () => observer.disconnect()
   }, [])
-  const read = useRef(unread)
-  read.current = unread
   const rest = useRef(onRest)
   rest.current = onRest
   const color = mode.use()
@@ -140,7 +138,6 @@ function Lines({ unread, onRest }: { unread: number[]; onRest: (isResting: boole
     return lightUp({
       canvases: [...deck.querySelectorAll<HTMLCanvasElement>('.lines canvas')],
       lines: drawing.lines,
-      isUnread: (goal) => read.current.includes(goal),
       onRest: (isResting) => rest.current(isResting),
       onArrival: (goal) => {
         const lamp = deck.querySelectorAll('.story-card')[goal]
@@ -181,11 +178,7 @@ function Home({ home }: { home: HomeModel }) {
       <HomeTools />
       {/* The top story stands in the middle, and is the first one to read all the same. */}
       <div className="deck" data-id={lead?.id} data-resting={isResting}>
-        <Lines
-          key={cards.map(({ id }) => id).join()}
-          unread={cards.flatMap(({ read }, at) => (read ? [] : at))}
-          onRest={setResting}
-        />
+        <Lines key={cards.map(({ id }) => id).join()} onRest={setResting} />
         {lead && (
           <div className="core">
             <Story article={lead} home={home} look="lead" excerpt />

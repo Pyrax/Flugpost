@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { pieceOf, wayOf } from '../src/themes/circuit/light.ts'
+import { inTurns, pieceOf, wayOf } from '../src/themes/circuit/light.ts'
 import { type Box, linesOn, type Point, stubsOf } from '../src/themes/circuit/lines.ts'
 
 const boxOf = (left: number, top: number, width: number, height: number): Box => ({
@@ -188,4 +188,16 @@ test('light follows the bends of its line', () => {
     [4, 0],
   ])
   expect(pieceOf(way, 30, 40)).toEqual([])
+})
+
+test('light goes to every story before one of them gets the next, and over each line once', () => {
+  const ways = [2, 2, 2, 0, 0, 1].map((goal, at) => ({ goal, at }))
+  expect(inTurns(ways).map(({ goal, at }) => `${goal}${at}`)).toEqual([
+    '03',
+    '15',
+    '20',
+    '04',
+    '21',
+    '22',
+  ])
 })
