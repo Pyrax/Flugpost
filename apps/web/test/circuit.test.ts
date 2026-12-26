@@ -10,9 +10,9 @@ const boxOf = (left: number, top: number, width: number, height: number): Box =>
 })
 
 /** Boards as they are on a large screen, on a small laptop, on phones and with fewer stories. */
-const large = { width: 1440, chip: boxOf(426, 38, 588, 435), text: boxOf(426, 520, 588, 220) }
-const small = { width: 1024, chip: boxOf(306, 60, 412, 305), text: boxOf(306, 400, 412, 230) }
-const phone = { width: 412, chip: boxOf(10, 17, 393, 291), text: boxOf(30, 332, 353, 190) }
+const large = { width: 1440, chip: boxOf(426, 74, 589, 419), text: boxOf(426, 531, 589, 200) }
+const small = { width: 1024, chip: boxOf(303, 58, 419, 298), text: boxOf(303, 395, 419, 220) }
+const phone = { width: 412, chip: boxOf(10, 18, 393, 279), text: boxOf(30, 321, 353, 197) }
 const boards = {
   'a large screen': {
     ...large,
@@ -39,25 +39,25 @@ const boards = {
   'a small laptop': {
     ...small,
     stories: [
-      boxOf(43, 50, 196, 240),
-      boxOf(785, 50, 196, 240),
-      boxOf(43, 385, 196, 240),
-      boxOf(785, 372, 196, 262),
+      boxOf(31, 50, 204, 239),
+      boxOf(789, 50, 204, 239),
+      boxOf(31, 385, 204, 239),
+      boxOf(789, 373, 204, 262),
     ],
   },
   'a phone': {
     ...phone,
     stories: [
-      boxOf(30, 560, 169, 232),
-      boxOf(213, 560, 169, 232),
-      boxOf(30, 806, 169, 215),
-      boxOf(213, 806, 169, 215),
+      boxOf(30, 541, 169, 216),
+      boxOf(213, 541, 169, 216),
+      boxOf(30, 772, 169, 216),
+      boxOf(213, 772, 169, 216),
     ],
   },
   'a phone on its side': {
     width: 800,
-    chip: boxOf(48, 32, 335, 248),
-    text: boxOf(427, 53, 325, 205),
+    chip: boxOf(48, 32, 347, 247),
+    text: boxOf(439, 53, 313, 205),
     stories: [
       boxOf(48, 313, 345, 295),
       boxOf(407, 313, 345, 295),
@@ -67,20 +67,20 @@ const boards = {
   },
   'a tablet': {
     width: 768,
-    chip: boxOf(28, 31, 712, 527),
-    text: boxOf(52, 596, 664, 152),
+    chip: boxOf(28, 31, 712, 507),
+    text: boxOf(52, 576, 664, 152),
     stories: [
-      boxOf(48, 771, 329, 286),
-      boxOf(391, 771, 329, 286),
-      boxOf(48, 1071, 329, 286),
-      boxOf(391, 1071, 329, 286),
+      boxOf(48, 751, 329, 286),
+      boxOf(391, 751, 329, 286),
+      boxOf(48, 1051, 329, 286),
+      boxOf(391, 1051, 329, 286),
     ],
   },
   'a phone with large letters': {
     ...phone,
-    stories: [0, 1, 2, 3].map((at) => boxOf(30, 560 + at * 330, 353, 316)),
+    stories: [0, 1, 2, 3].map((at) => boxOf(30, 541 + at * 330, 353, 316)),
   },
-  'a phone with one story': { ...phone, stories: [boxOf(30, 560, 169, 232)] },
+  'a phone with one story': { ...phone, stories: [boxOf(30, 541, 169, 216)] },
 }
 const cases = Object.entries(boards).map(([name, board]) => ({ name, ...board }))
 
@@ -142,8 +142,12 @@ test.each(cases)('lines cover nothing on $name', ({ width, chip, text, stories }
       expect(point[0]).toBeLessThan(width - 1)
       for (const box of [chip, text, ...stories]) expect(isIn(point, box)).toBe(false)
     }
-  for (const { points } of stubsOf(width, chip, lines))
+  for (const { points } of stubsOf(width, chip, lines)) {
     for (const [x] of points) expect(x > 0 && x < width).toBe(true)
+    const hole = points.at(-1) as Point
+    for (const line of lines)
+      for (const piece of piecesOf(line.points)) expect(distance(hole, piece)).toBeGreaterThan(6)
+  }
 })
 
 test.each(cases)('lines only bend by 45 degrees on $name', ({ width, chip, stories }) => {

@@ -19,11 +19,11 @@ export interface Line {
 }
 
 /** The picture of the chip in units of its own: how large it is, and how far its pins are apart. */
-const chip = { width: 34.6, height: 25.6, pitch: 1.2, across: 23, down: 16 }
+const chip = { width: 31.2, height: 22.2, pitch: 1.6, across: 16, down: 10 }
 
 /** What a line needs beside the next one, and what the first one keeps to the chip and to the edge. */
-const wide = { pitch: 8, edge: 16, bend: 9, pads: 10, most: 7 }
-const narrow = { pitch: 5, edge: 5, bend: 6, pads: 8, most: 3 }
+const wide = { pitch: 9, edge: 16, bend: 9, pads: 11, most: 4 }
+const narrow = { pitch: 6, edge: 5, bend: 6, pads: 10, most: 2 }
 /** In a corner, a line that runs further outside begins to bend this much earlier for each step. */
 const fan = 2 - Math.SQRT2
 
@@ -57,13 +57,18 @@ function toTheSide(box: Box, stories: { box: Box; goal: number }[]): Line[] {
   const unit = (box.right - box.left) / chip.width
   const { pitch, edge, bend: cut, pads, most } = wide
   const room = Math.min(...stories.map(({ box }) => box.left)) - box.right
-  const share = Math.floor(chip.down / stories.length)
-  const each = Math.min(most, share, Math.floor((room - 2 * edge) / pitch) + 1)
+  const each = Math.min(
+    most,
+    Math.floor(chip.down / stories.length),
+    Math.floor((room - 2 * edge) / pitch) + 1,
+  )
   if (each < 1) return []
+  // The pins that are left over lie between those of the stories.
+  const free = (chip.down - each * stories.length) / Math.max(1, stories.length - 1)
   const center = (box.top + box.bottom) / 2
   const ways = stories.flatMap(({ box: story, goal }, place) =>
     Array.from({ length: each }, (_, at) => {
-      const pin = place * share + Math.floor((share - each) / 2) + at
+      const pin = Math.floor(place * (each + free)) + at
       return {
         goal,
         from: center + middle(chip.down, pin) * chip.pitch * unit,
@@ -167,9 +172,21 @@ export function linesOn(width: number, box: Box, stories: Box[]): Line[] {
   return [...(near.length > 0 ? aroundTheText(box, near) : []), ...over(width, aroundTheText, far)]
 }
 
+/** How far it is from a point to a line. */
+const distanceTo = ([x, y]: Point, { points }: Line) =>
+  Math.min(
+    ...points.slice(1).map(([x2, y2], at) => {
+      const [x1, y1] = points[at] as Point
+      const [dx, dy] = [x2 - x1, y2 - y1]
+      const part = ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1)
+      const near = Math.min(1, Math.max(0, part))
+      return Math.hypot(x - x1 - near * dx, y - y1 - near * dy)
+    }),
+  )
+
 /**
  * Pins that lead to no story end in the board right beside the chip: short lines, each with its hole at the end. Where
- * the board of that width has no room for them, there are none.
+ * the board of that width has no room for them, or another line runs there, there are none.
  */
 export function stubsOf(width: number, box: Box, lines: Line[]): Line[] {
   const unit = (box.right - box.left) / chip.width
@@ -191,4 +208,7 @@ export function stubsOf(width: number, box: Box, lines: Line[]): Line[] {
     .flat()
     .filter(({ points: [point] }) => !used.has(point?.map(Math.round).join()))
     .filter(({ points }) => points.every(([x]) => x > hole && x < width - hole))
+    .filter(({ points }) =>
+      lines.every((line) => distanceTo(points.at(-1) as Point, line) > 2 * hole),
+    )
 }

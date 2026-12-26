@@ -40,11 +40,10 @@ const Scene = () => {
  * into the next, and so the light wanders over the gold.
  */
 function Chip({ name }: { name?: string }) {
-  const isDark = mode.use() === 'dark'
   const lamps = [
-    usePicture(isDark ? circuit.chipDarkLeft : circuit.chipLightLeft),
-    usePicture(isDark ? circuit.chipDarkMiddle : circuit.chipLightMiddle),
-    usePicture(isDark ? circuit.chipDarkRight : circuit.chipLightRight),
+    usePicture(circuit.chipLeft),
+    usePicture(circuit.chipMiddle),
+    usePicture(circuit.chipRight),
   ]
   return (
     <div className="chip" aria-hidden="true">
@@ -146,8 +145,8 @@ function Lines({ unread, onRest }: { unread: number[]; onRest: (isResting: boole
       onArrival: (goal) => {
         const lamp = deck.querySelectorAll('.story-card')[goal]
         lamp?.animate(
-          { opacity: [0, 1, 0] },
-          { duration: 700, easing: 'ease-out', pseudoElement: '::after' },
+          { opacity: [0, 0.7, 0] },
+          { duration: 1600, easing: 'ease-out', pseudoElement: '::after' },
         )
       },
     })

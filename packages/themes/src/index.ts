@@ -277,7 +277,7 @@ export const themes: Theme[] = [
       onScene: '#FFFFFF',
       onSceneMuted: '#D2E9DD',
       onSceneAccent: '#FFE2A0',
-      scrim: '#125C43',
+      scrim: '#122D24',
     },
     dark: {
       bg: '#08110E',
@@ -295,7 +295,7 @@ export const themes: Theme[] = [
       onScene: '#F1F6F1',
       onSceneMuted: '#B8C8BE',
       onSceneAccent: '#F3C973',
-      scrim: '#0A1814',
+      scrim: '#060E0B',
     },
     sounds: sounds.circuit,
   },

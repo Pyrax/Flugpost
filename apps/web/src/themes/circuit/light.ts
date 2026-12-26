@@ -1,15 +1,15 @@
 import type { Line, Point } from './lines.ts'
 
 /*
- * Light that runs along the lines of the board. Only the narrow strips with the lines are drawn anew, and only while
- * something runs there. After a minute in which nobody touches the page it ends, like the airship that comes to rest.
+ * Light that runs along the lines of the board: a weak one every few seconds, so that it does not disturb anybody who
+ * looks at a photo. Only the narrow strips with the lines are drawn anew, and only while something runs there. After a minute in which nobody touches the page it ends, like the airship that comes to rest.
  */
 
 /** Pixels for each second, and how long the tail of a light is. */
-const speed = 430
-const tail = 84
+const speed = 250
+const tail = 72
 /** Milliseconds from one story to the next, and how long all of it goes on. */
-const pause = 620
+const pause = 2400
 const patience = 60_000
 
 /** How far it is from the start of a line to each of its points. */
@@ -23,8 +23,7 @@ interface Run {
   way: Way
   goal: number
   start: number
-  /** Several leave together, and the lamp of the story only answers to the first one that arrives. */
-  group: { hasArrived: boolean }
+  hasArrived: boolean
 }
 
 export function wayOf({ points }: Pick<Line, 'points'>): Way {
@@ -70,7 +69,7 @@ interface Strip {
 /** The light goes out toward its end in so many steps. */
 const steps = 7
 /** How far the head of a light shines on the board around it. */
-const shine = 11
+const shine = 9
 
 /** The soft light around a head, painted once and then only copied. */
 function haloOf(color: string, scale: number): HTMLCanvasElement {
@@ -82,10 +81,10 @@ function haloOf(color: string, scale: number): HTMLCanvasElement {
   const light = context.createRadialGradient(middle, middle, 0, middle, middle, middle)
   // As light does, it gets weaker fast at first and then slowly.
   for (const [place, alpha] of [
-    [0, 0.75],
-    [0.18, 0.42],
-    [0.42, 0.15],
-    [0.7, 0.04],
+    [0, 0.5],
+    [0.18, 0.28],
+    [0.42, 0.1],
+    [0.7, 0.03],
     [1, 0],
   ] as const)
     light.addColorStop(place, `rgb(0 0 0 / ${alpha})`)
@@ -103,13 +102,13 @@ function draw(strip: Strip, now: number, scale: number): void {
   context.clearRect(0, 0, canvas.width, canvas.height)
   context.setTransform(scale, 0, 0, scale, -left * scale, -top * scale)
   context.strokeStyle = color
-  context.lineWidth = 2
+  context.lineWidth = 1.75
   context.lineCap = 'round'
   context.lineJoin = 'round'
   for (const { way, start } of runs) {
     const head = ((now - start) / 1000) * speed
     // Each stroke begins further ahead than the one before, so the light grows toward its head.
-    context.globalAlpha = 0.32
+    context.globalAlpha = 0.17
     for (let step = 0; step < steps; step++) {
       const [first, ...others] = pieceOf(way, head - tail * (1 - step / steps) ** 1.6, head)
       if (!first) break
@@ -187,8 +186,8 @@ export function lightUp(board: Board): () => void {
     for (const strip of strips) {
       const headOf = ({ start }: Run) => ((now - start) / 1000) * speed
       for (const run of strip.runs) {
-        if (run.group.hasArrived || headOf(run) < run.way.length) continue
-        run.group.hasArrived = true
+        if (run.hasArrived || headOf(run) < run.way.length) continue
+        run.hasArrived = true
         board.onArrival(run.goal)
       }
       strip.runs = strip.runs.filter((run) => headOf(run) < run.way.length + tail)
@@ -201,16 +200,12 @@ export function lightUp(board: Board): () => void {
     if (!isLeaving && strips.some(({ isEmpty }) => !isEmpty)) frame = requestAnimationFrame(show)
   }
 
+  /** Another line of that story each time. */
   const send = (goal: number) => {
-    const now = performance.now()
-    const group = { hasArrived: false }
     for (const { ways, runs } of strips) {
       const own = ways.filter((way) => way.goal === goal)
-      for (const [at, way] of own.entries()) {
-        // Not every line has something to say each time.
-        if (own.length > 3 && (at * 5 + turn * 3) % 7 > 3) continue
-        runs.push({ ...way, group, start: now + ((at * 37 + turn * 53) % 5) * 45 })
-      }
+      const way = own[Math.floor(turn / goals.length) % own.length]
+      if (way) runs.push({ ...way, start: performance.now(), hasArrived: false })
     }
     frame ||= requestAnimationFrame(show)
   }

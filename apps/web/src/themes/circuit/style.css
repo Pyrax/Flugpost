@@ -1,4 +1,7 @@
-/* A circuit board: green by day, black at night. The photo of the top story is the heart of the chip in the middle. */
+/*
+ * A circuit board: dark green by day, black at night. The photo of the top story is the heart of the chip in the middle.
+ * The photos are the only things on it that shine. All else is matt and dark, so that nothing takes the eye from them.
+ */
 :root[data-theme="circuit"] {
   --head: "IBM Plex Sans Condensed", system-ui, sans-serif;
   --body: "IBM Plex Sans Variable", system-ui, sans-serif;
@@ -11,21 +14,20 @@
   --top: 72px;
   --fly: 460ms;
   /* Copper below the lacquer, the gap around it, and its upper edge in the light. A board of another color has its own. */
-  --copper: color-mix(in oklab, var(--scrim), #6fffc4 24%);
-  --gap: color-mix(in oklab, var(--scrim), #000 24%);
-  --shine: color-mix(in oklab, var(--scrim), #b5ffe0 48%);
-  --gold: #e0ab4a;
-  --gold-deep: #a8741c;
-  --lamp: #fff3cf;
+  --copper: color-mix(in oklab, var(--scrim), #8fe0bd 13%);
+  --gap: color-mix(in oklab, var(--scrim), #000 22%);
+  --shine: color-mix(in oklab, var(--scrim), #b5ffe0 22%);
+  --gold: #a98a55;
+  --lamp: #e9d6a6;
   --led: #12a463;
   --led-off: #b9c9bf;
   /* The board of a single part, which has to be seen on a panel. */
   --board: var(--scrim);
   &[data-mode="dark"] {
-    --gap: color-mix(in oklab, var(--scrim), #000 60%);
-    --shine: color-mix(in oklab, var(--scrim), #b5ffe0 36%);
-    --lamp: #ffe3a3;
-    --led: #7dffb4;
+    --gap: color-mix(in oklab, var(--scrim), #000 45%);
+    --shine: color-mix(in oklab, var(--scrim), #b5ffe0 17%);
+    --lamp: #d9bd82;
+    --led: #62d899;
     --led-off: #2f473c;
     --board: color-mix(in oklab, var(--scrim), #6fffc4 13%);
     --card-edge: var(--line);
@@ -33,6 +35,15 @@
 
   .scene {
     background: var(--scrim);
+  }
+  /* The corners lie in the shade. */
+  .scene::after {
+    background: radial-gradient(
+      ellipse 78% 82% at 50% 44%,
+      transparent 42%,
+      rgb(0 0 0 / 0.2) 72%,
+      rgb(0 0 0 / 0.5) 118%
+    );
   }
   .scene img {
     --deep: 7%;
@@ -66,14 +77,21 @@
     color: var(--on-scene);
     --focus: var(--on-scene);
   }
+  /* They lie on the board, which is dark by day too. */
   .home > .filters {
     --focus: var(--on-scene);
+    --raised: color-mix(in oklab, var(--scrim), var(--on-scene) 9%);
+    --line: color-mix(in oklab, var(--scrim), var(--on-scene) 16%);
+    --ink: var(--on-scene);
+    --muted: var(--on-scene-muted);
+    --accent: color-mix(in oklab, var(--scrim), var(--on-scene-accent) 24%);
+    --on-accent: var(--on-scene-accent);
   }
   .core {
     grid-area: 1 / 2 / 3 / 3;
     align-self: center;
     justify-self: center;
-    width: min(100%, (100dvh - var(--top) - 16rem) * 1.35);
+    width: min(100%, (100dvh - var(--top) - 16rem) * 1.4);
     min-width: min(100%, 24rem);
     /* How wide the chip is. */
     --chip: 100%;
@@ -99,35 +117,35 @@
   }
   .line-gap {
     stroke: var(--gap);
-    stroke-width: 5.5;
+    stroke-width: 5;
   }
   .line-edge {
     stroke: var(--shine);
-    stroke-width: 2;
+    stroke-width: 1.75;
     translate: -0.35px -0.5px;
   }
   .line-copper {
     stroke: var(--copper);
-    stroke-width: 2;
+    stroke-width: 1.75;
   }
   .line-rim,
   .line-hole {
     stroke-linecap: round;
   }
   .line-rim {
-    stroke: var(--gold);
-    stroke-width: 7;
+    stroke: color-mix(in oklab, var(--gold), var(--scrim) 35%);
+    stroke-width: 6;
   }
   .line-hole {
     stroke: #0a0f0c;
     stroke-width: 3;
   }
   .line-pad {
-    stroke: var(--gold);
-    stroke-width: 5;
+    stroke: color-mix(in oklab, var(--gold), var(--scrim) 20%);
+    stroke-width: 4;
   }
 
-  /* The chip. The numbers are its measures: the photo has 24 to 15, and there are 5.3 around it on each side. */
+  /* The chip. The numbers are its measures: the photo has 24 to 15, and there are 3.6 around it on each side. */
   .core {
     position: relative;
   }
@@ -135,17 +153,17 @@
     position: absolute;
     inset: 0 auto auto 0;
     width: var(--chip);
-    aspect-ratio: 34.6 / 25.6;
+    aspect-ratio: 31.2 / 22.2;
     pointer-events: none;
   }
   /* Around the chip, its picture has room for the shadow. */
   .chip img {
     position: absolute;
-    left: -5.78%;
-    top: -7.81%;
-    width: 111.56%;
+    left: -6.41%;
+    top: -9.01%;
+    width: 112.82%;
     max-width: none;
-    height: 115.63%;
+    height: 118.02%;
   }
   /* Until its picture is here, and in a theme of colors only, a frame stands in for it. The lines begin there. */
   &[data-picture="false"] .chip img {
@@ -163,20 +181,19 @@
   .lid {
     display: none;
     position: absolute;
-    inset: 12% 9.2%;
+    inset: 12.2% 8.7%;
     place-items: center;
     padding: 1rem;
     border-radius: 2px;
-    background: linear-gradient(118deg, #c08a30, #e9c06c 34%, #d3a145 52%, #f1d28a 68%, #b98127);
+    background: linear-gradient(118deg, #171c1a, #222825 38%, #191e1c 74%);
     box-shadow:
-      0 0 0 1px #8f6118,
+      0 0 0 1px #0b0e0d,
       0 2px 5px rgb(0 0 0 / 0.5);
-    color: #5f3d08;
+    color: #c9ad78;
     font-size: clamp(1.1rem, 2.4cqw, 1.9rem);
     font-weight: 500;
     line-height: 1.2;
     text-align: center;
-    text-shadow: 0 1px 0 rgb(255 255 255 / 0.35);
     overflow: hidden;
     overflow-wrap: anywhere;
   }
@@ -184,10 +201,10 @@
     display: grid;
   }
   .lamp-1 {
-    animation: lamp-middle 9s ease-in-out infinite alternate both;
+    animation: lamp-middle 16s ease-in-out infinite alternate both;
   }
   .lamp-2 {
-    animation: lamp-right 9s ease-in-out infinite alternate both;
+    animation: lamp-right 16s ease-in-out infinite alternate both;
   }
   [data-resting="true"] .chip img {
     animation-play-state: paused;
@@ -197,9 +214,9 @@
     flex-direction: column;
   }
   .story-lead > .photo {
-    width: calc(var(--chip) * 0.6937);
+    width: calc(var(--chip) * 0.7692);
     aspect-ratio: 24 / 15;
-    margin: calc(var(--chip) * 0.153);
+    margin: calc(var(--chip) * 0.1154);
     /* It lies a little deeper than the frame, and what is between them is dark. */
     box-shadow: 0 0 0 2px #1a150c;
   }
@@ -210,7 +227,7 @@
     margin-top: var(--below, 2.4rem);
   }
   .story-lead:not(:has(.photo)) > .story-text {
-    margin-top: calc(var(--chip) * 0.74 + var(--below, 2.4rem));
+    margin-top: calc(var(--chip) * 0.7115 + var(--below, 2.4rem));
   }
   .story-lead .story-title {
     font-size: clamp(1.9rem, 1rem + 2.3cqw, 3.35rem);
@@ -271,8 +288,8 @@
     background: var(--led-off);
   }
   .story-card::after {
-    background: #fff;
-    box-shadow: 0 0 9px 3px var(--led);
+    background: color-mix(in oklab, var(--led), #fff 40%);
+    box-shadow: 0 0 7px 2px var(--led);
     opacity: 0;
   }
 
@@ -287,7 +304,7 @@
     }
     .core {
       grid-area: 1 / 1 / 2 / -1;
-      width: min(100%, 38rem, (100dvh - var(--top) - 12rem) * 1.35);
+      width: min(100%, 38rem, (100dvh - var(--top) - 12rem) * 1.4);
       margin-bottom: 0.6rem;
     }
     .story-card {
@@ -335,17 +352,12 @@
     .hold {
       padding-top: 1.75rem;
     }
-    /* The color of the board itself would not be seen on it. */
-    .home > .filters .filter[aria-current] {
-      background: var(--on-scene-accent);
-      color: var(--scrim);
-    }
   }
   /* On a phone on its side, the headline stands beside the chip. Both stand on the same ground, above the lines. */
   @container (max-width: 1010px) {
     @media (max-height: 500px) and (min-width: 400px) and (orientation: landscape) {
       .core {
-        --chip: min(46cqw, (100dvh - var(--top) - 2.5rem) * 1.35);
+        --chip: min(46cqw, (100dvh - var(--top) - 2.5rem) * 1.4);
         width: 100%;
         margin-bottom: 1.2rem;
       }
@@ -357,7 +369,7 @@
         grid-template-columns: var(--chip) minmax(0, 1fr);
         gap: 2.75rem;
         align-items: center;
-        min-height: calc(var(--chip) * 0.74);
+        min-height: calc(var(--chip) * 0.7115);
       }
       .story-lead > .photo {
         align-self: end;
@@ -412,12 +424,12 @@
   .card-slot > div::after {
     content: "";
     display: block;
-    height: 15px;
+    height: 10px;
     margin: 9px 4px 0;
     background:
       linear-gradient(var(--board) 0 0) 31% 0 / 26px 100% no-repeat,
-      repeating-linear-gradient(to right, transparent 0 7px, var(--board) 7px 11px),
-      linear-gradient(to bottom, var(--gold-deep), var(--gold) 45%, var(--gold-deep));
+      repeating-linear-gradient(to right, transparent 0 8px, var(--board) 8px 14px),
+      color-mix(in oklab, var(--gold), var(--board) 38%);
   }
   .card-slot::after {
     content: "";
