@@ -388,6 +388,7 @@ pub fn run() {
             files::save_file,
             files::file_read,
             files::file_write,
+            files::file_remove,
             files::file_list,
             mail::mail,
             names::has_address,

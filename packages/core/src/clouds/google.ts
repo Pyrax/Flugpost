@@ -56,5 +56,8 @@ export const google: Cloud = {
         timeout: wholeFile.timeout,
       })
     },
+    async remove({ id }) {
+      await call(`${files}/${id}`, { method: 'DELETE' }, [404])
+    },
   }),
 }

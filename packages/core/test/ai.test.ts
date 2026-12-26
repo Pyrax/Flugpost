@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { readDecisions } from '../src/ai/decide.ts'
 import { readCalls } from '../src/ai/program.ts'
 import { type Host, UserError } from '../src/index.ts'
-import { fakeAi, type Item, rss, setup, start } from './setup.ts'
+import { fakeAi, type Item, rss, setup, sharedFiles, start } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
 
@@ -916,12 +916,7 @@ test('writes the summary of a late evening also when the phone slept past midnig
 })
 
 test('writes a summary itself that another device put together without an AI', async () => {
-  const disk = new Map<string, string>()
-  const files: Host['files'] = {
-    list: async () => [...disk.keys()],
-    read: async (_, path) => disk.get(path),
-    write: async (_, path, text) => void disk.set(path, text),
-  }
+  const { disk, files } = sharedFiles()
   const { client, engine, pass, bodies } = await withAi(() => 'Written well [1].', undefined, {
     files,
   })

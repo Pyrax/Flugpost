@@ -48,5 +48,8 @@ export const onedrive: Cloud = {
         timeout: wholeFile.timeout,
       })
     },
+    async remove({ name }) {
+      await call(`${folder}:/${name}`, { method: 'DELETE' }, [404])
+    },
   }),
 }

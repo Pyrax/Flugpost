@@ -12,7 +12,7 @@ import {
   createWebdav,
   type Service,
 } from './services.ts'
-import { rss, setup } from './setup.ts'
+import { rss, setup, sharedFiles } from './setup.ts'
 
 const feed = 'https://alpha.example/feed'
 const pages = () => ({
@@ -808,3 +808,132 @@ test('hashes like everyone else', () => {
     expect([...sha256(bytes)]).toEqual([...createHash('sha256').update(bytes).digest()])
   }
 })
+
+const days = 24 * 60
+const webdav = {
+  kind: 'webdav',
+  url: 'https://cloud.example/dav',
+  user: 'ada',
+  password: 'app password',
+} as const
+const filesOf = (service: Service) => [...service.files.keys()].sort()
+
+test.each([...cloudKinds, 'webdav', 'folder'] as const)(
+  'the files of a device that is gone are cleaned up, and come back with it: %s',
+  async (kind) => {
+    const { disk, files } = sharedFiles()
+    const service = kind === 'webdav' || kind === 'folder' ? createWebdav() : createClouds[kind]()
+    const names = () =>
+      kind === 'folder' ? [...disk.keys()].map((path) => path.slice(5)).sort() : filesOf(service)
+    const enter = (one: Device) =>
+      kind === 'webdav'
+        ? one.client.call('sync.connect', webdav)
+        : kind === 'folder'
+          ? one.client.call('sync.connect', { kind, folder: 'sync' })
+          : connect(one, service, kind)
+    const [laptop, phone] = [
+      await device(service, { kind: 'desktop', files }),
+      await device(service, { kind: 'desktop', files }),
+    ]
+    // A file that a person put there, and one that another program left.
+    const others = ['flugpost-backup.json', 'flugpost.json']
+    const own = JSON.stringify(await phone.client.call('data.export', {}))
+    for (const name of others)
+      if (kind === 'folder') disk.set(`sync/${name}`, own)
+      else service.files.set(name, { id: name.replace(/\W/g, ''), text: own, version: 1 })
+
+    await phone.client.call('feeds.add', { url: feed })
+    await phone.client.call('settings.update', { theme: 'station' })
+    const { articles } = await phone.client.call('articles.list', {})
+    const id = articles.find(({ title }) => title === 'One')?.id as string
+    await phone.client.call('articles.mark', { ids: [id], bookmarked: true })
+    for (const one of [phone, laptop]) await enter(one)
+    await laptop.engine.tick()
+    await phone.client.call('sync.now', {})
+    const all = names()
+    const ofPhone = all.filter((name) => /b\d{6}/.test(name))
+    expect(ofPhone).toHaveLength(2)
+
+    const daily = async (one: Device, count: number) => {
+      for (let day = 0; day < count; day++) {
+        one.pass(days)
+        // Something is different each day, so the device writes its large file.
+        await one.client.call('articles.mark', { ids: [id], read: day % 2 === 0 })
+        expect(await one.client.call('sync.now', {})).toMatchObject({ error: undefined })
+      }
+    }
+    await daily(laptop, 58)
+    expect(names()).toEqual(expect.arrayContaining(all))
+    await daily(laptop, 5)
+    const left = names()
+    expect(left).toEqual(expect.arrayContaining(others))
+    expect(left.length).toBeLessThan(all.length)
+    expect(left.filter((name) => /b\d{6}/.test(name))).toHaveLength(1)
+
+    // A new device gets everything from the one that is left.
+    const tablet = await device(service, { kind: 'desktop', files })
+    tablet.pass(63 * days)
+    await enter(tablet)
+    expect((await tablet.client.call('settings.get', {})).theme).toBe('station')
+    expect(await tablet.client.call('articles.get', { id })).toMatchObject({ bookmarked: true })
+
+    phone.pass(64 * days)
+    await phone.client.call('sync.now', {})
+    expect(await phone.client.call('sync.now', {})).toMatchObject({ error: undefined })
+    expect(names()).toEqual(expect.arrayContaining(all))
+  },
+  20_000,
+)
+
+test('a device whose clock is wrong keeps its files, and so does one with a newer version', async () => {
+  const service = createWebdav()
+  const [laptop, phone] = [await device(service), await device(service)]
+  // The phone believes that it is a hundred days ago.
+  laptop.pass(100 * days)
+  await phone.client.call('feeds.add', { url: feed })
+  for (const { client } of [phone, laptop]) await client.call('sync.connect', webdav)
+  const all = filesOf(service)
+  const [name = ''] = all.filter((name) => service.files.get(name)?.text.includes(feed))
+  const themes = ['station', 'archive'] as const
+  for (let day = 0; day < 80; day++) {
+    if (day < 5 || day % 9 === 0)
+      await phone.client.call('settings.update', { theme: themes[day % 2] ?? 'station' })
+    for (const one of [phone, laptop]) {
+      one.pass(days)
+      await one.client.call('sync.now', {})
+    }
+  }
+  expect(filesOf(service)).toEqual(expect.arrayContaining(all))
+
+  // Nobody knows what is in a file that this version cannot read.
+  const file = service.files.get(name)
+  if (file)
+    service.files.set(name, { ...file, version: 999, text: '{"format":"flugpost","version":2}' })
+  for (let day = 0; day < 70; day++) {
+    laptop.pass(days)
+    await laptop.client.call('settings.update', { theme: themes[day % 2] ?? 'station' })
+    await laptop.client.call('sync.now', {})
+  }
+  expect(filesOf(service)).toContain(name)
+}, 20_000)
+
+test('a browser that forgets everything each week does not fill the storage', async () => {
+  const service = createWebdav()
+  const phone = await device(service)
+  await phone.client.call('feeds.add', { url: feed })
+  await phone.client.call('sync.connect', webdav)
+  let most = 0
+  for (let week = 1; week <= 30; week++) {
+    const browser = await device(service, { kind: 'browser' })
+    browser.pass(week * 7 * days)
+    await browser.client.call('sync.connect', webdav)
+    await browser.client.call('settings.update', { theme: week % 2 ? 'station' : 'archive' })
+    await browser.client.call('sync.now', {})
+    for (let day = 0; day < 7; day++) {
+      phone.pass(days)
+      await phone.client.call('sync.now', {})
+    }
+    most = Math.max(most, service.files.size)
+  }
+  expect(most).toBeLessThan(30)
+}, 20_000)
