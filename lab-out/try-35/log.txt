@@ -1,0 +1,108 @@
+   5.9 Android 15 x86_64,arm64-v8a
+   5.9 WebView Current WebView package (name, version): (com.google.android.webview, 124.0.6367.219)
+  11.5 install Performing Streamed Install
+Success
+  14.0 navigation threebutton 63
+  16.6 navigation threebutton 126
+  27.0 started TotalTime: 4122
+  50.5 bar 48 room above it 12
+  55.2 ok   the first screen ends above the bar: threebutton
+  57.7 navigation gestural 126
+  60.4 navigation gestural 63
+  69.6 started TotalTime: 3014
+  80.0 bar 24 room above it 12
+  86.2 ok   the first screen ends above the bar: gestural
+  90.0 started TotalTime: 3342
+  95.3 {"agent":"Chrome/124.0.6367.219","size":[412,915,2.625],"shell":"android","insets":["51.809525px","0.0px","24.0px","0.0px"],"secure":true,"moves":true,"still":false}
+  98.2 ok   first start
+ 103.4 before typing {"height":578,"bottom":466.16668701171875,"seen":true}
+ 114.0 with the keyboard {"height":578,"field":466.16668701171875}
+ 144.5 ok   add a website over the network, with the keyboard
+ 168.3 ok   the whole article comes from its website
+ 172.5 started TotalTime: 1907
+ 183.5 ok   opens with news
+ 185.8 note 
+ 213.2 Home at 221 579 129
+ 247.0 Airship Light transitions 4 of 4
+ 247.1 too much to draw 19
+ 247.1 ok   Airship, Light: into an article and back
+ 248.3 note 
+ 273.0 Airship Dark transitions 2 of 2
+ 273.7 too much to draw 23
+ 274.1 ok   Airship, Dark: into an article and back
+ 276.4 note 
+ 291.2 Home at 221 634 1357
+ 302.8 Altitude Light transitions 2 of 2
+ 303.0 too much to draw 23
+ 303.0 ok   Altitude, Light: into an article and back
+ 304.2 note 
+ 321.6 Night market Dark transitions 2 of 2
+ 321.9 too much to draw 23
+ 321.9 ok   Night market, Dark: into an article and back
+ 323.2 note 
+ 338.1 Home at 221 5317 7136
+ 349.9 Station Light transitions 2 of 2
+ 350.0 too much to draw 23
+ 350.0 ok   Station, Light: into an article and back
+ 351.3 note 
+ 367.1 Home at 221 598 0
+ 378.7 Archive Light transitions 2 of 2
+ 379.1 too much to draw 23
+ 379.1 ok   Archive, Light: into an article and back
+ 380.3 note Its pictures are downloaded when you choose it.
+ 403.8 Home at 221 579 0
+ 419.1 Globe Light transitions 2 of 2
+ 419.5 too much to draw 23
+ 419.6 ok   Globe, Light: into an article and back
+ 421.3 note Its pictures are downloaded when you choose it.
+ 450.3 Circuit Dark transitions 2 of 2
+ 451.1 too much to draw 23
+ 451.4 ok   Circuit, Dark: into an article and back
+ 453.0 note Its pictures are downloaded when you choose it.
+ 477.9 Home at 221 579 129
+ 490.7 Data center Light transitions 2 of 2
+ 491.1 too much to draw 23
+ 491.1 ok   Data center, Light: into an article and back
+ 492.9 note 
+ 512.0 Data center Dark transitions 2 of 2
+ 512.4 too much to draw 23
+ 512.5 ok   Data center, Dark: into an article and back
+ 514.7 lines without and with dividing [["de",1,3],["en",1,2]]
+ 514.7 ok   divides words by itself, which justified titles need
+ 523.4 list at 1037.7142333984375 frames 344
+ 527.4 article at 210.6666717529297
+ 529.9 list again at 1037.7142333984375
+ 529.9 ok   a list scrolls, and keeps its place
+ 532.6 before [["row","NewLinux update costs laptops eight perc"],["row","NewWhat we learned from moving 400 servi"],["row","NewFlamingos return to the salt lakes af"]]
+ 535.5 after a swipe [["row","Linux update costs laptops eight percent"],["row","NewWhat we learned from moving 400 servi"],["row","NewFlamingos return to the salt lakes af"]]
+ 541.8 menu ["Linux update costs laptops eight percent battery lifeMark as unreadBookmarkAsk the assistantSend toShareOpen the websiteKernel Weekly","","#/unread"]
+ 552.6 ok   swipes an article and holds it for its menu
+ 562.0 {"height":578,"field":566.2857055664062}
+ 566.3 ok   the back button closes what is on top first
+ 579.0 mode ["light","dark","light","dark"]
+ 584.9 ok   follows the system into the night
+ 586.2 Google News opened a window as high as 293.4047546386719
+ 589.2 YouTube opened a window as high as 313.702392578125
+ 592.2 ok   opens the window of a service, and the back button closes it
+ 598.7 Night market before Front page
+ 602.1 Night market Front page {"text":"9 marked as readUndo","room":12}
+ 605.1 after going back Front page
+ 611.6 Archive before Front page
+ 614.2 Archive Front page {"text":"9 marked as readUndo","room":12.000007629394531}
+ 616.6 after going back Front page
+ 623.1 Altitude before Front page
+ 627.2 Altitude Front page {"text":"9 marked as readUndo","room":12.000007629394531}
+ 629.4 after going back Front page
+ 629.4 ok   shows a short message above the tabs, and takes the change back
+ 633.7 chose Station marked ["Station A roun"]
+ 637.6 chose Night market marked ["Night market N"]
+ 641.7 chose Archive marked ["Archive An end"]
+ 645.7 chose Airship marked ["Airship A slow"]
+ 649.8 chose Altitude marked ["Altitude The v"]
+ 654.4 chose Globe marked ["Globe The eart"]
+ 655.8 ok   marks the theme that was chosen
+ 668.0 ok   starts with the news
+ 670.6 started TotalTime: 2232
+ 682.6 away topResumedActivity=ActivityRecord{48b70f2 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7} here topResumedActivity=ActivityRecord{cc5ecb5 u0 io.github.pyrax.flugpost/.MainActivity t13}
+ 684.4 ok   leaves with the back button and comes back
+ 684.4 Everything worked.

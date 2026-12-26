@@ -1,0 +1,46 @@
+12-26 21:44:45.999   426   580 V installd: DexInv: --- END '/data/app/~~e-yUuHRHqnF9G-u1GCyEfQ==/io.github.pyrax.flugpost-D0f8P6_PQoVkIZJgHA4yUg==/base.apk' (success) ---
+12-26 21:44:46.088  1693  1693 I MediaProvider: Invalidating LocalCallingIdentity cache for package io.github.pyrax.flugpost. Reason: package android.intent.action.PACKAGE_ADDED
+12-26 21:44:46.097   705   705 D AvrcpMediaPlayerList: Name of package changed: io.github.pyrax.flugpost
+12-26 21:44:46.109  1182  3168 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:io.github.pyrax.flugpost flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-26 21:44:46.110  1182  3170 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:io.github.pyrax.flugpost flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-26 21:44:46.135  1468  3164 I ChromeSync: [Sync,SyncIntentOperation] Handling the intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:io.github.pyrax.flugpost flg=0x4000010 cmp=com.google.android.gms/.chimera.GmsIntentOperationService (has extras) }.
+12-26 21:44:46.147  1468  3164 I ChromeSync: [Persistence,AffiliationManager] One of affiliation or grouping data for android://wdPP0rTVfMafN3yDjawZ9HX3s-lfPRtblfhkhtEYt0bAPU_w_YzIQV_6HIk661OhjECphYeeY_eiqCdvGWOuHg==@io.github.pyrax.flugpost/ was not found. Marking affiliation data as stale...
+12-26 21:44:46.399   496  1756 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=io.github.pyrax.flugpost/.MainActivity} from uid 0
+12-26 21:44:46.643   496   540 I ActivityManager: Start proc 3833:io.github.pyrax.flugpost/u0a167 for pre-top-activity {io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}
+12-26 21:44:46.965  3833  3833 I TetheringManager: registerTetheringEventCallback:io.github.pyrax.flugpost
+12-26 21:44:46.980   496   540 I ActivityManager: Start proc 3926:com.google.android.webview:webview_service/u0a147 for service {com.google.android.webview/org.chromium.android_webview.services.VariationsSeedServer}
+12-26 21:44:47.001   496   540 I ActivityManager: Start proc 3932:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {io.github.pyrax.flugpost/org.chromium.content.app.SandboxedProcessService0:0}
+12-26 21:44:47.144  3833  3833 E chromium: [ERROR:filesystem_posix.cc(62)] mkdir /data/user/0/io.github.pyrax.flugpost/cache/WebView/Crashpad: No such file or directory (2)
+12-26 21:44:47.146  3833  3880 I RustStdoutStderr: [ERROR:filesystem_posix.cc(62)] mkdir /data/user/0/io.github.pyrax.flugpost/cache/WebView/Crashpad: No such file or directory (2)
+12-26 21:44:47.282   496  2022 D ConnectivityService: requestNetwork for uid/pid:10167/3833 NetworkRequest [ TRACK_DEFAULT id=30, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: io.github.pyrax.flugpost] ]
+12-26 21:44:47.282  1048  1048 D PhoneSwitcherNetworkRequstListener: got request NetworkRequest [ TRACK_DEFAULT id=30, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: io.github.pyrax.flugpost] ] with score 60 and providerId 3
+12-26 21:44:47.307   496   654 D UntrustedWifiNetworkFactory: got request NetworkRequest [ TRACK_DEFAULT id=30, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: io.github.pyrax.flugpost] ] with score 60 and providerId 3
+12-26 21:44:47.308   496   654 D WifiNetworkFactory: got request NetworkRequest [ TRACK_DEFAULT id=30, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: io.github.pyrax.flugpost] ] with score 60 and providerId 3
+12-26 21:44:47.737   496   538 D ArtManagerInternalImpl: /data/misc/iorapd/io.github.pyrax.flugpost/1000/io.github.pyrax.flugpost.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-26 21:44:47.743   496   538 I ActivityTaskManager: Displayed io.github.pyrax.flugpost/.MainActivity: +1s337ms
+12-26 21:44:49.258  1182  2250 I anhw    : Scheduling Phenotype for a PhenotypeSyncImmediately(6, org.chromium.net.cronet) one off with window [1, 2] in seconds [CONTEXT service_id=51 ]
+12-26 21:44:50.840  1600  2158 I SuperDelight: SuperDelightManager.getDelightMetadataUriAndVersion():1036 getDelightMetadataUriAndVersion(): Phenotype : 2020070800 : https://www.gstatic.com/android/keyboard/dictionarypack/Klaw-normal/metadata.json
+12-26 21:44:51.746   496  1756 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:io.github.pyrax.flugpost flg=0x4000010 (has extras) } to com.google.android.packageinstaller/com.android.packageinstaller.PackageInstalledReceiver
+12-26 21:44:51.746   496   539 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:io.github.pyrax.flugpost flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+12-26 21:44:51.746   496   539 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:io.github.pyrax.flugpost flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+12-26 21:44:51.746   496   539 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:io.github.pyrax.flugpost flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+12-26 21:44:51.746   496   539 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:io.github.pyrax.flugpost flg=0x4000010 (has extras) } to com.google.android.ims/.receivers.RcsAutoStartReceiver
+12-26 21:44:51.898   427  3824 I iorapd  : Perfetto TraceBuffer saved to file: /data/misc/iorapd/io.github.pyrax.flugpost/1000/io.github.pyrax.flugpost.MainActivity/raw_traces/1798321491862886682.perfetto_trace.pb
+12-26 21:44:52.298  3833  4654 D ProfileInstaller: Installing profile for io.github.pyrax.flugpost
+12-26 21:44:54.095  4688  4688 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 21:44:54.097  4688  4688 I AndroidRuntime: Using default boot image
+12-26 21:44:54.097  4688  4688 I AndroidRuntime: Leaving lock profiling enabled
+12-26 21:44:54.151  4688  4688 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 21:44:55.423  4688  4688 D AndroidRuntime: Shutting down VM
+12-26 21:44:55.999  4707  4707 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-26 21:44:56.000  4707  4707 I AndroidRuntime: Using default boot image
+12-26 21:44:56.000  4707  4707 I AndroidRuntime: Leaving lock profiling enabled
+12-26 21:44:56.112  4707  4707 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 21:44:56.115  4707  4707 D AndroidRuntime: Shutting down VM
+12-26 21:44:57.604   496  1899 D ConnectivityService: ConnectivityService NetworkRequestInfo binderDied(NetworkRequest [ LISTEN id=31, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&FOREGROUND Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: io.github.pyrax.flugpost] ], android.os.BinderProxy@cd89cc5)
+12-26 21:44:57.604   496  1904 D ConnectivityService: ConnectivityService NetworkRequestInfo binderDied(NetworkRequest [ TRACK_DEFAULT id=30, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: io.github.pyrax.flugpost] ], android.os.BinderProxy@d5cf61a)
+12-26 21:44:57.605   496   658 D ConnectivityService: releasing NetworkRequest [ TRACK_DEFAULT id=30, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10167 AdministratorUids: [] RequestorUid: 10167 RequestorPackageName: io.github.pyrax.flugpost] ] (release request)
+12-26 21:44:57.605   496   525 I ActivityManager: Process io.github.pyrax.flugpost (pid 3833) has died: cch+5 CEM 
+12-26 21:44:57.605   496  1768 I WindowManager: WIN DEATH: Window{84695d2 u0 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity}
+12-26 21:44:57.605   496  1768 W InputDispatcher: Attempted to unregister already unregistered input channel '84695d2 io.github.pyrax.flugpost/io.github.pyrax.flugpost.MainActivity (server)'
+12-26 21:44:57.608   496   525 I ActivityManager: Killing 3932:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0a167i0 (adj 0): isolated not needed

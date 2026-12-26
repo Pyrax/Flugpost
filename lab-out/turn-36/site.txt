@@ -1,0 +1,10 @@
+45:30.645 8081 GET /photo/leds.webp Mozilla/5.0 (Linux; Android 16; sdk_gpho
+45:31.429 8081 GET /photo/train.webp Mozilla/5.0 (Linux; Android 16; sdk_gpho
+45:31.594 8081 GET /photo/earth.webp Mozilla/5.0 (Linux; Android 16; sdk_gpho
+45:40.253 8081 GET /photo/leds.webp Mozilla/5.0 (Linux; Android 16; sdk_gpho
+46:59.536 8081 GET /photo/leds.webp Mozilla/5.0 (Linux; Android 16; sdk_gpho
+47:08.357 8081 GET /photo/leds.webp Mozilla/5.0 (Linux; Android 16; sdk_gpho
+47:49.065 8081 GET /photo/train.webp tauri-plugin-http/2.10.0
+47:51.366 8081 GET /photo/earth.webp tauri-plugin-http/2.10.0
+47:53.427 8081 GET /photo/kyoto.webp tauri-plugin-http/2.10.0
+48:00.583 8081 GET /photo/train.webp Mozilla/5.0 (Linux; Android 16; sdk_gpho

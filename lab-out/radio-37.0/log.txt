@@ -1,0 +1,79 @@
+  11.8 Android 17 x86_64,arm64-v8a
+  13.0 WebView Current WebView package (name, version): (com.google.android.webview, 145.0.7632.218)
+  31.3 install Performing Streamed Install
+Success
+  46.2 started TotalTime: 10681
+ 105.1 FAIL plays with the screen off waited in vain for () => Boolean(document.querySelector('.reader audio')) []
+ 111.6 started TotalTime: 5190
+ 123.9 in the tunnel {"state":"nothing","position":0} {"page":"visible","gap":0}
+ 134.0 in the tunnel {"state":"nothing","position":0} {"page":"visible","gap":0}
+ 144.0 in the tunnel {"state":"nothing","position":0} {"page":"visible","gap":0}
+ 154.0 in the tunnel {"state":"nothing","position":0} {"page":"visible","gap":0}
+ 164.0 in the tunnel {"state":"nothing","position":0} {"page":"visible","gap":0}
+ 174.1 in the tunnel {"state":"nothing","position":0} {"page":"visible","gap":0}
+ 204.1 before {"page":"visible","gap":0} inside {"page":"visible","gap":0} after {"page":"visible","gap":0} {"state":"nothing","position":0}
+ 205.6 adb shell uiautomator dump /sdcard/cover.xml failed: Command failed: adb shell uiautomator dump /sdcard/cover.xml
+ 205.6 FAIL goes on after a tunnel it stayed silent
+ 209.0 started TotalTime: 2502
+ 216.1 {"page":"visible","gap":0} {"page":"visible","gap":0} {"state":"nothing","position":0}
+ 218.2 FAIL "Next" of headphones goes on by half a minute nothing happened
+ 222.4 started TotalTime: 2620
+ 233.0 FAIL goes on in another version of the text while the screen is off in the page: {"exceptionId":1,"text":"Uncaught","lineNumber":2,"columnNumber":22,"scriptId":"45","stackTrace":{"callFrames":[{"functionName":"","scriptId":"45","url":"","lineNumber":2,"columnNumber":22},{"functionName":"","scriptId":"45","url":"","lineNumber":7,"columnNumber":4}]},"exception":{"type":"object","subtype":"error","className":"TypeError","description":"TypeError: Cannot read properties of null (re
+ 236.9 started TotalTime: 2973
+ 239.3 OK
+
+ 245.3 it rings {"state":"nothing","position":0} {"page":"visible","gap":0}
+ 250.9 in the call {"state":"nothing","position":0} {"page":"visible","gap":0}
+ 351.0 {"state":"nothing","position":0}
+ 361.7 before {"page":"visible","gap":0} after {"page":"visible","gap":0} {"state":"nothing","position":0}
+ 364.3 FAIL goes on after a call it stayed silent
+ 370.4 started TotalTime: 4511
+ 378.9 {"state":"nothing","position":0} {"page":"hidden","gap":0}
+ 439.0 {"state":"nothing","position":0}
+ 499.0 {"state":"nothing","position":0}
+ 559.1 {"state":"nothing","position":0}
+ 619.1 {"state":"nothing","position":0}
+ 679.2 {"state":"nothing","position":0}
+ 739.2 {"state":"nothing","position":0}
+ 799.3 {"state":"nothing","position":0}
+ 804.4 after "play" {"state":"nothing","position":0}
+ 804.9 {"page":"hidden","gap":0} {"page":"hidden","gap":0,"shown":0}
+ 807.0 FAIL goes on after a pause of seven minutes it stayed silent
+ 807.6 started Starting: Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=io.github.pyrax.flugpost/.MainActivity }
+Status: ok
+LaunchState: UNKNOWN (0)
+Activity: io.github.pyrax.flug
+ 808.2 PAGE LOG Failed to load resource: the server responded with a status of 404 (Not Found) http://tauri.localhost/favicon.ico
+ 829.8 NO ANSWER from 7021 over a connection that is 3
+ 850.3 NO ANSWER from 7021 over a connection that is 3
+ 870.8 NO ANSWER from 7021 over a connection that is 3
+ 891.4 NO ANSWER from 7021 over a connection that is 3
+ 911.9 NO ANSWER from 7021 over a connection that is 3
+ 932.4 NO ANSWER from 7021 over a connection that is 3
+ 953.0 NO ANSWER from 7021 over a connection that is 3
+ 973.5 NO ANSWER from 7021 over a connection that is 3
+ 994.1 NO ANSWER from 7021 over a connection that is 3
+1014.6 NO ANSWER from 7021 over a connection that is 3
+1035.1 NO ANSWER from 7021 over a connection that is 3
+1055.7 NO ANSWER from 7021 over a connection that is 3
+1076.2 NO ANSWER from 7021 over a connection that is 3
+1096.8 NO ANSWER from 7021 over a connection that is 3
+1117.3 NO ANSWER from 7021 over a connection that is 3
+1137.8 NO ANSWER from 7021 over a connection that is 3
+1158.4 NO ANSWER from 7021 over a connection that is 3
+1178.9 NO ANSWER from 7021 over a connection that is 3
+1199.4 NO ANSWER from 7021 over a connection that is 3
+1220.0 NO ANSWER from 7021 over a connection that is 3
+1240.5 NO ANSWER from 7021 over a connection that is 3
+1261.0 NO ANSWER from 7021 over a connection that is 3
+1281.6 NO ANSWER from 7021 over a connection that is 3
+1302.1 NO ANSWER from 7021 over a connection that is 3
+1322.7 NO ANSWER from 7021 over a connection that is 3
+1343.2 NO ANSWER from 7021 over a connection that is 3
+1363.7 NO ANSWER from 7021 over a connection that is 3
+1384.3 NO ANSWER from 7021 over a connection that is 3
+1404.8 NO ANSWER from 7021 over a connection that is 3
+1425.3 NO ANSWER from 7021 over a connection that is 3
+1445.9 NO ANSWER from 7021 over a connection that is 3
+1466.4 NO ANSWER from 7021 over a connection that is 3
+1486.9 NO ANSWER from 7021 over a connection that is 3

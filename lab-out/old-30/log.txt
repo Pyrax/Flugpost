@@ -1,0 +1,8 @@
+   5.2 Android 11 x86_64,x86,arm64-v8a,armeabi-v7a,armeabi
+   5.3 WebView Current WebView package (name, version): (com.google.android.webview, 83.0.4103.106)
+  11.0 install Performing Streamed Install
+Success
+  20.9 ["text=\"Android System WebView is too old\"","text=\"Android shows Flugpost with it. Update it in the store of your phone, then open Flugpost again.\"","text=\"OPEN THE STORE\""]
+  25.2 mResumedActivity: ActivityRecord{fc53b91 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t8}
+  25.2 ok   says that the web view is too old
+  25.2 Everything worked.
