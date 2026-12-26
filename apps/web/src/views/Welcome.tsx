@@ -9,7 +9,7 @@ import { plural, t } from '@flugpost/app/language'
 import { useVisit } from '@flugpost/app/lists'
 import { toasts } from '@flugpost/app/toast'
 import { languages } from '@flugpost/core'
-import { ArrowLeft, ArrowRight, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, RefreshCw, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { platform } from '../app/platform.ts'
 import { navigate, readRoute, useLayer } from '../app/router.ts'
@@ -165,6 +165,21 @@ function ChooseFeeds({
         </Button>
       }
     >
+      {platform().kind === 'browser' && (
+        <div className="grid justify-items-start gap-3 rounded-ui border border-line px-4 py-3.5">
+          <div>
+            <h2 className="head text-xl">{t('Do you have Flugpost on your phone or computer?')}</h2>
+            <p className="mt-1 leading-relaxed">
+              {t(
+                'Connect the storage that it syncs with, such as Dropbox. Your feeds and news then come from there. Without an app, only a few websites let this page read them.',
+              )}
+            </p>
+          </div>
+          <Button onClick={onSync}>
+            <RefreshCw className="size-4" /> {t('Connect your storage')}
+          </Button>
+        </div>
+      )}
       <Segments<Language>
         label={t('Language')}
         value={feeds.language}

@@ -1,6 +1,7 @@
 import type { System } from './context.ts'
 import { runAll, type Statement } from './db.ts'
-import { noAnswer } from './feed/health.ts'
+import { explain, noAnswer } from './feed/health.ts'
+import { isFed } from './newsfiles/names.ts'
 import { cutOff, hostIn, isNoneThere, isOnline } from './online.ts'
 
 const minute = 60_000
@@ -111,4 +112,20 @@ export function failureStatement(
       WHERE id = ? AND fetched_at IS ?`,
     params: [failures, feed.told_at, until, time + wait, until, feed.id, feed.fetched_at],
   }
+}
+
+/**
+ * A page in a browser may not read this feed, and asks again only once a day. It is in order as long as another device
+ * of the person reads it and leaves its articles in their storage, see newsfiles/names.ts.
+ */
+export async function noteShutOut(
+  { db, now, emit }: System,
+  { id }: Pick<Silent, 'id'>,
+  error: unknown,
+): Promise<void> {
+  await db.run(
+    `UPDATE feeds SET error = iif(${isFed}, nullif(error, ?), ?), failures = 0, next_fetch_at = ? WHERE id = ?`,
+    [now(), id, explain(error), explain(error), now() + day, id],
+  )
+  emit({ type: 'changed', topics: ['feeds'] })
 }

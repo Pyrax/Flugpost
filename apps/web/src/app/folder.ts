@@ -7,6 +7,7 @@ import type { Client } from '@flugpost/core'
 import { type Disk, type FileLog, writeCarefully } from '@flugpost/core/careful'
 import { useEffect } from 'react'
 import { valuesIn } from './kept.ts'
+import { platform } from './platform.ts'
 
 /** Only some browsers have this, so TypeScript does not know all of it. */
 type Folder = FileSystemDirectoryHandle & {
@@ -15,6 +16,9 @@ type Folder = FileSystemDirectoryHandle & {
 }
 const picker = (window as { showDirectoryPicker?: (options: object) => Promise<Folder> })
   .showDirectoryPicker
+
+/** Invented news have no place in a folder of a person, who may read their own ones at the same address. */
+const canWrite = () => Boolean(picker) && platform().kind !== 'demo'
 
 /** Folder handles cannot be written as text, so they live in IndexedDB, next to a list of the files written there. */
 const values = valuesIn('flugpost-folder')
@@ -63,13 +67,13 @@ const askedAt = store(0, 'folder-asked')
 export function useBrowserFolder() {
   const name = folderName.use()
   useEffect(() => {
-    if (picker)
+    if (canWrite())
       void chosen()
         .then((folder) => folderName.set(folder?.name))
         .catch(() => {})
   }, [])
   return {
-    supported: Boolean(picker),
+    supported: canWrite(),
     name,
     problem: folderProblem.use(),
     async choose(): Promise<boolean> {
@@ -146,7 +150,7 @@ let busy = false
 
 /** Writes everything that was saved since the last time. Returns the number of files. */
 export async function saveToBrowserFolder(client: Client): Promise<number> {
-  if (!picker || busy) return 0
+  if (!canWrite() || busy) return 0
   busy = true
   let count = 0
   try {

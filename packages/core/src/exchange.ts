@@ -10,6 +10,7 @@ import { type Ages, ageOf, leftovers, removeAll } from './leftovers.ts'
 import { nextMoment } from './moments.ts'
 import { about, monthsOf, printOfMonth } from './months.ts'
 import { applyMutes } from './muting.ts'
+import { noteNames } from './newsfiles/names.ts'
 import { isHeldUp, signInFirst } from './online.ts'
 import { isEmpty, isLongAgo, lately, nameOf, namesOf, type Told, without } from './parts.ts'
 import {
@@ -230,9 +231,9 @@ async function exchangeFiles(round: Round<FilePlace>): Promise<Result> {
   const { context, place, isWanted, isAsked } = round
   const { db, userId } = context
   const folder = await openFolder(context, place)
-  const files = (await folder.list()).filter(({ name }) =>
-    /^flugpost(-[a-z0-9]+)?\.json$/.test(name),
-  )
+  const all = await folder.list()
+  await noteNames(context, all)
+  const files = all.filter(({ name }) => /^flugpost(-[a-z0-9]+)?\.json$/.test(name))
   round.met = undefined
   const arrived = await readFiles(round, folder, files)
   if (!arrived) return {}

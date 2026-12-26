@@ -1,9 +1,10 @@
 import { Parser } from 'htmlparser2'
 import { safeUrl } from '../content/nodes.ts'
 import { UserError } from '../context.ts'
-import { type Http, isAtHome, wantsFeed } from '../http.ts'
+import { type Http, isAtHome, ShutOutError, wantsFeed } from '../http.ts'
 import { articlesPerDay } from './amount.ts'
 import { catalog } from './catalog.ts'
+import { closedFeed, closedFeeds } from './closed.ts'
 import { everyday } from './everyday.ts'
 import { keep, keptFeed } from './kept.ts'
 import { isPage, pageMark, parsePage, readFeed, siteOf } from './page.ts'
@@ -18,6 +19,8 @@ export interface FeedCandidate {
   siteUrl?: string
   /** This website has no feed. Flugpost would read the list of articles on the page itself. */
   isPage?: boolean
+  /** Only an app or a server can read it, and not this page in a browser. */
+  isClosed?: boolean
   /** How many articles it holds right now. Unknown for the results of a search. */
   articles?: number
   /** About how many it sends each day, when that is a lot. */
@@ -60,6 +63,7 @@ export async function discover(input: string, http: Http): Promise<FeedCandidate
   if (before) return [before]
   if (isPage(url)) return [describe(url, readFeed((await http(url)).text, url))]
   return feedsBehind(url, http).catch((error) => {
+    if (error instanceof ShutOutError) return closedFeeds(url)
     // Some old websites only know http, and few people type that.
     const plain = url.replace('https:', 'http:')
     if (error instanceof UserError || input.includes('://') || plain === url) throw error
@@ -100,7 +104,7 @@ async function feedsBehind(url: string, http: Http): Promise<FeedCandidate[]> {
   const usual = service ? [] : guesses.map((path) => new URL(path, page.url).href)
   const more = known.length > 0 ? known : usual
   const urls = links.length > 0 ? links : more
-  const { feeds, refused, problem } = await visit(urls, http)
+  const { feeds, refused, problem } = await visit(urls, http, urls !== usual)
   if (feeds.length > 0) return feeds
   // Its feeds are known, so without an answer the network is to blame, not the website.
   if (problem && urls === known) throw problem
@@ -119,10 +123,14 @@ async function feedsBehind(url: string, http: Http): Promise<FeedCandidate[]> {
 const refusal = (url: string, status: number) =>
   `${hostOf(url)} does not let Flugpost in right now (error ${status}). Some websites only answer to browsers, or refuse servers in data centers.`
 
-/** Reads several addresses at once. When one of them was refused, the answer has the number of the error. */
+/**
+ * Reads several addresses at once. When one of them was refused, the answer has the number of the error. `areFeeds` says
+ * that they are no guesses.
+ */
 async function visit(
   urls: string[],
   http: Http,
+  areFeeds = true,
 ): Promise<{ feeds: FeedCandidate[]; refused?: number; problem?: unknown }> {
   let refused: number | undefined
   let problem: unknown
@@ -135,7 +143,7 @@ async function visit(
         return feed && keep(http, candidate, response, describe(candidate, feed))
       } catch (error) {
         problem = error
-        return undefined
+        return areFeeds && error instanceof ShutOutError ? closedFeed(candidate) : undefined
       }
     }),
   )
@@ -143,7 +151,9 @@ async function visit(
   const unique = new Map<string, FeedCandidate>()
   for (const feed of found) {
     if (!feed) continue
-    const key = JSON.stringify([feed.title, feed.articles, feed.latest?.map(({ title }) => title)])
+    const key = feed.isClosed
+      ? feed.url
+      : JSON.stringify([feed.title, feed.articles, feed.latest?.map(({ title }) => title)])
     if (!unique.has(key)) unique.set(key, feed)
   }
   return { feeds: [...unique.values()], refused, problem }
@@ -189,7 +199,13 @@ export async function findAt(
     }))
   const url = known ?? completeUrl(text)
   if (!url) return []
-  const page = await http(url, { headers: { ...wantsFeed(url), ...source.headers } })
+  const page = await http(url, { headers: { ...wantsFeed(url), ...source.headers } }).catch(
+    (error) => {
+      if (error instanceof ShutOutError) return undefined
+      throw error
+    },
+  )
+  if (!page) return closedFeeds(url)
   if (page.status === 403 || page.status === 429 || page.status >= 502)
     throw new UserError(problemAt(source, url, page.status))
   if (!page.ok) return []

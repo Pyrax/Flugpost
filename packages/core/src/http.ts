@@ -26,6 +26,15 @@ export interface HttpOptions {
   own?: boolean
 }
 
+/** The website is there, but lets no page in a browser read what it sends (CORS). Only an app or a server can read it. */
+export class ShutOutError extends UserError {
+  constructor(url: string) {
+    super(
+      `${new URL(url).host} does not let a page in a browser read it. Flugpost on your phone or computer can.`,
+    )
+  }
+}
+
 /** Fetches pages, feeds and APIs. Each host provides one: the server blocks private networks, the apps bypass CORS. */
 export type Http = (url: string, options?: HttpOptions) => Promise<HttpResponse>
 
@@ -128,6 +137,9 @@ function redirected({ url, method, headers, body }: Step, status: number, locati
     : { url: next, method: 'GET', headers: kept }
 }
 
+/** A page in a browser cannot follow redirects by itself, and only sees where they ended. */
+const endOf = ({ redirected, url }: Response, asked: URL) => (redirected ? url : asked.href)
+
 /**
  * Builds an Http from any fetch that can leave redirects to us. `check` sees every address on the way
  * and throws for the ones this host must not visit.
@@ -158,7 +170,7 @@ export const httpOver =
         return {
           ok,
           status,
-          url: url.href,
+          url: endOf(response, url),
           movedTo: hop > 0 && permanent ? url.href : undefined,
           turnedToGet: step.method !== method || undefined,
           text: decodeBody(
