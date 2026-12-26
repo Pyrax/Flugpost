@@ -8,6 +8,7 @@ const loaders: Record<ThemeId, () => Promise<{ theme: ThemeModule }>> = {
   'night-market': () => import('./night-market/index.tsx'),
   station: () => import('./station/index.tsx'),
   archive: () => import('./archive/index.tsx'),
+  globe: () => import('./globe/index.tsx'),
   altitude: () => import('./altitude/index.tsx'),
 }
 

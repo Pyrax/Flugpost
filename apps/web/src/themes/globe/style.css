@@ -1,0 +1,400 @@
+/* The earth as it is lit at this moment. It turns to the place that a story is about, and routes lead home from there. */
+:root[data-theme="globe"] {
+  --head: "Newsreader Variable", Georgia, serif;
+  --body: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --head-weight: 480;
+  --head-tracking: -0.022em;
+  --head-leading: 1.06;
+  --row-weight: 520;
+  --row-size: 1.1875rem;
+  --radius: 4px;
+  --top: 70px;
+
+  /* The sky. Everywhere but on Home, one sees the edge of the earth at its lower end. */
+  --air: #ffffff;
+  &[data-mode="dark"] {
+    --air: #5aa5ff;
+  }
+  .scene {
+    background: var(--scrim);
+  }
+  &[data-mode="light"] .scene {
+    background: linear-gradient(to bottom, var(--scrim), #edf3f6 70%);
+  }
+  .stars {
+    display: none;
+    position: absolute;
+    inset: 0 0 -6vh;
+    --deep: 5vh;
+    /* Tiles of three sizes, so that nobody sees them repeat. */
+    background:
+      radial-gradient(1px 1px at 12% 18%, rgb(255 255 255 / 0.7), transparent) 0 0 / 310px 290px,
+      radial-gradient(1px 1px at 71% 79%, rgb(205 225 255 / 0.45), transparent) 0 0 / 310px 290px,
+      radial-gradient(1.4px 1.4px at 38% 62%, rgb(255 255 255 / 0.65), transparent) 0 0 / 530px
+      470px,
+      radial-gradient(1px 1px at 88% 27%, rgb(255 236 210 / 0.55), transparent) 0 0 / 530px 470px,
+      radial-gradient(1px 1px at 55% 93%, rgb(255 255 255 / 0.35), transparent) 0 0 / 530px 470px,
+      radial-gradient(1px 1px at 26% 46%, rgb(205 225 255 / 0.4), transparent) 0 0 / 230px 410px,
+      radial-gradient(1.2px 1.2px at 63% 11%, rgb(255 255 255 / 0.5), transparent) 0 0 / 790px 610px;
+  }
+  &[data-mode="dark"] .stars {
+    display: block;
+  }
+  .horizon {
+    position: absolute;
+    left: 50%;
+    top: 72%;
+    width: 260vmax;
+    aspect-ratio: 1;
+    margin-left: -118vmax;
+    border-radius: 50%;
+    background: radial-gradient(
+      closest-side,
+      color-mix(in oklab, var(--scrim) 96%, var(--air)) 95%,
+      color-mix(in oklab, var(--scrim) 78%, var(--air)) 99.6%,
+      color-mix(in oklab, var(--scrim) 46%, var(--air))
+    );
+    box-shadow:
+      0 0 6px color-mix(in oklab, var(--air) 45%, transparent),
+      0 0 60px 6px color-mix(in oklab, var(--air) 26%, transparent);
+  }
+  .app[data-kind="home"] .horizon {
+    display: none;
+  }
+  .brand {
+    font-size: min(1.6rem, 10vw / var(--zoom));
+    font-weight: 560;
+  }
+
+  /* Home */
+  .deck {
+    --disc: min(54cqw, max(100dvh - var(--top) - 5.4rem, 25rem), 1100px);
+    position: relative;
+    overflow-x: clip;
+    display: grid;
+    grid-template: 1fr auto / minmax(0, 1fr);
+    gap: 1.8rem;
+    min-height: max(calc(100dvh - var(--top)), 38rem);
+    padding: clamp(1.4rem, 5.4vh, 3.6rem) var(--gutter) 0;
+    color: var(--on-scene);
+  }
+  .deck-lead {
+    position: relative;
+    align-self: center;
+    width: min(41cqw, 50rem);
+    pointer-events: none;
+    > * {
+      pointer-events: auto;
+    }
+  }
+  .story-lead .story-title {
+    font-size: clamp(2.2rem, 0.7rem + 3.9cqw, 5.4rem);
+    line-height: 1;
+    padding-bottom: 0.16em;
+  }
+  .story-lead .story-excerpt {
+    max-width: 33em;
+    margin-top: 1rem;
+    font-size: 1.125rem;
+    line-height: 1.5;
+  }
+  .story-lead .meta {
+    margin-top: 1rem;
+    color: var(--on-scene-muted);
+  }
+  .story-lead .alert {
+    color: var(--on-scene-accent);
+  }
+
+  /* The globe. Its picture is larger than itself, because the air and the routes need room, see `margin` in paint.ts. */
+  .globe {
+    --side: calc(var(--disc) * 1.19);
+    --deep: 5vh;
+    position: absolute;
+    top: calc(var(--disc) * -0.095 + 2.3rem);
+    right: calc(var(--gutter) - var(--disc) * 0.12);
+    width: var(--side);
+    height: var(--side);
+    > canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      cursor: grab;
+      /* Sideways turns the globe, and up and down belongs to the page. */
+      touch-action: pan-y;
+    }
+  }
+  .globe-flat {
+    position: absolute;
+    inset: 8%;
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--scrim) 84%, var(--on-scene)) repeat-x 0 50% / auto 100%;
+    box-shadow: inset -2.5rem -2.5rem 5rem rgb(0 0 0 / 0.45);
+    transition: background-position-x 1.4s var(--ease);
+  }
+  .globe-name,
+  .globe-line {
+    position: absolute;
+    left: 0;
+    top: 0;
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform;
+  }
+  .globe-name {
+    margin: -2.7rem 0 0 0.35rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 99px;
+    background: color-mix(in oklab, var(--panel) 88%, transparent);
+    color: var(--ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+  .globe-name:empty {
+    display: none;
+  }
+  .globe-line {
+    height: 1px;
+    background: linear-gradient(to right, transparent 9px, var(--on-scene-accent) 9px);
+    transform-origin: 0 0;
+  }
+  .globe-card {
+    position: absolute;
+    right: 12%;
+    top: 60%;
+    width: min(31%, 19rem);
+    aspect-ratio: 3 / 2;
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: var(--raised);
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--on-scene) 22%, transparent),
+      0 18px 50px rgb(0 0 0 / 0.35);
+    > .photo {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+  }
+  .globe-title {
+    position: absolute;
+    inset: auto 0 0;
+    display: grid;
+    gap: 0.25rem;
+    padding: 2.6rem 0.85rem 0.7rem;
+    background: linear-gradient(to top, rgb(0 0 0 / 0.86) 30%, transparent);
+    color: #fff;
+    font-family: var(--head);
+    font-size: 1.0625rem;
+    font-weight: 540;
+    line-height: 1.16;
+    overflow-wrap: anywhere;
+    animation: rise 420ms var(--ease);
+    small {
+      font-family: var(--body);
+      font-size: 0.8125rem;
+      font-weight: 450;
+      opacity: 0.85;
+    }
+  }
+
+  /* Four more stories, each under the name of its place like a report of a news agency. */
+  .wires {
+    position: relative;
+    align-self: end;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-inline: calc(var(--gutter) * -1);
+    padding-inline: var(--gutter);
+    background: var(--panel);
+    color: var(--ink);
+  }
+  .wire {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: 0.4rem;
+    padding: 1rem 1.4rem 1.2rem 0;
+    & + & {
+      padding-inline-start: 1.4rem;
+      border-inline-start: 1px solid var(--line);
+    }
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto;
+      height: 2px;
+      background: var(--accent);
+      scale: 0 1;
+      transform-origin: 0 0;
+      transition: scale 300ms var(--ease);
+    }
+    &[data-on]::before {
+      scale: 1 1;
+    }
+  }
+  .wire-place {
+    min-height: 1.35em;
+    color: var(--accent);
+    font-size: 0.875rem;
+    font-weight: 650;
+    line-height: 1.35;
+  }
+  .story-wire {
+    display: block;
+    .photo {
+      display: none;
+    }
+  }
+  .hold {
+    --latest: 2.1fr;
+    border-top: 1px solid var(--line);
+  }
+  .latest-title,
+  .section-title {
+    font-size: 1.75rem;
+  }
+
+  /* Lists and articles */
+  .tree {
+    color: var(--on-scene);
+    --focus: var(--on-scene);
+  }
+  .list,
+  .article {
+    background: var(--panel);
+  }
+  .globe-hero {
+    position: relative;
+    overflow: hidden;
+    height: clamp(210px, 46vh, 470px);
+    @media (max-height: 500px) and (pointer: coarse) {
+      height: 34vh;
+    }
+    > .photo {
+      width: 100%;
+      height: 100%;
+    }
+    /* The photo is the sky above the edge of the earth, on which the text begins. */
+    &::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: calc(100% - 2.9rem);
+      width: 280%;
+      /* So its edges come down to the lower end of the photo, however wide that is. */
+      height: 88rem;
+      translate: -50% 0;
+      border-radius: 50%;
+      background: var(--panel);
+      box-shadow:
+        0 0 5px 1px color-mix(in oklab, var(--air) 75%, transparent),
+        0 0 46px 4px color-mix(in oklab, var(--air) 45%, transparent);
+    }
+  }
+
+  /* A message goes home on a route of its own, while there is still time to use it. */
+  .toast {
+    --toast-edge: color-mix(in oklab, var(--ink) 18%, transparent);
+    background:
+      radial-gradient(
+        70% 3.4rem at 50% 118%,
+        color-mix(in oklab, var(--accent) 26%, transparent),
+        transparent
+      ),
+      var(--raised);
+  }
+  .toast-time {
+    inset: auto 0 5px;
+    height: 1.5px;
+    background: linear-gradient(to left, var(--toast-accent, var(--accent)), transparent 70%);
+    animation: go-home var(--stay) linear both;
+    &::after {
+      content: "";
+      position: absolute;
+      right: -2px;
+      top: -2.25px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--toast-accent, var(--accent));
+    }
+  }
+
+  @media (max-width: 820px) {
+    .deck {
+      --disc: min(88cqw, 27rem);
+      min-height: 0;
+      gap: 1.4rem;
+      padding-top: calc(var(--disc) * 0.94 + 0.5rem);
+    }
+    .globe {
+      top: calc(var(--disc) * -0.095 + 0.3rem);
+      right: 50%;
+      margin-right: calc(var(--side) * -0.5);
+    }
+    .globe-card {
+      width: 40%;
+      right: 9%;
+      top: 58%;
+    }
+    .globe-title {
+      padding: 2rem 0.6rem 0.5rem;
+      font-size: 0.875rem;
+      small {
+        font-size: 0.75rem;
+      }
+    }
+    .deck-lead {
+      width: auto;
+      /* The headline begins on the lower edge of the globe, which goes down into the dark there. */
+      &::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset: -7rem calc(var(--gutter) * -1) auto;
+        height: 13rem;
+        background: linear-gradient(to bottom, transparent, var(--scrim) 68%, transparent);
+        pointer-events: none;
+      }
+    }
+    .story-lead .story-title {
+      font-size: min(2.35rem, 11.5vw / var(--zoom));
+    }
+    .wires {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .wire {
+      padding: 1rem 0 1.1rem;
+      & + & {
+        padding-inline-start: 0;
+        border-inline-start: 0;
+        border-top: 1px solid var(--line);
+      }
+    }
+    .story-wire {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 1rem;
+      .photo {
+        display: block;
+        order: 1;
+        width: 6.2rem;
+        aspect-ratio: 4 / 3;
+        border-radius: var(--radius);
+      }
+      .story-title {
+        font-size: 1.25rem;
+      }
+    }
+  }
+}
+@keyframes go-home {
+  to {
+    translate: -100% 0;
+  }
+}

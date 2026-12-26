@@ -77,6 +77,12 @@ const names = [
   'altitude/night-f99930bdc0501c720705b51b3b19fd1b.webp',
   'altitude/night-near-2412843b32d3647bc6960e37c4072025.avif',
   'altitude/night-near-94fd9a9ae008d5ec544da6c0c3282896.webp',
+  'globe/chart-18b8305690764cbd13501bfe358d0001.webp',
+  'globe/chart-f5cb320e19b8e9d991deaaee95bd015e.avif',
+  'globe/day-05ed285884b1420406c99f967f043579.webp',
+  'globe/day-2e76ff8a7b63ee172408266a9cb6ebd6.avif',
+  'globe/lights-0b5aa29aadf751232ec497d8653a81fd.webp',
+  'globe/lights-25778bfe22e055a427ca7febee7a46fc.avif',
 ]
 
 test('takes no picture from the website that an app may still ask for', () => {

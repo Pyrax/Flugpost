@@ -1,0 +1,139 @@
+/** It moves for this long by itself. A window that nobody touches should not go on drawing. */
+const wakeful = 50_000
+
+/** Sees from the time between the pictures whether the device keeps up, and asks for less if it does not. */
+function pace() {
+  let times: number[] = []
+  let share = 1
+  return {
+    /** How much of the full sharpness it can have. */
+    share: () => share,
+    isTooSlow: () => share < 0.35,
+    /** Answers whether the share has changed. */
+    note(milliseconds: number): boolean {
+      times.push(milliseconds)
+      if (times.length < 24) return false
+      const usual = times.sort((a, b) => a - b)[12] ?? 0
+      times = []
+      if (usual < 27) return false
+      share *= 0.72
+      return true
+    },
+    forget() {
+      times = []
+    },
+    /** It may have been busy with something else. */
+    hope() {
+      share = Math.min(1, share / 0.72)
+    },
+  }
+}
+
+interface Work {
+  /** Goes on for some seconds and answers whether anything still moves. `life` is how much it may do of its own accord. */
+  step(seconds: number, life: number): boolean
+  /** Brings everything to where it would be in the end. */
+  settle(): void
+  draw(): void
+  /** Takes this share of the full sharpness. */
+  resize(share: number): void
+}
+
+const isCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** Draws as long as something moves and somebody sees it, and then rests. */
+export function loop(canvas: HTMLCanvasElement, { step, settle, draw, resize }: Work) {
+  const speed = pace()
+  let listeners: AbortController | undefined
+  let isSeen = true
+  let scrolling: ReturnType<typeof setTimeout> | undefined
+  let frame = 0
+  let again = 0
+  let last = 0
+  let until = 0
+
+  const isStill = () => isCalm() || speed.isTooSlow()
+  /** For a picture that stays. WebKitGTK shows each one only together with the next, and the last one never. */
+  const drawLast = () => {
+    draw()
+    cancelAnimationFrame(again)
+    again = requestAnimationFrame(draw)
+  }
+  const stop = () => {
+    cancelAnimationFrame(frame)
+    frame = 0
+  }
+  const tick = (now: number) => {
+    const passed = now - last
+    frame = requestAnimationFrame(tick)
+    // It turns so slowly that more than some 70 pictures in a second would be wasted.
+    if (passed < 10) return
+    last = now
+    if (passed < 200 && speed.note(passed)) resize(speed.share())
+    const life = Math.min(1, Math.max(0, (until - now) / 4000))
+    const goesOn = !isStill() && step(Math.min(0.05, passed / 1000), life)
+    if (goesOn) return draw()
+    stop()
+    if (isStill()) settle()
+    // There is time for all of its sharpness now.
+    resize(1)
+    drawLast()
+  }
+  /** Goes on where it was. */
+  const start = () => {
+    if (frame || !listeners || !isSeen || scrolling || document.hidden) return
+    last = performance.now()
+    speed.forget()
+    if (!isStill()) resize(speed.share())
+    frame = requestAnimationFrame(tick)
+  }
+  /** Someone is here, so it moves for a while. */
+  const wake = () => {
+    until = performance.now() + wakeful
+    start()
+  }
+  // While the page scrolls, all of the time belongs to that.
+  const onScroll = () => {
+    stop()
+    clearTimeout(scrolling)
+    scrolling = setTimeout(() => {
+      scrolling = undefined
+      start()
+    }, 160)
+  }
+  const sight = new IntersectionObserver((entries) => {
+    isSeen = entries.at(-1)?.isIntersecting ?? true
+    if (isSeen) start()
+    else stop()
+  })
+
+  return {
+    wake,
+    start,
+    resize: () => resize(frame ? speed.share() : 1),
+    begin(): void {
+      listeners = new AbortController()
+      const { signal } = listeners
+      document.addEventListener('scroll', onScroll, { signal, capture: true, passive: true })
+      document.addEventListener('visibilitychange', () => (document.hidden ? stop() : wake()), {
+        signal,
+      })
+      // The night goes on, also when nothing else moves.
+      const minutes = setInterval(() => !frame && isSeen && !document.hidden && drawLast(), 60_000)
+      signal.addEventListener('abort', () => clearInterval(minutes))
+      isSeen = true
+      speed.hope()
+      sight.observe(canvas)
+      wake()
+    },
+    end(): void {
+      stop()
+      cancelAnimationFrame(again)
+      clearTimeout(scrolling)
+      scrolling = undefined
+      sight.disconnect()
+      listeners?.abort()
+      listeners = undefined
+    },
+  }
+}
