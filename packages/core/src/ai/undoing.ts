@@ -4,6 +4,7 @@ import type { Rule } from '../commands/personal.ts'
 import type { Context } from '../context.ts'
 import { first } from '../db.ts'
 import { type Fields, fieldsOf, isRecord } from '../fields.ts'
+import { lookParts } from '../settings.ts'
 import type { Registry } from './permission.ts'
 
 /**
@@ -210,6 +211,12 @@ export async function watch(
   }
 }
 
+/** A device whose own look goes gets the one that the others have by now, and not the one from before. */
+const withoutLook = (fields: Fields): Fields =>
+  fields.ownLook === false
+    ? Object.fromEntries(Object.entries(fields).filter(([field]) => !lookParts.includes(field)))
+    : fields
+
 type Step = [command: string, input: Fields]
 
 /** Brings back what was removed. */
@@ -230,7 +237,7 @@ function moving(id: string, folderId: unknown, folders: Things): Step {
 
 /** Gives fields the values that they had. */
 function changing({ kind, id }: Change, fields: Fields, folders: Things): Step[] {
-  const { aside, folderId, read, bookmarkedAt, note, original, ...others } = fields
+  const { aside, folderId, read, bookmarkedAt, note, original, ...others } = withoutLook(fields)
   const steps: (Step | false)[] = [
     read !== undefined && ['articles.mark', { ids: [id], read: markOf(read)[0] === 1 }],
     bookmarkedAt !== undefined && [

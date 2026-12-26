@@ -130,6 +130,7 @@ const changes: Record<string, (ids: Record<string, string>) => Run[]> = {
     ['rules.save', { id: rule, enabled: false, spec: { terms: ['CVE', 'bug'], question: 'Bad?' } }],
     ['rules.remove', { id: rule }],
     ['settings.update', { mode: 'dark', ai: { titles: 'never' }, digests: { topics: ['Space'] } }],
+    ['settings.update', { ownLook: true, mode: 'dark' }],
   ],
 }
 
@@ -202,6 +203,33 @@ test('an article that is gone by now holds up nothing', async () => {
   expect(await client.call('chat.undo', { chatId, steps: all })).toEqual({ isWhole: false })
   const { articles } = await client.call('articles.list', { view: 'bookmarks' })
   expect(articles.map(({ id }) => id)).toEqual([two])
+})
+
+test('undoes a look of its own without a trace on the other devices', async () => {
+  const { client, engine, change } = await withAssistant()
+  const { db } = engine.system
+  const undo = ({ chatId, all }: { chatId: string; all: string[] }) =>
+    client.call('chat.undo', { chatId, steps: all })
+  const on = await change(['settings.update', { ownLook: true, theme: 'station', mode: 'dark' }])
+  // Another device chooses a theme in the meantime.
+  await db.run(
+    `INSERT INTO settings (user_id, key, value, updated_at) VALUES ('local', 'theme', '"nord"', 5)`,
+  )
+  expect(await undo(on)).toEqual({ isWhole: true })
+  expect(await client.call('settings.get', {})).toMatchObject({
+    ownLook: false,
+    theme: 'nord',
+    mode: 'system',
+  })
+  const shared = "SELECT key, value FROM settings WHERE key IN ('theme', 'mode')"
+  expect(await db.all(shared)).toEqual([{ key: 'theme', value: '"nord"' }])
+
+  await client.call('settings.update', { ownLook: true, theme: 'archive', textSize: 'huge' })
+  const own = await client.call('settings.get', {})
+  const off = await change(['settings.update', { ownLook: false }])
+  expect((await client.call('settings.get', {})).theme).toBe('nord')
+  expect(await undo(off)).toEqual({ isWhole: true })
+  expect(await client.call('settings.get', {})).toEqual(own)
 })
 
 test('leaves what has changed again since then, and says so', async () => {

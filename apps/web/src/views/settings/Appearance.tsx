@@ -213,11 +213,29 @@ const soundNames = (): Record<SoundName, string> => ({
   move: t('Change page'),
 })
 
+/** Only where the settings are also those of another device, or of another browser on a server. */
+function OwnLook() {
+  const { settings, set } = useSettings()
+  const { data: sync } = useData('sync.state')
+  if (!settings?.ownLook && !sync?.kind && sync?.host !== 'server') return null
+  return (
+    <Section>
+      <Switch
+        label={t('Use this look only on this device')}
+        hint={t('Your other devices keep their own brightness, text and theme.')}
+        checked={settings?.ownLook ?? false}
+        onChange={(ownLook) => void set({ ownLook })}
+      />
+    </Section>
+  )
+}
+
 export function Appearance() {
   const { settings, set } = useSettings()
   if (!settings) return null
   return (
     <>
+      <OwnLook />
       <Section title={t('Text and brightness')}>
         <div className="setting">
           <span className="font-semibold text-[0.9375rem]">{t('Brightness')}</span>

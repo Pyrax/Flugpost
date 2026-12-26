@@ -13,7 +13,7 @@ import {
   type Plugin,
   pluginsKey,
 } from '../plugins.ts'
-import { readValue, saveValue } from '../settings.ts'
+import { lookKey, readValue, saveValue } from '../settings.ts'
 import { inTurn } from '../turns.ts'
 
 export type Registry = Record<string, Command>
@@ -49,8 +49,15 @@ const forget = ({ db, userId }: Context, id: string) =>
 /** A theme that goes cannot stay chosen. The one it was made from takes its place. */
 async function leaveTheme(context: Context, plugins: Plugin[], id: string): Promise<void> {
   const base = plugins.find((plugin) => plugin.id === id)?.theme?.base
-  if (base && (await readValue(context.db, context.userId, 'theme')) === id)
+  if (!base) return
+  if ((await readValue(context.db, context.userId, 'theme')) === id)
     await saveValue(context, 'theme', base)
+  // Also where a device, or a browser of a server, has a look of its own.
+  await context.db.run(
+    `UPDATE settings SET value = json_set(value, '$.theme', ?) WHERE user_id = ? AND key LIKE '${lookKey}%'
+      AND value ->> '$.theme' = ?`,
+    [base, context.userId, id],
+  )
 }
 
 /** What the code gets without asking for any command. */

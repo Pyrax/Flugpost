@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { type Context, UserError } from './context.ts'
-import type { Db } from './db.ts'
+import type { Db, Statement } from './db.ts'
 import { isRecord } from './fields.ts'
 
 const hour = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time such as 07:30.')
@@ -53,6 +53,12 @@ const settingsSchema = z.object({
     .boolean()
     .default(false)
     .describe('Set titles and texts of articles in lines of equal length'),
+  ownLook: z
+    .boolean()
+    .default(false)
+    .describe(
+      'Only for this device or browser: theme, mode, textSize and justify are its own. Changing them then changes no other device. Off brings back the look that the others share',
+    ),
   list: z
     .object({
       title: z.boolean().default(true),
@@ -270,20 +276,58 @@ const rowSchemas = new Map<string, z.ZodType>(
   ),
 )
 
-export async function readSettings(db: Db, userId: string): Promise<Settings> {
+/** For work of the engine, which needs no look. What a person sees or changes comes from `settingsHere`. */
+export async function readSettings(db: Db, userId: string, lookKey = ''): Promise<Settings> {
   // Only a few settings differ from the defaults. What has a colon in its name is not a setting, and may be large.
   const rows = await db.all<{ key: string; value: string }>(
-    "SELECT key, value FROM settings WHERE user_id = ? AND key NOT LIKE '%:%'",
-    [userId],
+    "SELECT key, value FROM settings WHERE user_id = ? AND (key NOT LIKE '%:%' OR key = ?)",
+    [userId, lookKey],
   )
+  const look = rows.find(({ key }) => key === lookKey)
+  const own = Object.entries(look ? (JSON.parse(look.value) ?? {}) : {})
   const stored: Record<string, unknown> = {}
-  for (const row of rows) {
+  // The last one counts.
+  for (const row of [
+    ...rows,
+    ...own.map(([key, value]) => ({ key, value: JSON.stringify(value) })),
+  ]) {
     const parsed = rowSchemas.get(row.key)?.safeParse(JSON.parse(row.value))
     if (!parsed?.success) continue
     const [key = '', name] = row.key.split('.')
     stored[key] = name ? { ...(stored[key] as object), [name]: parsed.data } : parsed.data
   }
   return settingsSchema.parse(stored)
+}
+
+/** What a device can have for itself, see `ownLook`. */
+export const lookParts: readonly string[] = ['theme', 'mode', 'textSize', 'justify']
+
+/** Never leaves the device. On a server, each browser is a device, with the id of its session behind this. */
+export const lookKey = 'device:look'
+const lookKeyOf = ({ sessionId }: Context) => (sessionId ? `${lookKey}:${sessionId}` : lookKey)
+
+/** The settings as they are on this device, which may have a look of its own. */
+export const settingsHere = (context: Context): Promise<Settings> =>
+  readSettings(context.db, context.userId, lookKeyOf(context))
+
+/** Stores a change. A device that gets a look of its own begins with the one that it had so far. */
+export async function changeStatements(
+  context: Context,
+  { ownLook, ...change }: DeepPartial<Settings>,
+): Promise<Statement[]> {
+  const { userId, now } = context
+  const time = now()
+  const before = await settingsHere(context)
+  const isOwn = ownLook ?? before.ownLook
+  const rows = settingRows(change)
+  const own = rows.filter(([key]) => isOwn && lookParts.includes(key))
+  const statements = rows
+    .filter((row) => !own.includes(row))
+    .map(([key, value]) => writeValue(userId, key, value, time))
+  if (isOwn === before.ownLook && own.length === 0) return statements
+  const kept = Object.entries(before).filter(([key]) => lookParts.includes(key))
+  const look = isOwn ? { ownLook: true, ...Object.fromEntries([...kept, ...own]) } : null
+  return [...statements, writeValue(userId, lookKeyOf(context), look, time)]
 }
 
 export async function readValue<T>(db: Db, userId: string, key: string): Promise<T | undefined> {
