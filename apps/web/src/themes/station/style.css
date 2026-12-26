@@ -17,6 +17,10 @@
   .scene {
     background: var(--bg);
   }
+  /* The pages have no ground of their own, so nothing else shows where the bar ends. */
+  .top {
+    border-bottom: 1px solid var(--line);
+  }
   .brand {
     font-size: min(1.0625rem, 6vw / var(--zoom));
     font-weight: 400;
@@ -235,6 +239,10 @@
   /* Lists and articles */
   .tree {
     border-inline-end: 1px solid var(--line);
+  }
+  /* The first row keeps away from the line above it. */
+  .tree .pane-scroll {
+    padding-top: 0.625rem;
   }
   .day {
     background: var(--bg);
