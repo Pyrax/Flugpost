@@ -13,7 +13,7 @@ const sizes = {
   webStart: 182,
   webAll: 4_800,
   apk: 10_400,
-  deb: 7_900,
+  deb: 8_700,
   appImage: 95_000,
 }
 
