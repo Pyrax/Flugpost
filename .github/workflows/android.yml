@@ -1,24 +1,14 @@
-# Builds the Android app when its native part changes, which is rare, or when someone asks for it.
+# Builds the Android app for a release, or when someone asks for it.
 # The web app inside is part of every check already, see check.yml. The result is attached to the run.
 name: Android
 
 on:
-  push:
-    branches: [main]
-    paths:
-      [
-        apps/desktop/src-tauri/**,
-        "!apps/desktop/src-tauri/gen/schemas/**",
-        "!apps/desktop/src-tauri/src/computer.rs",
-        "!apps/desktop/src-tauri/src/files.rs",
-        "!apps/desktop/src-tauri/src/options.rs",
-        "!apps/desktop/src-tauri/src/programs.rs",
-        "!apps/desktop/src-tauri/ios/**",
-        "!apps/desktop/src-tauri/*ios*",
-        .github/workflows/android.yml,
-      ]
   workflow_dispatch:
+  # For a release, see release.yml.
   workflow_call:
+    inputs:
+      commit: { type: string, required: true }
+      version: { type: string, required: true }
 
 permissions:
   contents: read
@@ -29,6 +19,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.commit }}" }
+      - if: inputs.version
+        run: npm pkg set version="$VERSION"
+        env: { VERSION: "${{ inputs.version }}" }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version: 26, cache: pnpm }
@@ -39,9 +33,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: apps/desktop/src-tauri, key: android }
       - run: pnpm install --frozen-lockfile --filter @flugpost/desktop --filter @flugpost/web...
-      # Without a key the app is signed with a throwaway one, and cannot update an app that is already installed.
+      # Without a key the app is signed with a throwaway one. No later version could update it, so it stays out of releases.
       - run: |
-          [ -z "$KEY" ] && exit 0
+          [ -z "$KEY" ] && echo "::warning::Signed with a throwaway key, see docs/releasing.md." && exit 0
           echo "$KEY" | base64 -d > "$RUNNER_TEMP/flugpost.jks"
           echo "ANDROID_KEY_FILE=$RUNNER_TEMP/flugpost.jks" >> "$GITHUB_ENV"
         env:
@@ -54,7 +48,8 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           DROPBOX_CLIENT_ID: ${{ secrets.DROPBOX_CLIENT_ID }}
           MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
-      - run: mkdir out && cp apps/desktop/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk out/flugpost.apk
+      - run: mkdir out && cp apps/desktop/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk "out/Flugpost_$(jq -r .version package.json)_arm64.apk"
       - uses: actions/upload-artifact@v7
+        if: env.ANDROID_KEY_FILE || !inputs.version
         with: { name: flugpost-android, path: out }
       - run: node scripts/measure.ts android

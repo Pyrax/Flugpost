@@ -1,6 +1,5 @@
 [package]
 name = "flugpost"
-version = "0.1.0"
 description = "Your news by airmail. An RSS reader."
 license = "MIT"
 edition = "2024"

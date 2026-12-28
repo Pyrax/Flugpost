@@ -1,4 +1,5 @@
 import { type CommandName, describeCommands, UserError } from '@flugpost/core'
+import flugpost from '../../../package.json' with { type: 'json' }
 
 type Call = (name: CommandName, input: unknown) => Promise<unknown>
 interface Request_ {
@@ -74,7 +75,7 @@ async function answerOne(message: Request_ | null, call: Call) {
       return answer({
         protocolVersion: versions.includes(wanted) ? wanted : versions[0],
         capabilities: { tools: {} },
-        serverInfo: { name: 'flugpost', title: 'Flugpost', version: '0.1.0' },
+        serverInfo: { name: 'flugpost', title: 'Flugpost', version: flugpost.version },
         instructions,
       })
     }
