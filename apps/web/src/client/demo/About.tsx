@@ -33,7 +33,7 @@ export function AboutDemo() {
     <>
       <Section
         about={t(
-          'Flugpost is a free and open-source feed reader. It brings the news of all your websites together, on your own device or server. Start in this browser, download the app for Linux, build it for Android, or run it on your server or in your Cloudflare account.',
+          'Flugpost is a free and open-source feed reader. It brings the news of all your websites together, on your own device or server. Start in this browser, download the app for Android or Linux, or run it on your server or in your Cloudflare account.',
         )}
       >
         <div className="flex flex-wrap gap-2">
