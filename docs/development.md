@@ -47,6 +47,13 @@ apps/desktop      Tauri around the web app, for Linux, Android and iPhones
 
 **Backgrounds of the themes are there twice.** AVIF takes half the space of WebP for the same look, and all common browsers show it. The WebKit of Ubuntu does not, and the Linux app runs in it, so only this app gets them as WebP. [`vite.config.ts`](../apps/web/vite.config.ts) chooses, and a test fails when one of the two is missing. In GNOME Web on Ubuntu, which has the same WebKit, the web app is without these pictures.
 
+**The hall of Data center is a box with a picture on it.** The theme draws it with WebGL and without a library, in [`data-center`](../apps/web/src/themes/data-center). A picture lies on five planes as if a projector stood where its camera was. So it looks right from there, and the walls move like real ones as soon as the eye does. Open racks stand before the walls, each with a front, its lamps and its cables. These screens show how it is put together:
+
+- [What you see, with the outlines of all planes](pictures/data-center/outlines.webp)
+- [The hall from outside](pictures/data-center/from-outside.webp)
+- [The layers of the open racks, pulled apart](pictures/data-center/layers-apart.webp)
+- [One layer after the other](pictures/data-center/layers.webp)
+
 ## Themes on demand
 
 The apps for Linux and phones bring Airship, Night market, Station and Archive along. The pictures of every other theme are downloaded once, when somebody chooses it, and are then on the device for good. Those are Globe, Altitude, Circuit and Data center. Their layouts, colors, sounds and fonts are in the apps, so a theme that only changes the colors needs no download. The web app downloads nothing in advance and gets all pictures from the server it comes from.
