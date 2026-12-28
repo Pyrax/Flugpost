@@ -108,7 +108,7 @@ The folder is called `gen`, but only `buildSrc` and the settings of Gradle come 
 
 ## iPhone app
 
-It is the web app as well, and there is no release yet. So far it has only run in the simulator.
+It is the web app as well, and not part of the releases yet. So far it has only run in the simulator.
 
 Only a Mac with Xcode 26 can build it. Without one, start the workflow "iPhone" on GitHub and download the result.
 

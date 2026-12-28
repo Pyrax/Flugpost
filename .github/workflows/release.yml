@@ -139,7 +139,7 @@ jobs:
       - run: |
           {
             echo "- **Linux:** .deb for Debian and Ubuntu, .rpm for Fedora and openSUSE, .AppImage for all others"
-            [ -z "$(ls out/*.apk)" ] || echo "- **Android, 64-bit:** .apk"
+            compgen -G "out/*.apk" > /dev/null && echo "- **Android, 64-bit:** .apk"
             echo "- **Your own server:** \`ghcr.io/pyrax/flugpost:$VERSION\`"
           } > notes.md
           if [ "$CHANNEL" = latest ]; then kind=--draft; else kind=--prerelease; fi

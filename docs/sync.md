@@ -60,7 +60,7 @@ What an AI writes by itself, it writes for all your devices: titles, short summa
 
 ## Registration
 
-Google, Dropbox and Microsoft only let in apps that somebody registered with them. The builds of this project will be, as soon as there is a [release](releasing.md). If you build Flugpost yourself or run a server, register it once, set the values as environment variables and build the app or start the server again. Until then, the settings say which storages are missing. Nextcloud and all others with WebDAV work without it.
+Google, Dropbox and Microsoft only let in apps that somebody registered with them. The [releases](https://github.com/Pyrax/Flugpost/releases) of this project are so far only registered with Dropbox. If you build Flugpost yourself or run a server, register it once, set the values as environment variables and build the app or start the server again. Until then, the settings say which storages are missing. Nextcloud and all others with WebDAV work without it.
 
 Devices only meet when they use the same registration, because each one has a folder of its own. So if your server has its own, connect the apps of a release to the server itself.
 
