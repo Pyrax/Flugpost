@@ -1,10 +1,10 @@
 import { collect } from './breathe.ts'
 import { articleCommands } from './commands/articles.ts'
-import { isTeaser, loadWhole } from './commands/whole.ts'
 import { type Context, UserError } from './context.ts'
 import { first, type Put, parameters } from './db.ts'
 import { hashId } from './id.ts'
 import { loadInLine } from './in-line.ts'
+import { isTeaser, loadWhole } from './loading.ts'
 import { mayLeave, mayTell } from './mail/privacy.ts'
 import { type Measure, measuresOf, remember } from './measures.ts'
 import { datedName, fileName, isoDay, itemFrom, summaryItem } from './saving.ts'
@@ -299,12 +299,7 @@ function askForRest(
 ): void {
   if (settings.markdown.fullText && (always === null ? settings.wholeArticles : always))
     // A website that could not show it may do so in a while, but not each time that a program looks into the folder.
-    loadInLine(
-      context.db,
-      id,
-      () => loadWhole(context, { id, again: false }, false),
-      isOpened ? hour : day,
-    )
+    loadInLine(context.db, id, () => loadWhole(context, { id }, false), isOpened ? hour : day)
 }
 
 /** SQL that tells which summaries of a person the drive has, for the alias `y`. */

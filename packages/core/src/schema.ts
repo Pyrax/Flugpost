@@ -348,6 +348,25 @@ export const migrations: string[][] = [
     `INSERT INTO settings (user_id, key, value, updated_at) SELECT DISTINCT user_id, 'theme', '"altitude"', 0 FROM settings
       WHERE true ON CONFLICT DO NOTHING`,
   ],
+  // Whole articles for a browser that may not load them itself, see newsfiles/names.ts.
+  [
+    // Since when a whole text is one from after the last edit, as the device says that has noticed it first.
+    'ALTER TABLE articles ADD COLUMN outdated_at INTEGER',
+    // What the indexes of all devices say, joined to one. "at" is when the text was loaded. Without a "print", the
+    // website had no more than the feed. "done" says that this browser needs it no more. A row without an article says
+    // that the file was read.
+    `CREATE TABLE shared_texts (user_id TEXT NOT NULL, article_id TEXT NOT NULL, file TEXT NOT NULL, at INTEGER NOT NULL,
+      print TEXT NOT NULL, words INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, article_id, file))`,
+    // Which websites were asked for the rest of an article before anyone opened it, when, and how often in a row that
+    // went wrong.
+    `CREATE TABLE loaded_ahead (article_id TEXT PRIMARY KEY, feed_id TEXT NOT NULL, at INTEGER NOT NULL,
+      failed INTEGER NOT NULL)`,
+    // Both are asked several times an hour, and going through all articles for it takes a phone seconds.
+    `CREATE INDEX articles_whole ON articles (full_at, full_outdated, feed_id, fetched_at, published_at, words, n, id)
+      WHERE full_at IS NOT NULL`,
+    `CREATE INDEX articles_in_part ON articles (is_whole, fetched_at, feed_id, n, id)
+      WHERE full_content IS NULL AND url IS NOT NULL AND (words < 120 OR is_whole = 1)`,
+  ],
 ]
 
 async function versionOf(db: Db): Promise<number> {

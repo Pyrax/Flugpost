@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { wholeArticle } from '../commands/whole.ts'
 import { breakAt } from '../content/text.ts'
 import type { Command } from '../context.ts'
+import { wholeArticle } from '../loading.ts'
 import { sizeFor } from './rewrite.ts'
 
 /** How much the assistant gets at once. */

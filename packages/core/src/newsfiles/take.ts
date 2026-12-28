@@ -9,10 +9,14 @@ import { articleId, type ParsedFeed } from '../feed/parse.ts'
 import { deviceId } from '../places.ts'
 import { type Elsewhere, takeFeeds } from '../refresh.ts'
 import { indexAgainStatement } from '../search.ts'
+import { noteEdits } from './lacking.ts'
 import {
+  type Bundle,
   day,
+  filesOf,
   flagName,
   hour,
+  isLeftover,
   isOld,
   isWithin,
   newsDays,
@@ -28,22 +32,22 @@ const minute = 60_000
 
 /**
  * Takes the news that another device has left for this browser, and says in the storage that this browser is there.
- * Returns how many articles are new.
+ * Returns how many articles are new, and the files with whole texts that are there. Nothing says that it did not look.
  */
 export async function takeNews(
   context: Context,
   place: FilePlace,
   isAsked: boolean,
-): Promise<number> {
+): Promise<{ added: number; bundles: Bundle[] } | undefined> {
   const now = context.now()
   const { at, fedAt, isBusy, seen = {} } = await readNews(context)
   // Someone new may wait for the very first ones, while they open the app on their phone. It also takes that a while to
   // leave them all.
-  if (!isAsked && isWithin(now, at, fedAt && !isBusy ? 4 * minute : 50_000)) return 0
+  if (!isAsked && isWithin(now, at, fedAt && !isBusy ? 4 * minute : 50_000)) return undefined
   await noteNews(context, { at: now })
-  const [starts, pieces] = (await inFolder(context, place, (folder) =>
-    lookAround(context, folder),
-  )) ?? [[], []]
+  const found = await inFolder(context, place, (folder) => lookAround(context, folder))
+  if (!found) return undefined
+  const { starts, pieces, bundles } = found
   const isDoubled = (one: Piece) =>
     pieces.some(
       (other) =>
@@ -68,7 +72,7 @@ export async function takeNews(
       const text = await inFolder(context, place, (folder) => folder.read(piece.file))
       // The other device has just written it anew, under another name.
       if (text === undefined) continue
-      const news = await unpack(text)
+      const news = await unpack('news', text)
       if (news) {
         // First of all, so that a visit that fails meanwhile does not call them broken again.
         await noteFed(context, news, piece.to, isStart)
@@ -84,7 +88,7 @@ export async function takeNews(
   await noteNews(context, { isBusy: fresh.length > 0 })
   // Otherwise they may still be on their way.
   if (fresh.length === 0 && pieces.length > 0 && starts.length === 0) await noteMissing(context)
-  return added
+  return { added, bundles }
 }
 
 /** The first version with these files leaves no start. Without a word about that, people would wait for ever. */
@@ -125,14 +129,15 @@ const feedsAmong = async ({ db }: Context, ids: string[]): Promise<Set<string>> 
 async function lookAround(
   context: Context,
   folder: Parameters<Parameters<typeof inFolder>[2]>[0],
-): Promise<[starts: Piece[], pieces: Piece[]]> {
+): Promise<{ starts: Piece[]; pieces: Piece[]; bundles: Bundle[] }> {
   const now = context.now()
   const device = await deviceId(context)
-  const { flags, pieces, starts } = readNames(await folder.list())
+  const { flags, pieces, starts, bundles } = readNames(await folder.list())
   const isGone = (piece: Piece) => isOld(piece, now)
   const others = flags.filter((flag) => flag.device !== device && !wantsNews(now, flag.at))
   // First, because they may take the room that the rest needs.
-  for (const { file } of [...others, ...[...pieces, ...starts].filter(isGone)])
+  const leftovers = bundles.filter((bundle) => isLeftover(bundle, now)).flatMap(filesOf)
+  for (const { file } of [...others, ...[...pieces, ...starts].filter(isGone), ...leftovers])
     await folder.remove(file).catch(() => {})
   const mine = flags.filter((flag) => flag.device === device)
   if (!mine.some(({ at }) => isWithin(now, at, hour / 2)))
@@ -142,7 +147,11 @@ async function lookAround(
       () => {},
     )
   const isHere = (piece: Piece) => !isGone(piece)
-  return [starts.filter(isHere), pieces.filter(isHere)]
+  return {
+    starts: starts.filter(isHere),
+    pieces: pieces.filter(isHere),
+    bundles: bundles.filter((bundle) => !isLeftover(bundle, now)),
+  }
 }
 
 /** Returns how many articles are new, and which feeds with articles are unknown here. */
@@ -163,20 +172,27 @@ async function store(
     return [[id, { parsed, readAt, past: isTold ? { old, isStart } : undefined }]]
   })
   const { added, addresses } = await takeFeeds(context, new Map(read))
-  const statements: Statement[] = articles.flatMap(({ feed, guid, whole }) => {
+  const told: string[] = []
+  const statements: Statement[] = articles.flatMap((article) => {
+    const { feed, guid, whole } = article
     const address = addresses.get(feed)
     if (address === undefined) return []
     const id = articleId(address, guid)
     const text = whole === null ? '' : htmlToText(whole)
+    const edit = editStatement(id, article, now())
+    if (edit) told.push(id)
     return [
+      ...(edit ? [edit] : []),
       // The other device has looked for its picture already.
       { sql: 'UPDATE articles SET looked_up = 1 WHERE id = ?', params: [id] },
       ...(whole === null
         ? []
         : [
             {
-              sql: 'UPDATE articles SET full_content = ?, full_at = ?, words = ? WHERE id = ? AND full_content IS NULL',
-              params: [whole, now(), countWords(text), id],
+              // Nobody knows when it was loaded, so any other one is worth more.
+              sql: `UPDATE articles SET full_content = ?, full_at = published_at, words = ?
+                WHERE id = ? AND full_content IS NULL`,
+              params: [whole, countWords(text), id],
             },
             indexAgainStatement(id, text),
           ]),
@@ -193,9 +209,31 @@ async function store(
     })
   }
   await runAll(db, statements)
+  await noteEdits(context, told)
   // A rule may have raised an alert.
   changed('feeds', 'articles', 'notices')
   return { added, unknown: read.flatMap(([id]) => (addresses.has(id) ? [] : [id])) }
+}
+
+/**
+ * The other device knows better when an article was edited, because word of that comes to this browser later, at times
+ * even after the text that was loaded since then. It may also have missed the last edit. Then the article is the older
+ * one here again, for as long as that device is the last one to tell. But one that has other words than what is here says
+ * nothing about them.
+ */
+function editStatement(
+  id: string,
+  { title, content, editedAt, cameAt }: News['articles'][number],
+  now: number,
+): Statement | undefined {
+  if (editedAt === undefined) return undefined
+  // Its clock may be ahead.
+  const at = editedAt && Math.min(editedAt, now)
+  return {
+    sql: `UPDATE articles SET outdated_at = min(ifnull(outdated_at, ?), ?), edited_at = ifnull(edited_at, ?)
+      WHERE id = ? AND title = ? AND content = ?`,
+    params: [at, at ?? cameAt ?? null, at, id, title, content],
+  }
 }
 
 const toParsed = (article: News['articles'][number]): ParsedFeed['articles'][number] => {

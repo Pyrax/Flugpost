@@ -135,6 +135,52 @@ test('reads through a Dropbox what a phone has left there', async ({ page, world
   await expect.poll(bookmarks).toEqual(['A door shuts', 'A window shuts'])
 })
 
+test('shows the rest of an article that only the phone may load', async ({ page, world }) => {
+  const ship =
+    'The harbour gets a new pier. It is longer than the old one, and larger ships can stop. '
+  const whole = (last: string) => ({
+    isOpen: false,
+    body: `<html><body><article>${`<p>${ship.repeat(3)}</p>`.repeat(3)}<p>${last}</p></article></body></html>`,
+  })
+  world.websites.set(closed, {
+    isOpen: false,
+    body: rss('Closed', [
+      ['A harbour grows', ship],
+      ['A ship leaves', ship],
+    ]),
+  })
+  world.websites.set('https://closed.example/0', whole('The cranes come in spring.'))
+  world.websites.set('https://closed.example/1', { isOpen: false, status: 503, body: '' })
+  const phone = await world.openPhone()
+  await phone.client.call('feeds.add', { url: closed })
+  await phone.client.call('sync.now', {})
+  await start(page)
+  await connect(page)
+  const names = () => [...world.files.keys()].join(' ')
+  await expect.poll(names).toContain('.reader')
+  await phone.client.call('sync.now', {})
+  await phone.tick()
+  expect(names()).toContain('.texts')
+  await page.goto('/#/feeds')
+  await page.getByRole('button', { name: 'Check for new articles' }).click()
+  await page.goto('/#/unread')
+  await article(page, 'A harbour grows').click()
+  await expect(page.getByText('The cranes come in spring.')).toBeVisible()
+
+  // The phone could not load this one yet. As soon as it has, whoever still reads can go on.
+  await page.goto('/#/unread')
+  await article(page, 'A ship leaves').click()
+  await expect(page.getByText(/tries to load the rest the next time it runs/)).toBeVisible()
+  world.websites.set('https://closed.example/1', whole('It comes back in autumn.'))
+  const { articles } = await phone.client.call('articles.list', { query: 'ship leaves' })
+  await phone.client.call('articles.loadFull', { id: articles[0]?.id as string })
+  await phone.goOn()
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Try again' }).click({ timeout: 1000 })
+    await expect(page.getByText('It comes back in autumn.')).toBeVisible({ timeout: 2000 })
+  }).toPass()
+})
+
 test('looks different here than on the phone, for whoever wants that', async ({ page, world }) => {
   const { client } = await world.openPhone()
   await client.call('settings.update', { theme: 'station' })

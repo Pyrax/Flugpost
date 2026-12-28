@@ -5,6 +5,7 @@ import { connectionsKey } from './connectors/connections.ts'
 import type { System } from './context.ts'
 import { countAll } from './counts.ts'
 import { chunk, type Db, marks, type Statement } from './db.ts'
+import { forgetAhead } from './newsfiles/forget.ts'
 import { lookKey } from './settings.ts'
 import { traceDays } from './snapshot.ts'
 
@@ -140,6 +141,11 @@ export async function prune(system: System, most?: number): Promise<void> {
         (SELECT 1 FROM articles a WHERE a.id = versions.article_id)`,
       params: [now() - 30 * day],
     },
+    // When the article comes back, a browser needs its whole text again, see newsfiles/lacking.ts.
+    {
+      sql: `UPDATE shared_texts SET done = 0 WHERE done = 1 AND NOT EXISTS
+        (SELECT 1 FROM articles a WHERE a.id = article_id)`,
+    },
     // From a clock that was wrong for a moment. Otherwise these articles would count as edited since they were read.
     ...[
       ['articles', 'edited_at'],
@@ -182,4 +188,5 @@ export async function prune(system: System, most?: number): Promise<void> {
     },
     ...countAll.map((sql) => ({ sql })),
   ])
+  await forgetAhead(system)
 }
