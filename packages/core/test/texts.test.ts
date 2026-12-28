@@ -1,17 +1,9 @@
 import { expect, test, vi } from 'vitest'
+import { forUser } from '../src/context.ts'
 import { bundleKey } from '../src/newsfiles/names.ts'
 import { type Entry, pack } from '../src/newsfiles/pack.ts'
-import {
-  bundlesIn,
-  deviceNames,
-  find,
-  fleet,
-  idsIn,
-  indexesIn,
-  page,
-  site,
-  visits,
-} from './fleet.ts'
+import { deviceId } from '../src/places.ts'
+import { bundlesIn, find, fleet, idsIn, indexesIn, page, shortPage, site, visits } from './fleet.ts'
 import { closed, long } from './pair.ts'
 import { start } from './setup.ts'
 
@@ -168,7 +160,7 @@ test('a browser says who can load the rest, and gets it soon after', async () =>
   const browser = await join('browser')
   await live(12)
   publish('Two', 'Short')
-  pages[site('Short')] = '<html><body><h1>Short</h1><p>Short, part 1.</p></body></html>'
+  pages[site('Short')] = shortPage
   await phone.client.call('feeds.refresh', {})
   // The website does not have it yet when it is asked for the first time.
   delete pages[site('Two')]
@@ -265,7 +257,7 @@ test('after two weeks without a browser, nothing of it stays, and what a lost de
     wait(7 * 24 * 60)
     await live(6, computer, browser)
   }
-  const [name = ''] = await deviceNames(computer)
+  const name = await deviceId(forUser(computer.engine.system, 'local'))
   expect(bundlesIn(dropbox).map(({ device }) => device)).toEqual([name])
   expect(await idsIn(dropbox)).toHaveLength(1)
 

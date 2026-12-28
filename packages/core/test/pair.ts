@@ -46,10 +46,11 @@ export async function pair(pages: Record<string, string>, host: Partial<Host> = 
 
 /** What a device does for the news alone, without the sync that comes before it. */
 export const share = ({ engine }: Device) => shareNews(forUser(engine.system, 'local'))
-export const piecesIn = ({ files }: Dropbox): Piece[] =>
-  readNames([...files.keys()].map((name) => ({ id: name, name }))).pieces.toSorted(
-    (a, b) => a.to - b.to,
-  )
+export const refresh = ({ client }: Device) => client.call('feeds.refresh', {})
+export const namesIn = ({ files }: Dropbox) =>
+  readNames([...files.keys()].map((name) => ({ id: name, name })))
+export const piecesIn = (dropbox: Dropbox): Piece[] =>
+  namesIn(dropbox).pieces.toSorted((a, b) => a.to - b.to)
 /** Random letters, because others would take next to no room. */
 export const long = (words: number) =>
   Array.from({ length: words }, () => Math.random().toString(36).slice(2, 9)).join(' ')

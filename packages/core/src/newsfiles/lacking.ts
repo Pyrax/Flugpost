@@ -1,12 +1,10 @@
 import { breathe } from '../breathe.ts'
 import type { SharedFile } from '../clouds/types.ts'
 import { inFolder } from '../connecting.ts'
-import { countWords, htmlToText } from '../content/text.ts'
 import type { Context } from '../context.ts'
 import { runAll, type Statement } from '../db.ts'
 import type { FilePlace } from '../exchange.ts'
-import { oldStatement, replaceWhole } from '../loading.ts'
-import { indexAgainStatement } from '../search.ts'
+import { datedStatements, replaceWhole } from '../loading.ts'
 import { inTurn } from '../turns.ts'
 import { bestFirst, printOf, readIndexes } from './indexes.ts'
 import type { Bundle } from './names.ts'
@@ -19,7 +17,6 @@ interface Row {
   print: string
   /** The whole text that this browser has. */
   html: string | null
-  htmlAt: number | null
   /** What the feed sends since an edit that came after the text in the storage. */
   edited: string | null
 }
@@ -35,7 +32,10 @@ export async function takeTexts(
   bundles: Bundle[],
   id?: string,
 ): Promise<number> {
-  if (!(await inTurn(context, 'texts', () => readIndexes(context, place, bundles)))) return 0
+  await inTurn(context, 'texts', async () => {
+    await readIndexes(context, place, bundles)
+    await noteEdits(context)
+  })
   const files = new Map(bundles.map((bundle) => [bundle.key, bundle.texts]))
   let taken = 0
   while (true) {
@@ -59,135 +59,76 @@ async function takeFile(
   if (!file) return undefined
   // Nobody asks for it twice, whatever becomes of it.
   files.delete(key)
-  const text = await inFolder(context, place, async (folder) => ({ is: await folder.read(file) }))
-  // The person has chosen another storage.
-  if (!text) return undefined
+  const text = await inFolder(context, place, (folder) => folder.read(file))
   // The other device has just put its small files together, and the next look finds the new one.
-  if (text.is === undefined) return 0
+  if (text === undefined) return 0
   const rows = lacking.filter((row) => row.file === key)
-  return store(context, rows, new Map(await unpack('texts', text.is)))
+  return store(context, rows, new Map(await unpack('texts', text)))
 }
 
 /**
- * The news tell since when these articles are as they are here, see take.ts. So a text or word that came before them may
- * well be from after the last edit.
+ * The news tell since when these articles are as they are here, see take.ts. So a text that came before them may well be
+ * from after the last edit, and so may word that the website has no more. Then nobody has to ask it for that.
  */
-export async function noteEdits({ db, userId }: Context, ids: string[]): Promise<void> {
-  if (ids.length === 0) return
-  const list = JSON.stringify(ids)
+async function noteEdits({ db, userId }: Context): Promise<void> {
   const rows = await db.all<{ id: string; html: string; at: number }>(
-    `SELECT a.id, a.full_content AS html, a.full_at AS at FROM json_each(?) j JOIN articles a ON a.id = j.value
-      WHERE a.full_content IS NOT NULL AND a.full_outdated = 1 AND a.full_at >= a.outdated_at`,
-    [list],
+    `SELECT id, full_content AS html, full_at AS at FROM articles INDEXED BY articles_whole
+      WHERE full_at >= outdated_at AND full_outdated = 1 AND full_content IS NOT NULL`,
   )
   await runAll(db, [
-    ...rows.map(({ id, html, at }) => currentStatement(id, html, at)),
+    ...rows.map(({ id, html, at }) => datedStatements(id, html, at)),
     {
-      sql: `UPDATE articles SET is_whole = 1 FROM json_each(?) j
-          JOIN shared_texts t ON t.user_id = ? AND t.article_id = j.value AND t.print = ''
-        WHERE articles.id = t.article_id AND is_whole = 0 AND full_content IS NULL AND t.at >= articles.outdated_at`,
-      params: [list, userId],
+      sql: `UPDATE articles SET is_whole = 1 FROM shared_texts t WHERE t.user_id = ? AND t.print = ''
+        AND articles.id = t.article_id AND is_whole = 0 AND full_content IS NULL AND t.at >= ifnull(outdated_at, 0)`,
+      params: [userId],
     },
   ])
 }
 
-/** The best text of each article that is not the one here. */
-async function findLacking(context: Context): Promise<Row[]> {
-  const { db, userId } = context
+/** The latest text of each article, where the one here is older and another one. */
+async function findLacking({ db, userId }: Context): Promise<Row[]> {
   const rows = await db.all<Row>(
     // An article may still be on its way, because it comes with the news.
-    `SELECT t.file, t.article_id AS id, t.at, t.print, a.full_content AS html, a.full_at AS htmlAt,
+    `SELECT t.file, t.article_id AS id, t.at, t.print, a.full_content AS html,
         iif(a.outdated_at > t.at, a.content, NULL) AS edited
       FROM shared_texts t CROSS JOIN articles a ON a.id = t.article_id
-      WHERE t.user_id = ? AND t.done = 0 ORDER BY ${bestFirst}`,
+      WHERE t.user_id = ? AND t.print <> '' AND (a.full_content IS NULL OR t.at > ifnull(a.full_at, 0))
+      ORDER BY ${bestFirst}`,
     [userId],
   )
   const lacking: Row[] = []
   const seen = new Set<string>()
-  const settled: Statement[][] = []
+  const same: Statement[][] = []
   for (const row of rows) {
-    if (seen.has(row.id)) continue
-    seen.add(row.id)
+    const { id, at, print, html, edited } = row
+    if (seen.has(id)) continue
+    seen.add(id)
     await breathe()
-    if (row.print === '') settled.push(noteWhole(context, row))
-    else if (row.html === null) lacking.push(row)
-    else if (row.at > (row.htmlAt ?? 0) && row.print !== printOf(row.html)) lacking.push(row)
-    else settled.push(finish(context, row, row.html))
+    if (html === null || print !== printOf(html)) lacking.push(row)
+    // The one here is as new.
+    else same.push(datedStatements(id, html, at, edited))
   }
-  await runAll(db, settled)
+  await runAll(db, same)
   return lacking
 }
 
-/** From now on, this text and all older ones of the article are of no interest here. */
-const doneStatement = ({ userId }: Context, { id, at }: Row) => ({
-  sql: 'UPDATE shared_texts SET done = 1 WHERE user_id = ? AND article_id = ? AND at <= ?',
-  params: [userId, id, at],
-})
-
-/** The website has no more than what the feed sent, unless it was edited since then. Nobody has to ask it for that. */
-const noteWhole = (context: Context, row: Row): Statement[] => [
-  doneStatement(context, row),
-  {
-    sql: 'UPDATE articles SET is_whole = 1 WHERE id = ? AND full_content IS NULL AND ifnull(outdated_at, 0) <= ?',
-    params: [row.id, row.at],
-  },
-]
-
-/** The text that is here counts from then on. After an edit, the words were those of the teaser. */
-const currentStatement = (id: string, html: string, at: number): Statement => ({
-  sql: 'UPDATE articles SET full_at = ?, full_outdated = 0, words = ? WHERE id = ?',
-  params: [at, countWords(htmlToText(html)), id],
-})
-
-/** The storage has an older text, or the same one. If that was loaded later, the one here is as new. */
-const finish = (context: Context, row: Row, html: string): Statement[] => [
-  doneStatement(context, row),
-  ...(row.at <= (row.htmlAt ?? 0)
-    ? []
-    : [
-        row.edited === null
-          ? currentStatement(row.id, html, row.at)
-          : oldStatement(row.id, row.edited, row.at),
-      ]),
-]
-
 async function store(context: Context, rows: Row[], texts: Map<string, string>): Promise<number> {
+  const { db, userId, changed } = context
+  const statements: Statement[][] = []
   let taken = 0
-  const news = rows.flatMap((row) => {
-    const html = texts.get(row.id)
-    // Whoever wrote the index was wrong. Another device may have it as well.
-    if (html === undefined)
-      return [
-        {
-          sql: 'UPDATE shared_texts SET done = 1 WHERE user_id = ? AND article_id = ? AND file = ?',
-          params: [context.userId, row.id, row.file],
-        },
-      ]
-    if (row.html !== null) return []
-    taken++
-    const text = htmlToText(html)
-    return [
-      [
-        {
-          // It may be from before an edit.
-          sql: `UPDATE articles SET full_content = ?, words = iif(ifnull(outdated_at, 0) > ?, words, ?),
-              full_outdated = iif(ifnull(outdated_at, 0) > ?, 1, 0), full_at = ?
-            WHERE id = ? AND full_content IS NULL`,
-          params: [html, row.at, countWords(text), row.at, row.at, row.id],
-        },
-        indexAgainStatement(row.id, text),
-        doneStatement(context, row),
-      ],
-    ]
-  })
-  await runAll(context.db, news)
-  for (const row of rows) {
-    const html = texts.get(row.id)
-    if (html === undefined || row.html === null) continue
-    await replaceWhole(context, row.id, html, row.at)
-    await context.db.batch([doneStatement(context, row)])
-    taken++
+  for (const { id, file, at, html, edited } of rows) {
+    const text = texts.get(id)
+    if (text !== undefined && html === null) {
+      statements.push(datedStatements(id, text, at, edited))
+      taken++
+    } else if (text !== undefined && (await replaceWhole(context, id, text, at))) taken++
+    // The index was wrong, or the text here is better. Another device may have a better one than that.
+    else {
+      const sql = 'DELETE FROM shared_texts WHERE user_id = ? AND article_id = ? AND file = ?'
+      statements.push([{ sql, params: [userId, id, file] }])
+    }
   }
-  if (taken > 0) context.changed('articles')
+  await runAll(db, statements)
+  if (taken > 0) changed('articles')
   return taken
 }

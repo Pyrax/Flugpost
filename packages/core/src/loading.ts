@@ -1,8 +1,9 @@
 import { type Article, articleCommands } from './commands/articles.ts'
+import { hasDense, pairsOf } from './content/dense.ts'
 import { isCut, isMuchLess, isOtherText } from './content/edits.ts'
 import { extractArticle } from './content/extract.ts'
 import { parseContent } from './content/nodes.ts'
-import { countWords, htmlToText } from './content/text.ts'
+import { countWords, htmlToText, toText } from './content/text.ts'
 import { wordsOf } from './content/times.ts'
 import { teaserWords } from './content/whole.ts'
 import { type Context, UserError } from './context.ts'
@@ -74,17 +75,10 @@ function names(page: string, title: string): boolean {
   return letters(page.slice(0, 300_000)).includes(letters(title).slice(0, 40))
 }
 
-const isDense = (word: string) =>
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Hangul}]/u.test(
-    word,
-  )
-/** Where no spaces stand between words, every two signs count as one. */
+/** Korean has spaces, but its words end differently in each sentence. */
+const isDense = (word: string) => hasDense(word) || /\p{Script=Hangul}/u.test(word)
 const partsOf = (text: string) =>
-  wordsOf(text).flatMap((word) =>
-    isDense(word) && word.length > 2
-      ? Array.from({ length: word.length - 1 }, (_, at) => word.slice(at, at + 2))
-      : word,
-  )
+  wordsOf(text).flatMap((word) => (isDense(word) ? pairsOf(word) : word))
 
 /**
  * Whether a page is about an article. While a website is being repaired, or wants an answer about cookies first, all of
@@ -188,50 +182,62 @@ async function storeFull(
 }
 
 /**
- * Puts a whole text that another device has loaded later in the place of the one that is here, unless the website had
- * much less of it by then, as in `loadWhole`.
+ * Puts a whole text that another device has loaded later in the place of the one that is here. Returns false when the
+ * website had much less of it by then, as in `loadWhole`.
  */
 export async function replaceWhole(
   context: Context,
   id: string,
   html: string,
   at: number,
-): Promise<void> {
+): Promise<boolean> {
   const article = await first<Old>(
     context.db,
     `SELECT id, feed_id AS feedId, url, edited_at AS editedAt, full_content AS whole, full_outdated = 1 AS isOutdated,
-      ifnull(outdated_at, 0) > ? AS isFromBefore, content FROM articles WHERE id = ?`,
+      iif(outdated_at > ?, content, NULL) AS edited FROM articles WHERE id = ? AND full_content IS NOT NULL`,
     [at, id],
   )
-  if (!article) return
-  const { url, isOutdated } = article
-  const [old, nodes] = [parseContent(article.whole ?? '', url), parseContent(html, url)]
-  const words = countWords(htmlToText(html))
-  const isLess = !isOutdated && isMuchLess(words, countWords(htmlToText(article.whole ?? '')))
-  if (isLess || isCut(old, nodes)) return
+  if (!article) return false
+  const { url, whole, isOutdated, edited } = article
+  const [old, nodes] = [parseContent(whole, url), parseContent(html, url)]
+  const words = countWords(toText(nodes))
+  if ((!isOutdated && isMuchLess(words, countWords(toText(old)))) || isCut(old, nodes)) return false
+  const isEdited = !isOutdated && isOtherText(old, nodes)
   // Another edit came since then, and what the feed has corrected still stands above the text.
-  if (article.isFromBefore)
-    return context.db.batch([
-      { sql: 'UPDATE articles SET full_content = ? WHERE id = ?', params: [html, id] },
-      oldStatement(id, article.content, at),
-      indexAgainStatement(id, htmlToText(html)),
-    ])
-  const isEdited = article.whole !== null && !isOutdated && isOtherText(old, nodes)
-  await storeFull(context, article, { html, words, at }, isEdited, false)
+  if (edited !== null) await context.db.batch(datedStatements(id, html, at, edited))
+  else await storeFull(context, article, { html, words, at }, isEdited, false)
+  return true
 }
 
 type Old = Pick<Article, 'id' | 'feedId' | 'url' | 'editedAt'> & {
-  whole: string | null
+  whole: string
   isOutdated: number
-  isFromBefore: number
-  content: string
+  edited: string | null
 }
 
-/** The whole text of an article is from before an edit, and then its words are those that the feed sends. */
-export const oldStatement = (id: string, content: string, at: number): Statement => ({
-  sql: 'UPDATE articles SET full_at = ?, full_outdated = 1, words = ? WHERE id = ?',
-  params: [at, countWords(htmlToText(content)), id],
-})
+/**
+ * A whole text that counts from this time on. When an edit came after that, `edited` is what the feed sends since then,
+ * and still stands above the text. Then its words are those that count. When a later text or another edit has come
+ * meanwhile, nothing changes, and the next look finds what is right by then.
+ */
+export const datedStatements = (
+  id: string,
+  html: string,
+  at: number,
+  edited: string | null = null,
+): Statement[] => {
+  const text = htmlToText(html)
+  const isOld = Number(edited !== null)
+  const words = countWords(edited === null ? text : htmlToText(edited))
+  return [
+    {
+      sql: `UPDATE articles SET full_content = ?, full_at = ?, full_outdated = ?, words = ?
+        WHERE id = ? AND (full_content IS NULL OR ifnull(full_at, 0) <= ?) AND (ifnull(outdated_at, 0) > ?) = ?`,
+      params: [html, at, isOld, words, id, at, at, isOld],
+    },
+    indexAgainStatement(id, text, at),
+  ]
+}
 
 /** Whether the website of an article may have more than the teaser that its feed sent. */
 export const isTeaser = ({ more, words, url }: Article): boolean =>

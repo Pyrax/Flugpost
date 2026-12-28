@@ -405,8 +405,10 @@ async function changesOf(
     !feed.isParserNew || changedAt > (feed.fetched_at ?? Infinity)
   return found.map(({ isTitle, isText, isStart, whole, ...change }) => {
     const mayBe = mayBeEdit(change.article)
-    const isNewTitle = mayBe && isTitle && counts.isTitle
-    const isNewText = mayBe && isText && counts.isText
+    // Another device has seen them come one by one.
+    const isTold = (change.article.editedAt ?? 0) > (feed.fetched_at ?? Infinity)
+    const isNewTitle = mayBe && isTitle && (isTold || counts.isTitle)
+    const isNewText = mayBe && isText && (isTold || counts.isText)
     const isEdit = isNewTitle || isNewText
     const retold: Changed['retold'] = isNewTitle
       ? 'title'
@@ -525,7 +527,7 @@ function correction(
         full_content = CASE WHEN feed_id = ? THEN coalesce(full_content, CASE WHEN ? THEN content END) END,
         words = CASE WHEN ? OR (? AND (full_content IS NULL OR full_outdated = 1)) THEN ? ELSE words END,
         full_outdated = CASE WHEN ? THEN 1 WHEN ? THEN 2 ELSE full_outdated END,
-        full_at = CASE WHEN ? THEN iif(?, NULL, fetched_at) ELSE full_at END,
+        full_at = CASE WHEN ? THEN iif(?, NULL, max(fetched_at, ifnull(edited_at, 0))) ELSE full_at END,
         fetched_at = CASE WHEN ? THEN ? ELSE fetched_at END,
         is_whole = CASE WHEN ? OR words > ? THEN 0 ELSE is_whole END,
         edited_at = CASE WHEN ? THEN ? ELSE edited_at END, outdated_at = CASE WHEN ? THEN ? ELSE outdated_at END,

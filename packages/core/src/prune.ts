@@ -141,11 +141,6 @@ export async function prune(system: System, most?: number): Promise<void> {
         (SELECT 1 FROM articles a WHERE a.id = versions.article_id)`,
       params: [now() - 30 * day],
     },
-    // When the article comes back, a browser needs its whole text again, see newsfiles/lacking.ts.
-    {
-      sql: `UPDATE shared_texts SET done = 0 WHERE done = 1 AND NOT EXISTS
-        (SELECT 1 FROM articles a WHERE a.id = article_id)`,
-    },
     // From a clock that was wrong for a moment. Otherwise these articles would count as edited since they were read.
     ...[
       ['articles', 'edited_at'],

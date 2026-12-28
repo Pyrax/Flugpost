@@ -5,9 +5,9 @@ import { countWords, htmlToText } from '../content/text.ts'
 import type { Context } from '../context.ts'
 import { chunk, marks } from '../db.ts'
 import type { FilePlace } from '../exchange.ts'
-import { deviceId } from '../places.ts'
+import { deviceId, readStatus } from '../places.ts'
 import { findInPart, loadAhead } from './ahead.ts'
-import { costsMoney, listBundles, pauseOf, put, removeAll } from './files.ts'
+import { costsMoney, lookInto, pauseOf, put, removeAll } from './files.ts'
 import {
   bestFirst,
   findWanted,
@@ -23,6 +23,7 @@ import {
   day,
   filesOf,
   hour,
+  isComplete,
   isLeftover,
   isWithin,
   noteNews,
@@ -33,55 +34,51 @@ import {
 import { type Entry, pack } from './pack.ts'
 import { pieceSize } from './start.ts'
 
-/** Files with fewer words than that are put together when there are so many of them. */
-const fewWords = 30_000
+/** So many files that are not even half full are put together. */
 const mostSmall = 10
 
 /**
  * Leaves whole articles in the storage, which a browser may not load from most websites itself. First it looks what is
  * there already, from this device or any other one, and loads what is missing everywhere. Then it only sends what
- * nobody has sent, or what has another text by now. `isTight` says that there was no room for something else.
+ * nobody has sent, or what has another text by now.
  */
-export async function leaveTexts(
-  context: Context,
-  place: FilePlace,
-  isTight: boolean,
-): Promise<void> {
+export async function leaveTexts(context: Context, place: FilePlace): Promise<void> {
   const { host } = context
   const now = context.now()
-  const { readerAt, hasTexts, textsIn, ...before } = await readNews(context)
+  const { readerAt, hasTexts, textsAt, checkedAt, clearedAt, ...full } = await readNews(context)
   // What is there then goes together with the news.
   if (!wantsNews(now, readerAt)) return
-  // The person may have had another storage until now.
-  const { textsAt, textsFullAt, checkedAt, clearedAt }: Partial<typeof before> =
-    textsIn === place.id ? before : {}
+  const isLately = (time?: number) => isWithin(now, time, day)
   // The news, and all else that people sync, are worth more. Another device may fill the room again, but not all day.
-  if (isTight)
-    return hasTexts && !isWithin(now, clearedAt, day) ? makeRoom(context, place) : undefined
-  if (isWithin(now, textsFullAt, day)) return
+  if ((await readStatus(context))?.isFull || isLately(full.fullAt) || isLately(full.noRoomAt))
+    return hasTexts && !isLately(clearedAt) ? makeRoom(context, place) : undefined
+  if (isLately(full.textsFullAt)) return
   const isWatched = isWithin(now, readerAt, hour)
-  const isDue = !isWithin(now, textsAt, day)
+  const isDue = !isLately(textsAt)
   // A server on Cloudflare loads nothing ahead, and may only read so many rows in a day.
   const pause = pauseOf(isWatched && !host.visitsAtOnce)
   if (!isDue && isWithin(now, checkedAt, pause)) return
   if (await costsMoney(context, isWatched)) return
-  await noteNews(context, { textsAt, textsFullAt, clearedAt, checkedAt: now, textsIn: place.id })
+  await noteNews(context, { checkedAt: now })
   await mendTimes(context)
-  // Cloudflare allows only a few requests in one go.
-  const inPart = async () => (host.visitsAtOnce ? [] : await findInPart(context))
-  if (!isDue && !(await inPart()).length && !(await findFresh(context)).length) return
+  if (!isDue && !(await findInPart(context)).length && !(await findFresh(context)).length) return
 
-  await noteNews(context, { textsAt: now })
   let bundles = await look(context, place)
   if (!bundles) return
-  if ((await loadAhead(context, await inPart())) > 0) {
+  // Without an answer, it looks again the next time.
+  await noteNews(context, { textsAt: now })
+  if ((await loadAhead(context, await findInPart(context))) > 0) {
     // Meanwhile, another device may have done the same.
     bundles = await look(context, place)
     if (!bundles) return
   }
   try {
     const wanted = await findFresh(context)
-    if (wanted.length > 0) await send(context, place, wanted)
+    if (wanted.length > 0) {
+      // They may need the room.
+      bundles = (await clear(context, place, bundles)).left
+      await send(context, place, wanted)
+    }
     await tidy(context, place, bundles)
   } catch (error) {
     if (!(error instanceof FullError)) throw error
@@ -91,19 +88,20 @@ export async function leaveTexts(
 }
 
 const findFresh = async (context: Context): Promise<Wanted[]> =>
-  (await findWanted(context)).filter(({ isThere, isOutdated }) => !isThere && !isOutdated)
+  (await findWanted(context)).filter(({ isMissing }) => isMissing)
 
 /** The files that are in the storage, as soon as all of their indexes are known here. */
 async function look(context: Context, place: FilePlace): Promise<Bundle[] | undefined> {
-  const bundles = await listBundles(context, place)
-  return bundles && (await readIndexes(context, place, bundles)) ? bundles : undefined
+  const found = await lookInto(context, place)
+  if (found) await readIndexes(context, place, found.bundles)
+  return found?.bundles
 }
 
 /** What this and all other devices have sent goes, because the others may be asleep. */
 async function makeRoom(context: Context, place: FilePlace): Promise<void> {
   const now = context.now()
-  await noteNews(context, { clearedAt: now, textsFullAt: now, textsIn: place.id })
-  await removeAll(context, place, ((await listBundles(context, place)) ?? []).flatMap(filesOf))
+  await noteNews(context, { clearedAt: now, textsFullAt: now })
+  await removeAll(context, place, (await lookInto(context, place))?.bundles.flatMap(filesOf) ?? [])
 }
 
 /**
@@ -112,11 +110,10 @@ async function makeRoom(context: Context, place: FilePlace): Promise<void> {
  */
 async function stepBack(context: Context, place: FilePlace, since: number): Promise<void> {
   const device = await deviceId(context)
-  const own = ((await listBundles(context, place)) ?? []).filter((one) => one.device === device)
-  const [halves, whole] = [
-    own.filter(({ texts, index }) => !texts || !index),
-    own.filter(({ texts, index, at }) => texts && index && at >= since),
-  ]
+  const { bundles = [] } = (await lookInto(context, place)) ?? {}
+  const own = bundles.filter((one) => one.device === device)
+  const halves = own.filter((one) => !isComplete(one))
+  const whole = own.filter((one) => isComplete(one) && one.at >= since)
   const last = whole.toSorted((a, b) => b.at - a.at || b.part - a.part).slice(0, 1)
   await removeAll(context, place, [...halves, ...last].flatMap(filesOf))
 }
@@ -218,7 +215,7 @@ async function send(
 async function lettersOf(
   { db }: Context,
   bundles: Bundle[],
-  live: Map<string, { id: string }[]>,
+  live: Map<string, Live[]>,
 ): Promise<Map<string, number>> {
   const texts = bundles.flatMap(({ key }) => (live.get(key) ?? []).map(({ id }) => [key, id]))
   const rows = await db.all<{ file: string; size: number }>(
@@ -229,15 +226,22 @@ async function lettersOf(
   return new Map(rows.map(({ file, size }) => [file, size]))
 }
 
-/**
- * Removes what nobody needs any more. Many small files of this device become a large one, and what is still wanted after
- * weeks is written anew. Whoever has these texts already sees that in the new index, and does not load them again.
- */
-async function tidy(context: Context, place: FilePlace, bundles: Bundle[]): Promise<void> {
+interface Live {
+  id: string
+  n: number
+  at: number
+}
+
+/** Removes what nobody needs any more. Returns the files that are left, and what is still wanted in each. */
+async function clear(
+  context: Context,
+  place: FilePlace,
+  bundles: Bundle[],
+): Promise<{ left: Bundle[]; live: Map<string, Live[]> }> {
   const { db, userId } = context
   const now = context.now()
   const device = await deviceId(context)
-  const wanted = new Map((await findWanted(context)).map((one) => [one.id, one]))
+  const wanted = new Map((await findWanted(context)).map(({ id, n }) => [id, n]))
   // Where several devices have left the same text, all of them agree on which one stays.
   const rows = await db.all<{ file: string; id: string; at: number }>(
     `SELECT t.file, t.article_id AS id, t.at FROM shared_texts t WHERE t.user_id = ? AND t.article_id <> ''
@@ -246,34 +250,38 @@ async function tidy(context: Context, place: FilePlace, bundles: Bundle[]): Prom
   )
   const best = new Map(rows.toReversed().map((row) => [row.id, row]))
   const live = Map.groupBy(
-    [...best.values()].filter(({ id }) => wanted.has(id)),
+    [...best.values()].flatMap((row) => {
+      const n = wanted.get(row.id)
+      return n === undefined ? [] : [{ ...row, n }]
+    }),
     ({ file }) => file,
   )
-  const [left, others] = [
-    bundles.filter((bundle) => isLeftover(bundle, now)),
-    bundles.filter((bundle) => !isLeftover(bundle, now)),
-  ]
-  const own = others.filter((bundle) => bundle.device === device && bundle.texts && bundle.index)
-  const wordsIn = ({ key }: Bundle) =>
-    (live.get(key) ?? []).reduce((sum, { id }) => sum + (wanted.get(id)?.words ?? 0), 0)
-  const isEmpty = ({ key }: Bundle) => !live.has(key)
-  const short = own.filter((bundle) => !isEmpty(bundle) && wordsIn(bundle) < fewWords)
-  // With many pictures, a file is full of letters with few words in it. Another one would be no larger.
-  const letters =
-    short.length < mostSmall ? new Map<string, number>() : await lettersOf(context, short, live)
-  const small = short.filter(({ key }) => (letters.get(key) ?? 0) < pieceSize / 2)
+  const isGone = (bundle: Bundle) =>
+    isLeftover(bundle, now) ||
+    (bundle.device === device && isComplete(bundle) && !live.has(bundle.key))
+  await removeAll(context, place, bundles.filter(isGone).flatMap(filesOf))
+  return { left: bundles.filter((bundle) => !isGone(bundle)), live }
+}
+
+/**
+ * Many small files of this device become a large one, and what is still wanted after weeks is written anew. Whoever has
+ * these texts already sees that in the new index, and does not load them again.
+ */
+async function tidy(context: Context, place: FilePlace, bundles: Bundle[]): Promise<void> {
+  const now = context.now()
+  const device = await deviceId(context)
+  const { left, live } = await clear(context, place, bundles)
+  const own = left.filter((bundle) => bundle.device === device && isComplete(bundle))
+  const letters = own.length < mostSmall ? undefined : await lettersOf(context, own, live)
+  const small = own.filter(({ key }) => (letters?.get(key) ?? 0) < pieceSize / 2)
   const again = own.filter(
     (bundle) =>
-      !isEmpty(bundle) &&
-      (now - bundle.at > renewDays * day ||
-        // Its times are from a clock that was ahead.
-        bundle.at > now + hour ||
-        (small.length >= mostSmall && small.includes(bundle))),
+      now - bundle.at > renewDays * day ||
+      // Its times are from a clock that was ahead.
+      bundle.at > now + hour ||
+      (small.length >= mostSmall && small.includes(bundle)),
   )
-  await removeAll(context, place, [...left, ...own.filter(isEmpty)].flatMap(filesOf))
-  const texts = again.flatMap(({ key }) =>
-    (live.get(key) ?? []).map(({ id, at }) => ({ n: wanted.get(id)?.n ?? 0, at })),
-  )
+  const texts = again.flatMap(({ key }) => live.get(key) ?? [])
   if (texts.length > 0 && (await send(context, place, texts, true)))
     await removeAll(context, place, again.flatMap(filesOf))
 }

@@ -353,14 +353,12 @@ export const migrations: string[][] = [
     // Since when a whole text is one from after the last edit, as the device says that has noticed it first.
     'ALTER TABLE articles ADD COLUMN outdated_at INTEGER',
     // What the indexes of all devices say, joined to one. "at" is when the text was loaded. Without a "print", the
-    // website had no more than the feed. "done" says that this browser needs it no more. A row without an article says
-    // that the file was read.
+    // website had no more than the feed. A row without an article says that the file was read.
     `CREATE TABLE shared_texts (user_id TEXT NOT NULL, article_id TEXT NOT NULL, file TEXT NOT NULL, at INTEGER NOT NULL,
-      print TEXT NOT NULL, words INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, article_id, file))`,
+      print TEXT NOT NULL, words INTEGER NOT NULL, PRIMARY KEY (user_id, article_id, file))`,
     // Which websites were asked for the rest of an article before anyone opened it, when, and how often in a row that
     // went wrong.
-    `CREATE TABLE loaded_ahead (article_id TEXT PRIMARY KEY, feed_id TEXT NOT NULL, at INTEGER NOT NULL,
-      failed INTEGER NOT NULL)`,
+    'CREATE TABLE loaded_ahead (article_id TEXT PRIMARY KEY, at INTEGER NOT NULL, failed INTEGER NOT NULL)',
     // Both are asked several times an hour, and going through all articles for it takes a phone seconds.
     `CREATE INDEX articles_whole ON articles (full_at, full_outdated, feed_id, fetched_at, published_at, words, n, id)
       WHERE full_at IS NOT NULL`,

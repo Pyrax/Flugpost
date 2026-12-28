@@ -1,10 +1,11 @@
 import { z } from 'zod'
 import { parseContent } from '../content/nodes.ts'
-import { teaserWords } from '../content/whole.ts'
+import { isFromBefore, teaserWords } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { first } from '../db.ts'
 import { mayShow, ShutOutError } from '../http.ts'
 import { type Loaded, loadWhole } from '../loading.ts'
+import { mayLoadAhead } from '../newsfiles/ahead.ts'
 import { lookForRest } from '../newsfiles/index.ts'
 import { day } from '../newsfiles/names.ts'
 import { readSettings } from '../settings.ts'
@@ -36,6 +37,7 @@ const loadFull = command({
 
 /** Whether other devices load the rest of an article for this one, as in newsfiles/ahead.ts. */
 async function isLoadedAhead({ db, userId, now }: Context, article: Article): Promise<boolean> {
+  if (!article.url || !mayLoadAhead(article.url)) return false
   const found = await first<{ choice: number | null; editedAt: number | null }>(
     db,
     `SELECT s.options ->> 'fullText' AS choice, a.outdated_at AS editedAt FROM articles a
@@ -43,8 +45,7 @@ async function isLoadedAhead({ db, userId, now }: Context, article: Article): Pr
     [article.id, userId],
   )
   // Since an edit, the website may show less than what is here, and then the others keep the text from before as well.
-  const isBefore = !article.full && article.teaser !== undefined
-  if (isBefore && (found?.editedAt ?? Infinity) < now() - day) return false
+  if (isFromBefore(article) && (found?.editedAt ?? Infinity) < now() - day) return false
   if (typeof found?.choice === 'number') return found.choice === 1
   const isShort = article.words < teaserWords || article.teaser !== undefined
   return isShort && (await readSettings(db, userId)).wholeArticles

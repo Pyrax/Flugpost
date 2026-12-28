@@ -46,7 +46,9 @@ const isAsked = (openedAt: string) =>
  * count from when an article was published, because it comes to each device at another time.
  */
 export async function findInPart(context: Context): Promise<Row[]> {
-  const { db, userId } = context
+  const { db, userId, host } = context
+  // Cloudflare allows only a few requests in one go. Nobody has asked for these pages, so they never cost mobile data.
+  if (host.visitsAtOnce || (await host.isOnWifi?.()) === false) return []
   const now = context.now()
   const [{ wholeArticles }, limit] = await Promise.all([
     readSettings(db, userId),
@@ -55,7 +57,7 @@ export async function findInPart(context: Context): Promise<Row[]> {
   const since = now - newsDays * day
   const lately = [now - day, now - hour]
   const isMissing = (openedAt = '0') =>
-    `a.is_whole = 0 AND a.url IS NOT NULL AND NOT ${isAsked(openedAt)} AND NOT ${isShared('a.id', 'ifnull(a.edited_at, 0)')}`
+    `a.is_whole = 0 AND a.url IS NOT NULL AND NOT ${isAsked(openedAt)} AND NOT ${isShared('ifnull(a.edited_at, 0)')}`
   const missing = [...lately, userId]
   const rows = await db.all<Row>(
     `WITH ${newest},
@@ -87,7 +89,7 @@ export async function findInPart(context: Context): Promise<Row[]> {
       ...[userId, limit, Number(wholeArticles)],
     ],
   )
-  const wanted = rows.filter(({ url }) => !isMedia(url) && !communityOf(url) && isReadable(url))
+  const wanted = rows.filter(({ url }) => mayLoadAhead(url))
   if (wanted.length === 0) return []
   const rests = await resting(context)
   return spread(
@@ -106,8 +108,9 @@ function spread(rows: Row[], device: string): Row[] {
   return [...first, ...mixed.map(({ row }) => row), ...rows.slice(first.length + next.length)]
 }
 
-/** Its links only lead to the articles, see loading.ts. */
-const isReadable = (url: string) => hostIn(url) !== 'news.google.com'
+/** Films have no more text, a discussion only has what others say, and Google News only leads to the articles. */
+export const mayLoadAhead = (url: string) =>
+  !isMedia(url) && !communityOf(url) && hostIn(url) !== 'news.google.com'
 
 /**
  * Some websites let no program in, and others never have more than their feed. A few tries in a day are enough to notice
@@ -115,7 +118,7 @@ const isReadable = (url: string) => hostIn(url) !== 'news.google.com'
  */
 async function resting({ db, now }: Context): Promise<(row: Row) => boolean> {
   const tries = await db.all<Pick<Row, 'feedId' | 'url'> & { failed: number }>(
-    `SELECT h.feed_id AS feedId, a.url, h.failed > 0 AS failed FROM loaded_ahead h
+    `SELECT a.feed_id AS feedId, a.url, h.failed > 0 AS failed FROM loaded_ahead h
       CROSS JOIN articles a ON a.id = h.article_id WHERE h.at > ? AND a.url IS NOT NULL`,
     [now() - day],
   )
@@ -136,13 +139,12 @@ async function resting({ db, now }: Context): Promise<(row: Row) => boolean> {
 export async function loadAhead(context: Context, rows: Row[]): Promise<number> {
   const { db, host, now } = context
   const begin = now()
-  /** Nobody has asked for these pages, so they never cost mobile data. */
   const isOver = async () => now() - begin > longest || (await host.isOnWifi?.()) === false
   const note = (row: Row, isFailed: boolean) =>
     db.run(
-      `INSERT INTO loaded_ahead (article_id, feed_id, at, failed) VALUES (?, ?, ?, ?)
+      `INSERT INTO loaded_ahead (article_id, at, failed) VALUES (?, ?, ?)
         ON CONFLICT DO UPDATE SET at = excluded.at, failed = iif(excluded.failed, failed + 1, 0)`,
-      [row.id, row.feedId, now(), Number(isFailed)],
+      [row.id, now(), Number(isFailed)],
     )
   let loaded = 0
   let answers = 0
@@ -174,12 +176,14 @@ export async function loadAhead(context: Context, rows: Row[]): Promise<number> 
   )
   const visits = [...sites.values()].map((list) => async () => {
     let refusals = 0
+    let pause = 0
     for (const row of list.filter((one) => chosen.has(one))) {
+      // A slow website gets more time between two visits.
+      await new Promise((done) => setTimeout(done, pause))
       if (isHopeless() || refusals >= mostRefusals || (await isOver())) return
       const since = now()
       if (!(await load(row))) refusals++
-      // A slow website gets more time between two visits.
-      await new Promise((done) => setTimeout(done, Math.min(now() - since, 5000)))
+      pause = Math.min(now() - since, 5000)
     }
   })
   await sideBySide(visits, 4)

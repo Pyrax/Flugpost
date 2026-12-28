@@ -1,13 +1,12 @@
 import { FullError } from '../clouds/index.ts'
 import type { SharedFile } from '../clouds/types.ts'
-import { inFolder } from '../connecting.ts'
 import type { Context } from '../context.ts'
 import type { Value } from '../db.ts'
 import type { FilePlace } from '../exchange.ts'
 import { hashId } from '../id.ts'
 import { isNoMail } from '../mail/privacy.ts'
 import { deviceId } from '../places.ts'
-import { costsMoney, pauseOf, put, removeAll } from './files.ts'
+import { costsMoney, lookInto, pauseOf, put, removeAll } from './files.ts'
 import {
   day,
   filesOf,
@@ -20,7 +19,6 @@ import {
   noteNews,
   type Piece,
   pieceName,
-  readNames,
   readNews,
   type Start,
   startName,
@@ -52,12 +50,12 @@ export async function leaveNews(context: Context, place: FilePlace): Promise<voi
   // A try costs as much as a success, and only the person can make room.
   if (isWithin(now, fullAt, hour)) return
   if (await costsMoney(context, isWatched)) return
-  if (wantsNews(now, readerAt) && (await isQuiet(context, place, state, isWatched))) return
+  if (wantsNews(now, readerAt) && (await isQuiet(context, state, isWatched))) return
 
   await noteNews(context, { at: now })
-  const { flags, pieces, starts, bundles } = readNames(
-    (await inFolder(context, place, (folder) => folder.list())) ?? [],
-  )
+  const found = await lookInto(context, place)
+  if (!found) return
+  const { flags, pieces, starts, bundles } = found
   const remove = (gone: { file: SharedFile }[]) => removeAll(context, place, gone)
   // The person may have used no browser for weeks. Then nothing has to stay there.
   if (!flags.some((flag) => wantsNews(now, flag.at)))
@@ -84,14 +82,7 @@ export async function leaveNews(context: Context, place: FilePlace): Promise<voi
     // The person has chosen another storage.
     if (!(await write(context, place, name, text))) return
   }
-  await noteNews(context, {
-    covered: now,
-    coveredIn: place.id,
-    told: printOf(feeds),
-    hasPieces: true,
-    // Those were in another storage.
-    ...(state.coveredIn !== place.id && { startAt: undefined, noRoomAt: undefined }),
-  })
+  await noteNews(context, { covered: now, told: printOf(feeds), hasPieces: true })
   const rest = pieces.filter((piece) => piece !== replaced && !isOld(piece, now))
   const most = Math.max(0, rest.length + spans.size - mostPieces)
   const surplus = rest.toSorted((a, b) => a.to - b.to).slice(0, most)
@@ -140,8 +131,8 @@ async function leaveStart(
   } catch (error) {
     if (!(error instanceof FullError)) throw error
     // What is new is worth more than this. So it gets the room back, and goes on as before.
-    await noteNews(context, { noRoomAt: now, fullIn: place.id })
-    const { starts } = readNames((await inFolder(context, place, (folder) => folder.list())) ?? [])
+    await noteNews(context, { noRoomAt: now })
+    const { starts = [] } = (await lookInto(context, place)) ?? {}
     return removeAll(
       context,
       place,
@@ -202,13 +193,12 @@ async function helpOut(
 /** Once in a day there is something also without news, so that the browser knows that this device is still there. */
 async function isQuiet(
   context: Context,
-  { id }: FilePlace,
   state: Awaited<ReturnType<typeof readNews>>,
   isWatched: boolean,
 ): Promise<boolean> {
   const now = context.now()
-  const { hasPieces, covered = 0, coveredIn, told, startAt, noRoomAt } = state
-  if (!hasPieces || coveredIn !== id || !isWithin(now, covered, day)) return false
+  const { hasPieces, covered = 0, told, startAt, noRoomAt } = state
+  if (!hasPieces || !isWithin(now, covered, day)) return false
   if (!isWithin(now, startAt, newsDays * day) && !isWithin(now, noRoomAt, day)) return false
   if (await hasNewsSince(context, covered)) return false
   // Whether a feed is in order is no news, but whoever is in front of a browser sees it.
@@ -219,12 +209,11 @@ const printOf = (feeds: News['feeds']) =>
   hashId(JSON.stringify(feeds.map(({ id, error }) => [id, error])))
 
 async function write(...file: Parameters<typeof put>): Promise<boolean | undefined> {
-  const [context, place] = file
+  const [context] = file
   try {
     return await put(...file)
   } catch (error) {
-    if (error instanceof FullError)
-      await noteNews(context, { fullAt: context.now(), fullIn: place.id })
+    if (error instanceof FullError) await noteNews(context, { fullAt: context.now() })
     throw error
   }
 }

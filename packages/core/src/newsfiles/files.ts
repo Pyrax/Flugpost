@@ -3,7 +3,7 @@ import { inFolder } from '../connecting.ts'
 import type { Context } from '../context.ts'
 import type { FilePlace } from '../exchange.ts'
 import { waitsForWifi } from '../wifi.ts'
-import { type Bundle, readNames } from './names.ts'
+import { readNames } from './names.ts'
 
 const minute = 60_000
 
@@ -38,11 +38,8 @@ export async function removeAll(
     await inFolder(context, place, (folder) => folder.remove(file).catch(() => {}))
 }
 
-/** The files with whole texts. Undefined when the person has chosen another storage. */
-export async function listBundles(
-  context: Context,
-  place: FilePlace,
-): Promise<Bundle[] | undefined> {
+/** What is in the storage, by its names. Undefined when the person has chosen another one. */
+export async function lookInto(context: Context, place: FilePlace) {
   const files = await inFolder(context, place, (folder) => folder.list())
-  return files && readNames(files).bundles
+  return files && readNames(files)
 }

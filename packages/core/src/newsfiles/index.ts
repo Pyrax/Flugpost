@@ -1,10 +1,11 @@
 import type { Context } from '../context.ts'
 import type { FilePlace } from '../exchange.ts'
-import { type Place, readPlace, readStatus } from '../places.ts'
-import { listBundles } from './files.ts'
+import { readPlace, readStatus } from '../places.ts'
+import { joining } from '../turns.ts'
+import { lookInto } from './files.ts'
 import { takeTexts } from './lacking.ts'
 import { leaveNews } from './leave.ts'
-import { day, isWithin, noteNews, readNews } from './names.ts'
+import { noteNews, startOver } from './names.ts'
 import { takeNews } from './take.ts'
 import { leaveTexts } from './texts.ts'
 
@@ -27,16 +28,9 @@ export async function shareNews(context: Context, isAsked = false): Promise<numb
     else await texts
     return found.added
   }
+  await startOver(context, place.id)
   await leaveNews(context, place)
-  const { fullIn, fullAt, noRoomAt } = await readNews(context)
-  const { isFull } = (await readStatus(context)) ?? {}
-  // The person may have had another storage until now.
-  const times = fullIn === place.id ? [fullAt, noRoomAt] : []
-  await leaveTexts(
-    context,
-    place,
-    isFull || times.some((time) => isWithin(context.now(), time, day)),
-  )
+  await leaveTexts(context, place)
   return 0
 }
 
@@ -47,23 +41,15 @@ export async function shareNews(context: Context, isAsked = false): Promise<numb
 export async function lookForRest(context: Context, id: string): Promise<boolean> {
   const place = await readFilePlace(context)
   if (!place || context.host.kind !== 'browser') return false
-  await takeTexts(context, place, (await listOnce(context, place)) ?? [], id)
+  const found = await once(place.id, () => lookInto(context, place))
+  if (found) await takeTexts(context, place, found.bundles, id)
   return true
 }
 
 /** Whoever goes through several articles in a moment waits for one list of the storage, and not for one after the other. */
-const lists = new Map<string | undefined, ReturnType<typeof listBundles>>()
-function listOnce(context: Context, place: FilePlace): ReturnType<typeof listBundles> {
-  const running = lists.get(place.id)
-  if (running) return running
-  const list = listBundles(context, place).finally(() => lists.delete(place.id))
-  lists.set(place.id, list)
-  return list
-}
+const once = joining()
 
-async function readFilePlace(
-  context: Context,
-): Promise<Exclude<Place, { kind: 'server' }> | undefined> {
+async function readFilePlace(context: Context): Promise<FilePlace | undefined> {
   const place = await readPlace(context)
   if (!place || place.kind === 'server') return undefined
   // A wrong password that is sent again and again gets the account locked, see `syncIfDue`.

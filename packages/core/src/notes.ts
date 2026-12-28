@@ -1,4 +1,4 @@
-import { dense, hasDense } from './content/dense.ts'
+import { dense, hasDense, pairsOf } from './content/dense.ts'
 import { chunk, type Db, runAll, type Statement } from './db.ts'
 import { hashId } from './id.ts'
 import type { Snapshot } from './snapshot.ts'
@@ -115,11 +115,7 @@ const wordsOf = (text: string) =>
       // A name in other letters, such as "YouTube見る", is still one word.
       .replace(denseRun, ' $& ')
       .match(/[\p{L}\p{M}\p{N}]+|\p{Extended_Pictographic}/gu)
-      ?.flatMap((word) =>
-        hasDense(word) && word.length > 1
-          ? Array.from({ length: word.length - 1 }, (_, at) => word.slice(at, at + 2))
-          : word,
-      ),
+      ?.flatMap((word) => (hasDense(word) ? pairsOf(word) : word)),
   )
 
 /**

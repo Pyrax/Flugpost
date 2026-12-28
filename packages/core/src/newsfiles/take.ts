@@ -9,7 +9,6 @@ import { articleId, type ParsedFeed } from '../feed/parse.ts'
 import { deviceId } from '../places.ts'
 import { type Elsewhere, takeFeeds } from '../refresh.ts'
 import { indexAgainStatement } from '../search.ts'
-import { noteEdits } from './lacking.ts'
 import {
   type Bundle,
   day,
@@ -172,17 +171,16 @@ async function store(
     return [[id, { parsed, readAt, past: isTold ? { old, isStart } : undefined }]]
   })
   const { added, addresses } = await takeFeeds(context, new Map(read))
-  const told: string[] = []
+  // Older versions do not say when an article came. It was there at the latest when they read its feed.
+  const readAt = new Map(feeds.map((feed) => [feed.id, feed.readAt]))
   const statements: Statement[] = articles.flatMap((article) => {
     const { feed, guid, whole } = article
     const address = addresses.get(feed)
     if (address === undefined) return []
     const id = articleId(address, guid)
     const text = whole === null ? '' : htmlToText(whole)
-    const edit = editStatement(id, article, now())
-    if (edit) told.push(id)
     return [
-      ...(edit ? [edit] : []),
+      editStatement(id, { cameAt: readAt.get(feed), ...article }, now()),
       // The other device has looked for its picture already.
       { sql: 'UPDATE articles SET looked_up = 1 WHERE id = ?', params: [id] },
       ...(whole === null
@@ -190,9 +188,10 @@ async function store(
         : [
             {
               // Nobody knows when it was loaded, so any other one is worth more.
-              sql: `UPDATE articles SET full_content = ?, full_at = published_at, words = ?
+              sql: `UPDATE articles SET full_content = ?, full_at = published_at, words = ?,
+                  full_outdated = iif(content = ?, 0, full_outdated)
                 WHERE id = ? AND full_content IS NULL`,
-              params: [whole, countWords(text), id],
+              params: [whole, countWords(text), article.content, id],
             },
             indexAgainStatement(id, text),
           ]),
@@ -209,7 +208,6 @@ async function store(
     })
   }
   await runAll(db, statements)
-  await noteEdits(context, told)
   // A rule may have raised an alert.
   changed('feeds', 'articles', 'notices')
   return { added, unknown: read.flatMap(([id]) => (addresses.has(id) ? [] : [id])) }
@@ -223,10 +221,9 @@ async function store(
  */
 function editStatement(
   id: string,
-  { title, content, editedAt, cameAt }: News['articles'][number],
+  { title, content, editedAt = null, cameAt }: News['articles'][number],
   now: number,
-): Statement | undefined {
-  if (editedAt === undefined) return undefined
+): Statement {
   // Its clock may be ahead.
   const at = editedAt && Math.min(editedAt, now)
   return {
@@ -253,5 +250,6 @@ const toParsed = (article: News['articles'][number]): ParsedFeed['articles'][num
     tags: article.tags,
     words: countWords(text),
     publishedAt: article.at,
+    editedAt: article.editedAt ?? undefined,
   }
 }

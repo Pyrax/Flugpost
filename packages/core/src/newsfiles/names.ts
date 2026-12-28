@@ -61,7 +61,7 @@ export interface Start extends Piece {
   parts: number
 }
 
-/** Some whole texts and their index. Without one of the two, the other one is of no use. */
+/** Some whole texts and their index. */
 export interface Bundle {
   /** What both names begin with. */
   key: string
@@ -71,6 +71,10 @@ export interface Bundle {
   texts?: SharedFile
   index?: SharedFile
 }
+
+/** Without one of the two, the other one is of no use. */
+export const isComplete = (bundle: Bundle): bundle is Required<Bundle> =>
+  Boolean(bundle.texts && bundle.index)
 
 export const flagName = (device: string, at: number) =>
   `flugpost-${device}-${at.toString(36)}.reader`
@@ -124,8 +128,8 @@ export const isForgotten = (now: number, readerAt = 0) => readerAt > 0 && now - 
 export const isOld = ({ to }: Piece, now: number) => now - to > (newsDays + 1) * day
 
 /** Whether nobody needs these texts any more. Half of them is from an app that was closed before it wrote the rest. */
-export const isLeftover = ({ at, texts, index }: Bundle, now: number) =>
-  now - at > (texts && index ? lostDays : 1) * day
+export const isLeftover = (bundle: Bundle, now: number) =>
+  now - bundle.at > (isComplete(bundle) ? lostDays : 1) * day
 
 export const filesOf = ({ index, texts }: Bundle) =>
   // First the index, because without the texts it would be wrong.
@@ -135,15 +139,16 @@ const newsKey = 'device:news'
 
 /** What this device knows of all this. */
 interface State {
+  /** Which storage that is about, see `startOver`. */
+  coveredIn?: string
   /** When it last looked into the storage for this. */
   at?: number
   /** When a browser was open last, and whether there are news in the storage. */
   readerAt?: number
   hasPieces?: boolean
   hasStarts?: boolean
-  /** Until when all that came here is in the storage, which storage that is, and what was in the last file, see leave.ts. */
+  /** Until when all that came here is in the storage, and what was in the last file, see leave.ts. */
   covered?: number
-  coveredIn?: string
   told?: string
   /** When the last start was made, and of which feeds, as long as it is from this device. */
   startAt?: number
@@ -151,14 +156,12 @@ interface State {
   /** When this device noticed that there is none, and when there was no room for one. */
   missedAt?: number
   noRoomAt?: number
-  /** When there was no room in the storage, and in which one that or the missing start was. */
+  /** When there was no room in the storage. */
   fullAt?: number
-  fullIn?: string
   /** Whether there are whole texts in the storage. */
   hasTexts?: boolean
-  /** When this device last looked there for what is missing, and which storage that was, see texts.ts. */
+  /** When this device last looked there for what is missing, see texts.ts. */
   textsAt?: number
-  textsIn?: string
   /** When it last looked in its own database for something that it could send. */
   checkedAt?: number
   /** When there was no room for whole texts, and when they made room for something else. */
@@ -181,22 +184,28 @@ export const noteNews = (context: Context, change: State): Promise<void> =>
     saveValue(context, newsKey, { ...(await readNews(context)), ...change }),
   )
 
+/** The person may have had another storage until now. Then only what its names say still counts, see `noteNames`. */
+export const startOver = (context: Context, coveredIn?: string): Promise<void> =>
+  inTurn(context, 'newsfiles', async () => {
+    const { coveredIn: last, readerAt, hasPieces, hasStarts, hasTexts } = await readNews(context)
+    const names = { readerAt, hasPieces, hasStarts, hasTexts }
+    if (last !== coveredIn)
+      await saveValue(context, newsKey, { coveredIn, ...names } satisfies State)
+  })
+
 /** Every round of syncing sees the names, so that whoever has no browser never asks its storage for more. */
 export async function noteNames(context: Context, files: SharedFile[]): Promise<void> {
   if (context.host.kind === 'browser') return
   const { flags, pieces, starts, bundles } = readNames(files)
+  const found = {
+    readerAt: Math.max(0, ...flags.map(({ at }) => at)),
+    hasPieces: pieces.length > 0,
+    hasStarts: starts.length > 0,
+    hasTexts: bundles.length > 0,
+  }
   const before = await readNews(context)
-  const readerAt = Math.max(0, ...flags.map(({ at }) => at))
-  const hasPieces = pieces.length > 0
-  const hasStarts = starts.length > 0
-  const hasTexts = bundles.length > 0
-  if (
-    readerAt !== (before.readerAt ?? 0) ||
-    hasPieces !== (before.hasPieces ?? false) ||
-    hasStarts !== (before.hasStarts ?? false) ||
-    hasTexts !== (before.hasTexts ?? false)
-  )
-    await noteNews(context, { readerAt, hasPieces, hasStarts, hasTexts })
+  const names = Object.keys(found) as (keyof typeof found)[]
+  if (names.some((name) => found[name] !== before[name])) await noteNews(context, found)
 }
 
 /** SQL for whether another device has read a feed for this one lately. It takes the time now and the id of the feed. */

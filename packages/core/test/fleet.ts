@@ -1,8 +1,7 @@
 import type { HttpOptions } from '../src/http.ts'
 import { type Host, ShutOutError } from '../src/index.ts'
-import { readNames } from '../src/newsfiles/names.ts'
 import { unpack } from '../src/newsfiles/pack.ts'
-import { closed, clouds, connect, type Device, type Dropbox } from './pair.ts'
+import { closed, clouds, connect, type Device, type Dropbox, namesIn } from './pair.ts'
 import { createDropbox } from './services.ts'
 import { type Item, rss, setup } from './setup.ts'
 
@@ -16,6 +15,9 @@ export const page = (title: string, more = '') =>
         `<p>${title}, part ${part}. ${part === 1 ? 'Only the start is in the feed.' : ''} ${`It goes on with ${part} more words, as articles do. `.repeat(6)}</p>`,
     )
     .join('')}${more && `<p>${more}</p>`}</article></body></html>`
+
+/** Of a website that has no more than the feed. */
+export const shortPage = '<html><body><h1>Short</h1><p>Short, part 1.</p></body></html>'
 
 /** Several devices with the same feed, and a storage where they meet. */
 export async function fleet(...titles: string[]) {
@@ -105,8 +107,9 @@ interface Move {
   size: number
 }
 
-export const bundlesIn = ({ files }: Dropbox) =>
-  readNames([...files.keys()].map((name) => ({ id: name, name }))).bundles
+export const bundlesIn = (dropbox: Dropbox) => namesIn(dropbox).bundles
+export const numbered = (count: number, name = 'Number') =>
+  Array.from({ length: count }, (_, at) => `${name} ${at}`)
 /** What the indexes of all devices say, file by file. */
 export const indexesIn = (dropbox: Dropbox) =>
   Promise.all(
@@ -124,10 +127,3 @@ export const find = async ({ client }: Device, title: string) => {
 }
 export const visits = (devices: Device[], address: string) =>
   devices.flatMap(({ requests }) => requests.filter(({ url }) => url === address)).length
-
-export const deviceNames = async ({ engine }: Device) =>
-  (
-    await engine.system.db.all<{ id: string }>(
-      "SELECT value ->> '$' AS id FROM settings WHERE key = 'device:id'",
-    )
-  ).map(({ id }) => id)

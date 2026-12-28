@@ -1,9 +1,6 @@
 import { expect, test } from 'vitest'
-import { bundlesIn, find, fleet, idsIn, page, site } from './fleet.ts'
-import { connect, type Device, long } from './pair.ts'
-
-const numbered = (count: number) => Array.from({ length: count }, (_, at) => `Number ${at}`)
-const refresh = ({ client }: Device) => client.call('feeds.refresh', {})
+import { bundlesIn, find, fleet, idsIn, numbered, page, site } from './fleet.ts'
+import { connect, long, refresh } from './pair.ts'
 
 /** As a blog with WordPress has them, with each size twice. */
 const picture = (id: string) => {
@@ -121,4 +118,68 @@ test('a server on Cloudflare looks into its database only now and then, also whi
   expect(looks.length).toBeGreaterThan(0)
   expect(looks.length).toBeLessThan(5)
   expect(await idsIn(dropbox)).toHaveLength(1)
+})
+
+test('a look into another storage that fails is made up for soon', async () => {
+  const { dropbox, join, live } = await fleet('One', 'Two')
+  const phone = await join('phone')
+  const browser = await join('browser')
+  await live(12)
+  dropbox.files.clear()
+  for (const device of [phone, browser]) {
+    await device.client.call('sync.disconnect', {})
+    await connect(device, dropbox)
+  }
+  const { http } = dropbox
+  let failures = 0
+  // The news are there already when the network is gone for a moment.
+  dropbox.http = (url, options) => {
+    const isThere = [...dropbox.files.keys()].some((name) => name.endsWith('.start'))
+    if (failures > 0 || !isThere || !url.endsWith('list_folder')) return http(url, options)
+    failures++
+    return Promise.reject(new TypeError('fetch failed'))
+  }
+  await live(70)
+  expect(failures).toBe(1)
+  expect(await idsIn(dropbox)).toHaveLength(2)
+})
+
+test('in a storage with little room, texts that nobody needs any more give way to new ones', async () => {
+  const before = numbered(20)
+  const { dropbox, items, join, live, pages, publish, room, wait } = await fleet(...before)
+  for (const title of before) pages[site(title)] = page(title, long(3000))
+  const phone = await join('phone')
+  const browser = await join('browser')
+  await live(12)
+  const isText = (name: string) => /\.(texts|index)$/.test(name)
+  const held = () =>
+    [...dropbox.files].reduce((sum, [name, { text }]) => sum + (isText(name) ? text.length : 0), 0)
+  const most = held() + 20_000
+  room.for = (name, size) => !isText(name) || held() + size <= most
+  wait(9 * 24 * 60)
+  const next = Array.from({ length: 12 }, (_, at) => `Later ${at}`)
+  publish(...next)
+  for (const item of items) if (next.includes(item.title)) item.age = -9 * 24
+  publish()
+  for (const title of next) pages[site(title)] = page(title, long(3000))
+  await refresh(phone)
+  await live(12)
+  for (const title of next) expect(await find(browser, title)).toMatchObject({ full: true })
+}, 30_000)
+
+test('a text that was loaded on the go reaches the browser, also when the article gets a later date', async () => {
+  let isOnWifi = false
+  const { items, join, live, publish } = await fleet('One')
+  const phone = await join('phone', { isOnWifi: async () => isOnWifi })
+  await phone.client.call('settings.update', { wifiOnly: true })
+  const browser = await join('browser')
+  await live(12)
+  await phone.client.call('articles.loadFull', { id: (await find(phone, 'One')).id })
+  await live(12)
+  for (const item of items) item.age = -0.5
+  publish()
+  await refresh(phone)
+  isOnWifi = true
+  await live(70)
+  expect(await find(browser, 'One')).toMatchObject({ full: true })
 })

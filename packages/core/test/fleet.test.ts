@@ -1,13 +1,21 @@
 import { expect, test, vi } from 'vitest'
 import { type News, pack, unpack } from '../src/newsfiles/pack.ts'
-import { bundlesIn, find, fleet, idsIn, page, site, teaser, visits } from './fleet.ts'
-import { closed, connect, type Device, type Dropbox, long } from './pair.ts'
+import {
+  bundlesIn,
+  find,
+  fleet,
+  idsIn,
+  numbered,
+  page,
+  shortPage,
+  site,
+  teaser,
+  visits,
+} from './fleet.ts'
+import { closed, connect, type Device, type Dropbox, long, refresh } from './pair.ts'
 import { rss, start } from './setup.ts'
 
 const day = 24 * 60
-const numbered = (count: number, name = 'Number') =>
-  Array.from({ length: count }, (_, at) => `${name} ${at}`)
-const refresh = ({ client }: Device) => client.call('feeds.refresh', {})
 /** A page for everyone, whatever they asked for. */
 const notice = (words: string) =>
   `<html><head><title>Site</title></head><body><article><h1>Site</h1><p>${words.repeat(12)}</p></article></body></html>`
@@ -185,7 +193,7 @@ const shown = async (device: Device, title: string) => {
 
 test('after an edit, the browser hears that the text is still the right one', async () => {
   const { items, join, live, publish, pages, wait } = await fleet('One', 'Two', 'Short')
-  pages[site('Short')] = '<html><body><h1>Short</h1><p>Short, part 1.</p></body></html>'
+  pages[site('Short')] = shortPage
   const phone = await join('phone')
   const browser = await join('browser')
   await live(12)
@@ -376,7 +384,7 @@ test('whoever wants all articles of a feed whole gets them so in the browser, ho
   for (const item of items) item.text = `${teaser(item.title)}<p>${lines}</p>`
   publish()
   pages[site('One')] = page('One', lines.repeat(3))
-  pages[site('Short')] = '<html><body><h1>Short</h1><p>Short, part 1.</p></body></html>'
+  pages[site('Short')] = shortPage
   const phone = await join('phone')
   const browser = await join('browser')
   const [feed] = (await phone.client.call('feeds.list', {})).feeds

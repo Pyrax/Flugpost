@@ -1,11 +1,13 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { shownText } from '../src/content/whole.ts'
+import type { HttpResponse } from '../src/http.ts'
+import { datedStatements } from '../src/loading.ts'
+import { type News, pack, unpack } from '../src/newsfiles/pack.ts'
 import { find, fleet, idsIn, page, site, teaser, visits } from './fleet.ts'
-import { connect, type Device, long, open, pair } from './pair.ts'
+import { connect, type Device, type Dropbox, long, open, pair, refresh } from './pair.ts'
 import { type Item, rss } from './setup.ts'
 
 const day = 24 * 60
-const refresh = ({ client }: Device) => client.call('feeds.refresh', {})
 const news = 'Since then, the harbour has been closed for the night.'
 /** What someone sees of an article. */
 const shown = async (device: Device, title: string) => {
@@ -291,3 +293,211 @@ test('a browser whose clock was behind for a while gets the edited texts', async
       content: expect.stringContaining(news),
     })
 }, 30_000)
+
+test('an app whose clock is behind for a while does not send the newest text as an old one', async () => {
+  const { items, join, live, pages, publish, wait } = await fleet('One', 'Two')
+  const computer = await join('desktop')
+  await join('browser')
+  await live(12)
+  wait(3 * 60)
+  correct(items, 'Two', 'Just the very start')
+  pages[site('Two')] = corrected('Two', 'Just the very start')
+  publish()
+  await refresh(computer)
+  await live(12)
+  computer.pass(-120)
+  publish('Three')
+  await refresh(computer)
+  await live(6)
+  computer.pass(120)
+  publish('Four')
+  await refresh(computer)
+  await live(2 * 60)
+  const second = await join('browser')
+  await live(12)
+  expect(await shown(second, 'Two')).toEqual(await shown(computer, 'Two'))
+  expect((await find(second, 'Two')).content).toContain(news)
+}, 30_000)
+
+test('a browser that hears of many edits at once knows that all of them are edits', async () => {
+  const titles = ['One', 'Two', 'Three', 'Four', 'Five', 'Six']
+  const { items, join, live, pages, publish, wait } = await fleet(...titles)
+  const phone = await join('phone')
+  const browser = await join('browser')
+  await live(12)
+  // The browser is closed, and the website lets nobody in any more.
+  for (const title of titles) {
+    delete pages[site(title)]
+    correct(items, title, 'Nobody was hurt, and only the start')
+    publish()
+    wait(10)
+    await refresh(phone)
+    await live(2, phone)
+  }
+  wait(10)
+  publish('Seven')
+  await refresh(phone)
+  await live(12)
+  for (const title of titles) expect(await shown(browser, title)).toEqual(await shown(phone, title))
+}, 30_000)
+
+/** What a released version leaves: whole texts within the news, and no word of when something was edited. */
+async function makeOld(dropbox: Dropbox, { engine }: Device) {
+  const rows = await engine.system.db.all<{ guid: string; whole: string | null }>(
+    'SELECT guid, iif(full_outdated = 0, full_content, NULL) AS whole FROM articles',
+  )
+  for (const [name, file] of dropbox.files) {
+    const all = /\.(news|start)$/.test(name) && (await unpack('news', file.text))
+    if (!all) continue
+    // It is an old one already.
+    if (!all.articles.some(({ cameAt }) => cameAt)) continue
+    const articles = all.articles.map(
+      ({ editedAt, cameAt, ...rest }): News['articles'][number] => ({
+        ...rest,
+        whole: rows.find(({ guid }) => guid === rest.guid)?.whole ?? null,
+      }),
+    )
+    file.text = await pack('news', { ...all, articles })
+  }
+}
+
+test('the news of an older version do not make the newest text of another app an old one', async () => {
+  const { dropbox, items, join, live, pages, publish, wait } = await fleet('One', 'Two')
+  const phone = await join('phone', {}, [site('One'), site('Two')])
+  const computer = await join('desktop')
+  const browser = await join('browser')
+  const go = async (minutes: number) => {
+    for (let minute = 0; minute < minutes; minute++) {
+      await live(1, phone, computer)
+      await makeOld(dropbox, phone)
+      await browser.engine.tick()
+    }
+  }
+  await go(12)
+  wait(60)
+  correct(items, 'Two', 'Just the very start')
+  pages[site('Two')] = corrected('Two', 'Just the very start')
+  publish('Three')
+  await refresh(phone)
+  await refresh(computer)
+  // The page is open again a few minutes later.
+  await live(6, phone, computer)
+  await go(70)
+  expect((await find(computer, 'Two')).content).toContain(news)
+  expect(await shown(browser, 'Two')).toEqual(await shown(computer, 'Two'))
+}, 30_000)
+
+test('a text from after an edit that comes with the news of an older version counts', async () => {
+  const { dropbox, items, join, live, pages, publish } = await fleet('One', 'Two')
+  const phone = await join('phone')
+  await phone.client.call('settings.update', { wholeArticles: false })
+  const browser = await join('browser')
+  const go = async (minutes: number) => {
+    for (let minute = 0; minute < minutes; minute++) {
+      await live(1, phone)
+      await makeOld(dropbox, phone)
+      for (const name of [...dropbox.files.keys()])
+        if (/\.(texts|index)$/.test(name)) dropbox.files.delete(name)
+      await browser.engine.tick()
+    }
+  }
+  await go(12)
+  correct(items, 'Two', 'Just the very start')
+  pages[site('Two')] = corrected('Two', 'Just the very start')
+  publish('Three')
+  await refresh(phone)
+  await phone.client.call('articles.loadFull', { id: (await find(phone, 'Two')).id })
+  await go(12)
+  expect(await shown(browser, 'Two')).toEqual(await shown(phone, 'Two'))
+}, 30_000)
+
+test.each([
+  ['never edited', 'The harbour is open.', 'The harbour is open.'],
+  ['edited before that', 'The harbour is open.', 'The harbour is closed.'],
+])(
+  'a new browser gets all of an article whose feed sends less from now on, %s',
+  async (_, first, last) => {
+    const { items, join, live, publish, wait } = await fleet('One')
+    const send = (start: string, rest = '') => {
+      for (const item of items)
+        Object.assign(item, { guid: item.title, text: `<p>${start}</p>${rest}` })
+      publish()
+    }
+    const rest = `<p>${'It goes on with many more words, as articles do. '.repeat(20)}</p>`
+    send(first, rest)
+    const phone = await join('phone')
+    await join('browser')
+    await live(12)
+    send(last, rest)
+    await refresh(phone)
+    await live(12)
+    wait(60)
+    send(last)
+    await refresh(phone)
+    await live(12)
+    const browser = await join('browser')
+    await live(12)
+    expect(await find(browser, 'One')).toMatchObject({ full: true })
+    expect((await shown(browser, 'One')).says).toEqual((await shown(phone, 'One')).says)
+  },
+)
+
+test('an edit that comes while the text from before it is still on its way is not forgotten', async () => {
+  const items: Item[] = [{ title: 'One', guid: 'One', text: teaser('One') }]
+  const pages: Record<string, string> = { [open]: rss('Open', items), [site('One')]: page('One') }
+  const { dropbox, phone, browser, live } = await pair(pages)
+  await phone.client.call('feeds.add', { url: open })
+  await connect(phone, dropbox)
+  await connect(browser, dropbox)
+  await live(2, browser)
+  await live(12, phone)
+  expect(await idsIn(dropbox)).toHaveLength(1)
+  const { http } = dropbox
+  let free = () => {}
+  const isHeld = new Promise<void>((done) => {
+    dropbox.http = (url, options) => {
+      if (!url.endsWith('/files/download')) return http(url, options)
+      const { path } = JSON.parse(options?.headers?.['Dropbox-API-Arg'] ?? '{}')
+      const [name] = [...dropbox.files].find(([, { id }]) => path === `id:${id}`) ?? []
+      if (!name?.endsWith('.texts')) return http(url, options)
+      // Only the first time takes long.
+      dropbox.http = http
+      done()
+      return new Promise<void>((go) => {
+        free = go
+      }).then(() => http(url, options) as Promise<HttpResponse>)
+    }
+  })
+  const work = live(5, browser)
+  await isHeld
+  correct(items, 'One', 'Nobody was hurt, and only the start')
+  pages[open] = rss('Open', items)
+  browser.pass(60)
+  const look = refresh(browser)
+  await vi.waitFor(async () =>
+    expect((await find(browser, 'One')).content).toContain('Nobody was hurt'),
+  )
+  free()
+  await Promise.all([work, look])
+  await live(3, browser)
+  const { full, says } = await shown(browser, 'One')
+  expect({ full, says }).toEqual({ full: false, says: expect.stringContaining('Nobody was hurt') })
+  expect(says).toContain('part 3')
+})
+
+test('the search only knows the words of the text that is here', async () => {
+  const { join, pages } = await fleet('One')
+  pages[site('One')] = page('One', 'The harbour stays open.')
+  const phone = await join('phone')
+  const { id } = await find(phone, 'One')
+  await phone.client.call('articles.loadFull', { id })
+  // A later one has come while this one was on its way.
+  await phone.engine.system.db.batch(datedStatements(id, '<p>A lighthouse.</p>', 1))
+  const count = async (query: string) =>
+    (await phone.client.call('articles.list', { query })).articles.length
+  expect([await count('harbour'), await count('lighthouse')]).toEqual([1, 0])
+  await phone.engine.system.db.batch(
+    datedStatements(id, '<p>A lighthouse.</p>', Number.MAX_SAFE_INTEGER),
+  )
+  expect([await count('harbour'), await count('lighthouse')]).toEqual([0, 1])
+})

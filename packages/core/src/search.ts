@@ -249,11 +249,18 @@ export const indexStatement = (
   params: [id, title, excerpt, beginning(text, 50_000)],
 })
 
-/** The same for one that is here already and got its teaser or its whole text later. */
-export const indexAgainStatement = (id: string, text: string): Statement => ({
+/**
+ * The same for one that is here already and got its teaser or its whole text later. With `at`, only when its whole text
+ * is the one from that time.
+ */
+export const indexAgainStatement = (
+  id: string,
+  text: string,
+  at: number | null = null,
+): Statement => ({
   sql: `INSERT OR REPLACE INTO articles_fts (rowid, title, excerpt, content)
-    SELECT n, title, excerpt, ? FROM articles WHERE id = ?`,
-  params: [beginning(text, 50_000), id],
+    SELECT n, title, excerpt, ? FROM articles WHERE id = ? AND (? IS NULL OR full_at = ?)`,
+  params: [beginning(text, 50_000), id, at, at],
 })
 
 /** The same for one that may not be there, or that has another text there. */
