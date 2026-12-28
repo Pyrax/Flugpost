@@ -139,6 +139,15 @@ git pull && docker compose up -d --build                   # with Docker
 git pull && pnpm install && pnpm build && pnpm start       # without
 ```
 
+GitHub builds an image for every [release](https://github.com/Pyrax/Flugpost/releases). To take that one instead of building it yourself, write this into `compose.override.yaml`. An update is then `docker compose pull && docker compose up -d`.
+
+```yaml
+services:
+  flugpost:
+    image: ghcr.io/pyrax/flugpost:next
+    build: !reset null
+```
+
 ## Locked out
 
 An administrator who forgot the password gets a link for a new one on the server. Other people get it from their administrator.

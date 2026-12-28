@@ -6,7 +6,7 @@
 
 **[Open it in your browser](https://pyrax.github.io/Flugpost/)**, without an account and without a server. Look around in the [demo](https://pyrax.github.io/Flugpost/?demo) with invented news, or read your own. All of it stays in your browser, and in [your own storage](docs/browser.md) if you want.
 
-> Version 0.1.0. Flugpost is built in public and changes every day. It is not in any app store yet.
+> Flugpost is built in public and changes every day. It is not in any app store yet.
 
 - **Home** shows what is new since your last visit, with the same story from several outlets in one place. You choose which folders appear there.
 - **Alerts** tell you at once when something matters, by words or by a question to an AI, up to a limit for each day.
@@ -27,7 +27,7 @@
 
 | Where                   | How                                                                                                                                                                                        | Costs                     |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
-| Linux                   | [Build the app](docs/development.md#linux-app)                                                                                                                                             | nothing                   |
+| Linux                   | [Download](https://github.com/Pyrax/Flugpost/releases) the .deb, .rpm or .AppImage                                                                                                         | nothing                   |
 | Android, 64-bit         | [Build the app](docs/development.md#android-app)                                                                                                                                           | nothing                   |
 | A browser               | [Open the page](https://pyrax.github.io/Flugpost/) and sync it with an app or a server of yours, see [the guide](docs/browser.md)                                                          | nothing                   |
 | Your own server         | `docker compose up -d`, see [Self-hosting](docs/self-hosting.md)                                                                                                                           | your server               |

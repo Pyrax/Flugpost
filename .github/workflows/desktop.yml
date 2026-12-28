@@ -1,16 +1,8 @@
-# Builds the Linux app when its native part changes, which is rare, or when someone asks for it.
+# Builds the Linux app for a release, for a pull request that changes its native part, or when someone asks for it.
 # The web app inside is part of every check already, see check.yml.
 name: Desktop
 
 on:
-  push:
-    branches: [main]
-    paths:
-      [
-        apps/desktop/src-tauri/**,
-        "!apps/desktop/src-tauri/gen/android/**",
-        .github/workflows/desktop.yml,
-      ]
   pull_request:
     paths:
       [
@@ -19,7 +11,11 @@ on:
         .github/workflows/desktop.yml,
       ]
   workflow_dispatch:
+  # For a release, see release.yml.
   workflow_call:
+    inputs:
+      commit: { type: string, required: true }
+      version: { type: string, required: true }
 
 permissions:
   contents: read
@@ -36,6 +32,10 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.commit }}" }
+      - if: inputs.version
+        run: npm pkg set version="$VERSION"
+        env: { VERSION: "${{ inputs.version }}" }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version: 26, cache: pnpm }
@@ -51,7 +51,13 @@ jobs:
           DROPBOX_CLIENT_ID: ${{ secrets.DROPBOX_CLIENT_ID }}
           MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
       - run: mkdir out && cp apps/desktop/src-tauri/target/release/bundle/{deb/*.deb,rpm/*.rpm,appimage/*.AppImage} out/
+      # Debian takes 0.1.0-alpha.1 for newer than 0.1.0, and 0.1.0~alpha.1 for older. Tauri only knows that for .rpm.
+      - run: |
+          deb=$(echo out/*.deb)
+          dpkg-deb --raw-extract "$deb" deb
+          sed -i '/^Version:/s/-/~/' deb/DEBIAN/control
+          dpkg-deb --root-owner-group -Zxz -z9 --build deb "$deb"
       - uses: actions/upload-artifact@v7
-        if: github.event_name == 'workflow_dispatch'
+        if: inputs.version || github.event_name == 'workflow_dispatch'
         with: { name: linux, path: out }
       - run: node scripts/measure.ts linux

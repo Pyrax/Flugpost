@@ -1,6 +1,6 @@
 {
   "name": "flugpost",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha",
   "private": true,
   "description": "Your news by airmail. An open-source RSS reader.",
   "license": "MIT",

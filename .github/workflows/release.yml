@@ -1,51 +1,117 @@
-# Builds everything for a release and puts it into a draft on GitHub, which a person reads and publishes.
-# Nothing is sent to an app store.
+# Publishes the Linux packages, the Android app and the Docker image on GitHub. Nothing is sent to an app store.
+# docs/releasing.md explains the versions and the steps.
 #
-# Switched off for now: it only runs when the variable RELEASES is "on"
-# (Settings > Secrets and variables > Actions > Variables) and someone starts it by hand.
-# docs/releasing.md lists the steps.
+# While the version in package.json ends in a word, such as 0.1.0-alpha, every change to the apps on main that passed its
+# check becomes the next pre-release by itself. Any other version waits until someone starts this by hand, and becomes a draft
+# that a person reads and publishes. On another branch, everything is built and nothing published.
 name: Release
 
 on:
+  workflow_run:
+    workflows: [Check]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# One after the other. Only the newest change waits for its turn, and what came before it is in it.
+# A run that has nothing to do gets a group of its own, so that it takes this place from nobody.
+concurrency:
+  group: >-
+    ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+    (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    && 'release' || github.run_id }}
+
 jobs:
   version:
-    if: vars.RELEASES == 'on'
+    # A pull request from a copy of the repository can also come from a branch called main.
+    if: >-
+      github.event_name == 'workflow_dispatch' || (github.repository == 'Pyrax/Flugpost' &&
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
-      tag: ${{ steps.read.outputs.tag }}
+      commit: ${{ steps.next.outputs.commit }}
+      version: ${{ steps.next.outputs.version }}
+      last: ${{ steps.next.outputs.last }}
     steps:
       - uses: actions/checkout@v7
-      - id: read
-        run: echo "tag=v$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          filter: blob:none
+      - id: next
+        run: |
+          version=$(jq -r .version package.json)
+          if [[ $version == *-* ]]; then
+            last=$(git tag --list "v$version.*" --sort=-version:refname | head -n 1)
+            if [ "$GITHUB_EVENT_NAME" = workflow_run ] && [ -n "$last" ]; then
+              # The check of an older change can run again, and some changes are only for those who work on the code.
+              if git merge-base --is-ancestor HEAD "$last" ||
+                git diff --quiet "$last" HEAD -- apps packages Dockerfile pnpm-lock.yaml \
+                  .github/workflows/{android,desktop}.yml ':!*/test/*'; then
+                echo "::notice::Nothing in the apps is newer than $last."
+                exit 0
+              fi
+            fi
+            version=$version.$((${last##*.} + 1))
+          elif [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
+            echo "::notice::Version $version has to be started by hand."
+            exit 0
+          elif git rev-parse --quiet --verify "refs/tags/v$version"; then
+            echo "::error::There is a release $version already. Raise the version in package.json."
+            exit 1
+          fi
+          {
+            echo "commit=$(git rev-parse HEAD)"
+            echo "version=$version"
+            echo "last=$last"
+          } | tee -a "$GITHUB_OUTPUT"
 
   linux:
     needs: version
+    if: needs.version.outputs.version
     uses: ./.github/workflows/desktop.yml
+    # GitHub lets workflow_run save nothing for the next build, because others could be behind it. Here it is only main.
+    cache-mode: write
+    with:
+      commit: ${{ needs.version.outputs.commit }}
+      version: ${{ needs.version.outputs.version }}
     secrets: inherit
-    permissions:
-      contents: read
 
   android:
     needs: version
+    if: needs.version.outputs.version
     uses: ./.github/workflows/android.yml
+    cache-mode: write
+    with:
+      commit: ${{ needs.version.outputs.commit }}
+      version: ${{ needs.version.outputs.version }}
     secrets: inherit
-    permissions:
-      contents: read
 
+  # After the apps, so that no image goes out when one of them fails.
   server:
-    needs: version
+    needs: [version, linux, android]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
       packages: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ needs.version.outputs.commit }}" }
+      # Someone may start only the failed jobs of an old run again, after a newer change got its number.
+      - if: github.ref == 'refs/heads/main'
+        run: |
+          if git ls-remote --exit-code origin "refs/tags/v$VERSION"; then
+            echo "::error::$VERSION is out already. Start this workflow anew instead."
+            exit 1
+          fi
+      - run: npm pkg set version="$VERSION"
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
@@ -55,24 +121,39 @@ jobs:
           password: ${{ github.token }}
       - uses: docker/build-push-action@v7
         with:
-          push: true
+          # Without this, it takes the files from GitHub, where the version has no number yet.
+          context: .
+          push: ${{ github.ref == 'refs/heads/main' }}
           platforms: linux/amd64,linux/arm64
-          tags: ghcr.io/pyrax/flugpost:${{ needs.version.outputs.tag }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          tags: |
+            ghcr.io/pyrax/flugpost:${{ env.VERSION }}
+            ghcr.io/pyrax/flugpost:next
+            ${{ !contains(env.VERSION, '-') && 'ghcr.io/pyrax/flugpost:latest' || '' }}
 
-  draft:
-    needs: [version, linux, android, server]
+  publish:
+    needs: [version, server]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         # Docker leaves notes about its build, which are not for downloading.
         with: { path: out, merge-multiple: true, pattern: "!*.dockerbuild" }
       - run: cd out && sha256sum * > SHA256SUMS
-      - run: gh release create "$TAG" out/* --draft --prerelease --generate-notes --title "Flugpost $TAG" --target "$GITHUB_SHA"
+      - run: |
+          {
+            echo "- **Linux:** .deb for Debian and Ubuntu, .rpm for Fedora and openSUSE, .AppImage for all others"
+            compgen -G "out/*.apk" > /dev/null && echo "- **Android, 64-bit:** .apk"
+            echo "- **Your own server:** \`ghcr.io/pyrax/flugpost:$VERSION\`"
+          } > notes.md
+          if [[ $VERSION == *-* ]]; then kind=--prerelease; else kind=--draft; fi
+          gh release create "v$VERSION" out/* "$kind" --title "Flugpost $VERSION" --target "$COMMIT" \
+            --notes-file notes.md --generate-notes ${LAST:+--notes-start-tag "$LAST"}
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.version.outputs.tag }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ needs.version.outputs.commit }}
+          VERSION: ${{ needs.version.outputs.version }}
+          LAST: ${{ needs.version.outputs.last }}

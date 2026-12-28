@@ -1,4 +1,5 @@
 import type { Input, Settings } from '@flugpost/core'
+import flugpost from '../../../package.json' with { type: 'json' }
 import { changeSettings, useData, useRun } from './data.ts'
 import { number, plural, t } from './language.ts'
 
@@ -145,7 +146,7 @@ const photos: [string, string, string, string][] = [
 ]
 
 export const about = {
-  version: '0.1.0',
+  version: flugpost.version,
   source: 'https://github.com/Pyrax/Flugpost',
   photos: photos.map(([where, who, license, link]) => ({ where, who, license, link })),
 }
