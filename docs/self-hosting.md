@@ -144,7 +144,7 @@ GitHub builds an image for every [release](https://github.com/Pyrax/Flugpost/rel
 ```yaml
 services:
   flugpost:
-    image: ghcr.io/pyrax/flugpost:alpha
+    image: ghcr.io/pyrax/flugpost:next
     build: !reset null
 ```
 
