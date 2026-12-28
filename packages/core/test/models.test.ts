@@ -673,7 +673,7 @@ test('does not blame the connection when Claude stops in the middle', async () =
 })
 
 /** Connects a program that prints the given answer. */
-async function program(provider: string, answer: (args: string[]) => string) {
+async function program(provider: string, answer: (args: string[]) => string, host?: Partial<Host>) {
   const runs: string[][] = []
   const inputs: string[] = []
   const world = await setup(
@@ -685,6 +685,7 @@ async function program(provider: string, answer: (args: string[]) => string) {
         inputs.push(input)
         return answer(args)
       },
+      ...host,
     },
   )
   await world.client.call('ai.connect', { provider })
@@ -727,6 +728,14 @@ test('starts Claude Code also with instructions that are longer than a program m
   await client.call('chat.send', { text: 'Hi' })
   expect(runs.at(-1)?.some((one) => one.startsWith('You are built into Flugpost'))).toBe(true)
   expect(inputs.at(-1)).toBe('Person: Hi')
+})
+
+test('gives Claude Code no long arguments on Windows, and none with a line break', async () => {
+  const host = { hasShortArguments: true }
+  const { ask, runs, inputs } = await program('claude-code', () => '{"result":"Hello"}', host)
+  expect(await ask()).toBe('Hello')
+  expect(runs.flat().filter((one) => one.length > 200 || one.includes('\n'))).toEqual([])
+  expect(inputs.at(-1)?.startsWith('You are built into Flugpost')).toBe(true)
 })
 
 test('starts both versions of OpenCode with their limits', async () => {

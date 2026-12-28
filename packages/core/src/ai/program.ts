@@ -152,7 +152,9 @@ export async function askProgram(
     ? `${question.system}\n\n${toolText(question.tools)}`
     : question.system
   const separate =
-    provider.id === 'claude-code' && new TextEncoder().encode(instructions).length < mostInArgument
+    provider.id === 'claude-code' &&
+    !system.host.hasShortArguments &&
+    new TextEncoder().encode(instructions).length < mostInArgument
   const transcript = question.messages.map(toText).join('\n\n')
   const input = separate ? transcript : `${instructions}\n\n---\n\n${transcript}`
   const output = await system.host.runProgram(

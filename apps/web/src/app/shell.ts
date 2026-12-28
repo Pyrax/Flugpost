@@ -33,6 +33,7 @@ export const androidShell = FlugpostShell
 
 /** iPads call themselves Macs, but no Mac has a screen to touch. */
 const isApple = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
+export const isMac = navigator.userAgent.includes('Macintosh') && !isApple
 
 /** See Frame.swift in apps/desktop. Everything that has to wait for an answer is in client/phone.ts. */
 const iphone: Shell | undefined =

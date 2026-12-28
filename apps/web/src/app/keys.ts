@@ -24,6 +24,7 @@ import {
   useRoute,
 } from './router.ts'
 import { coveredIn, pageBox, rowsInSight } from './scroll.ts'
+import { isMac } from './shell.ts'
 import { drawn, say } from './wait.ts'
 
 /** Whether a field takes this key itself. A switch only takes those that change it. */
@@ -56,8 +57,11 @@ function playerKey(event: KeyboardEvent): void {
 /** What waits for an answer and gets the keys until then. */
 const asking = 'dialog[open], [popover]:popover-open:not(.toasts)'
 
-const nameOf = ({ key, ctrlKey, metaKey, altKey }: KeyboardEvent) =>
-  `${ctrlKey || metaKey ? 'Ctrl+' : altKey ? 'Alt+' : ''}${key === ' ' ? 'Space' : key}`
+/** On a Mac, ⌘ does what Ctrl does elsewhere. Control moves around in a text there, and nothing here is bound to it. */
+const nameOf = ({ key, ctrlKey, metaKey, altKey }: KeyboardEvent) => {
+  const held = isMac && ctrlKey ? 'Control+' : ctrlKey || metaKey ? 'Ctrl+' : altKey ? 'Alt+' : ''
+  return `${held}${key === ' ' ? 'Space' : key}`
+}
 
 const scrolling = new Set(['PageDown', 'PageUp', 'Home', 'End', 'ArrowDown', 'ArrowUp', ' '])
 
@@ -113,7 +117,7 @@ function useKeys(bindings: Record<string, (event: KeyboardEvent) => void>): void
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
       const key = nameOf(event)
-      if (/^(Ctrl\+|Alt\+|F\d)/.test(key)) {
+      if (/^(Ctrl\+|Control\+|Alt\+|F\d)/.test(key)) {
         const run = latest.current[key]
         if (run) event.preventDefault()
         return run?.(event)
@@ -159,8 +163,9 @@ function windowKeys(refresh: () => void, search: () => void): Record<string, () 
     'Ctrl+r': refresh,
     'Ctrl+f': search,
     'Ctrl+,': () => leadTo({ view: 'settings' }),
-    'Alt+ArrowLeft': () => history.back(),
-    'Alt+ArrowRight': () => history.forward(),
+    // On a Mac, Alt and an arrow go to the next word of a text.
+    [isMac ? 'Ctrl+[' : 'Alt+ArrowLeft']: () => history.back(),
+    [isMac ? 'Ctrl+]' : 'Alt+ArrowRight']: () => history.forward(),
     'Ctrl++': () => wish('larger'),
     'Ctrl+=': () => wish('larger'),
     'Ctrl+-': () => wish('smaller'),

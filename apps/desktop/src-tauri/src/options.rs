@@ -13,6 +13,8 @@ use tauri::window::Color;
 pub struct Values {
     /// Keep working in the tray after the window was closed.
     pub background: bool,
+    /// Whether the person wants Flugpost to start with the computer. Windows forgets it, see keep_autostart().
+    pub autostart: bool,
     pub folders: Vec<String>,
     /// How large everything in the window is, as in a browser.
     pub zoom: f64,
@@ -25,6 +27,7 @@ impl Default for Values {
     fn default() -> Self {
         Self {
             background: false,
+            autostart: false,
             folders: Vec::new(),
             zoom: 1.0,
             is_dark: None,

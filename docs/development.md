@@ -26,10 +26,10 @@ packages/app      the logic of the screens: data, language, lists, reading aloud
 packages/themes   colors, sounds and pictures of the themes
 apps/web          React and Tailwind
 apps/server       Hono on Node or Cloudflare, serves the web app, the API and MCP
-apps/desktop      Tauri around the web app, for Linux, Android and iPhones
+apps/desktop      Tauri around the web app, for Linux, Windows, Macs, Android and iPhones
 ```
 
-**One engine everywhere.** It is TypeScript without any dependency on a platform and works on SQLite. The server runs it, the apps for Linux and Android run it themselves, and the page without a server runs it in the browser. Each host only brings a database, a way to fetch and a few abilities such as writing files.
+**One engine everywhere.** It is TypeScript without any dependency on a platform and works on SQLite. The server runs it, the apps run it themselves, and the page without a server runs it in the browser. Each host only brings a database, a way to fetch and a few abilities such as writing files.
 
 **The engine has a thread of its own.** Reading a hundred feeds keeps a processor busy for a while, and the app has to answer every tap in the meantime. So the apps run the engine in a worker ([`desktop-engine.ts`](../apps/web/src/client/desktop-engine.ts)), and [`apart.ts`](../packages/core/src/apart.ts) carries questions and answers between the two. Long work in the engine also calls [`breathe`](../packages/core/src/breathe.ts) between its steps, so that a question in between does not have to wait either.
 
@@ -56,7 +56,7 @@ apps/desktop      Tauri around the web app, for Linux, Android and iPhones
 
 ## Themes on demand
 
-The apps for Linux and phones bring Airship, Night market, Station and Archive along. The pictures of every other theme are downloaded once, when somebody chooses it, and are then on the device for good. Those are Globe, Altitude, Circuit and Data center. Their layouts, colors, sounds and fonts are in the apps, so a theme that only changes the colors needs no download. The web app downloads nothing in advance and gets all pictures from the server it comes from.
+The apps bring Airship, Night market, Station and Archive along. The pictures of every other theme are downloaded once, when somebody chooses it, and are then on the device for good. Those are Globe, Altitude, Circuit and Data center. Their layouts, colors, sounds and fonts are in the apps, so a theme that only changes the colors needs no download. The web app downloads nothing in advance and gets all pictures from the server it comes from.
 
 - **A new theme** gets `onDemand: true` in [`packages/themes/src/index.ts`](../packages/themes/src/index.ts) and its pictures in [`on-demand.ts`](../packages/themes/src/on-demand.ts). Its screen asks for each of them with `usePicture`, because a picture may not be there yet, and names none in its CSS. A theme that draws everything itself has nothing to download and needs none of this.
 - **They are on GitHub Pages**, beside the [page](#online-page). The build of the page writes them there, and the build of an app puts their addresses in their place, see [`pictures.ts`](../apps/web/pictures.ts). An app built from a branch finds a new picture only after the merge.
@@ -80,16 +80,20 @@ The [page](https://pyrax.github.io/Flugpost/) is the web app with the engine in 
 - **News of closed websites** come from another device through the storage ([`newsfiles`](../packages/core/src/newsfiles)). All that the devices have to agree on is in the names of these files. Older versions stay in use for long, so change nothing about names and form, and only add. The first of these versions know nothing of the `.start` files.
 - **Without a connection**, the [service worker](../apps/web/public/sw.js) brings the files. The build writes the list of them, `files.json`.
 
-## Linux app
+## Desktop app
 
-You need [Rust and the libraries for Tauri](https://tauri.app/start/prerequisites/).
+You need [Rust and what Tauri needs on your system](https://tauri.app/start/prerequisites/).
 
 ```sh
 pnpm --filter @flugpost/desktop dev
-pnpm --filter @flugpost/desktop build     # .deb, .rpm and .AppImage
+pnpm --filter @flugpost/desktop build     # .deb, .rpm and .AppImage, .exe or .dmg
 ```
 
-Both apps offer Google Drive, Dropbox and OneDrive only when they were built with a [registration](sync.md#registration).
+Each system can only build its own app. Without a Windows computer or a Mac, start the workflow "Desktop" on GitHub and download the result.
+
+All three are the same code. What differs is in [`computer.rs`](../apps/desktop/src-tauri/src/computer.rs), in [`notices.rs`](../apps/desktop/src-tauri/src/notices.rs) for the notifications, and in `tauri.windows.conf.json` and `tauri.macos.conf.json`. Linux shows the page with WebKitGTK, Windows with Edge and a Mac with Safari, so look at a new screen in Chromium and WebKit.
+
+The apps offer Google Drive, Dropbox and OneDrive only when they were built with a [registration](sync.md#registration).
 
 ## Android app
 

@@ -1,4 +1,4 @@
-# Publishes the Linux packages, the Android app and the Docker image on GitHub. Nothing is sent to an app store.
+# Publishes the apps for Linux, Windows, Macs and Android and the Docker image on GitHub. Nothing is sent to an app store.
 # docs/releasing.md explains the versions and the steps.
 #
 # While the version in package.json ends in a word, such as 0.1.0-alpha, every change to the apps on main that passed its
@@ -70,7 +70,7 @@ jobs:
             echo "last=$last"
           } | tee -a "$GITHUB_OUTPUT"
 
-  linux:
+  desktop:
     needs: version
     if: needs.version.outputs.version
     uses: ./.github/workflows/desktop.yml
@@ -93,7 +93,7 @@ jobs:
 
   # After the apps, so that no image goes out when one of them fails.
   server:
-    needs: [version, linux, android]
+    needs: [version, desktop, android]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -145,6 +145,8 @@ jobs:
       - run: |
           {
             echo "- **Linux:** .deb for Debian and Ubuntu, .rpm for Fedora and openSUSE, .AppImage for all others"
+            echo "- **Windows:** .exe. It is not signed, so Windows warns: choose \"More info\" and \"Run anyway\"."
+            echo "- **Mac:** .dmg, from macOS 14.4 on. It is not signed, so the first start of each version needs [one more step]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY#mac)."
             compgen -G "out/*.apk" > /dev/null && echo "- **Android, 64-bit:** .apk"
             echo "- **Your own server:** \`ghcr.io/pyrax/flugpost:$VERSION\`"
           } > notes.md

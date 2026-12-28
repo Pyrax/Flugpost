@@ -26,6 +26,8 @@ export interface Host {
    * Hosts add `programLimits` to the environment.
    */
   runProgram?(program: string, args: string[], input: string): Promise<string>
+  /** Windows takes no line breaks in the arguments of some programs, and in all others only short texts. */
+  hasShortArguments?: boolean
   /** The AI that a phone brings along. Without a window there is none, because it only answers while the app is open. */
   deviceAi?: DeviceAi
   /** Some hosts allow only a few requests each time they wake up. This many feeds and this many pages are visited then. */

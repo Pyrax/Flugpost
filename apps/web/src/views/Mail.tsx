@@ -44,7 +44,7 @@ export function MailWindow() {
       ) : !data.isPossible ? (
         <p className="leading-relaxed">
           {t(
-            'A page in the browser cannot open a mailbox. The apps for Linux and Android can, and so can a server of your own.',
+            'A page in the browser cannot open a mailbox. The apps can, and so can a server of your own.',
           )}{' '}
           <WebLink href="https://github.com/Pyrax/Flugpost#get-it">{t('Get Flugpost')}</WebLink>
         </p>

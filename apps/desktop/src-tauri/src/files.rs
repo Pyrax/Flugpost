@@ -106,7 +106,15 @@ pub fn file_remove(options: State<'_, Options>, folder: &str, path: &str) -> Res
 #[tauri::command(async)]
 pub fn file_list(options: State<'_, Options>, folder: &str) -> Result<Vec<String>, String> {
     let root = place(&options, folder, "")?;
-    Ok(block_in_place(|| list(&root)))
+    block_in_place(|| {
+        match fs::read_dir(&root) {
+        // A Mac asks the person first. Without an answer, the folder would only look empty.
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+            Err("Flugpost may not look into this folder. Allow it in the settings of this computer, or choose another folder.".into())
+        }
+        _ => Ok(list(&root)),
+    }
+    })
 }
 
 fn list(root: &Path) -> Vec<String> {

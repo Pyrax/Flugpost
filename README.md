@@ -2,7 +2,7 @@
 
 # Flugpost
 
-**Your news by airmail.** An open-source feed reader for the browser, Linux and Android. It runs on your own device or on a server of your own, and uses AI only where you want it.
+**Your news by airmail.** An open-source feed reader for the browser, Linux, Windows, Mac and Android. It runs on your own device or on a server of your own, and uses AI only where you want it.
 
 **[Open it in your browser](https://pyrax.github.io/Flugpost/)**, without an account and without a server. Look around in the [demo](https://pyrax.github.io/Flugpost/?demo) with invented news, or read your own. All of it stays in your browser, and in [your own storage](docs/browser.md) if you want.
 
@@ -28,10 +28,17 @@
 | Where                   | How                                                                                                                                                                                        | Costs                     |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
 | Linux                   | [Download](https://github.com/Pyrax/Flugpost/releases) the .deb, .rpm or .AppImage                                                                                                         | nothing                   |
+| Windows, 64-bit         | [Download](https://github.com/Pyrax/Flugpost/releases) the .exe, see [below](#windows)                                                                                                     | nothing                   |
+| Mac, from macOS 14.4 on | [Download](https://github.com/Pyrax/Flugpost/releases) the .dmg, see [below](#mac)                                                                                                         | nothing                   |
 | Android, 64-bit         | [Download](https://github.com/Pyrax/Flugpost/releases) the .apk and open it on the phone                                                                                                   | nothing                   |
 | A browser               | [Open the page](https://pyrax.github.io/Flugpost/) and sync it with an app or a server of yours, see [the guide](docs/browser.md)                                                          | nothing                   |
 | Your own server         | `docker compose up -d`, see [Self-hosting](docs/self-hosting.md)                                                                                                                           | your server               |
 | Your Cloudflare account | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Pyrax/Flugpost), see [the guide](docs/cloudflare.md) | nothing for a small group |
+
+Windows and macOS warn about both apps, because signing them costs money every year. They do so again after each update:
+
+- <a id="windows"></a>**Windows:** choose "More info" and "Run anyway".
+- <a id="mac"></a>**Mac:** drag Flugpost into Applications and open it. When macOS refuses, open System Settings, Privacy & Security, scroll down and choose "Open Anyway".
 
 ## Read more
 

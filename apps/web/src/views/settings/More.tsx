@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useRef } from 'react'
 import { allowFolder, fillFolder, useBrowserFolder } from '../../app/folder.ts'
 import { askToNotify, useNoticeState } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
+import { isMac } from '../../app/shell.ts'
 import {
   Button,
   cx,
@@ -427,9 +428,9 @@ export const shortcuts: [string[], string][] = [
 ]
 /** The desktop app has them besides those above. A browser knows them already. */
 const windowShortcuts: typeof shortcuts = [
-  [['Alt ←', 'Alt →'], 'Back and forward'],
+  [isMac ? ['Ctrl [', 'Ctrl ]'] : ['Alt ←', 'Alt →'], 'Back and forward'],
   [['Ctrl +', 'Ctrl −', 'Ctrl 0'], 'Larger, smaller, normal size'],
-  [['F11'], 'Full screen'],
+  [isMac ? ['⌃', '⌘', 'F'] : ['F11'], 'Full screen'],
   [['Ctrl', ','], 'Settings'],
   [['Ctrl', 'P'], 'Print'],
   [['Ctrl', 'W'], 'Close the window'],
@@ -447,7 +448,7 @@ export const Shortcuts = () => (
         <dd className="flex gap-1">
           {keys.map((key) => (
             <kbd key={key} className="kbd">
-              {key}
+              {isMac ? key.replace('Ctrl', '⌘') : key}
             </kbd>
           ))}
         </dd>

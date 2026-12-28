@@ -1,7 +1,8 @@
 //! The desktop app: a window, a tray and what else belongs to a computer.
 
 use crate::{
-    WINDOW, db, files, is_own, mail, names, network, options::Options, programs, start_clock, voice,
+    WINDOW, db, files, is_own, mail, names, network, notices, options::Options, programs,
+    start_clock, voice,
 };
 use serde::Serialize;
 use std::{
@@ -14,17 +15,17 @@ use std::{
     time::Duration,
 };
 use tauri::{
-    AppHandle, Emitter, Manager, RunEvent, State, Theme, Url, WebviewUrl, WebviewWindow,
+    AppHandle, Emitter, Manager, RunEvent, State, Theme, Url, Webview, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
-    menu::{Menu, MenuItem},
+    menu::{Menu, MenuEvent, MenuItem},
     tray::TrayIconBuilder,
+    utils::config::BackgroundThrottlingPolicy,
     webview::{NewWindowResponse, PageLoadEvent},
     window::Color,
 };
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_window_state::{AppHandleExt, StateFlags, WindowExt};
-use tokio::{sync::Notify, task::block_in_place};
 
 const TRAY: &str = "tray";
 
@@ -36,9 +37,6 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 
 /// Whether the window was there and is hidden now. One that was never there has no place yet.
 static HIDDEN: AtomicBool = AtomicBool::new(false);
-
-/// Tells the notifications that are still there when someone comes to the window and sees what is new.
-static SEEN: Notify = Notify::const_new();
 
 /// Where someone wants to go who clicked a notification or a link: a place in the app, "add:" and the address of a
 /// feed, or "flugpost://connect" with a server. It waits here until the page takes it, which may still be loading.
@@ -53,37 +51,64 @@ fn take_path() -> Option<String> {
     arrival().take()
 }
 
-fn lead_to(app: &AppHandle, path: Option<String>) {
+pub fn lead_to(app: &AppHandle, path: Option<String>) {
     if path.is_some() {
         *arrival() = path;
         let _ = app.emit("open", ());
     }
 }
 
-/// The link that a browser started Flugpost with. Any website can hold one, so only the two kinds that the page knows
-/// pass, see arrivals.ts. The menu of the icon names a place in the app instead, see flugpost.desktop.
+/// The link that a browser started Flugpost with. The menu of the icon names a place in the app instead, see
+/// flugpost.desktop.
 fn link_in(args: impl IntoIterator<Item = String>) -> Option<String> {
     args.into_iter().skip(1).find_map(|arg| {
         if arg.starts_with("#/") {
             return Some(arg);
         }
-        match Url::parse(&arg).ok()?.scheme() {
-            "feed" => Some(format!("add:{arg}")),
-            "flugpost" => Some(arg),
-            _ => None,
-        }
+        place_of(&Url::parse(&arg).ok()?)
     })
 }
 
-fn show(app: &AppHandle) {
+/// Any website can hold a link to Flugpost, so only the kinds that the page knows pass, see arrivals.ts. Windows opens
+/// "flugpost://open" with a place in the app after a click on a notification. A place alone changes nothing.
+fn place_of(link: &Url) -> Option<String> {
+    match (link.scheme(), link.host_str()) {
+        ("feed", _) => Some(format!("add:{link}")),
+        ("flugpost", Some("open")) => {
+            let place = link.fragment()?;
+            (place.starts_with('/') && !place.contains('?')).then(|| format!("#{place}"))
+        }
+        ("flugpost", _) => Some(link.to_string()),
+        _ => None,
+    }
+}
+
+/// On Windows, the page does not notice that its window is hidden or minimised. It would count alerts as seen that nobody
+/// saw, and go on drawing.
+fn tell_page(window: &WebviewWindow, is_shown: bool) {
+    static IS_SHOWN: AtomicBool = AtomicBool::new(true);
+    if cfg!(windows) && IS_SHOWN.swap(is_shown, Relaxed) != is_shown {
+        let page: &Webview = window.as_ref();
+        let _ = if is_shown { page.show() } else { page.hide() };
+    }
+}
+
+pub fn show(app: &AppHandle) {
     // Whoever starts it again in that moment keeps this one.
     LEAVING.store(false, Relaxed);
     let handle = app.clone();
     // Its events lock its place in the main thread. Beside them, both could wait for each other forever.
     let _ = app.run_on_main_thread(move || {
         if let Some(window) = handle.get_webview_window(WINDOW) {
-            if HIDDEN.swap(false, Relaxed) {
+            // Only Linux forgets it. Elsewhere, a maximised window would move away from the corner.
+            if HIDDEN.swap(false, Relaxed) && cfg!(target_os = "linux") {
                 let _ = window.restore_state(StateFlags::POSITION);
+            }
+            tell_page(&window, true);
+            // A Mac would give the focus to the first link of the page, which then covers its top.
+            if cfg!(target_os = "macos") {
+                let page: &Webview = window.as_ref();
+                let _ = page.set_focus();
             }
             let _ = window.show();
             let _ = window.unminimize();
@@ -92,16 +117,70 @@ fn show(app: &AppHandle) {
     });
 }
 
-/// A hidden window says that it is not maximised, so this is kept before. Full screen is kept too, because the computer
-/// may be switched off while Flugpost is in the tray.
+/// Keeps for the next start whether the window is maximised or in full screen. A hidden or minimised one does not say so
+/// any more, and a computer that shuts down ends the app without a word, so every change is kept at once.
+fn keep_shape(window: &WebviewWindow) {
+    static KEPT: Mutex<Option<(bool, bool)>> = Mutex::new(None);
+    if HIDDEN.load(Relaxed)
+        || !window.is_visible().unwrap_or(false)
+        || window.is_minimized().unwrap_or(false)
+    {
+        return;
+    }
+    let is_maximized = window.is_maximized().unwrap_or(false);
+    let shape = Some((is_maximized, window.is_fullscreen().unwrap_or(false)));
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    if *kept != shape {
+        *kept = shape;
+        let app = window.app_handle();
+        let _ = app.save_window_state(StateFlags::MAXIMIZED | StateFlags::FULLSCREEN);
+    }
+}
+
 fn hide(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(WINDOW)
         && window.is_visible().unwrap_or(false)
     {
-        let _ = app.save_window_state(StateFlags::MAXIMIZED | StateFlags::FULLSCREEN);
-        let _ = window.hide();
+        keep_shape(&window);
+        // The computer may be switched off while Flugpost is in the tray. The place and the size are known already.
+        let _ = app.save_window_state(StateFlags::empty());
         HIDDEN.store(true, Relaxed);
+        // On a Mac, a window in full screen has a space of its own, which would stay there in black. So it leaves that
+        // first, see hide_after_full_screen().
+        if cfg!(target_os = "macos") && window.is_fullscreen().unwrap_or(false) {
+            let _ = window.set_fullscreen(false);
+            return;
+        }
+        let _ = window.hide();
+        tell_page(&window, false);
     }
+}
+
+/// Leaving full screen takes a moment, and until then the window cannot be hidden.
+#[cfg(target_os = "macos")]
+fn hide_after_full_screen(app: &AppHandle) {
+    use objc2_foundation::{NSNotification, NSNotificationCenter, ns_string};
+    let app = app.clone();
+    let then = block2::RcBlock::new(move |_: std::ptr::NonNull<NSNotification>| {
+        let app = app.clone();
+        // The system still has something to do with it after this.
+        thread::spawn(move || {
+            if HIDDEN.load(Relaxed)
+                && let Some(window) = app.get_webview_window(WINDOW)
+            {
+                let _ = window.hide();
+            }
+        });
+    });
+    // The center keeps it for as long as the app runs.
+    let _ = unsafe {
+        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+            Some(ns_string!("NSWindowDidExitFullScreenNotification")),
+            None,
+            None,
+            &then,
+        )
+    };
 }
 
 /// The window goes at once. Its page then saves what someone was writing, brings the last changes to the other devices
@@ -143,20 +222,55 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let mut tray = TrayIconBuilder::with_id(TRAY)
         .tooltip("Flugpost")
-        .menu(&Menu::with_items(app, &[&open, &refresh, &quit])?)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "open" => show(app),
-            "refresh" => {
-                let _ = app.emit("refresh", ());
-            }
-            "quit" => leave(app),
-            _ => {}
-        });
+        .menu(&Menu::with_items(app, &[&open, &refresh, &quit])?);
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
     Ok(())
+}
+
+/// What someone chose in the menu of the tray, or in the bar at the top of a Mac.
+fn on_menu(app: &AppHandle, event: &MenuEvent) {
+    match event.id.as_ref() {
+        "open" => show(app),
+        "refresh" => {
+            let _ = app.emit("refresh", ());
+        }
+        "settings" => {
+            show(app);
+            lead_to(app, Some("#/settings".into()));
+        }
+        "quit" => leave(app),
+        _ => {}
+    }
+}
+
+/// A Mac copies and pastes only with a menu for it. The usual one ends the app at once, before its page has saved what
+/// someone was writing, see leave().
+#[cfg(target_os = "macos")]
+fn mac_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    use tauri::menu::{PredefinedMenuItem as Usual, Submenu};
+    let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("Cmd+,"))?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Flugpost", true, Some("Cmd+Q"))?;
+    let menu = Menu::default(app)?;
+    menu.remove_at(0)?;
+    menu.prepend(&Submenu::with_items(
+        app,
+        "Flugpost",
+        true,
+        &[
+            &Usual::about(app, None, None)?,
+            &Usual::separator(app)?,
+            &settings,
+            &Usual::separator(app)?,
+            &Usual::hide(app, None)?,
+            &Usual::hide_others(app, None)?,
+            &Usual::separator(app)?,
+            &quit,
+        ],
+    )?)?;
+    Ok(menu)
 }
 
 #[derive(Serialize)]
@@ -180,7 +294,8 @@ fn set_background(app: AppHandle, options: State<'_, Options>, on: bool) {
 }
 
 #[tauri::command]
-fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
+fn set_autostart(app: AppHandle, options: State<'_, Options>, on: bool) -> Result<(), String> {
+    options.change(|options| options.autostart = on);
     let autostart = app.autolaunch();
     if on {
         autostart.enable()
@@ -188,6 +303,28 @@ fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
         autostart.disable()
     }
     .map_err(|error| error.to_string())
+}
+
+/// Before a new version is installed, Windows removes the old one, and with it what starts Flugpost. Whoever has switched
+/// that off in the Task Manager keeps it that way: an odd number then stands beside it.
+#[cfg(windows)]
+fn keep_autostart(app: &AppHandle) {
+    use windows_registry::{CURRENT_USER, LOCAL_MACHINE};
+    const PLACE: &str = r"Software\Microsoft\Windows\CurrentVersion";
+    let name = &app.package_info().name;
+    // What an administrator has switched on is in the second one.
+    let values = |place: &str| {
+        let path = format!(r"{PLACE}\{place}");
+        [CURRENT_USER, LOCAL_MACHINE]
+            .into_iter()
+            .filter_map(move |root| root.open(&path).and_then(|key| key.get_value(name)).ok())
+    };
+    let is_there = values("Run").next().is_some();
+    let is_off = values(r"Explorer\StartupApproved\Run")
+        .any(|value| value.first().is_some_and(|first| first % 2 == 1));
+    if app.state::<Options>().read().autostart && !is_there && !is_off {
+        let _ = app.autolaunch().enable();
+    }
 }
 
 /// The steps of the zoom, as in a browser.
@@ -250,41 +387,6 @@ fn open_outside(app: &AppHandle, url: &Url) {
     if matches!(url.scheme(), "http" | "https" | "mailto") {
         let _ = app.opener().open_url(url.as_str(), None::<&str>);
     }
-}
-
-/// Shows a notification of the system. A click opens the article.
-#[tauri::command(async)]
-fn notify(app: AppHandle, title: &str, body: &str, path: Option<String>) -> Result<(), String> {
-    let mut note = notify_rust::Notification::new();
-    note.appname("Flugpost")
-        .summary(title)
-        .body(body)
-        .icon("flugpost");
-    #[cfg(target_os = "linux")]
-    {
-        note.action("default", "Open")
-            .hint(notify_rust::Hint::DesktopEntry("Flugpost".into()));
-        let handle = block_in_place(|| note.show()).map_err(|error| error.to_string())?;
-        tauri::async_runtime::spawn(async move {
-            let click = handle.wait_for_action_async(|response| {
-                if matches!(response, notify_rust::NotificationResponse::Default) {
-                    show(&app);
-                    lead_to(&app, path);
-                }
-            });
-            tokio::select! {
-                () = click => {}
-                // GNOME does this by itself, and other desktops keep them in a list.
-                () = SEEN.notified() => handle.close_async().await,
-            }
-        });
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = (app, path);
-        block_in_place(|| note.show()).map_err(|error| error.to_string())?;
-    }
-    Ok(())
 }
 
 /// WebKit crashes when one page moves into the next while its usual way of drawing is turned off. People often do that
@@ -351,16 +453,45 @@ fn revive(window: &WebviewWindow) -> tauri::Result<()> {
     })
 }
 
+fn on_event(app: &AppHandle, event: RunEvent) {
+    match event {
+        // Someone clicked the icon in the Dock while the window was closed.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => show(app),
+        // A Mac does not start Flugpost with a link, but tells it.
+        #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => {
+            show(app);
+            lead_to(app, urls.iter().find_map(place_of));
+        }
+        RunEvent::Exit => {
+            voice::silence();
+            if let Some(window) = app.get_webview_window(WINDOW) {
+                keep_shape(&window);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Started together with the computer, Flugpost stays out of the way.
+fn is_quiet(app: &AppHandle) -> bool {
+    env::args().any(|arg| arg == "--hidden") && app.state::<Options>().read().background
+}
+
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let app = app.menu(mac_menu);
+    app.on_menu_event(|app, event| on_menu(app, &event))
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             show(app);
             lead_to(app, link_in(args));
         }))
         .plugin(
             tauri_plugin_window_state::Builder::default()
-                // Whether it is maximised is kept in hide().
-                .with_state_flags(StateFlags::all() - StateFlags::VISIBLE - StateFlags::MAXIMIZED)
+                // For the others, see keep_shape().
+                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::DECORATIONS)
                 .build(),
         )
         .plugin(
@@ -404,11 +535,14 @@ pub fn run() {
             voice::can_speak,
             voice::speak,
             voice::stop_speaking,
-            notify,
+            notices::notify,
             take_path,
         ])
         .setup(|app| {
-            *arrival() = link_in(env::args());
+            // A Mac has told it already, see on_event().
+            if let Some(path) = link_in(env::args()) {
+                *arrival() = Some(path);
+            }
             let data = match env::var_os("FLUGPOST_DATA") {
                 Some(folder) => folder.into(),
                 None => app.path().app_data_dir()?,
@@ -417,6 +551,11 @@ pub fn run() {
             app.manage(db::Db::new(&data.join("flugpost.db")));
             app.manage(Options::open(data.join("computer.json")));
             update_tray(app.handle());
+            notices::start(app.handle());
+            #[cfg(windows)]
+            keep_autostart(app.handle());
+            #[cfg(target_os = "macos")]
+            hide_after_full_screen(app.handle());
 
             let handle = app.handle().clone();
             let mut builder = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
@@ -426,6 +565,8 @@ pub fn run() {
                 // Feeds are dragged inside the page, which this would keep from it.
                 .disable_drag_drop_handler()
                 .visible(false)
+                // A Mac would let the page sleep in the background, and with it the engine.
+                .background_throttling(BackgroundThrottlingPolicy::Disabled)
                 .on_navigation(is_own)
                 .on_new_window(move |url, _| {
                     if is_own(&url) {
@@ -439,12 +580,13 @@ pub fn run() {
                 .initialization_script(drawing_script())
                 .initialization_script(region_script())
                 .on_page_load(|window, load| {
-                    // Started together with the computer, Flugpost stays out of the way.
-                    let is_quiet = env::args().any(|arg| arg == "--hidden")
-                        && window.state::<Options>().read().background;
                     let is_done = load.event() == PageLoadEvent::Finished;
-                    if is_done && !STARTED.swap(true, Relaxed) && !is_quiet {
-                        let _ = window.show();
+                    if is_done && !STARTED.swap(true, Relaxed) {
+                        if !is_quiet(window.app_handle()) {
+                            let _ = window.show();
+                        } else if !window.is_visible().unwrap_or(false) {
+                            tell_page(&window, false);
+                        }
                     }
                 });
             let zoom = {
@@ -458,7 +600,14 @@ pub fn run() {
             };
             let window = builder.build()?;
             window.set_zoom(zoom)?;
-            window.restore_state(StateFlags::MAXIMIZED)?;
+            window.restore_state(
+                // On a Mac, full screen would show the window at once.
+                if cfg!(target_os = "macos") && is_quiet(app.handle()) {
+                    StateFlags::MAXIMIZED
+                } else {
+                    StateFlags::MAXIMIZED | StateFlags::FULLSCREEN
+                },
+            )?;
             #[cfg(target_os = "linux")]
             revive(&window)?;
 
@@ -467,7 +616,14 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if matches!(event, WindowEvent::Focused(true)) {
-                SEEN.notify_waiters();
+                notices::clear(window.app_handle());
+            }
+            if let WindowEvent::Resized(_) = event
+                && let Some(window) = window.get_webview_window(WINDOW)
+                && window.is_visible().unwrap_or(false)
+            {
+                tell_page(&window, !window.is_minimized().unwrap_or(false));
+                keep_shape(&window);
             }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
@@ -480,11 +636,7 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("Flugpost could not start")
-        .run(|_, event| {
-            if matches!(event, RunEvent::Exit) {
-                voice::silence();
-            }
-        });
+        .run(on_event);
 }
 
 #[cfg(test)]
@@ -508,6 +660,10 @@ mod tests {
         let server = "flugpost://connect?url=https%3A%2F%2Fnews.example&key=once";
         assert_eq!(link(server), Some(server.into()));
         assert_eq!(link("#/search"), Some("#/search".into()));
+        let place = "#/alerts/one";
+        assert_eq!(link(&format!("flugpost://open{place}")), Some(place.into()));
+        assert_eq!(link("flugpost://open"), None);
+        assert_eq!(link(&format!("flugpost://open{place}?feed=other")), None);
         for other in ["https://alpha.example", "file:///etc/passwd"] {
             assert_eq!(link(other), None);
         }

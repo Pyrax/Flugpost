@@ -75,7 +75,7 @@ const db: Db = {
     }),
 }
 
-const computer: Pick<Host, 'kind' | 'files' | 'runProgram'> = {
+const computer: Pick<Host, 'kind' | 'files' | 'runProgram' | 'hasShortArguments'> = {
   kind: 'desktop',
   files: {
     read: async (folder, path) =>
@@ -89,6 +89,7 @@ const computer: Pick<Host, 'kind' | 'files' | 'runProgram'> = {
       // Tauri hands over the text alone, and only a UserError is shown to people.
       throw new UserError(String(problem))
     }),
+  hasShortArguments: navigator.userAgent.includes('Windows'),
 }
 
 /** The window of an iPhone also works while nobody sees it, see Refresh.swift. */
