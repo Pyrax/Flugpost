@@ -33,9 +33,10 @@ The tag `next` of the Docker image is always the newest release, and `latest` th
 1. Create a key for the Android app and keep a copy in a safe place. Without this key, nobody can ever update the app.
 
    ```sh
-   keytool -genkeypair -keystore flugpost.jks -alias flugpost -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Flugpost"
+   openssl req -x509 -newkey rsa:4096 -days 10000 -nodes -subj "/CN=Flugpost" -keyout key.pem -out cert.pem
+   openssl pkcs12 -export -inkey key.pem -in cert.pem -name flugpost -out flugpost.jks     # asks for a new password
+   rm key.pem cert.pem
    ```
 
-2. Add two [secrets](https://github.com/Pyrax/Flugpost/settings/secrets/actions) to the repository: `ANDROID_KEY` with the output of `base64 -w0 flugpost.jks`, and `ANDROID_KEY_PASSWORD`. As long as they are missing, the releases come without the Android app. After that, offer it in the [README](../README.md#get-it) and on the [page about the demo](../apps/web/src/client/demo/About.tsx).
-3. After the first release, make the Docker image public, under "Package settings" on [its page](https://github.com/users/Pyrax/packages/container/package/flugpost).
-4. Register Flugpost with Google, Dropbox and Microsoft and add their values as secrets, see [Sync](sync.md#registration). As long as one is missing, the apps say that this storage is not in this build.
+2. Add two [secrets](https://github.com/Pyrax/Flugpost/settings/secrets/actions) to the repository: `ANDROID_KEY` with the output of `openssl base64 -A -in flugpost.jks`, and `ANDROID_KEY_PASSWORD`. As long as they are missing, the releases come without the Android app.
+3. Register Flugpost with Google, Dropbox and Microsoft and add their values as secrets, see [Sync](sync.md#registration). As long as one is missing, the apps say that this storage is not in this build.
