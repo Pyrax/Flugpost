@@ -54,17 +54,25 @@ export function useFiles(of: 'articleId' | 'summaryId') {
     },
     /** The same file that is written there by itself. */
     async openInObsidian(id: string, vault: string) {
-      const file = await markdown(id)
-      if (!file) return
-      const target = new URLSearchParams({ file: file.path.replace(/\.md$/, '') })
-      if (vault) target.set('vault', vault)
-      // Long texts do not fit into an address on every system, so they travel over the clipboard.
-      if (file.content.length < 6000) target.set('content', file.content)
-      else {
-        if (!(await toClipboard(file.content))) return
-        target.set('clipboard', 'true')
-      }
-      openProgram(`obsidian://new?${target.toString().replace(/\+/g, '%20')}`)
+      const coming = markdown(id).then((file) => {
+        if (!file) return undefined
+        const address = (text: Record<string, string>) => {
+          const name = file.path.replace(/\.md$/, '')
+          const target = new URLSearchParams({ file: name, ...(vault && { vault }), ...text })
+          return `obsidian://new?${target.toString().replace(/\+/g, '%20')}`
+        }
+        const whole = address({ content: file.content })
+        // Long texts do not fit into an address on every system, so they travel over the clipboard. Windows takes the
+        // least.
+        const isWindows = navigator.userAgent.includes('Windows')
+        const isShort = isWindows ? whole.length <= 2000 : file.content.length < 6000
+        if (isShort) return { address: whole }
+        return { address: address({ clipboard: 'true' }), text: file.content }
+      })
+      // A Mac allows copying only in the moment of the click, so this begins before the text is there.
+      const isCopied = await toClipboard(coming.then((file) => file?.text))
+      const file = await coming
+      if (file && (isCopied || !file.text)) openProgram(file.address)
     },
   }
 }

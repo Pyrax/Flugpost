@@ -16,7 +16,7 @@ import { signUpForPush } from '../../app/alerts.ts'
 import { askToNotify, mayNotify, useNoticeState } from '../../app/notify.ts'
 import { platform } from '../../app/platform.ts'
 import { pathOf } from '../../app/router.ts'
-import { isIphone } from '../../app/shell.ts'
+import { isIphone, isMac } from '../../app/shell.ts'
 import { Button, Choice, cx, Switch } from '../../ui/index.tsx'
 import { Services, useConnectWindow } from './Connections.tsx'
 import { Section, TimeField } from './parts.tsx'
@@ -242,7 +242,11 @@ function Background() {
     <Section title={t('In the background')}>
       <Switch
         label={t('Keep looking for news when the window is closed')}
-        hint={t('Flugpost stays in the tray. Quit it there or with Ctrl+Q.')}
+        hint={
+          isMac
+            ? t('Flugpost stays in the menu bar. Quit it there or with ⌘Q.')
+            : t('Flugpost stays in the tray. Quit it there or with Ctrl+Q.')
+        }
         checked={state.background}
         onChange={(background) =>
           void change(background ? { background } : { background, autostart: false })

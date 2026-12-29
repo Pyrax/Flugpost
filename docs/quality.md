@@ -7,7 +7,7 @@ Flugpost should stay small to download and easy to change. Two commands watch ov
 
 On GitHub, all numbers are on the page of each [check](https://github.com/Pyrax/Flugpost/actions/workflows/check.yml).
 
-The packages for Android and Linux take minutes to build. GitHub builds and measures them with every release. Inside, both are the web app.
+The apps take minutes to build. GitHub builds and measures them with every release. Inside, all of them are the web app.
 
 ## Limits
 

@@ -23,7 +23,7 @@ A website without a feed can be followed too: Flugpost looks for the list of art
 A newsletter has no feed, but it has your address. Under Feeds, Discover, choose **Emails** and connect the mailbox. Then choose which emails become a feed: a folder of the mailbox, one or more senders, and words in the subject. All of them can be combined, so “only the weekly issue of this one sender” works. A preview shows at once which emails fit. A feed begins with the newest 50 of them and later takes up to 200 at a time. If more arrive between two visits, such as while your phone was off, the older ones stay in the mailbox only. One mailbox can have as many of these feeds as you like.
 
 - **Only reading.** Flugpost opens the mailbox read-only and has no command that deletes, moves, answers or marks an email. What you read here stays unread there.
-- **Where it works:** in the apps for Linux and Android and on your own server. A page in the browser cannot open a mailbox by itself, so [Flugpost without a server](browser.md) cannot either. Each device connects on its own, because neither the password nor the emails are synced.
+- **Where it works:** in the apps and on your own server. A page in the browser cannot open a mailbox by itself, so [Flugpost without a server](browser.md) cannot either. Each device connects on its own, because neither the password nor the emails are synced.
 - **Text and pictures.** Flugpost loads the text of an email and the pictures inside of it, up to about 4 MB each and 12 MB at a time (1.4 MB and 3 MB on Cloudflare). Where one is larger, of a rare kind or not here within a minute, the text says so and what the sender wrote about it. A file or a service that you send an email to gets it without these pictures. Attachments are only named.
 - **Private at first.** No AI, plugin or connected service gets these emails, and pictures from the web wait for a tap. [Privacy](privacy.md#emails) has the details.
 
@@ -34,7 +34,7 @@ A newsletter has no feed, but it has your address. Under Feeds, Discover, choose
 | Posteo, mailbox.org, freenet and most others | Your usual password. Flugpost finds the server by itself or asks for its name. It has to offer IMAP over TLS, usually at port 993.                             |
 | Outlook.com, Hotmail, Proton, Tuta           | Does not work yet. They let no other program in with a password.                                                                                               |
 
-In the app for Linux, a mail server on the same computer may have a certificate that it made itself, so Proton works through Proton Mail Bridge: choose SSL for IMAP there, and enter its address as the mail server, such as `127.0.0.1:1143`.
+In the app for a computer, a mail server on the same computer may have a certificate that it made itself, so Proton works through Proton Mail Bridge: choose SSL for IMAP there, and enter its address as the mail server, such as `127.0.0.1:1143`.
 
 ## Send things out
 

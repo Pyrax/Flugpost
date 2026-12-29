@@ -49,7 +49,8 @@ import {
   Volume2,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { smooth } from '../app/platform.ts'
+import { onLeave } from '../app/leave.ts'
+import { platform, smooth } from '../app/platform.ts'
 import { goBack, pathOf, type Route } from '../app/router.ts'
 import { play } from '../app/sound.ts'
 import { usePageTitle } from '../app/title.ts'
@@ -62,6 +63,7 @@ import { canShare, openPage, useArticleActions } from './actions.ts'
 import { compare, Edited, TitleChange, useIsComparing } from './Change.tsx'
 import { AiText } from './Content.tsx'
 import { Discussion } from './Discussion.tsx'
+import { dropDraft, keepDraft } from './draft.ts'
 import { isPrivate } from './Email.tsx'
 import { useJumps } from './jumps.ts'
 import { LargePicture } from './LargePicture.tsx'
@@ -362,7 +364,8 @@ const readerBox = () => document.querySelector<HTMLElement>('.reader')
 /** A note in Markdown. It is saved with the article, also into the Obsidian folder. */
 function Note({ article }: { article: Article }) {
   const run = useRun()
-  const open = noteEditor.use() === article.id
+  const { id } = article
+  const open = noteEditor.use() === id
   const [draft, setDraft] = useState<string>()
   /** What the draft was written on: the note as it was then, or what was saved last. */
   const [base, setBase] = useState('')
@@ -400,8 +403,10 @@ function Note({ article }: { article: Article }) {
     return true
   }
   const keep = async () => {
-    if (text === base || text.trim() === article.noteText.trim()) return
-    if (!(await write(text, base))) return
+    const isSaved = text === base || text.trim() === article.noteText.trim()
+    if (!isSaved && !(await write(text, base))) return
+    if (draft !== undefined) dropDraft({ id, text, before: base })
+    if (isSaved) return
     setBase(text)
     const isGone = !text.trim()
     play(isGone ? 'done' : 'save')
@@ -410,13 +415,19 @@ function Note({ article }: { article: Article }) {
   }
   const latest = useRef(keep)
   latest.current = keep
+  // A computer can end the app before it saves anything. Someone who only made an empty line has changed nothing.
+  const isUnsaved = open && draft !== undefined && draft.trim() !== base.trim()
+  useEffect(() => {
+    if (!open || draft === undefined || !platform().computer) return
+    if (isUnsaved) keepDraft({ id, text: draft, before: base })
+    else dropDraft()
+  }, [open, isUnsaved, id, draft, base])
   // Going on to another article or closing the window must not lose what was written.
   useEffect(() => {
     if (!open) return
-    const onHide = () => document.hidden && void latest.current()
-    document.addEventListener('visibilitychange', onHide)
+    const forget = onLeave(() => latest.current())
     return () => {
-      document.removeEventListener('visibilitychange', onHide)
+      forget()
       void latest.current()
       if (noteEditor.get() === article.id) noteEditor.set(undefined)
     }

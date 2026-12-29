@@ -15,6 +15,7 @@ import { isIphone, shell } from '../app/shell.ts'
 import { look, mode } from '../app/theme.ts'
 import { wait } from '../app/wait.ts'
 import { followTimeZone } from '../app/zone.ts'
+import { saveDraft } from '../reading/draft.ts'
 import { damage } from './damage.ts'
 import { startWorker } from './engine.ts'
 import { closeFront, keepFront, openFront } from './front.ts'
@@ -142,7 +143,10 @@ async function startEngine(): Promise<Client> {
     clearTimeout(timer)
     timer = setTimeout(() => void (isBehind && keep()), 1500)
   })
-  if (!isPhone) await handOver(client)
+  if (!isPhone) {
+    await handOver(client)
+    void saveDraft(client).catch(report)
+  }
   setTimeout(() => void (isAsleep() || work()), 2_000)
   setTimeout(clean, 60_000)
   return client
@@ -171,7 +175,8 @@ async function handOver(client: Client): Promise<void> {
     if (Date.now() - last > 60_000) sync().catch(() => {})
   })
   await listen('leave', async () => {
-    // A note that is open is saved as soon as the window is hidden.
+    // What someone is writing is saved as soon as the window is hidden. On a Mac, full screen has to end before that.
+    if (!document.hidden) dispatchEvent(new Event('leave'))
     await wait(300)
     await Promise.race([sync().catch(() => {}), wait(5000)])
     void invoke('window', { wish: 'end' })

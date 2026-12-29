@@ -10,6 +10,8 @@ mod mail;
 mod names;
 mod network;
 #[cfg(desktop)]
+mod notices;
+#[cfg(desktop)]
 mod options;
 #[cfg(desktop)]
 mod programs;

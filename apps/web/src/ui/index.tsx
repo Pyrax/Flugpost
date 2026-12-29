@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { onLeave } from '../app/leave.ts'
 import { find, lose, useLost } from '../app/lost.ts'
 import { photoFrom } from '../app/photos.ts'
 import { platform, rescueFrom } from '../app/platform.ts'
@@ -504,10 +505,9 @@ function useOnLeave(finish: () => unknown) {
   const latest = useRef(finish)
   latest.current = finish
   useEffect(() => {
-    const onHide = () => document.hidden && void latest.current()
-    document.addEventListener('visibilitychange', onHide)
+    const forget = onLeave(() => latest.current())
     return () => {
-      document.removeEventListener('visibilitychange', onHide)
+      forget()
       void latest.current()
     }
   }, [])

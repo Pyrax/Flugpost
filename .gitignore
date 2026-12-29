@@ -14,6 +14,8 @@ acl-manifests.json
 android-schema.json
 mobile-schema.json
 iOS-schema.json
+macOS-schema.json
+windows-schema.json
 apps/desktop/src-tauri/gen/apple
 apps/desktop/src-tauri/ios/.build
 apps/desktop/src-tauri/ios/Package.resolved

@@ -1,7 +1,7 @@
 // Measures how complex the code is (part of pnpm check) and how large the apps are (pnpm measure).
 // Whatever is above its limit fails, here and on GitHub. docs/quality.md explains the numbers.
 //
-// node scripts/measure.ts code web android linux     only what is named, and the apps have to be built
+// node scripts/measure.ts code web android linux windows mac     only what is named, and the apps have to be built
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,6 +15,8 @@ const sizes = {
   apk: 10_400,
   deb: 8_700,
   appImage: 95_000,
+  exe: 7_800,
+  dmg: 17_200,
 }
 
 /** Limits that biome.json sets for every file. */
@@ -36,7 +38,8 @@ interface Row {
 
 const web = 'apps/web/dist'
 const apk = 'apps/desktop/src-tauri/gen/android/app/build/outputs/apk/universal/release'
-const linux = 'apps/desktop/src-tauri/target/release/bundle'
+const built = 'apps/desktop/src-tauri/target'
+const linux = `${built}/release/bundle`
 
 const parts: Record<string, () => Row[]> = {
   code: () => [
@@ -74,6 +77,16 @@ const parts: Record<string, () => Row[]> = {
   linux: () => [
     size('Linux app, .deb', bytes(filesIn(`${linux}/deb`, '.deb')), sizes.deb),
     size('Linux app, .AppImage', bytes(filesIn(`${linux}/appimage`, '.AppImage')), sizes.appImage),
+  ],
+  windows: () => [
+    size('Windows app, .exe', bytes(filesIn(`${built}/release/bundle/nsis`, '.exe')), sizes.exe),
+  ],
+  mac: () => [
+    size(
+      'Mac app, .dmg',
+      bytes(filesIn(`${built}/universal-apple-darwin/release/bundle/dmg`, '.dmg')),
+      sizes.dmg,
+    ),
   ],
 }
 

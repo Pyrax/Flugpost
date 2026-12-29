@@ -1033,9 +1033,13 @@ dependencies = [
 name = "flugpost"
 version = "0.0.0"
 dependencies = [
+ "block2",
  "gio",
  "jni",
  "notify-rust",
+ "objc2",
+ "objc2-foundation",
+ "objc2-user-notifications",
  "rusqlite",
  "serde",
  "serde_json",
@@ -1052,6 +1056,8 @@ dependencies = [
  "tokio-rustls",
  "webkit2gtk",
  "webpki-roots",
+ "windows",
+ "windows-registry 0.6.1",
 ]
 
 [[package]]
@@ -2456,7 +2462,10 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9df9128cbbfef73cda168416ccf7f837b62737d748333bfe9ab71c245d76613e"
 dependencies = [
+ "bitflags",
+ "block2",
  "objc2",
+ "objc2-core-location",
  "objc2-foundation",
 ]
 

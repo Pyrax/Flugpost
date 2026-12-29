@@ -2,7 +2,7 @@
 
 Every change to the apps on main becomes a pre-release by itself: 0.1.0-alpha.1, then 0.1.0-alpha.2 and so on. All of them are on the [page of releases](https://github.com/Pyrax/Flugpost/releases). Nothing is sent to an app store.
 
-The [release workflow](../.github/workflows/release.yml) starts when the [check](../.github/workflows/check.yml) of a change on main has passed. It builds the Linux packages, the Android app and the Docker image, which takes about ten minutes. Several changes in a short time become one release together, and a change that is only in texts or tests makes none.
+The [release workflow](../.github/workflows/release.yml) starts when the [check](../.github/workflows/check.yml) of a change on main has passed. It builds the apps for Linux, Windows, Macs and Android and the Docker image, which takes about fifteen minutes. Several changes in a short time become one release together, and a change that is only in texts or tests makes none.
 
 To get one anyway, for example after adding the key for Android, start the [workflow "Release"](https://github.com/Pyrax/Flugpost/actions/workflows/release.yml) by hand. On another branch than main, it builds everything and publishes nothing.
 
@@ -39,4 +39,5 @@ The tag `next` of the Docker image is always the newest release, and `latest` th
    ```
 
 2. Add two [secrets](https://github.com/Pyrax/Flugpost/settings/secrets/actions) to the repository: `ANDROID_KEY` with the output of `openssl base64 -A -in flugpost.jks`, and `ANDROID_KEY_PASSWORD`. As long as they are missing, the releases come without the Android app.
-3. Register Flugpost with Google, Dropbox and Microsoft and add their values as secrets, see [Sync](sync.md#registration). As long as one is missing, the apps say that this storage is not in this build.
+3. The apps for Windows and Macs are not signed, so both systems warn before the first start of each version, see the [README](../README.md#get-it). To change that, you need a certificate for Windows and the [Apple Developer Program](https://developer.apple.com/programs/) for 99 US dollars a year.
+4. Register Flugpost with Google, Dropbox and Microsoft and add their values as secrets, see [Sync](sync.md#registration). As long as one is missing, the apps say that this storage is not in this build.

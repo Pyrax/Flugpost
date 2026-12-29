@@ -163,6 +163,9 @@ fn all_of(parts: Receiver<Vec<u8>>) -> String {
 }
 
 fn finish(mut command: Command, input: &str, limit: Duration) -> Result<String, String> {
+    // Windows would open a console for each of them.
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
