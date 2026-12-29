@@ -28,6 +28,18 @@ export function inTurn<Result>(
   return result
 }
 
+/** Work that is still running, by name. Asking for it again joins it instead of starting it twice. */
+export function joining() {
+  const running = new Map<string | undefined, Promise<unknown>>()
+  return <T>(name: string | undefined, run: () => Promise<T>): Promise<T> => {
+    const already = running.get(name) as Promise<T> | undefined
+    if (already) return already
+    const work = run().finally(() => running.delete(name))
+    running.set(name, work)
+    return work
+  }
+}
+
 /** A failure counts as done, and whoever waits for the work itself hears of it. */
 export async function isDoneIn(work: Promise<unknown>, time: number): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined

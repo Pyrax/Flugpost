@@ -28,10 +28,13 @@ export interface HttpOptions {
 
 /** The website is there, but lets no page in a browser read what it sends (CORS). Only an app or a server can read it. */
 export class ShutOutError extends UserError {
+  readonly host: string
   constructor(url: string) {
+    const { host } = new URL(url)
     super(
-      `${new URL(url).host} does not let a page in a browser read it. Flugpost on your phone or computer can.`,
+      `${host} does not let a page in a browser read it. Flugpost on your phone or computer can.`,
     )
+    this.host = host
   }
 }
 

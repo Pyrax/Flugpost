@@ -1,15 +1,15 @@
 import { FullError } from '../clouds/index.ts'
 import type { SharedFile } from '../clouds/types.ts'
-import { inFolder } from '../connecting.ts'
 import type { Context } from '../context.ts'
 import type { Value } from '../db.ts'
 import type { FilePlace } from '../exchange.ts'
 import { hashId } from '../id.ts'
 import { isNoMail } from '../mail/privacy.ts'
 import { deviceId } from '../places.ts'
-import { waitsForWifi } from '../wifi.ts'
+import { costsMoney, lookInto, pauseOf, put, removeAll } from './files.ts'
 import {
   day,
+  filesOf,
   hour,
   isForgotten,
   isOld,
@@ -19,7 +19,6 @@ import {
   noteNews,
   type Piece,
   pieceName,
-  readNames,
   readNews,
   type Start,
   startName,
@@ -43,24 +42,29 @@ type Span = [from: number, to: number]
 export async function leaveNews(context: Context, place: FilePlace): Promise<void> {
   const now = context.now()
   const state = await readNews(context)
-  const { readerAt, hasPieces, hasStarts, at, fullAt } = state
-  const isLeft = hasPieces || hasStarts || isForgotten(now, readerAt)
+  const { readerAt, hasPieces, hasStarts, hasTexts, at, fullAt } = state
+  const isLeft = hasPieces || hasStarts || hasTexts || isForgotten(now, readerAt)
   if (!wantsNews(now, readerAt) && !isLeft) return
   const isWatched = isWithin(now, readerAt, hour)
-  if (isWithin(now, at, isWatched ? 4 * minute : 55 * minute)) return
+  if (isWithin(now, at, pauseOf(isWatched))) return
   // A try costs as much as a success, and only the person can make room.
   if (isWithin(now, fullAt, hour)) return
   if (await costsMoney(context, isWatched)) return
-  if (wantsNews(now, readerAt) && (await isQuiet(context, place, state, isWatched))) return
+  if (wantsNews(now, readerAt) && (await isQuiet(context, state, isWatched))) return
 
   await noteNews(context, { at: now })
-  const { flags, pieces, starts } = readNames(
-    (await inFolder(context, place, (folder) => folder.list())) ?? [],
-  )
+  const found = await lookInto(context, place)
+  if (!found) return
+  const { flags, pieces, starts, bundles } = found
   const remove = (gone: { file: SharedFile }[]) => removeAll(context, place, gone)
   // The person may have used no browser for weeks. Then nothing has to stay there.
   if (!flags.some((flag) => wantsNews(now, flag.at)))
-    return remove([...pieces, ...starts, ...flags.filter((flag) => isForgotten(now, flag.at))])
+    return remove([
+      ...pieces,
+      ...starts,
+      ...bundles.flatMap(filesOf),
+      ...flags.filter((flag) => isForgotten(now, flag.at)),
+    ])
   const next = await plan(context, now, pieces, isWatched)
   const feeds = await readFeeds(context)
   if (!next) return helpOut(context, place, starts, feeds, leaseOf(isWatched))
@@ -74,18 +78,11 @@ export async function leaveNews(context: Context, place: FilePlace): Promise<voi
       ...since(context, from),
       to,
     ])
-    const text = await pack({ feeds, articles })
+    const text = await pack('news', { feeds, articles })
     // The person has chosen another storage.
     if (!(await write(context, place, name, text))) return
   }
-  await noteNews(context, {
-    covered: now,
-    coveredIn: place.id,
-    told: printOf(feeds),
-    hasPieces: true,
-    // Those were in another storage.
-    ...(state.coveredIn !== place.id && { startAt: undefined, noRoomAt: undefined }),
-  })
+  await noteNews(context, { covered: now, told: printOf(feeds), hasPieces: true })
   const rest = pieces.filter((piece) => piece !== replaced && !isOld(piece, now))
   const most = Math.max(0, rest.length + spans.size - mostPieces)
   const surplus = rest.toSorted((a, b) => a.to - b.to).slice(0, most)
@@ -128,14 +125,14 @@ async function leaveStart(
         [JSON.stringify(part.articles)],
       )
       const name = startName(device, now, index + 1, parts.length)
-      const text = await pack({ feeds: part.feeds, articles })
+      const text = await pack('news', { feeds: part.feeds, articles })
       if (!(await put(context, place, name, text))) return
     }
   } catch (error) {
     if (!(error instanceof FullError)) throw error
     // What is new is worth more than this. So it gets the room back, and goes on as before.
     await noteNews(context, { noRoomAt: now })
-    const { starts } = readNames((await inFolder(context, place, (folder) => folder.list())) ?? [])
+    const { starts = [] } = (await lookInto(context, place)) ?? {}
     return removeAll(
       context,
       place,
@@ -196,13 +193,12 @@ async function helpOut(
 /** Once in a day there is something also without news, so that the browser knows that this device is still there. */
 async function isQuiet(
   context: Context,
-  { id }: FilePlace,
   state: Awaited<ReturnType<typeof readNews>>,
   isWatched: boolean,
 ): Promise<boolean> {
   const now = context.now()
-  const { hasPieces, covered = 0, coveredIn, told, startAt, noRoomAt } = state
-  if (!hasPieces || coveredIn !== id || !isWithin(now, covered, day)) return false
+  const { hasPieces, covered = 0, told, startAt, noRoomAt } = state
+  if (!hasPieces || !isWithin(now, covered, day)) return false
   if (!isWithin(now, startAt, newsDays * day) && !isWithin(now, noRoomAt, day)) return false
   if (await hasNewsSince(context, covered)) return false
   // Whether a feed is in order is no news, but whoever is in front of a browser sees it.
@@ -212,18 +208,6 @@ async function isQuiet(
 const printOf = (feeds: News['feeds']) =>
   hashId(JSON.stringify(feeds.map(({ id, error }) => [id, error])))
 
-/** Undefined when the person has chosen another storage. */
-const put = (
-  context: Context,
-  place: FilePlace,
-  name: string,
-  text: string,
-): Promise<boolean | undefined> =>
-  inFolder(context, place, async (folder) => {
-    await folder.write(name, text)
-    return true
-  })
-
 async function write(...file: Parameters<typeof put>): Promise<boolean | undefined> {
   const [context] = file
   try {
@@ -232,22 +216,6 @@ async function write(...file: Parameters<typeof put>): Promise<boolean | undefin
     if (error instanceof FullError) await noteNews(context, { fullAt: context.now() })
     throw error
   }
-}
-
-/** Someone who waits in front of a browser gets the news also over a mobile network, unless they chose otherwise. */
-async function costsMoney(context: Context, isWatched: boolean): Promise<boolean> {
-  const { host } = context
-  if (!host.isOnWifi || (await host.isOnWifi())) return false
-  return !isWatched || waitsForWifi({ ...context, isUnasked: true })
-}
-
-async function removeAll(
-  context: Context,
-  place: FilePlace,
-  gone: { file: SharedFile }[],
-): Promise<void> {
-  for (const { file } of gone)
-    await inFolder(context, place, (folder) => folder.remove(file).catch(() => {}))
 }
 
 /** After so long, another device is taken for gone. It may only be asleep, but someone is waiting. */
@@ -330,9 +298,10 @@ async function readArticles(
 ): Promise<News['articles']> {
   const rows = await db.all<Omit<News['articles'][number], 'tags'> & { tags: string }>(
     `SELECT a.feed_id AS feed, a.guid, a.url, a.discussion, a.title, a.excerpt, a.content,
-      CASE WHEN a.full_outdated = 0 THEN a.full_content END AS whole, a.author, a.image_url AS image,
+      NULL AS whole, a.author, a.image_url AS image,
       a.image_small AS small, a.lang, a.tags, a.published_at AS at, EXISTS (SELECT 1 FROM marks m
-        WHERE m.user_id = ? AND m.article_id = a.id AND m.read = 1) AS read ${which} ORDER BY a.n`,
+        WHERE m.user_id = ? AND m.article_id = a.id AND m.read = 1) AS read, a.edited_at AS editedAt, a.fetched_at AS cameAt
+      ${which} ORDER BY a.n`,
     [userId, ...params],
   )
   return rows.map((row) => ({ ...row, tags: JSON.parse(row.tags) }))

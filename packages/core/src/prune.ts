@@ -5,6 +5,7 @@ import { connectionsKey } from './connectors/connections.ts'
 import type { System } from './context.ts'
 import { countAll } from './counts.ts'
 import { chunk, type Db, marks, type Statement } from './db.ts'
+import { forgetAhead } from './newsfiles/forget.ts'
 import { lookKey } from './settings.ts'
 import { traceDays } from './snapshot.ts'
 
@@ -182,4 +183,5 @@ export async function prune(system: System, most?: number): Promise<void> {
     },
     ...countAll.map((sql) => ({ sql })),
   ])
+  await forgetAhead(system)
 }

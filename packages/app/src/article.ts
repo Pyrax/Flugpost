@@ -6,7 +6,7 @@ import {
   parseContent,
   toText,
 } from '@flugpost/core'
-import { partsOf, teaserWords, withoutTitle } from '@flugpost/core/content/whole'
+import { isMedia, partsOf, teaserWords, withoutTitle } from '@flugpost/core/content/whole'
 import { useEffect, useMemo } from 'react'
 import { messageOf, patchArticles, queries, queryOf, useClient, useData, useMarks } from './data.ts'
 import { type Pairs, pairsFor } from './gallery.ts'
@@ -110,9 +110,6 @@ export async function lookForEdits(client: Client, { id }: Article): Promise<voi
     toast(messageOf(error), { tone: 'error' })
   }
 }
-
-/** Films and sound stay what they are. */
-const isMedia = (url: string) => /\/\/([\w-]+\.)*(youtube\.com|youtu\.be|vimeo\.com)\//.test(url)
 
 const read = (html: string, article: Article): Node[] => {
   // Those that came inside of an email may stand in its text.

@@ -1,50 +1,22 @@
 import { expect, test, vi } from 'vitest'
-import { forUser } from '../src/context.ts'
-import { type Host, ShutOutError } from '../src/index.ts'
-import { shareNews } from '../src/newsfiles/index.ts'
-import { flagName, type Piece, pieceName, readNames } from '../src/newsfiles/names.ts'
+import type { Host } from '../src/index.ts'
+import { flagName, pieceName } from '../src/newsfiles/names.ts'
 import { pack, unpack } from '../src/newsfiles/pack.ts'
+import {
+  closed,
+  clouds,
+  connect,
+  type Device,
+  type Dropbox,
+  long,
+  open,
+  pair,
+  piecesIn,
+  quiet,
+  share,
+} from './pair.ts'
 import { createDropbox } from './services.ts'
 import { type Item, rss, setup } from './setup.ts'
-
-const clouds: Host['clouds'] = { dropbox: { id: 'dropbox-id' } }
-const closed = 'https://closed.example/feed'
-const quiet = 'https://quiet.example/feed'
-const open = 'https://open.example/feed'
-
-type Dropbox = ReturnType<typeof createDropbox>
-type Device = Awaited<ReturnType<typeof setup>>
-
-async function connect({ client }: Device, dropbox: Dropbox) {
-  const { url } = await client.call('sync.startCloud', { kind: 'dropbox' })
-  dropbox.open(url)
-  await client.call('sync.finishCloud', { kind: 'dropbox', code: dropbox.code })
-  await client.call('sync.now', {})
-}
-
-/** A phone that reads every website, and a browser that only may read the open one. */
-async function pair(pages: Record<string, string>, host: Partial<Host> = {}) {
-  const dropbox = createDropbox()
-  const phone = await setup(pages, { kind: 'phone', clouds, ...host }, (url, options) =>
-    dropbox.http(url, options),
-  )
-  const browser = await setup(
-    pages,
-    { kind: 'browser', clouds },
-    (url, options) =>
-      dropbox.http(url, options) ??
-      (url.startsWith('https://open.example/') ? undefined : Promise.reject(new ShutOutError(url))),
-  )
-  /** Both do what they do every minute, for so many minutes. */
-  const live = async (minutes: number, ...devices: Device[]) => {
-    for (let minute = 0; minute < minutes; minute++) {
-      for (const device of [phone, browser]) device.pass(1)
-      for (const { engine } of devices) await engine.tick()
-    }
-  }
-  const news = () => [...dropbox.files.keys()].filter((name) => name.endsWith('.news'))
-  return { dropbox, phone, browser, live, news }
-}
 
 const titles = async ({ client }: Device, input = {}) =>
   (await client.call('articles.list', input)).articles.map(({ title }) => title).sort()
@@ -94,16 +66,6 @@ test('a browser gets the news of the last days from a phone', async () => {
   // The small file was written anew under another name.
   expect(news()).toHaveLength(1)
 })
-
-/** What a device does for the news alone, without the sync that comes before it. */
-const share = ({ engine }: Device) => shareNews(forUser(engine.system, 'local'))
-const piecesIn = ({ files }: Dropbox): Piece[] =>
-  readNames([...files.keys()].map((name) => ({ id: name, name }))).pieces.toSorted(
-    (a, b) => a.to - b.to,
-  )
-/** Random letters, because others would take next to no room. */
-const long = (words: number) =>
-  Array.from({ length: words }, () => Math.random().toString(36).slice(2, 9)).join(' ')
 
 /** A phone with a feed and a browser that has its news. */
 async function pairWithNews(host: Partial<Host> = {}) {
@@ -236,11 +198,13 @@ test('news survive packing, and nothing else is taken for them', async () => {
     feeds: [{ id: 'a', title: 'Ä', site: null, icon: null, error: null, readAt: 1 }],
     articles: [],
   }
-  expect(await unpack(await pack(news))).toEqual(news)
+  expect(await unpack('news', await pack('news', news))).toEqual(news)
   for (const text of ['', '{}', '{"format":"flugpost-news","version":2,"gz":""}'])
-    expect(await unpack(text)).toBeUndefined()
-  const broken = JSON.parse(await pack(news))
-  expect(await unpack(JSON.stringify({ ...broken, gz: broken.gz.slice(0, 30) }))).toBeUndefined()
+    expect(await unpack('news', text)).toBeUndefined()
+  const broken = JSON.parse(await pack('news', news))
+  expect(
+    await unpack('news', JSON.stringify({ ...broken, gz: broken.gz.slice(0, 30) })),
+  ).toBeUndefined()
 })
 
 test('articles wait in their file until the browser knows their feed', async () => {
@@ -694,7 +658,7 @@ test('helps out when the device that leaves the news has the first version', asy
   await phone.client.call('feeds.add', { url: quiet })
   await phone.engine.system.db.run('UPDATE feeds SET found_at = NULL')
   for (const device of [phone, browser]) await connect(device, dropbox)
-  const text = await pack({ feeds: [], articles: [] })
+  const text = await pack('news', { feeds: [], articles: [] })
   let last = ''
   for (let round = 0; round < 8; round++) {
     const now = phone.engine.system.now()

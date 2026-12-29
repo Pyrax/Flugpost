@@ -16,6 +16,7 @@ interface Website {
   body: string
   /** Whether it lets pages of others read it. */
   isOpen: boolean
+  status?: number
 }
 
 interface Request {
@@ -77,6 +78,7 @@ export async function openWorld(context: BrowserContext) {
       // Without any word about it, Playwright would let every page in.
       headers: website.isOpen ? open : { 'access-control-allow-origin': new URL(url).origin },
       contentType: 'application/rss+xml',
+      status: website.status ?? 200,
       body: website.body,
     })
   })
@@ -87,19 +89,26 @@ export async function openWorld(context: BrowserContext) {
       const website = websites.get(url)
       const { status, text } = isDropbox(url)
         ? answer(url, options)
-        : { status: website ? 200 : 404, text: website?.body ?? '' }
+        : { status: website ? (website.status ?? 200) : 404, text: website?.body ?? '' }
       return { ok: status < 300, status, url, text, headers: new Headers() }
     }
     const fetch = async () => new Response('{}', { status: 500 })
+    let ahead = 0
     const engine = await createEngine({
       db: openNodeDb(':memory:'),
       http,
+      now: () => Date.now() + ahead,
       host: { kind: 'phone', fetch, clouds: { dropbox: { id: 'nobody' } } },
     })
     const client = engine.client()
     await client.call('sync.startCloud', { kind: 'dropbox' })
     await client.call('sync.finishCloud', { kind: 'dropbox', code: 'code' })
-    return { client, tick: engine.tick }
+    /** What the phone does in the background, some minutes later than the last time. */
+    const goOn = async () => {
+      ahead += 5 * 60_000
+      await engine.tick()
+    }
+    return { client, tick: engine.tick, goOn }
   }
   return { websites, files, openPhone }
 }

@@ -328,6 +328,7 @@ const personal = [
   'summaries',
   'group_members',
   'sessions',
+  'shared_texts',
 ]
 
 const copiesOf = "SELECT id FROM feeds WHERE url LIKE '%#only-' || ?"

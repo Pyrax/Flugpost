@@ -55,7 +55,7 @@ import { watchRoom } from './room.ts'
 import { migrate } from './schema.ts'
 import { readTrouble, saveValue, type Trouble, troubleKey, troubleOf } from './settings.ts'
 import { writeDueSummaries } from './summaries.ts'
-import { isDoneIn } from './turns.ts'
+import { isDoneIn, joining } from './turns.ts'
 
 const registry = (): Record<string, Command> => commands as unknown as Record<string, Command>
 
@@ -151,15 +151,7 @@ export async function createEngine({ db, http, host, now = Date.now }: EngineOpt
       : definition.run(context, wanted))) as Output<Name>
   }
 
-  /** Work that is still running, by name. Asking for it again joins it instead of starting it twice. */
-  const running = new Map<string, Promise<unknown>>()
-  function once<T>(name: string, run: () => Promise<T>): Promise<T> {
-    const already = running.get(name) as Promise<T> | undefined
-    if (already) return already
-    const work = run().finally(() => running.delete(name))
-    running.set(name, work)
-    return work
-  }
+  const once = joining()
 
   // A server spreads the feeds of all its people over the next minutes. On a device, one person waits for all of theirs.
   const limit = host.visitsAtOnce ?? (host.kind === 'server' ? 40 : 500)

@@ -11,9 +11,12 @@ const most = 10 * pieceSize
 export const newestOf = (feed: string) =>
   `SELECT b.n FROM articles b WHERE b.feed_id = ${feed} ORDER BY b.published_at DESC LIMIT 10`
 
+/** SQL for a table with these articles of all feeds. It takes the person. */
+export const newest = `newest (n) AS (SELECT b.n FROM subscriptions s CROSS JOIN articles b ON b.n IN (${newestOf('s.feed_id')})
+  WHERE s.user_id = ? AND s.deleted = 0)`
+
 /** SQL for the letters that an article takes in a file. */
-export const sizeOf = (article: string) =>
-  `400 + length(${article}.content) + ifnull(length(${article}.full_content), 0)`
+export const sizeOf = (article: string) => `400 + length(${article}.content)`
 
 interface Part {
   feeds: News['feeds']

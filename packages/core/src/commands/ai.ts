@@ -21,13 +21,13 @@ import { htmlToText } from '../content/text.ts'
 import { shownText } from '../content/whole.ts'
 import { type Context, command, UserError } from '../context.ts'
 import { newId } from '../id.ts'
+import { wholeArticle } from '../loading.ts'
 import { assertOpen } from '../mail/privacy.ts'
 import { chooseOriginal } from '../originals.ts'
 import { readSettings, readTrouble, troubleKey, writeValue } from '../settings.ts'
 import { titleAt } from '../versions.ts'
 import { type Article, articleCommands } from './articles.ts'
 import { assertKnown } from './marking.ts'
-import { wholeArticle } from './whole.ts'
 
 const roles = z.enum(['texts', 'chat', 'decisions'])
 

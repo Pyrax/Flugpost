@@ -142,6 +142,9 @@ function isOpen(nodes: Node[]): boolean {
   return last !== undefined && (/(…|\.{3})[\])]?\s*$/.test(last.text) || isLinked(last))
 }
 
+/** Whether so many words can only be the beginning, because the website asks for money by now. */
+export const isMuchLess = (words: number, before: number) => words < before / 2
+
 /** Whether only the beginning is left. An article that became a little shorter was edited. */
 export function isCut(before: Node[], after: Node[]): boolean {
   const [was, is] = [countWords(toText(before)), countWords(toText(after))]

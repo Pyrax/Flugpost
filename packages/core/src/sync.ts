@@ -424,7 +424,7 @@ const wholeStatements = (
 ): Statement[] => [
   {
     // It may be from before an edit that this device has noticed.
-    sql: `UPDATE articles SET full_content = ?, full_outdated = iif(edited_at IS NULL, 2, 1), words = iif(edited_at IS NULL, ?, words)
+    sql: `UPDATE articles SET full_content = ?, full_at = NULL, full_outdated = iif(edited_at IS NULL, 2, 1), words = iif(edited_at IS NULL, ?, words)
       WHERE id = ? AND words < ${teaserWords} AND full_content IS NULL`,
     params: [content, words, id],
   },

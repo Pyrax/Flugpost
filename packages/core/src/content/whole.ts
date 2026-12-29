@@ -6,6 +6,10 @@ import { hasNumber, timesIn, wordsOf } from './times.ts'
 /** Below this many words, a feed most likely sends only the beginning of its articles. */
 export const teaserWords = 120
 
+/** Films and sound stay what they are. */
+export const isMedia = (url: string) =>
+  /\/\/([\w-]+\.)*(youtube\.com|youtu\.be|vimeo\.com)\//.test(url)
+
 interface Texts {
   content: string
   full: string | null
