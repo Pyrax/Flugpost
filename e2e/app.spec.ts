@@ -1415,7 +1415,8 @@ test.describe('with a finger', () => {
     await page.locator('.list > .pane-scroll').evaluate((box) => box.scrollBy(0, 200))
     await expect.poll(place).toBeLessThan(500)
     const before = await place()
-    await row.tap()
+    // When something is in the way for a moment, Playwright would scroll the row to another place and try again.
+    await row.tap({ scroll: 'none' })
     await page.locator('.reader a[href^="#/feed/"]').tap()
     await expect(page).toHaveURL(/#\/feed\/\w+$/)
     await page.goBack()
@@ -1448,8 +1449,8 @@ test.describe('with a finger', () => {
     await tab('Home').tap()
     await isBack()
 
-    // An open article is a place, too.
-    await story.tap()
+    // An open article is a place, too. A second try to tap must not scroll Home, see above.
+    await story.tap({ scroll: 'none' })
     await expect
       .poll(() =>
         reader.evaluate((box) => {
