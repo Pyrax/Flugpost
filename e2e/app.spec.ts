@@ -1422,7 +1422,8 @@ test.describe('with a finger', () => {
     await page.goBack()
     await expect(page.locator('.reader-title')).toBeVisible()
     await page.goBack()
-    await expect.poll(place).toBe(before)
+    // A box keeps whole pixels, and the row may lie between two of them. That depends on where a new day begins above it.
+    await expect.poll(async () => Math.abs((await place()) - before)).toBeLessThanOrEqual(1)
   })
 
   test('the bar at the bottom is always there, and leads to where someone was', async ({
